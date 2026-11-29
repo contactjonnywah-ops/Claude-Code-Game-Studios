@@ -5,4 +5,4 @@ An 18+ arena FPS set on a murderous TV game show. The arena is a 3x3 grid of stu
 
 **Play:** open `index.html` in a desktop browser. It runs offline from file://. Controls: WASD, mouse, click, 1–5 (chainsaw, SMG, shotgun, molotov, rocket launcher).
 **Check:** `node check.cjs` (needs Playwright) runs the voxel-damage self-test and a scripted fight, and fails on any JS error.
-**Tuning:** the `CFG` object at the top of the script in `index.html`. **Options** (title or pause screen): difficulty, volume, gore level, pixel size, screen shake — saved in the browser.
+**Tuning:** the `CFG` object at the top of the script in `index.html`. **Show:** 44 m sets with 16 enemy hatches; sprees and multi-kills drop prizes (health, ammo, double damage, rapid fire, shield, speed); a spoken announcer; a results card after each set. **Options** (title or pause screen): difficulty, volume, gore level, pixel size, screen shake — saved in the browser.
