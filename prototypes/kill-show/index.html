@@ -71,11 +71,14 @@ const CFG = {
     { name: 'MEAT ROCKET', rate: 0.85, rocket: true, speed: 32, radius: 2.4, ammo: 6, shake: 0.18, kick: 0.15, sfx: 'rocket', pick: 'rockets', pickN: 3 },
   ],
   enemy: {
-    grunt:  { scale: 1,   speed: [3.8, 5.4], melee: 10, hpLimbs: 0.5, score: 100 },
-    gunner: { scale: 1,   speed: [2.4, 3.2], melee: 8, fire: 2.1, shotSpeed: 14, shotDmg: 12, score: 150 },
-    boss:   { scale: 2.6, speed: [2.6, 2.6], melee: 30, fire: 1.4, shotSpeed: 16, shotDmg: 15, score: 5000 },
+    grunt:  { scale: 1,   speed: [3.8, 5.4], melee: 10, hp: 150, score: 100 },
+    gunner: { scale: 1,   speed: [2.4, 3.2], melee: 8, hp: 130, fire: 2.1, shotSpeed: 14, shotDmg: 12, score: 150 },
+    boss:   { scale: 2.6, speed: [2.6, 2.6], melee: 30, hp: 1400, fire: 1.4, shotSpeed: 16, shotDmg: 15, score: 5000 },
   },
-  limbBreak: 0.5, torsoBreak: 0.45, spawnGap: 0.32, comboWindow: 2.5,
+  // Death rule: an enemy dies when weighted voxel damage reaches its hp, or it loses 40% of its torso or head,
+  // or its head or both legs come off. Weights = damage per voxel destroyed in that part.
+  dmgWeight: { head: 3, torso: 1.5, arm: 0.5, leg: 0.7 }, lethal: { torso: 0.4, head: 0.4 },
+  limbBreak: 0.5, spawnGap: 0.32, comboWindow: 2.5,
   drops: { chance: 0.18, health: 25 },
   fire: { playerDps: 22, afterburn: 2.5, burnKill: 2.2 }, // burnKill: seconds alight before an enemy dies
 };
@@ -237,80 +240,224 @@ function updatePools(dt) {
 }
 
 // ---------- voxel bodies ----------
-const voxGeo = new T.BoxGeometry(VOX * 0.96, VOX * 0.96, VOX * 0.96), voxMat = new T.MeshLambertMaterial();
-// Body sculpted from rounded primitives (metres; feet at y=0, front = +z), then sampled on the voxel grid.
-const capsule = (x, y, z, a, b, ra, rb) => {
-  const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * bx + (y - a[1]) * by + (z - a[2]) * bz) / (bx * bx + by * by + bz * bz)));
-  const dx = x - a[0] - bx * t, dy = y - a[1] - by * t, dz = z - a[2] - bz * t, r = ra + (rb - ra) * t; return dx * dx + dy * dy + dz * dz <= r * r;
-};
-const ellip = (x, y, z, cx, cy, cz, rx, ry, rz) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2 <= 1;
-const leg = (s) => (x, y, z) => s * x > 0 && y < 0.82 && (capsule(x, y, z, [s * .12, .86, 0], [s * .12, .47, .03], .125, .095) || capsule(x, y, z, [s * .12, .47, .03], [s * .12, .1, 0], .095, .07) || ellip(x, y, z, s * .12, .05, .06, .09, .06, .14));
-const arm = (s) => (x, y, z) => s * x > 0.22 && (capsule(x, y, z, [s * .3, 1.38, 0], [s * .32, 1.08, .02], .105, .085) || capsule(x, y, z, [s * .32, 1.08, .02], [s * .34, .86, .04], .085, .07) || ellip(x, y, z, s * .34, .82, .04, .085, .09, .085));
-const torso = (x, y, z) => {
-  if (y < 0.8 || y > 1.47) return false; const t = (y - 0.8) / 0.67;
-  let rx = t < 0.35 ? 0.2 - 0.04 * t / 0.35 : 0.16 + 0.13 * ((t - 0.35) / 0.65) ** 0.8; if (t > 0.85) rx *= 0.7 + 0.3 * Math.sqrt(1 - ((t - 0.85) / 0.15) ** 2);
-  const rz = 0.14 + 0.05 * Math.sin(t * Math.PI), cz = t > 0.5 ? 0.02 : 0; return (x / rx) ** 2 + ((z - cz) / rz) ** 2 <= 1;
-};
-const head = (x, y, z) => y > 1.47 && (ellip(x, y, z, 0, 1.65, 0.01, .15, .16, .155) || ellip(x, y, z, 0, 1.56, .05, .12, .08, .11) || capsule(x, y, z, [0, 1.44, 0], [0, 1.55, 0], .065, .065));
-const SHAPE = [['legL', [-.12, .86, 0], leg(-1)], ['legR', [.12, .86, 0], leg(1)], ['torso', [0, .85, 0], torso],
-  ['armL', [-.3, 1.38, 0], arm(-1)], ['armR', [.3, 1.38, 0], arm(1)], ['head', [0, 1.46, 0], head]];
-const anyIn = (x, y, z) => SHAPE.some((s) => s[2](x, y, z));
-const teeth = (x) => (Math.floor(x / VOX + 100) % 2 ? 0xe8e0c0 : 0x300000);
-const GLOW = new Set([0xff2000, 0x40e0ff, 0x00ff40]);
-// paint(part, x,y,z metres) -> hex. Details are what sells the form at this resolution.
-const PAINT = {
-  grunt(n, x, y, z) {
-    const skin = 0x7d8f5f, ax = Math.abs(x);
-    if (n === 'head') { if (z > .08 && Math.abs(y - 1.665) < .035 && Math.abs(ax - .055) < .035) return 0xff2000; if (z > .1 && y > 1.51 && y < 1.6 && ax < .07) return Math.abs(y - 1.56) < .03 ? teeth(x) : 0x300000; if (z > .06 && Math.abs(y - 1.715) < .03) return 0x4d5a3a; return skin; }
-    if (n.startsWith('arm')) return y < 1.15 ? skin : 0xc8560f;
-    if (n.startsWith('leg')) return y < .13 ? 0x1a1410 : 0x2e2c26;
-    if (Math.abs(y - .88) < .04) return ax < .04 && z > 0 ? 0xb0a060 : 0x111111;
-    if (z > 0 && y > 1.08 && y < 1.38 && ax < .13) return Math.floor(y / VOX) % 2 ? 0x5a6a42 : 0x8a9c6a; // torn suit, ribs
-    return 0xc8560f;
+const voxGeo = new T.BoxGeometry(VOX * 0.96, VOX * 0.96, VOX * 0.96), voxMat = new T.MeshBasicMaterial({ visible: false }); // hit volume only; sprites draw the body
+// ---------- enemy art: painted 2D sprites (Doom-era style), one layer per body part ----------
+// The art is painted here, then baked into the voxel body (shape + colours), so hits, gibs and limb loss
+// match exactly what the sprite shows. Metres in, pixels out: 1 px = SRES m, feet at y = 0, front view.
+const SRES = 0.0125, SX0 = -0.55, SX1 = 0.55, SY1 = 1.95;
+const SW = Math.round((SX1 - SX0) / SRES), SH = Math.round(SY1 / SRES);
+// [part, joint pivot (m), sprite plane depth] — later entries draw in front
+const PARTS = [['legL', [-0.12, 0.86, 0], 0.26], ['legR', [0.12, 0.86, 0], 0.26], ['torso', [0, 0.85, 0], 0.3], ['armL', [-0.3, 1.38, 0], 0.35], ['armR', [0.3, 1.38, 0], 0.33], ['head', [0, 1.46, 0], 0.31]];
+const PX = (x) => (x - SX0) / SRES, PY = (y) => (SY1 - y) / SRES;
+const rgb = (hex, k = 1) => `rgb(${Math.min(255, ((hex >> 16) & 255) * k) | 0},${Math.min(255, ((hex >> 8) & 255) * k) | 0},${Math.min(255, (hex & 255) * k) | 0})`;
+const BANDS = [[0, 0.32], [0.16, 0.62], [0.36, 1.12], [0.58, 0.92], [0.84, 0.58], [1, 0.3]];
+function bandGrad(g, x0, y0, x1, y1, hex) { const gr = g.createLinearGradient(x0, y0, x1, y1); BANDS.forEach(([t, k]) => gr.addColorStop(t, rgb(hex, k))); return gr; }
+// tapered capsule, shaded like a cylinder lit from the upper left
+function limb(g, a, b, ra, rb, hex) {
+  const ax = PX(a[0]), ay = PY(a[1]), bx = PX(b[0]), by = PY(b[1]), Ra = ra / SRES, Rb = rb / SRES;
+  const l = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / l, ny = (bx - ax) / l, R = Math.max(Ra, Rb), s = nx + ny >= 0 ? 1 : -1, mx = (ax + bx) / 2, my = (ay + by) / 2;
+  g.fillStyle = bandGrad(g, mx - nx * R * s, my - ny * R * s, mx + nx * R * s, my + ny * R * s, hex);
+  g.beginPath(); g.moveTo(ax + nx * Ra, ay + ny * Ra); g.lineTo(bx + nx * Rb, by + ny * Rb); g.lineTo(bx - nx * Rb, by - ny * Rb); g.lineTo(ax - nx * Ra, ay - ny * Ra); g.fill();
+  g.beginPath(); g.arc(ax, ay, Ra, 0, 7); g.fill(); g.beginPath(); g.arc(bx, by, Rb, 0, 7); g.fill();
+}
+function ball(g, x, y, rx, ry, hex, lit = 1) {
+  const cx = PX(x), cy = PY(y), Rx = rx / SRES, Ry = ry / SRES, gr = g.createRadialGradient(cx - Rx * 0.35, cy - Ry * 0.4, 0, cx, cy, Math.max(Rx, Ry) * 1.15);
+  [[0, 1.2 * lit], [0.45, 0.92], [0.8, 0.6], [1, 0.32]].forEach(([t, k]) => gr.addColorStop(t, rgb(hex, k)));
+  g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, Rx, Ry, 0, 0, 7); g.fill();
+}
+function slab(g, pts, hex) { // polygon shaded across its width
+  const xs = pts.map((p) => PX(p[0])), ys = pts.map((p) => PY(p[1])), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys);
+  g.fillStyle = bandGrad(g, x0, y0, x1, y0 + (x1 - x0) * 0.25, hex); g.beginPath(); pts.forEach((p, i) => g.lineTo(PX(p[0]), PY(p[1]))); g.fill();
+}
+function stroke(g, pts, hex, w = 1, k = 1) { g.strokeStyle = rgb(hex, k); g.lineWidth = w; g.beginPath(); pts.forEach((p) => g.lineTo(PX(p[0]), PY(p[1]))); g.stroke(); }
+function dot(g, x, y, hex, k = 1, s = 1) { g.fillStyle = rgb(hex, k); g.fillRect(PX(x) | 0, PY(y) | 0, s, s); }
+// decorate only where the layer is already painted: camo, blood, stubble, tears
+function onto(g, fn) { g.save(); g.globalCompositeOperation = 'source-atop'; fn(); g.restore(); }
+function smear(g, x, y, r, n, hex = 0x6a0808) {
+  onto(g, () => { for (let k = 0; k < n; k++) { const a = srand() * 6.28, d = srand() * r; ball(g, x + Math.cos(a) * d, y + Math.sin(a) * d * 1.3, r * (0.15 + srand() * 0.3), r * (0.15 + srand() * 0.35), hex, 0.9); }
+    g.fillStyle = rgb(hex, 0.8); for (let k = 0; k < 3; k++) g.fillRect(PX(x + (srand() - 0.5) * r) | 0, PY(y) | 0, 1, (r / SRES) * (1 + srand() * 2) | 0); });
+}
+function camo(g, x0, y0, x1, y1, hex, n) { onto(g, () => { for (let k = 0; k < n; k++) { g.fillStyle = rgb(hex); g.beginPath(); g.ellipse(PX(x0 + srand() * (x1 - x0)), PY(y0 + srand() * (y1 - y0)), 2 + srand() * 4, 1.5 + srand() * 3, srand() * 3, 0, 7); g.fill(); } }); }
+
+const ART = {
+  // security trooper: olive helmet with goggles, plated vest and pouches, rolled sleeves, rifle across the body
+  gunner(G) {
+    const pants = 0x464a36, boot = 0x211a13, vest = 0x515a36, cloth = 0x6e6449, skin = 0xa86e4a, glove = 0x2a2520;
+    for (const s of [-1, 1]) {
+      const g = G(s < 0 ? 'legL' : 'legR');
+      limb(g, [s * 0.13, 0.86], [s * 0.145, 0.48], 0.13, 0.1, pants); limb(g, [s * 0.145, 0.48], [s * 0.15, 0.15], 0.1, 0.078, pants);
+      camo(g, s * 0.03, 0.15, s * 0.27, 0.86, 0x30331f, 14);
+      stroke(g, [[s * 0.2, 0.7], [s * 0.15, 0.64]], pants, 1, 0.55); stroke(g, [[s * 0.09, 0.32], [s * 0.15, 0.28]], pants, 1, 0.55);
+      ball(g, s * 0.15, 0.47, 0.085, 0.075, 0x2c2c2a); stroke(g, [[s * 0.08, 0.47], [s * 0.22, 0.47]], 0x111111, 1);
+      limb(g, [s * 0.15, 0.17], [s * 0.155, 0.07], 0.088, 0.088, boot); ball(g, s * 0.16, 0.05, 0.115, 0.055, boot);
+      for (let k = 0; k < 3; k++) stroke(g, [[s * 0.12, 0.13 + k * 0.025], [s * 0.19, 0.13 + k * 0.025]], 0x5a4a38, 1);
+    }
+    let g = G('torso');
+    slab(g, [[-0.21, 0.8], [0.21, 0.8], [0.2, 1.0], [0.27, 1.27], [0.3, 1.42], [0.09, 1.48], [-0.09, 1.48], [-0.3, 1.42], [-0.27, 1.27], [-0.2, 1.0]], cloth);
+    slab(g, [[-0.22, 0.9], [0.22, 0.9], [0.25, 1.3], [0.17, 1.43], [0.07, 1.37], [-0.07, 1.37], [-0.17, 1.43], [-0.25, 1.3]], vest);
+    for (const y of [1.12, 1.24]) stroke(g, [[-0.22, y], [0.22, y]], vest, 1, 0.5);
+    for (const x of [-0.16, -0.055, 0.055, 0.16]) { slab(g, [[x - 0.045, 0.93], [x + 0.045, 0.93], [x + 0.045, 1.04], [x - 0.045, 1.04]], 0x3d4529); stroke(g, [[x - 0.045, 1.02], [x + 0.045, 1.02]], 0x1c2012, 1); dot(g, x, 1.015, 0x9a8a50); }
+    for (const s of [-1, 1]) stroke(g, [[s * 0.15, 1.43], [s * 0.11, 0.92]], 0x2a2a1c, 2);
+    slab(g, [[-0.21, 0.84], [0.21, 0.84], [0.21, 0.9], [-0.21, 0.9]], 0x2a2218); slab(g, [[-0.03, 0.845], [0.03, 0.845], [0.03, 0.895], [-0.03, 0.895]], 0xa89650);
+    limb(g, [-0.08, 1.46], [0.08, 1.46], 0.03, 0.03, cloth);
+    smear(g, 0.08, 1.2, 0.07, 6); smear(g, -0.14, 1.02, 0.05, 4);
+    // left arm supports the rifle's handguard
+    g = G('armL');
+    ball(g, -0.32, 1.35, 0.12, 0.1, vest); limb(g, [-0.34, 1.32], [-0.38, 1.1], 0.095, 0.085, cloth);
+    stroke(g, [[-0.43, 1.14], [-0.33, 1.12]], cloth, 1, 0.5);
+    limb(g, [-0.38, 1.1], [-0.15, 1.2], 0.078, 0.064, skin); stroke(g, [[-0.33, 1.13], [-0.2, 1.18]], skin, 1, 0.7);
+    ball(g, -0.12, 1.2, 0.062, 0.055, glove);
+    // right arm on the grip, rifle (sprite-only prop) drawn underneath it
+    const p = G('armR', true);
+    limb(p, [0.43, 0.84], [0.3, 0.94], 0.055, 0.05, 0x5a3418); limb(p, [0.3, 0.94], [0.02, 1.12], 0.05, 0.045, 0x3a3f46);
+    stroke(p, [[0.3, 0.98], [0.03, 1.15]], 0x9aa4b0, 1); limb(p, [0.08, 1.06], [0.14, 0.92], 0.03, 0.026, 0x2a2e34);
+    limb(p, [0.02, 1.12], [-0.24, 1.26], 0.034, 0.03, 0x4a5058); limb(p, [-0.24, 1.26], [-0.46, 1.36], 0.016, 0.016, 0x22252a);
+    for (let k = 0; k < 4; k++) dot(p, -0.05 - k * 0.05, 1.17 + k * 0.026, 0x0e0f11, 1, 2);
+    g = G('armR');
+    ball(g, 0.32, 1.35, 0.12, 0.1, vest); limb(g, [0.34, 1.32], [0.39, 1.08], 0.095, 0.085, cloth);
+    limb(g, [0.39, 1.08], [0.22, 0.97], 0.078, 0.064, skin); ball(g, 0.2, 0.97, 0.062, 0.055, glove);
+    smear(g, 0.36, 1.18, 0.04, 3);
+    g = G('head');
+    limb(g, [0, 1.44], [0, 1.53], 0.065, 0.065, skin);
+    ball(g, 0, 1.6, 0.112, 0.13, skin); ball(g, 0, 1.545, 0.1, 0.07, skin, 0.9);
+    ball(g, -0.115, 1.6, 0.02, 0.035, skin); ball(g, 0.115, 1.6, 0.02, 0.035, skin);
+    onto(g, () => { for (let k = 0; k < 60; k++) dot(g, (srand() - 0.5) * 0.18, 1.5 + srand() * 0.07, 0x2a1a10, 0.9); });
+    ball(g, 0, 1.7, 0.15, 0.115, vest); limb(g, [-0.15, 1.645], [0.15, 1.645], 0.024, 0.024, 0x3a4226);
+    ball(g, -0.05, 1.725, 0.036, 0.028, 0x3ab8cc, 1.3); ball(g, 0.05, 1.725, 0.036, 0.028, 0x3ab8cc, 1.3); stroke(g, [[-0.14, 1.72], [0.14, 1.72]], 0x1a1a14, 1);
+    ball(g, -0.045, 1.6, 0.026, 0.016, 0x2a1810); ball(g, 0.045, 1.6, 0.026, 0.016, 0x2a1810); dot(g, -0.045, 1.6, 0xff3a1a); dot(g, 0.045, 1.6, 0xff3a1a);
+    stroke(g, [[0, 1.595], [-0.012, 1.56]], skin, 1, 0.6); stroke(g, [[-0.04, 1.53], [0.04, 1.53]], 0x2a0a06, 1);
+    smear(g, 0.06, 1.62, 0.025, 3);
   },
-  gunner(n, x, y, z) {
-    if (n === 'head') { if (z > .06 && Math.abs(y - 1.66) < .045) return 0x40e0ff; return y > 1.7 ? 0x3a3f45 : 0x4a4f55; }
-    if (n.startsWith('arm')) return y < .92 ? 0x222222 : y > 1.28 ? 0x5a6068 : 0x24407a;
-    if (n.startsWith('leg')) return y < .13 ? 0x111111 : Math.abs(y - .47) < .05 && z > 0 ? 0x5a6068 : 0x1d2230;
-    if (Math.abs(y - .88) < .04) return 0x222222;
-    return z > .02 && y > 1.1 ? 0x8a8f96 : 0x24407a;
+  // mutant contestant: grey-green brute, open jaw, torn orange jumpsuit tied at the waist, claws
+  grunt(G) {
+    const skin = 0x76865a, suit = 0xc0561a, bone = 0xe2dac4;
+    for (const s of [-1, 1]) {
+      const g = G(s < 0 ? 'legL' : 'legR');
+      limb(g, [s * 0.13, 0.86], [s * 0.145, 0.48], 0.135, 0.1, suit); limb(g, [s * 0.145, 0.48], [s * 0.15, 0.17], 0.1, 0.08, suit);
+      onto(g, () => { ball(g, s * 0.16, 0.6, 0.05, 0.07, skin); ball(g, s * 0.12, 0.3, 0.04, 0.05, skin); });
+      stroke(g, [[s * 0.2, 0.72], [s * 0.14, 0.66]], suit, 1, 0.5); stroke(g, [[s * 0.1, 0.4], [s * 0.18, 0.36]], suit, 1, 0.5);
+      limb(g, [s * 0.15, 0.18], [s * 0.155, 0.07], 0.07, 0.07, skin); ball(g, s * 0.16, 0.045, 0.11, 0.05, skin);
+      for (let k = 0; k < 3; k++) dot(g, s * (0.1 + k * 0.05), 0.012, bone, 1, 2);
+      smear(g, s * 0.15, 0.25, 0.05, 4);
+    }
+    let g = G('torso');
+    slab(g, [[-0.2, 0.8], [0.2, 0.8], [0.19, 1.0], [0.28, 1.26], [0.32, 1.42], [0.09, 1.48], [-0.09, 1.48], [-0.32, 1.42], [-0.28, 1.26], [-0.19, 1.0]], skin);
+    ball(g, -0.1, 1.3, 0.12, 0.075, skin, 1.1); ball(g, 0.1, 1.3, 0.12, 0.075, skin, 1.1);
+    for (let r = 0; r < 3; r++) for (const s of [-1, 1]) ball(g, s * 0.045, 1.17 - r * 0.065, 0.042, 0.029, skin, 1.05);
+    dot(g, 0, 0.97, 0x2a3020, 1, 2);
+    ball(g, 0.18, 1.1, 0.055, 0.085, 0x4a0606); for (let k = 0; k < 4; k++) stroke(g, [[0.14, 1.05 + k * 0.035], [0.22, 1.06 + k * 0.035]], bone, 1);
+    stroke(g, [[-0.22, 1.36], [-0.05, 1.02]], 0x2a0a06, 1); for (let k = 0; k < 6; k++) { const t = k / 5, x = -0.22 + 0.17 * t, y = 1.36 - 0.34 * t; stroke(g, [[x - 0.02, y - 0.01], [x + 0.02, y + 0.01]], 0x2a1a10, 1); }
+    slab(g, [[-0.21, 0.8], [0.21, 0.8], [0.21, 0.93], [-0.21, 0.93]], suit); limb(g, [-0.2, 0.92], [0.04, 0.87], 0.035, 0.03, suit); limb(g, [0.04, 0.87], [0.1, 0.78], 0.03, 0.025, suit);
+    smear(g, -0.06, 1.24, 0.08, 7); smear(g, 0.12, 0.9, 0.05, 4);
+    for (const s of [-1, 1]) {
+      g = G(s < 0 ? 'armL' : 'armR');
+      ball(g, s * 0.33, 1.35, 0.125, 0.11, skin, 1.1); limb(g, [s * 0.35, 1.32], [s * 0.39, 1.08], 0.1, 0.085, skin);
+      limb(g, [s * 0.39, 1.08], [s * 0.4, 0.86], 0.085, 0.07, skin); ball(g, s * 0.4, 0.8, 0.075, 0.07, skin);
+      stroke(g, [[s * 0.37, 1.25], [s * 0.4, 1.12], [s * 0.38, 1.0]], 0x3a4a2a, 1);
+      for (let k = -1; k <= 1; k++) stroke(g, [[s * 0.4 + k * 0.03, 0.75], [s * 0.4 + k * 0.035, 0.68]], bone, 2);
+      smear(g, s * 0.4, 0.92, 0.07, 6);
+    }
+    g = G('head');
+    limb(g, [0, 1.44], [0, 1.53], 0.075, 0.075, skin);
+    ball(g, 0, 1.66, 0.13, 0.15, skin); ball(g, -0.125, 1.63, 0.025, 0.04, skin); ball(g, 0.125, 1.63, 0.025, 0.04, skin);
+    limb(g, [-0.09, 1.69], [0.09, 1.69], 0.028, 0.028, 0x5a6a42);
+    ball(g, -0.05, 1.655, 0.028, 0.02, 0xff3010, 1.4); ball(g, 0.05, 1.655, 0.028, 0.02, 0xff3010, 1.4); dot(g, -0.055, 1.66, 0xffe0a0); dot(g, 0.045, 1.66, 0xffe0a0);
+    dot(g, -0.012, 1.61, 0x1a2010, 1, 1); dot(g, 0.01, 1.61, 0x1a2010, 1, 1);
+    ball(g, 0, 1.55, 0.075, 0.045, 0x2a0404);
+    for (let k = -3; k <= 3; k++) { dot(g, k * 0.018, 1.58, k % 2 ? bone : 0xc8c0a0, 1, 1); dot(g, k * 0.018, 1.52, k % 2 ? 0xc8c0a0 : bone, 1, 1); }
+    stroke(g, [[-0.08, 1.78], [0.07, 1.76]], 0x2a1a10, 1); for (let k = 0; k < 5; k++) dot(g, -0.07 + k * 0.035, 1.775, 0xa0a4a8, 1, 1);
+    smear(g, 0.03, 1.5, 0.03, 3);
   },
-  boss(n, x, y, z) {
-    const ax = Math.abs(x);
-    if (n === 'head') { if (z > .08 && Math.abs(y - 1.665) < .035 && Math.abs(ax - .055) < .035) return 0x00ff40; if (z > .08 && y > 1.5 && y < 1.6 && ax < .1) return teeth(x); return y > 1.74 ? 0x2a1a10 : 0xd8a070; }
-    if (n.startsWith('arm')) return y < .92 ? 0xd8a070 : Math.abs(y - .95) < .03 ? 0xf0f0f0 : 0x6a1a7a;
-    if (n.startsWith('leg')) return y < .13 ? 0x111111 : 0x2a0a30;
-    if (Math.abs(y - .88) < .04) return 0xffc000;
-    if (z > 0 && ax < .08 && Math.abs(y - 1.38) < .04) return 0xff2060;
-    return z > 0 && ax < .07 ? 0xf0f0f0 : 0x6a1a7a;
+  // the host: purple tux, white shirt, bow tie, slicked hair, giant grin, microphone
+  boss(G) {
+    const suit = 0x5a1a6a, skin = 0xd8a070, shirt = 0xe8e0d0;
+    for (const s of [-1, 1]) {
+      const g = G(s < 0 ? 'legL' : 'legR');
+      limb(g, [s * 0.13, 0.86], [s * 0.14, 0.48], 0.13, 0.1, 0x3a1048); limb(g, [s * 0.14, 0.48], [s * 0.145, 0.15], 0.1, 0.08, 0x3a1048);
+      stroke(g, [[s * 0.235, 0.84], [s * 0.21, 0.18]], 0x8a40a0, 1);
+      limb(g, [s * 0.145, 0.15], [s * 0.15, 0.07], 0.085, 0.085, 0x101012); ball(g, s * 0.16, 0.05, 0.12, 0.055, 0x101012, 1.5);
+    }
+    let g = G('torso');
+    slab(g, [[-0.21, 0.8], [0.21, 0.8], [0.2, 1.0], [0.27, 1.27], [0.3, 1.42], [0.09, 1.48], [-0.09, 1.48], [-0.3, 1.42], [-0.27, 1.27], [-0.2, 1.0]], suit);
+    slab(g, [[-0.08, 0.92], [0.08, 0.92], [0.09, 1.44], [-0.09, 1.44]], shirt);
+    for (const s of [-1, 1]) slab(g, [[s * 0.08, 1.44], [s * 0.2, 1.4], [s * 0.08, 1.0]], 0x34083e);
+    for (let k = 0; k < 4; k++) dot(g, 0, 1.0 + k * 0.1, 0x222222, 1, 2);
+    slab(g, [[-0.21, 0.86], [0.21, 0.86], [0.21, 0.93], [-0.21, 0.93]], 0xd4a020);
+    slab(g, [[-0.08, 1.46], [0, 1.42], [0.08, 1.46], [0.08, 1.39], [0, 1.42], [-0.08, 1.39]], 0xe02040);
+    slab(g, [[0.12, 1.3], [0.19, 1.3], [0.19, 1.34], [0.12, 1.34]], 0xf0f0f0);
+    smear(g, -0.02, 1.15, 0.07, 6); smear(g, 0.15, 1.05, 0.05, 4);
+    for (const s of [-1, 1]) {
+      g = G(s < 0 ? 'armL' : 'armR', s > 0);
+      if (s > 0) { limb(g, [0.42, 0.86], [0.42, 1.04], 0.022, 0.02, 0x2a2a2e); ball(g, 0.42, 1.08, 0.045, 0.05, 0x9aa4b0, 1.3); } // microphone
+      g = G(s < 0 ? 'armL' : 'armR');
+      ball(g, s * 0.32, 1.36, 0.12, 0.1, suit); limb(g, [s * 0.34, 1.33], [s * 0.38, 1.08], 0.095, 0.085, suit);
+      limb(g, [s * 0.38, 1.08], [s * 0.4, 0.92], 0.085, 0.075, suit); limb(g, [s * 0.4, 0.92], [s * 0.405, 0.9], 0.08, 0.08, shirt);
+      ball(g, s * 0.41, 0.83, 0.07, 0.07, skin);
+    }
+    g = G('head');
+    limb(g, [0, 1.44], [0, 1.53], 0.07, 0.07, skin);
+    ball(g, 0, 1.65, 0.135, 0.155, skin); ball(g, -0.13, 1.63, 0.025, 0.04, skin); ball(g, 0.13, 1.63, 0.025, 0.04, skin);
+    ball(g, 0, 1.75, 0.14, 0.08, 0x1a1210, 1.4); stroke(g, [[-0.08, 1.79], [0.06, 1.8]], 0x6a5a50, 1);
+    ball(g, -0.05, 1.67, 0.03, 0.022, 0xf0f0e8); ball(g, 0.05, 1.67, 0.03, 0.022, 0xf0f0e8); dot(g, -0.05, 1.67, 0x00c040, 1, 2); dot(g, 0.05, 1.67, 0x00c040, 1, 2);
+    stroke(g, [[-0.08, 1.71], [-0.02, 1.7]], 0x1a1210, 2); stroke(g, [[0.02, 1.7], [0.08, 1.71]], 0x1a1210, 2);
+    ball(g, 0, 1.555, 0.1, 0.05, 0x3a0606); for (let k = -5; k <= 5; k++) { dot(g, k * 0.017, 1.575, 0xf4f0e0, 1, 1); dot(g, k * 0.017, 1.535, 0xe8e4d4, 1, 1); }
+    smear(g, -0.06, 1.6, 0.03, 3);
   },
 };
-// Per-type template, built once: voxel positions + shaded base colours. Interior (body-level) voxels are meat.
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function finish(cv) { // hard alpha, ordered dither + posterise (Doom palette feel), darkened rim, grain
+  const g = cv.getContext('2d'), im = g.getImageData(0, 0, SW, SH), d = im.data, a = new Uint8Array(SW * SH);
+  for (let q = 0; q < a.length; q++) a[q] = d[q * 4 + 3] > 100 ? 1 : 0;
+  for (let q = 0; q < a.length; q++) {
+    if (!a[q]) { d[q * 4 + 3] = 0; continue; }
+    const i = q % SW, j = (q / SW) | 0, edge = !a[q - 1] || !a[q + 1] || !a[q - SW] || !a[q + SW], t = (BAYER[(j & 3) * 4 + (i & 3)] / 16 - 0.5) * 14 + (srand() - 0.5) * 10;
+    for (let c = 0; c < 3; c++) { let v = d[q * 4 + c] + t; if (edge) v *= 0.55; d[q * 4 + c] = Math.round(v / 10) * 10; }
+    d[q * 4 + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+}
+const ENEMY_ART = {};
+function enemyArt(type) {
+  if (ENEMY_ART[type]) return ENEMY_ART[type];
+  seed = 1000 + type.length * 77; // deterministic art per type
+  const L = {}, mk = () => { const c = document.createElement('canvas'); c.width = SW; c.height = SH; return c; };
+  for (const [name] of PARTS) L[name] = { body: mk(), prop: mk() };
+  ART[type]((n, prop) => L[n][prop ? 'prop' : 'body'].getContext('2d'));
+  for (const n in L) { finish(L[n].body); finish(L[n].prop); L[n].data = L[n].body.getContext('2d').getImageData(0, 0, SW, SH).data; }
+  return (ENEMY_ART[type] = L);
+}
+// Bake a part's painted layer into voxels: every 6x6 px cell that is mostly painted becomes a column,
+// as deep as an elliptical cross-section of that row; the front/back voxels take the sprite's colour, the rest is meat.
 const TEMPLATES = {};
 function template(type) {
   if (TEMPLATES[type]) return TEMPLATES[type];
-  const N = Math.ceil(1.9 / VOX) + 2, parts = [];
-  for (const [name, pv, fn] of SHAPE) {
-    const loc = [], col = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    for (let i = -N; i < N; i++) for (let j = 0; j < N; j++) for (let k = -N; k < N; k++) {
-      const x = (i + .5) * VOX, y = (j + .5) * VOX, z = (k + .5) * VOX; if (!fn(x, y, z)) continue;
-      let empty = 0, up = false, down = false;
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) if ((a || b || c) && !anyIn(x + a * VOX, y + b * VOX, z + c * VOX)) { empty++; if (b === 1 && !a && !c) up = true; if (b === -1 && !a && !c) down = true; }
-      const surf = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, c]) => !anyIn(x + a * VOX, y + b * VOX, z + c * VOX));
-      if (surf) {
-        const hex = PAINT[type](name, x, y, z); _c.set(hex);
-        // fake AO: crevices darker, convex edges and top faces lighter, darker toward the feet
-        let sh = (0.72 + 0.34 * y / 1.85) * (empty <= 4 ? 0.75 : empty >= 11 ? 1.12 : 1) * (up ? 1.12 : 1) * (down ? 0.8 : 1);
-        if (GLOW.has(hex)) sh = Math.max(sh, 1.15); _c.multiplyScalar(sh);
-      } else _c.setRGB(0.42, 0.03, 0.04);
-      loc.push(x - pv[0], y - pv[1], z - pv[2]); col.push(_c.r, _c.g, _c.b, surf ? 1 : 0);
-      lo[0] = Math.min(lo[0], x); lo[1] = Math.min(lo[1], y); lo[2] = Math.min(lo[2], z); hi[0] = Math.max(hi[0], x); hi[1] = Math.max(hi[1], y); hi[2] = Math.max(hi[2], z);
+  const L = enemyArt(type), C = Math.round(VOX / SRES), tor = L.torso.data;
+  return (TEMPLATES[type] = PARTS.map(([name, pv]) => {
+    const d = L[name].data, loc = [], col = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let j0 = 0; j0 + C <= SH; j0 += C) {
+      let xmin = 1e9, xmax = -1;
+      for (let j = j0; j < j0 + C; j++) for (let i = 0; i < SW; i++) if (d[(j * SW + i) * 4 + 3]) { xmin = Math.min(xmin, i); xmax = Math.max(xmax, i); }
+      if (xmax < 0) continue;
+      const hx = (xmax - xmin + 1) * SRES / 2, xc = SX0 + (xmin + xmax + 1) / 2 * SRES;
+      for (let i0 = 0; i0 + C <= SW; i0 += C) {
+        let n = 0, over = 0, r = 0, gg = 0, b = 0;
+        for (let j = j0; j < j0 + C; j++) for (let i = i0; i < i0 + C; i++) { const q = (j * SW + i) * 4; if (!d[q + 3]) continue; n++; r += d[q]; gg += d[q + 1]; b += d[q + 2]; if (tor[q + 3]) over++; }
+        if (n < C * C * 0.4) continue;
+        const x = SX0 + (i0 + C / 2) * SRES, y = SY1 - (j0 + C / 2) * SRES, t = Math.min(1, Math.abs(x - xc) / hx);
+        const hd = Math.max(VOX * 0.5, Math.min(0.2, hx * 0.7) * Math.sqrt(1 - t * t)), zc = name.startsWith('arm') && over > n * 0.5 ? 0.13 : 0;
+        const cnt = Math.max(1, Math.round(2 * hd / VOX));
+        for (let k = 0; k < cnt; k++) {
+          const z = zc - hd + (k + 0.5) * (2 * hd / cnt), surf = k === 0 || k === cnt - 1;
+          if (surf) _c.setRGB(r / n / 255, gg / n / 255, b / n / 255, T.SRGBColorSpace); else _c.setRGB(0.42, 0.03, 0.04);
+          loc.push(x - pv[0], y - pv[1], z - pv[2]); col.push(_c.r, _c.g, _c.b, surf ? 1 : 0);
+          lo[0] = Math.min(lo[0], x); lo[1] = Math.min(lo[1], y); lo[2] = Math.min(lo[2], z); hi[0] = Math.max(hi[0], x); hi[1] = Math.max(hi[1], y); hi[2] = Math.max(hi[2], z);
+        }
+      }
     }
-    parts.push({ name, pivot: pv, loc: new Float32Array(loc), col, minHalf: Math.max(VOX, Math.min(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) });
-  }
-  return (TEMPLATES[type] = parts);
+    return { name, pivot: pv, loc: new Float32Array(loc), col, minHalf: Math.max(VOX, Math.min(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) };
+  }));
 }
-function makePart(tp) {
+function makePart(tp, sp) {
   const n = tp.loc.length / 3, im = new T.InstancedMesh(voxGeo, voxMat, n), pivot = new T.Group();
   pivot.position.fromArray(tp.pivot); pivot.add(im);
   for (let i = 0; i < n; i++) {
@@ -319,7 +466,7 @@ function makePart(tp) {
     im.setColorAt(i, _c.setRGB(tp.col[i * 4] * jit, tp.col[i * 4 + 1] * jit, tp.col[i * 4 + 2] * jit));
   }
   const part = { name: tp.name, im, pivot, loc: tp.loc, alive: new Uint8Array(n).fill(1), charred: new Uint8Array(n), count: n, total: n, attached: true, minHalf: tp.minHalf, joint: new T.Vector3().fromArray(tp.pivot), body: null };
-  im.userData.part = part; return part;
+  im.userData.part = part; attachSprite(part, tp, sp); return part;
 }
 // Remove every voxel of `part` within world radius r of p. Returns voxels removed. (Unit-checked in selfTest.)
 const _cv = new T.Vector3(); // carve scratch: callers may pass _v as p
@@ -341,6 +488,55 @@ function carve(part, p, r, dir, force, budget) {
   return removed;
 }
 
+// ---------- enemy sprites ----------
+// Each body part shows its painted layer on a plane; the invisible voxels underneath take the hits.
+// Wounds are punched into the part's sprite and severed parts fly off as spinning sprite chunks.
+const SPRITE_PARTS = {};
+function spriteParts(type) {
+  if (SPRITE_PARTS[type]) return SPRITE_PARTS[type];
+  const L = enemyArt(type);
+  return (SPRITE_PARTS[type] = PARTS.map(([name, , z]) => {
+    const full = document.createElement('canvas'); full.width = SW; full.height = SH; const fg = full.getContext('2d');
+    fg.drawImage(L[name].prop, 0, 0); fg.drawImage(L[name].body, 0, 0);
+    const d = fg.getImageData(0, 0, SW, SH).data; let i0 = SW, j0 = SH, i1 = -1, j1 = -1;
+    for (let q = 0; q < SW * SH; q++) if (d[q * 4 + 3]) { const i = q % SW, j = (q / SW) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+    const w = i1 - i0 + 1, h = j1 - j0 + 1, cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(full, -i0, -j0);
+    return { canvas: cv, w: w * SRES, h: h * SRES, cx: SX0 + (i0 + w / 2) * SRES, cy: SY1 - (j0 + h / 2) * SRES, z };
+  }));
+}
+function attachSprite(part, tp, sp) {
+  const cv = document.createElement('canvas'); cv.width = sp.canvas.width; cv.height = sp.canvas.height;
+  const g = cv.getContext('2d'); g.drawImage(sp.canvas, 0, 0);
+  const tex = new T.CanvasTexture(cv); tex.magFilter = tex.minFilter = T.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = T.SRGBColorSpace;
+  const pl = new T.Mesh(new T.PlaneGeometry(sp.w, sp.h), new T.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: T.DoubleSide }));
+  pl.position.set(sp.cx - tp.pivot[0], sp.cy - tp.pivot[1], sp.z - tp.pivot[2]); part.im.add(pl);
+  part.spr = { g, tex, w: sp.w, h: sp.h, cw: cv.width, ch: cv.height }; part.plane = pl;
+}
+function blob(g, x, y, r, col) { g.fillStyle = col; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, rr = r * (0.7 + Math.random() * 0.45); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); }
+// Punch a wound into a part's sprite where a hit landed: meat rim, blood drips, see-through core.
+function wound(part, p, r) {
+  const S = part.spr, pl = part.plane; if (!S || !pl.parent) return;
+  _cv.copy(p); pl.worldToLocal(_cv);
+  const x = (_cv.x / S.w + 0.5) * S.cw, y = (0.5 - _cv.y / S.h) * S.ch, rp = r / part.body.scale / SRES, g = S.g;
+  g.globalCompositeOperation = 'source-atop';
+  blob(g, x, y, rp * 1.35, '#4a0505'); blob(g, x, y, rp * 0.95, '#8a0c0c');
+  for (let k = 0; k < 4; k++) { g.fillStyle = Math.random() < 0.5 ? '#c84040' : '#e8d0b0'; g.fillRect(x + (Math.random() - 0.5) * rp * 1.6 | 0, y + (Math.random() - 0.5) * rp * 1.6 | 0, 1, 1); }
+  g.fillStyle = '#6a0606'; for (let k = 0; k < 2; k++) g.fillRect(x + (Math.random() - 0.5) * rp * 1.4 | 0, y | 0, 1, (rp * (1 + Math.random() * 2)) | 0);
+  g.globalCompositeOperation = 'destination-out'; blob(g, x, y, rp * 0.6, '#000');
+  g.globalCompositeOperation = 'source-over'; S.tex.needsUpdate = true;
+}
+function scorch(part) {
+  const S = part.spr; if (!S) return; const g = S.g;
+  g.globalCompositeOperation = 'source-atop'; blob(g, Math.random() * S.cw, Math.random() * S.ch, 3 + Math.random() * 5, 'rgba(12,8,6,0.55)');
+  g.globalCompositeOperation = 'source-over'; S.tex.needsUpdate = true;
+}
+// a severed part keeps its (wounded) sprite but turns into a camera-facing billboard so it reads from any angle
+function spriteToChunk(part) {
+  const pl = part.plane; if (!pl) return;
+  const s = new T.Sprite(new T.SpriteMaterial({ map: part.spr.tex, alphaTest: 0.5 }));
+  s.position.copy(pl.position); s.scale.set(part.spr.w, part.spr.h, 1); pl.parent.add(s); pl.parent.remove(pl); part.sprite = s;
+}
+
 // ---------- enemies, chunks ----------
 const enemies = [], chunks = [], shots = [], rockets = [], pickups = [];
 function spawnEnemy(type, x, z) {
@@ -348,7 +544,8 @@ function spawnEnemy(type, x, z) {
   root.position.set(x, 0, z); root.scale.setScalar(def.scale);
   const e = { type, def, root, parts, list: [], speed: def.speed[0] + Math.random() * (def.speed[1] - def.speed[0]), scale: def.scale,
     t: Math.random() * 6, cd: 1 + Math.random(), kb: new T.Vector3(), stumps: [], room: active, dead: false };
-  for (const tp of template(type)) { const p = makePart(tp); p.body = e; parts[p.name] = p; e.list.push(p); root.add(p.pivot); }
+  const sps = spriteParts(type);
+  template(type).forEach((tp, k) => { const p = makePart(tp, sps[k]); p.body = e; parts[p.name] = p; e.list.push(p); root.add(p.pivot); });
   scene.add(root); enemies.push(e); return e;
 }
 function detach(e, part, dir, force) {
@@ -358,11 +555,12 @@ function detach(e, part, dir, force) {
   _v.set(0, 0, 0); let k = 0; for (let i = 0; i < part.total; i++) if (part.alive[i]) { _v.x += part.loc[i * 3]; _v.y += part.loc[i * 3 + 1]; _v.z += part.loc[i * 3 + 2]; k++; }
   if (k) _v.divideScalar(k);
   scene.attach(pv); const wc = im.localToWorld(_v.clone()); im.position.sub(_v); pv.position.copy(wc);
+  spriteToChunk(part);
   if (!e.dead) e.stumps.push({ p: part.joint, t: 2.5 });
   const c = { body: { list: [part], scale: e.scale, chunk: true }, part, vel: new T.Vector3(dir.x * force * 0.5 + (Math.random() - .5) * 4, 3 + Math.random() * 5, dir.z * force * 0.5 + (Math.random() - .5) * 4),
     ang: new T.Vector3((Math.random() - .5) * 14, (Math.random() - .5) * 14, (Math.random() - .5) * 14), bleed: 2 + Math.random() * 2, rest: false };
   part.body = c.body; c.body.c = c; chunks.push(c);
-  if (chunks.length > 160) { const old = chunks.shift(); scene.remove(old.part.pivot); old.part.im.dispose(); }
+  if (chunks.length > 160) { const old = chunks.shift(); scene.remove(old.part.pivot); old.part.im.dispose(); old.part.spr.tex.dispose(); }
 }
 function killEnemy(e, dir, force, how) {
   e.dead = true; enemies.splice(enemies.indexOf(e), 1);
@@ -380,14 +578,14 @@ function checkEnemy(e, dir, force, boom) {
     const p = e.parts[n];
     if (p.attached && p.count < p.total * CFG.limbBreak) { detach(e, p, dir, force); if (n !== 'head') addScore(50, 'LIMB OFF!'); sfx.splat(); }
   }
-  const t = e.parts.torso;
-  if (!e.parts.head.attached) return killEnemy(e, dir, force, 'head');
-  if (t.count < t.total * CFG.torsoBreak || (!e.parts.legL.attached && !e.parts.legR.attached)) killEnemy(e, dir, force, boom ? 'boom' : 'body');
+  const t = e.parts.torso, h = e.parts.head, L = CFG.lethal;
+  if (!h.attached || h.count < h.total * (1 - L.head)) return killEnemy(e, dir, force, 'head');
+  if (t.count < t.total * (1 - L.torso) || (e.dmg || 0) >= e.def.hp || (!e.parts.legL.attached && !e.parts.legR.attached)) killEnemy(e, dir, force, boom ? 'boom' : 'body');
 }
 // Damage one body at p. Returns voxels removed.
 function damageBody(body, p, r, dir, force, boom) {
   const budget = { n: boom ? 70 : 24 }; let removed = 0;
-  for (const part of body.list.slice()) removed += carve(part, p, r, dir, force, budget);
+  for (const part of body.list.slice()) { const n = carve(part, p, r, dir, force, budget); if (n && !body.c) { wound(part, p, r); body.dmg = (body.dmg || 0) + n * CFG.dmgWeight[part.name.replace(/[LR]$/, '')]; } removed += n; }
   if (!removed) return 0;
   blood(p, dir, Math.min(40, 6 + removed * 2), boom ? 9 : 6);
   if (body.c) { if (body.c.part.count < 3) { scene.remove(body.c.part.pivot); chunks.splice(chunks.indexOf(body.c), 1); } else body.c.rest = false; }
@@ -516,7 +714,7 @@ function collide(p, rad, list) {
 // Guns point straight ahead, seen from just behind and right of the eye (like Duke 3D's viewmodels).
 const SPR = { W: 320, H: 180, f: 230, cx: 160, cy: 18 };
 const RAMP = {
-  metal: ['#08090b', '#121418', '#1d2026', '#2a2e36', '#3a3f49', '#4e545f', '#666d79', '#828a96', '#a3aab5', '#c8cdd5', '#eef1f5'],
+  metal: ['#040506', '#090b0e', '#0f1216', '#161a20', '#1e232b', '#282e38', '#343c48', '#46505e', '#5e6a7c', '#8592a6', '#c4d0e0', '#f4f8ff'],
   dark: ['#050506', '#0c0d0f', '#141619', '#1d2024', '#272b30', '#33383e', '#424850', '#5a616b'],
   wood: ['#170a04', '#2b1408', '#43200d', '#5c2d13', '#773d1a', '#925024', '#ab6633', '#c47f45'],
   skin: ['#2a140c', '#4a2616', '#6e3c22', '#94573a', '#b87656', '#d69a78', '#ecc0a0'],
@@ -567,7 +765,6 @@ function disc(F, c, nrm, r, col, k = 10) {
 const backRect = (F, z, x0, y0, x1, y1, col) => F.push({ pts: [V(x0, y0, z), V(x1, y0, z), V(x1, y1, z), V(x0, y1, z)], n: V(0, 0, -1), flat: col, edge: false, bias: -0.08 });
 // fist seen from behind on a grip: knuckle block, thumb up the left side, wrist and sleeve off the bottom
 function fist(F, x, y, z, w = 0.26) {
-  cyl(F, [x + 0.06, y - 0.55, z - 0.42], [x + 0.01, y - 0.12, z - 0.06], 0.15, 0.13, 12, 'sleeve');
   cyl(F, [x + 0.02, y - 0.2, z - 0.12], [x, y - 0.06, z], 0.1, 0.1, 10, 'skin');
   prism(F, x, y, z - 0.08, z + 0.16, w, 0.2, 0.08, 'skin');
   for (let k = 0; k < 4; k++) disc(F, [x - w / 2 + 0.04 + k * (w - 0.08) / 3, y + 0.04, z - 0.08], [0, 0.4, -1], 0.02, '#d69a78', 6);
@@ -614,7 +811,7 @@ function renderSprite(build, st = {}, M = null, flashes = false) {
     g.beginPath(); s.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
     if (f.flat) { g.fillStyle = f.flat; g.fill(); continue; }
     const R = RAMP[f.ramp], H = LIGHT.clone().add(f.cen.clone().negate().normalize()).normalize();
-    const sh = 0.08 + 0.72 * Math.max(0, f.n.dot(LIGHT)) + (SHINY.has(f.ramp) ? 0.75 : 0.2) * Math.pow(Math.max(0, f.n.dot(H)), 28);
+    const sh = 0.08 + 0.72 * Math.max(0, f.n.dot(LIGHT)) + (SHINY.has(f.ramp) ? 1.0 : 0.2) * Math.pow(Math.max(0, f.n.dot(H)), 40);
     const idx = Math.round(Math.min(1, sh) * (R.length - 1)), C = (k) => R[Math.max(0, Math.min(R.length - 1, idx + k))];
     if (f.grad) { let y0 = 1e9, y1 = -1e9; for (const [, y] of s) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
       const gr = g.createLinearGradient(0, y0, 0, y1 + 0.01); for (const [t, k] of [[0, 1], [0.2, 1], [0.2, 0], [0.65, 0], [0.65, -1], [1, -1]]) gr.addColorStop(t, C(k)); g.fillStyle = gr; }
@@ -628,7 +825,6 @@ function renderSprite(build, st = {}, M = null, flashes = false) {
 }
 function buildSaw(F, st) {
   const X = 0.3, Y = -0.4;
-  cyl(F, [X - 0.7, Y - 0.5, 1.0], [X - 0.18, Y + 0.2, 1.5], 0.1, 0.09, 12, 'sleeve');
   const BY = Y + 0.02, BX = X - 0.04; // guide bar angles in toward the crosshair so its side face shows
   const G = []; G.fl = [];
   box(G, [BX, BY, 2.55], [0.035, 0.22, 1.7], 'metal');
@@ -675,7 +871,6 @@ function buildSMG(F) {
 }
 function buildSG(F) {
   const X = 0.2, Y = -0.34;
-  cyl(F, [X - 0.6, Y - 0.6, 1.3], [X - 0.08, Y - 0.24, 2.2], 0.16, 0.13, 12, 'sleeve');
   for (const dx of [-0.1, 0.1]) cyl(F, [X + dx, Y + 0.05, 1.55], [X + dx, Y + 0.07, 3.8], 0.095, 0.09, 16, 'metal');
   box(F, [X, Y + 0.14, 2.7], [0.05, 0.035, 2.2], 'dark'); cyl(F, [X, Y + 0.17, 3.74], [X, Y + 0.17, 3.78], 0.022, 0.022, 6, 'brass');
   prism(F, X, Y - 0.13, 1.7, 2.95, 0.3, 0.13, 0.05, 'wood', { tex: 'wood' });
@@ -684,7 +879,7 @@ function buildSG(F) {
   for (const [x0, y0, x1, y1] of [[-0.16, 0.08, -0.04, 0.095], [0.04, 0.08, 0.16, 0.095], [-0.17, -0.1, -0.05, -0.085], [0.05, -0.1, 0.17, -0.085]]) backRect(F, 1.018, X + x0, Y + y0, X + x1, Y + y1, '#c89a24');
   box(F, [X, Y + 0.16, 1.12], [0.06, 0.04, 0.16], 'metal');
   cyl(F, [X - 0.22, Y - 0.06, 1.56], [X + 0.22, Y - 0.06, 1.56], 0.035, 0.035, 8, 'brass');
-  prism(F, X + 0.02, Y - 0.15, 0.62, 1.02, 0.27, 0.22, 0.07, 'wood', { tex: 'wood' });
+  prism(F, X + 0.02, Y - 0.2, 0.62, 1.02, 0.27, 0.3, 0.07, 'wood', { tex: 'wood' }); // stock runs off the bottom edge
   box(F, [X, Y - 0.17, 1.45], [0.04, 0.12, 0.03], 'dark');
   prism(F, X, Y - 0.24, 2.18, 2.6, 0.36, 0.1, 0.045, 'skin');
   for (let k = 0; k < 4; k++) cyl(F, [X + 0.17, Y - 0.26, 2.23 + k * 0.1], [X + 0.17, Y - 0.1, 2.23 + k * 0.1], 0.035, 0.03, 8, 'skin');
@@ -692,8 +887,7 @@ function buildSG(F) {
   F.fl.push([V(X - 0.1, Y + 0.07, 3.85), 0.36], [V(X + 0.1, Y + 0.07, 3.85), 0.36]);
 }
 function buildMolotov(F, st) {
-  const X = 0.38, Y = -0.48;
-  cyl(F, [X + 0.12, Y - 0.6, 0.95], [X + 0.03, Y - 0.16, 1.3], 0.15, 0.13, 12, 'sleeve');
+  const X = 0.38, Y = -0.66;
   if (st.empty) { prism(F, X, Y - 0.05, 1.2, 1.42, 0.26, 0.22, 0.09, 'skin'); for (let k = 0; k < 4; k++) cyl(F, [X - 0.1 + k * 0.065, Y + 0.05, 1.3], [X - 0.12 + k * 0.07, Y + 0.18, 1.38], 0.03, 0.026, 8, 'skin'); return; }
   cyl(F, [X, Y - 0.22, 1.42], [X, Y + 0.1, 1.42], 0.1, 0.1, 16, 'amber');
   cyl(F, [X, Y + 0.1, 1.42], [X, Y + 0.18, 1.42], 0.1, 0.04, 16, 'amber');
@@ -736,7 +930,7 @@ const SPRITES = [
 ];
 const gunc = document.getElementById('gunc'), gctx = gunc.getContext('2d');
 let gunKey = '';
-function sizeGun() { const k = Math.max(1, Math.round((innerHeight - 76) * 0.58 / SPR.H)); gunc.style.width = SPR.W * k + 'px'; gunc.style.height = SPR.H * k + 'px'; }
+function sizeGun() { const k = Math.max(1, Math.round((innerHeight - 76) * 0.36 / SPR.H)); gunc.style.width = SPR.W * k + 'px'; gunc.style.height = SPR.H * k + 'px'; }
 addEventListener('resize', sizeGun); sizeGun();
 function drawGun() {
   const w = CFG.weapons[player.w], S = SPRITES[player.w], t = performance.now(), sawing = w.melee && firing && !player.dead;
@@ -773,6 +967,7 @@ function smash(b) {
 }
 // Set an enemy's voxels alight: first pass chars a voxel black, second burns it away as ash.
 function char(e, n) {
+  const sp = e.list[Math.random() * e.list.length | 0]; if (sp) scorch(sp);
   for (let k = 0; k < n; k++) {
     const p = e.list[Math.random() * e.list.length | 0]; if (!p) return;
     const i = Math.random() * p.total | 0; if (!p.alive[i]) continue;
@@ -859,7 +1054,7 @@ function updateEnemies(dt) {
     e.t += dt * spd * 2.2;
     const sw = Math.sin(e.t) * 0.7 * (mv ? 1 : 0.2), P = e.parts;
     if (P.legL.attached) P.legL.pivot.rotation.x = sw; if (P.legR.attached) P.legR.pivot.rotation.x = -sw;
-    if (e.type === 'gunner') { if (P.armL.attached) P.armL.pivot.rotation.x = -1.4; if (P.armR.attached) P.armR.pivot.rotation.x = -1.5; }
+    if (e.type === 'gunner') { if (P.armL.attached) P.armL.pivot.rotation.x = 0; if (P.armR.attached) P.armR.pivot.rotation.x = 0; } // rifle held across the body
     else { const atk = e.cd < 0.25 && dist < reach * 1.5 ? -2.2 : 0; if (P.armL.attached) P.armL.pivot.rotation.x = -sw + atk; if (P.armR.attached) P.armR.pivot.rotation.x = sw + atk; }
     if (legs < 2) r.position.y = 0; // crawl: no bob
     // attacks
@@ -902,9 +1097,10 @@ function updateProjectiles(dt) {
     const pv = c.part.pivot, fl = c.part.minHalf * c.body.scale;
     c.vel.y -= 22 * dt; pv.position.addScaledVector(c.vel, dt);
     pv.rotation.x += c.ang.x * dt; pv.rotation.y += c.ang.y * dt; pv.rotation.z += c.ang.z * dt;
+    if (c.part.sprite) c.part.sprite.material.rotation += c.ang.z * dt;
     roomClamp(pv.position, c.vel, 0.3, null);
     if (pv.position.y < fl) { pv.position.y = fl; c.vel.y = Math.abs(c.vel.y) > 2 ? -c.vel.y * 0.3 : 0; c.vel.x *= 0.6; c.vel.z *= 0.6; c.ang.multiplyScalar(0.55);
-      if (c.vel.lengthSq() < 0.05) { c.rest = true; splat(pv.position.x, 0, pv.position.z, 0, 0, 0.6 + Math.random() * 0.6); } }
+      if (c.vel.lengthSq() < 0.05) { c.rest = true; if (c.part.sprite && c.part.spr.h > c.part.spr.w) c.part.sprite.material.rotation = Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1); splat(pv.position.x, 0, pv.position.z, 0, 0, 0.6 + Math.random() * 0.6); } }
   }
 }
 
