@@ -28,7 +28,11 @@ canvas{display:block;image-rendering:pixelated}
 #ov p{font-size:24px;margin:6px 0;max-width:720px;line-height:1.3}
 #ov .warn{color:var(--amber);border:2px solid var(--amber);padding:6px 12px}
 #ov button{margin-top:22px;font-family:'Press Start 2P',monospace;font-size:18px;background:var(--red);color:#000;border:4px solid #000;box-shadow:6px 6px 0 #400;padding:14px 22px;cursor:pointer;min-height:48px}
-#ov button:focus-visible{outline:3px solid #fff;outline-offset:4px}
+#ov button:focus-visible,.opts select:focus-visible,.opts input:focus-visible{outline:3px solid #fff;outline-offset:4px}
+#ov button.sec{background:#2c221d;color:var(--bone);border-color:var(--edge);margin-left:12px}
+.opts{display:grid;grid-template-columns:auto minmax(160px,260px);gap:14px 20px;align-items:center;text-align:left;font-size:24px;margin-top:12px}
+.opts select,.opts input[type=range]{font:inherit;font-size:22px;min-height:44px;background:#1c1512;color:var(--bone);border:2px solid var(--edge);padding:0 8px;accent-color:var(--red)}
+.opts input[type=checkbox]{width:28px;height:28px;accent-color:var(--red);justify-self:start}
 kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:0 6px}
 @media (max-width:640px){.val{font-size:14px}.lab{font-size:14px}#msg{font-size:18px}}
 </style>
@@ -51,7 +55,7 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
   <p class="warn">18+ — EXTREME GRAPHIC VIOLENCE AND GORE</p>
   <p>Tonight's contestant: <b>YOU</b>. Nine sets. Doors lock. Waves pour in. Leave nothing intact.</p>
   <p><kbd>WASD</kbd> move · <kbd>MOUSE</kbd> aim · <kbd>CLICK</kbd> fire · <kbd>1</kbd>–<kbd>5</kbd>/<kbd>WHEEL</kbd> weapons · <kbd>ESC</kbd> pause</p>
-  <button id="go">GO LIVE</button>
+  <div><button id="go">GO LIVE</button><button id="optb" class="sec">OPTIONS</button></div>
 </div>
 <script src="vendor/three.min.js"></script>
 <script>
@@ -61,7 +65,7 @@ const RM = matchMedia('(prefers-reduced-motion: reduce)').matches; // disables s
 
 // ---------- tuning (data-driven) ----------
 const CFG = {
-  vox: 0.075, room: 28, gap: 40, wallH: 6, doorW: 6, grid: 3, pixel: 1/3,
+  vox: 0.075, room: 28, gap: 40, wallH: 6, doorW: 6, grid: 3,
   player: { speed: 8.5, accel: 70, hp: 100, radius: 0.4, eye: 1.6 },
   weapons: [
     { name: 'RIPPER', melee: true, rate: 0.06, range: 2.4, pellets: 1, spread: 0.04, radius: 0.24, force: 4, ammo: Infinity, shake: 0.05, kick: 0.01, sfx: 'saw' },
@@ -82,6 +86,13 @@ const CFG = {
   drops: { chance: 0.18, health: 25 },
   fire: { playerDps: 22, afterburn: 2.5, burnKill: 2.2 }, // burnKill: seconds alight before an enemy dies
 };
+// ---------- player options (saved in this browser) ----------
+const DIFF = { easy: { dmg: 0.5, count: 0.7, speed: 0.9 }, normal: { dmg: 1, count: 1, speed: 1 }, hard: { dmg: 1.5, count: 1.3, speed: 1.1 }, nightmare: { dmg: 2, count: 1.6, speed: 1.25 } };
+const GORE_K = { off: 0, low: 0.35, normal: 1, extreme: 2 }, GORE = () => Math.min(1, GORE_K[OPT.gore]);
+const PIXEL = { chunky: 1 / 3, medium: 1 / 2, sharp: 1 };
+const OPT = { difficulty: 'normal', volume: 70, gore: 'normal', pixel: 'chunky', shake: true };
+try { const o = JSON.parse(localStorage.getItem('killshow-options') || '{}'); for (const k in OPT) if (k in o && typeof o[k] === typeof OPT[k]) OPT[k] = o[k]; } catch (e) {}
+if (!DIFF[OPT.difficulty]) OPT.difficulty = 'normal'; if (!(OPT.gore in GORE_K)) OPT.gore = 'normal'; if (!PIXEL[OPT.pixel]) OPT.pixel = 'chunky';
 const VOX = CFG.vox, HALF = CFG.room / 2;
 
 // ---------- renderer / scene ----------
@@ -94,7 +105,7 @@ scene.fog = new T.Fog(0x070303, 12, 48);
 const camera = new T.PerspectiveCamera(75, 1, 0.05, 120);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-function resize() { renderer.setPixelRatio(CFG.pixel); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { renderer.setPixelRatio(PIXEL[OPT.pixel]); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 scene.add(new T.AmbientLight(0x6a5a5a, 0.55));
 scene.add(new T.HemisphereLight(0x553333, 0x110505, 0.5));
@@ -191,6 +202,7 @@ const FLAMES = makePool(2000, new T.BoxGeometry(1, 1, 1), new T.MeshBasicMateria
 FLAMES.shrink = true;
 const SPLATS = makePool(1400, new T.PlaneGeometry(1, 1), new T.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, transparent: true, opacity: 0.92 }));
 function emit(P, x, y, z, vx, vy, vz, size, col, life) {
+  if (P === DROPS && life > 0 && Math.random() >= GORE()) return -1; // blood thinned (or off) by the gore option
   const i = P.i; P.i = (P.i + 1) % P.n;
   P.p[i * 3] = x; P.p[i * 3 + 1] = y; P.p[i * 3 + 2] = z; P.v[i * 3] = vx; P.v[i * 3 + 1] = vy; P.v[i * 3 + 2] = vz;
   P.s[i] = size; P.life[i] = life; P.live[i] = 1; P.r[i * 4] = Math.random() * 6; P.r[i * 4 + 1] = Math.random() * 6; P.r[i * 4 + 2] = (Math.random() - .5) * 20; P.r[i * 4 + 3] = (Math.random() - .5) * 20;
@@ -198,6 +210,7 @@ function emit(P, x, y, z, vx, vy, vz, size, col, life) {
 }
 let splatY = 0;
 function splat(x, y, z, nx, nz, size) {
+  if (Math.random() >= GORE()) return;
   const i = SPLATS.i; SPLATS.i = (SPLATS.i + 1) % SPLATS.n; splatY = (splatY + 1) % 50;
   if (nx || nz) { _q.setFromEuler(_e.set(0, Math.atan2(nx, nz), Math.random() * 6)); _v.set(x + nx * 0.02, y, z + nz * 0.02); }
   else { _q.setFromEuler(_e.set(-Math.PI / 2, 0, Math.random() * 6)); _v.set(x, 0.015 + splatY * 0.0003, z); }
@@ -205,6 +218,7 @@ function splat(x, y, z, nx, nz, size) {
   SPLATS.im.setColorAt(i, _c.setRGB(0.25 + Math.random() * 0.25, 0, 0.01)); SPLATS.im.instanceMatrix.needsUpdate = SPLATS.im.instanceColor.needsUpdate = true;
 }
 function blood(p, dir, n, spd = 6) {
+  n = Math.round(n * Math.max(1, GORE_K[OPT.gore]));
   for (let k = 0; k < n; k++) {
     const s = spd * (0.3 + Math.random());
     emit(DROPS, p.x, p.y, p.z, dir.x * s + (Math.random() - .5) * 5, dir.y * s + Math.random() * 4, dir.z * s + (Math.random() - .5) * 5,
@@ -519,9 +533,11 @@ function wound(part, p, r) {
   _cv.copy(p); pl.worldToLocal(_cv);
   const x = (_cv.x / S.w + 0.5) * S.cw, y = (0.5 - _cv.y / S.h) * S.ch, rp = r / part.body.scale / SRES, g = S.g;
   g.globalCompositeOperation = 'source-atop';
+  if (GORE()) {
   blob(g, x, y, rp * 1.35, '#4a0505'); blob(g, x, y, rp * 0.95, '#8a0c0c');
   for (let k = 0; k < 4; k++) { g.fillStyle = Math.random() < 0.5 ? '#c84040' : '#e8d0b0'; g.fillRect(x + (Math.random() - 0.5) * rp * 1.6 | 0, y + (Math.random() - 0.5) * rp * 1.6 | 0, 1, 1); }
   g.fillStyle = '#6a0606'; for (let k = 0; k < 2; k++) g.fillRect(x + (Math.random() - 0.5) * rp * 1.4 | 0, y | 0, 1, (rp * (1 + Math.random() * 2)) | 0);
+  }
   g.globalCompositeOperation = 'destination-out'; blob(g, x, y, rp * 0.6, '#000');
   g.globalCompositeOperation = 'source-over'; S.tex.needsUpdate = true;
 }
@@ -542,7 +558,7 @@ const enemies = [], chunks = [], shots = [], rockets = [], pickups = [];
 function spawnEnemy(type, x, z) {
   const def = CFG.enemy[type], root = new T.Group(), parts = {};
   root.position.set(x, 0, z); root.scale.setScalar(def.scale);
-  const e = { type, def, root, parts, list: [], speed: def.speed[0] + Math.random() * (def.speed[1] - def.speed[0]), scale: def.scale,
+  const e = { type, def, root, parts, list: [], speed: (def.speed[0] + Math.random() * (def.speed[1] - def.speed[0])) * DIFF[OPT.difficulty].speed, scale: def.scale,
     t: Math.random() * 6, cd: 1 + Math.random(), kb: new T.Vector3(), stumps: [], room: active, dead: false };
   const sps = spriteParts(type);
   template(type).forEach((tp, k) => { const p = makePart(tp, sps[k]); p.body = e; parts[p.name] = p; e.list.push(p); root.add(p.pivot); });
@@ -584,7 +600,7 @@ function checkEnemy(e, dir, force, boom) {
 }
 // Damage one body at p. Returns voxels removed.
 function damageBody(body, p, r, dir, force, boom) {
-  const budget = { n: boom ? 70 : 24 }; let removed = 0;
+  const budget = { n: (boom ? 70 : 24) * GORE_K[OPT.gore] }; let removed = 0;
   for (const part of body.list.slice()) { const n = carve(part, p, r, dir, force, budget); if (n && !body.c) { wound(part, p, r); body.dmg = (body.dmg || 0) + n * CFG.dmgWeight[part.name.replace(/[LR]$/, '')]; } removed += n; }
   if (!removed) return 0;
   blood(p, dir, Math.min(40, 6 + removed * 2), boom ? 9 : 6);
@@ -671,7 +687,7 @@ function startRoom(r) {
   announce(clearedN === CFG.grid * CFG.grid - 1 ? 'FINAL SET — MEET THE MASCOT!' : `SET ${clearedN + 1}: FIGHT!`);
 }
 function startWave(r) {
-  r.wave++; const n = 6 + clearedN * 2 + r.wave * 3, gf = 0.18 + clearedN * 0.035;
+  r.wave++; const n = Math.round((6 + clearedN * 2 + r.wave * 3) * DIFF[OPT.difficulty].count), gf = 0.18 + clearedN * 0.035;
   for (let i = 0; i < n; i++) r.q.push(Math.random() < gf ? 'gunner' : 'grunt');
   if (clearedN === CFG.grid * CFG.grid - 1 && r.wave === r.waves) r.q.splice(3, 0, 'boss');
   announce(`WAVE ${r.wave}/${r.waves}`);
@@ -1009,7 +1025,7 @@ function updateFires(dt) {
 
 // ---------- update ----------
 function hurt(d) {
-  if (player.dead) return; player.hp -= d; dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15);
+  if (player.dead) return; d *= DIFF[OPT.difficulty].dmg; player.hp -= d; dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15);
   if (player.hp <= 0) { player.hp = 0; player.dead = true; setTimeout(() => endGame(false), 1200); }
 }
 function updatePlayer(dt) {
@@ -1021,7 +1037,7 @@ function updatePlayer(dt) {
   const spd = player.vel.length(); bob += spd * dt * 1.6;
   player.cd -= dt; if (firing && player.cd <= 0 && !player.dead) fire();
   pitchKick *= Math.exp(-dt * 12);
-  const sh = RM ? 0 : shake; shake = Math.max(0, shake - dt * 1.8);
+  const sh = RM || !OPT.shake ? 0 : shake; shake = Math.max(0, shake - dt * 1.8);
   camera.position.set(player.pos.x + (Math.random() - .5) * sh * 0.4, (player.dead ? 0.4 : w.eye) + Math.sin(bob * 2) * 0.05 * Math.min(1, spd / 5) + (Math.random() - .5) * sh * 0.4, player.pos.z + (Math.random() - .5) * sh * 0.4);
   camera.rotation.set(player.pitch + pitchKick, player.yaw, player.dead ? 0.5 : 0);
   gun.position.z += (-0.55 - gun.position.z) * Math.min(1, dt * 14);
@@ -1134,7 +1150,7 @@ function endGame(win) {
 let AC = null, NB = null, master = null;
 function initAudio() {
   if (AC) return AC.resume();
-  AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = 0.45; master.connect(AC.destination);
+  AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = OPT.volume / 100 * 0.7; master.connect(AC.destination);
   NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 }
 function noise(dur, type, f0, f1, g) {
@@ -1176,10 +1192,37 @@ addEventListener('wheel', (e) => { if (state !== 'play') return; const n = CFG.w
 let hadLock = false;
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement === cv) { hadLock = true; return; }
-  if (state === 'play' && hadLock) { state = 'pause'; firing = false; ov.innerHTML = '<h1>PAUSED</h1><p>We\'ll be right back after these messages.</p><button id="go">RESUME</button>'; ov.style.display = 'flex'; $('go').onclick = go; $('go').focus(); }
+  if (state === 'play' && hadLock) { state = 'pause'; firing = false; ov.style.display = 'flex'; showPause(); }
 });
 function go() { initAudio(); ov.style.display = 'none'; state = 'play'; try { const r = cv.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (e) {} }
-$('go').onclick = go; $('go').focus();
+// ---------- menus & options ----------
+const TITLE_HTML = ov.innerHTML;
+function showTitle() { ov.innerHTML = TITLE_HTML; bindMenu(); }
+function showPause() { ov.innerHTML = '<h1>PAUSED</h1><p>We\'ll be right back after these messages.</p><div><button id="go">RESUME</button><button id="optb" class="sec">OPTIONS</button></div>'; bindMenu(); }
+function bindMenu() { $('go').onclick = go; $('optb').onclick = showOptions; $('go').focus(); }
+const sel = (name, label, opts) => `<label for="o-${name}">${label}</label><select id="o-${name}" name="${name}">${opts.map(([v, t]) => `<option value="${v}"${OPT[name] === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+function showOptions() {
+  const back = state === 'pause' ? showPause : showTitle;
+  ov.innerHTML = `<h1>OPTIONS</h1><form class="opts" id="opts">
+    ${sel('difficulty', 'Difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['nightmare', 'Nightmare']])}
+    <label for="o-volume">Sound volume</label><input id="o-volume" type="range" name="volume" min="0" max="100" step="5" value="${OPT.volume}" aria-valuetext="${OPT.volume}%">
+    ${sel('gore', 'Gore', [['off', 'Off (no blood)'], ['low', 'Low'], ['normal', 'Normal'], ['extreme', 'Extreme']])}
+    ${sel('pixel', 'Graphics: pixel size', [['chunky', 'Chunky (retro)'], ['medium', 'Medium'], ['sharp', 'Sharp (slowest)']])}
+    <label for="o-shake">Screen shake</label><input id="o-shake" type="checkbox" name="shake"${OPT.shake ? ' checked' : ''}>
+  </form><div><button id="back">BACK</button></div>`;
+  const f = $('opts');
+  f.oninput = (ev) => {
+    const t = ev.target; OPT[t.name] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value;
+    if (t.type === 'range') { t.setAttribute('aria-valuetext', t.value + '%'); initAudio(); sfx.pick(); }
+    applyOpts();
+  };
+  $('back').onclick = back; $('o-difficulty').focus();
+}
+function applyOpts() {
+  try { localStorage.setItem('killshow-options', JSON.stringify(OPT)); } catch (e) {}
+  resize(); if (master) master.gain.value = OPT.volume / 100 * 0.7;
+}
+bindMenu();
 
 // ---------- loop ----------
 const clock = new T.Clock();
