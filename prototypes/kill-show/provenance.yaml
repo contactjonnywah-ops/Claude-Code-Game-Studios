@@ -3,5 +3,17 @@ vendor/three.min.js:
   license: MIT
 assets/enemies.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project (original characters); downscaled to 88x156 and palette-reduced
-  contents: grunt, gunner, crawler front sprites as PNG data URIs
+  contents: grunt, gunner, crawler, bloater, riot, boss front sprites as PNG data URIs
+  license: generated for this project under the user's ElevenLabs account terms
+assets/weapons.js:
+  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; background removed, fitted to the 320x180 viewmodel canvas and palette-reduced
+  contents: chainsaw, SMG, shotgun, molotov, rocket launcher first-person sprites as PNG data URIs
+  license: generated for this project under the user's ElevenLabs account terms
+assets/textures.js:
+  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; made tileable (offset cross-fade), downscaled and palette-reduced
+  contents: wall, floor, ceiling textures as PNG data URIs
+  license: generated for this project under the user's ElevenLabs account terms
+assets/ui.js:
+  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; cropped, downscaled and palette-reduced
+  contents: status bar panel, title key art, contestant face portrait as data URIs (the title logo is styled text, not an image)
   license: generated for this project under the user's ElevenLabs account terms

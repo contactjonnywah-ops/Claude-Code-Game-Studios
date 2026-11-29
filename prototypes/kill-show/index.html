@@ -6,24 +6,30 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KILL SHOW LIVE</title>
 <style>
-:root{--red:#ff3b1f;--amber:#ffb000;--bone:#f2e6d8;--dim:#c9b8a6;--panel:#1c1512;--edge:#5a463a;}
+:root{--hud-h:104px;--red:#ff3b1f;--amber:#ffb000;--bone:#f2e6d8;--dim:#c9b8a6;--panel:#1c1512;--edge:#5a463a;}
 html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--bone);font-family:'VT323',ui-monospace,monospace}
 canvas{display:block;image-rendering:pixelated}
-#hud{position:fixed;left:0;right:0;bottom:0;height:76px;display:flex;background:linear-gradient(#2c221d,#110c0a);border-top:3px solid var(--edge);pointer-events:none;z-index:10}
-.cell{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:2px solid #000;box-shadow:inset 0 0 0 1px #3d3029;min-width:0}
-.lab{font-size:18px;letter-spacing:3px;color:var(--dim)}
-.val{font-family:'Press Start 2P',ui-monospace,monospace;font-size:22px;color:var(--red);text-shadow:3px 3px 0 #000;white-space:nowrap;font-variant-numeric:tabular-nums}
-.val.small{font-size:14px;color:var(--amber)}
-#gunc{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);image-rendering:pixelated;pointer-events:none;z-index:6}
+#hud{position:fixed;left:0;right:0;bottom:0;height:var(--hud-h);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:0 2.2%;pointer-events:none;z-index:10;
+  background:var(--hud-img,linear-gradient(#3a3d44,#16171b)) center/100% 100%;border-top:2px solid #000;box-shadow:0 -4px 0 #1a1a1e,0 -6px 0 #000;image-rendering:pixelated}
+.cell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;height:72%;margin:0 8%}
+.lab{font:900 13px/1 'Arial Black',Impact,sans-serif;letter-spacing:3px;color:var(--amber);text-shadow:1px 1px 0 #000;opacity:.9}
+.val{font:400 38px/1 Impact,Haettenschweiler,'Arial Narrow Bold','Arial Black',sans-serif;letter-spacing:1px;white-space:nowrap;font-variant-numeric:tabular-nums;
+  color:#ff3018;background:linear-gradient(#ffb090 0%,#ff3018 38%,#a00800 70%,#ff5030 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(2px 2px 0 #000)}
+.val.small{font-size:16px;font-family:'Arial Black',Impact,sans-serif;letter-spacing:1px;background:linear-gradient(#ffe8a0,#ffb000 60%,#a06000);-webkit-background-clip:text;background-clip:text}
+#face{height:66%;aspect-ratio:1;justify-self:center;background:var(--face-img,#222) center/cover;box-shadow:inset 0 0 0 3px #000,0 0 0 2px #555;image-rendering:pixelated;position:relative}
+#face::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 40% 35%,transparent 30%,rgba(160,0,0,var(--hurt,0)) 75%)}
+#face.pain{animation:flinch .25s}
+@keyframes flinch{25%{transform:translateX(-3px) rotate(-3deg)}75%{transform:translateX(3px) rotate(2deg)}}
+#gunc{position:fixed;left:50%;bottom:var(--hud-h);transform:translateX(-50%);image-rendering:pixelated;pointer-events:none;z-index:6}
 #cross{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;pointer-events:none;z-index:10}
 #cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px #000}
 #cross:before{left:8px;top:0;width:2px;height:18px}#cross:after{top:8px;left:0;height:2px;width:18px}
 #dmg{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 40%,rgba(200,0,0,.85));opacity:0;z-index:5}
 #msg{position:fixed;left:0;right:0;top:16%;text-align:center;font-family:'Press Start 2P',monospace;font-size:28px;color:var(--amber);text-shadow:4px 4px 0 #400;pointer-events:none;z-index:11;padding:0 16px}
-#pu{position:fixed;left:16px;bottom:92px;font-family:'Press Start 2P',monospace;font-size:14px;line-height:1.9;pointer-events:none;z-index:11;text-shadow:2px 2px 0 #000}
+#pu{position:fixed;left:16px;bottom:120px;font-family:'Press Start 2P',monospace;font-size:14px;line-height:1.9;pointer-events:none;z-index:11;text-shadow:2px 2px 0 #000}
 #tally{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:15;pointer-events:none;padding:16px}
 #tally[hidden]{display:none}
-#tally .card{background:rgba(16,6,6,.93);border:3px solid var(--edge);box-shadow:0 0 0 3px #000,0 0 40px rgba(255,0,0,.15);padding:20px 28px;width:min(520px,100%)}
+#tally .card{width:min(520px,100%)}
 #tally h2{font-family:'Press Start 2P',monospace;color:var(--amber);font-size:20px;margin:0 0 14px;text-align:center;text-shadow:3px 3px 0 #400}
 #tally .row{display:flex;justify-content:space-between;gap:24px;font-size:26px;opacity:0;animation:rowin .3s forwards}
 #tally .row b{color:var(--red);font-variant-numeric:tabular-nums}
@@ -34,13 +40,28 @@ canvas{display:block;image-rendering:pixelated}
 #pops{position:fixed;right:16px;top:16px;text-align:right;font-size:26px;pointer-events:none;z-index:11;color:var(--bone);text-shadow:2px 2px 0 #000}
 #pops div{animation:pop 1.6s forwards}
 @keyframes pop{0%{transform:translateX(30px);opacity:0}10%{transform:none;opacity:1}80%{opacity:1}100%{opacity:0}}
-#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,2,2,.88);z-index:20;text-align:center;padding:16px}
-#ov h1{font-family:'Press Start 2P',monospace;font-size:clamp(24px,6vw,56px);color:var(--red);text-shadow:5px 5px 0 #300,0 0 30px #f00;margin:0 0 8px}
-#ov p{font-size:24px;margin:6px 0;max-width:720px;line-height:1.3}
-#ov .warn{color:var(--amber);border:2px solid var(--amber);padding:6px 12px}
-#ov button{margin-top:22px;font-family:'Press Start 2P',monospace;font-size:18px;background:var(--red);color:#000;border:4px solid #000;box-shadow:6px 6px 0 #400;padding:14px 22px;cursor:pointer;min-height:48px}
-#ov button:focus-visible,.opts select:focus-visible,.opts input:focus-visible{outline:3px solid #fff;outline-offset:4px}
-#ov button.sec{background:#2c221d;color:var(--bone);border-color:var(--edge);margin-left:12px}
+#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:20;text-align:center;padding:16px;
+  background:linear-gradient(rgba(10,2,2,.55),rgba(10,2,2,.9) 70%),var(--title-img,none) center/cover,#0a0202;image-rendering:pixelated}
+#ov h1{margin:0 0 10px;font:400 clamp(44px,9vw,96px)/.95 Impact,Haettenschweiler,'Arial Black',sans-serif;letter-spacing:3px;position:relative}
+#ov h1:not(:has(.metal)){background:linear-gradient(#f4f6fa 0%,#9aa2ae 30%,#3a3f48 52%,#c8ced8 58%,#6a707c 80%,#2a2d33 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 3px 0 #000) drop-shadow(0 8px 12px rgba(0,0,0,.8))}
+#msg,#pops,#pu,#tally h2,#tally .row{font-family:Impact,Haettenschweiler,'Arial Black',sans-serif!important;letter-spacing:1px}
+#msg{font-size:34px!important;color:#ffc040!important;text-shadow:3px 3px 0 #400,0 0 18px rgba(255,80,0,.6)!important}
+#ov h1 .metal{background:linear-gradient(#f4f6fa 0%,#9aa2ae 30%,#3a3f48 52%,#c8ced8 58%,#6a707c 80%,#2a2d33 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 3px 0 #000) drop-shadow(0 0 2px #000) drop-shadow(0 8px 12px rgba(0,0,0,.8))}
+#ov h1 .air{display:inline-block;margin-left:.15em;padding:0 .18em;font-size:.82em;color:#fff3e8;background:linear-gradient(#ff3a20,#a00800);border:4px solid #200;box-shadow:0 0 0 3px #2a2d33,0 0 28px #f00,inset 0 0 12px #ff8060;text-shadow:0 0 10px #fff}
+#ov h1 .drip{position:absolute;top:82%;width:6px;border-radius:0 0 4px 4px;background:linear-gradient(#a00000,#5a0000);box-shadow:inset 1px 0 0 #ff4030}
+@media (prefers-reduced-motion:no-preference){#ov h1 .drip{animation:drip 3s ease-in infinite}}
+@keyframes drip{0%{height:0}60%{height:42px}100%{height:42px;opacity:0}}
+#ov p{font-size:22px;margin:6px 0;max-width:720px;line-height:1.35;text-shadow:2px 2px 0 #000}
+#ov .warn{color:var(--amber);border:2px solid var(--amber);padding:6px 12px;background:rgba(0,0,0,.6);font-weight:700}
+#ov button{margin-top:22px;font:900 18px 'Arial Black',Impact,sans-serif;letter-spacing:2px;color:#ffd0c0;text-shadow:2px 2px 0 #400;cursor:pointer;min-height:52px;padding:12px 28px;
+  background:radial-gradient(circle at 8px 8px,#9aa 1.5px,transparent 2px),radial-gradient(circle at calc(100% - 8px) 8px,#9aa 1.5px,transparent 2px),radial-gradient(circle at 8px calc(100% - 8px),#9aa 1.5px,transparent 2px),radial-gradient(circle at calc(100% - 8px) calc(100% - 8px),#9aa 1.5px,transparent 2px),linear-gradient(#8a1408,#4a0804);
+  border:3px solid #000;box-shadow:inset 0 2px 0 rgba(255,255,255,.25),inset 0 -3px 0 rgba(0,0,0,.5),0 0 0 3px #3a3d44,0 6px 0 3px #111}
+#ov button:hover{filter:brightness(1.2)}
+#ov button:active{transform:translateY(3px)}
+#ov button:focus-visible,.opts select:focus-visible,.opts input:focus-visible{outline:3px solid #fff;outline-offset:5px}
+#ov button.sec{background:radial-gradient(circle at 8px 8px,#9aa 1.5px,transparent 2px),radial-gradient(circle at calc(100% - 8px) 8px,#9aa 1.5px,transparent 2px),linear-gradient(#4a4e56,#22252a);color:var(--bone);margin-left:14px}
+#ov .opts,#tally .card{background:linear-gradient(rgba(12,10,12,.94),rgba(12,10,12,.94)),var(--hud-img,none) center/cover;border:4px solid #000;box-shadow:0 0 0 4px #4a4e56,0 0 0 7px #000,0 12px 40px #000;padding:20px 26px}
 .opts{display:grid;grid-template-columns:auto minmax(160px,260px);gap:14px 20px;align-items:center;text-align:left;font-size:24px;margin-top:12px}
 .opts select,.opts input[type=range]{font:inherit;font-size:22px;min-height:44px;background:#1c1512;color:var(--bone);border:2px solid var(--edge);padding:0 8px;accent-color:var(--red)}
 .opts input[type=checkbox]{width:28px;height:28px;accent-color:var(--red);justify-self:start}
@@ -58,13 +79,13 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 <div id="tally" hidden role="dialog" aria-label="Set results"><div class="card" id="tallyCard"></div></div>
 <div id="hud" aria-hidden="true">
   <div class="cell"><span class="lab">HEALTH</span><span class="val" id="hHp">100%</span></div>
-  <div class="cell"><span class="lab">ARMS</span><span class="val small" id="hWep">CHOPPER</span></div>
-  <div class="cell"><span class="lab">AMMO</span><span class="val" id="hAmmo">--</span></div>
+  <div class="cell"><span class="val" id="hAmmo">--</span><span class="val small" id="hWep">CHOPPER</span></div>
+  <div id="face"></div>
   <div class="cell"><span class="lab">RATINGS</span><span class="val" id="hScore">0</span></div>
   <div class="cell"><span class="lab">SET</span><span class="val small" id="hRoom">1/9</span></div>
 </div>
 <div id="ov">
-  <h1>KILL SHOW LIVE</h1>
+  <h1><span class="metal">KILL SHOW</span> <span class="air">LIVE</span><i class="drip" style="left:9%;animation-delay:.2s"></i><i class="drip" style="left:31%;animation-delay:1.4s"></i><i class="drip" style="left:52%;animation-delay:.7s"></i></h1>
   <p class="warn">18+ — EXTREME GRAPHIC VIOLENCE AND GORE</p>
   <p>Tonight's contestant: <b>YOU</b>. Nine sets. Doors lock. Waves pour in. Leave nothing intact.</p>
   <p><kbd>WASD</kbd> move · <kbd>MOUSE</kbd> aim · <kbd>CLICK</kbd> fire · <kbd>1</kbd>–<kbd>5</kbd>/<kbd>WHEEL</kbd> weapons · <kbd>ESC</kbd> pause</p>
@@ -72,9 +93,14 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 </div>
 <script src="vendor/three.min.js"></script>
 <script src="assets/enemies.js"></script>
+<script src="assets/weapons.js"></script>
+<script src="assets/textures.js"></script>
+<script src="assets/ui.js"></script>
 <script>
 'use strict';
 const T = THREE;
+{ const U = window.AI_UI || {}, st = document.documentElement.style; // AI-drawn UI art (assets/ui.js)
+  if (U.hud) st.setProperty('--hud-img', `url(${U.hud})`); if (U.title) st.setProperty('--title-img', `url(${U.title})`); if (U.face) st.setProperty('--face-img', `url(${U.face})`); }
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches; // disables screen shake
 
 // ---------- tuning (data-driven) ----------
@@ -170,6 +196,11 @@ const ceilTex = canvasTex(32, 32, (g) => {
   g.strokeRect(1, 1, 30, 30); g.beginPath(); g.moveTo(1, 1); g.lineTo(31, 31); g.moveTo(31, 1); g.lineTo(1, 31); g.stroke(); // lighting truss
   g.fillStyle = '#4a4650'; for (const p of [[0, 0], [30, 0], [0, 30], [30, 30]]) g.fillRect(p[0], p[1], 2, 2); grime(g, 32, 32, 60, 0.5);
 }, 70, 70);
+// AI-painted textures (assets/textures.js) are drawn into the same canvases when loaded, so every wall clone updates
+for (const [k, tex] of [['floor', floorTex], ['wall', wallTex], ['ceil', ceilTex]]) {
+  const uri = (window.AI_TEX || {})[k]; if (!uri) continue;
+  const img = new Image(); img.onload = () => { const c = tex.image; c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); tex.source.needsUpdate = true; if (k !== 'wall') tex.repeat.set(35, 35); /* AI floor/ceiling tiles span 8 m */ }; img.src = uri;
+}
 const doorTex = canvasTex(32, 32, (g) => { for (let i = -32; i < 64; i += 8) { g.fillStyle = (i / 8) % 2 ? '#111' : '#e0b000'; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 8, 0); g.lineTo(i + 40, 32); g.lineTo(i + 32, 32); g.fill(); } grime(g, 32, 32, 60, .5); }, 2, 2);
 function signTex(text, fg, bg) {
   return canvasTex(128, 32, (g) => { g.fillStyle = bg; g.fillRect(0, 0, 128, 32); g.strokeStyle = fg; g.lineWidth = 2; g.strokeRect(2, 2, 124, 28); g.fillStyle = fg; g.font = 'bold 18px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 17); });
@@ -1342,9 +1373,28 @@ const SPRITES = [
   { idle: renderSprite(buildMolotov, {}, at('mol'), true), idle2: renderSprite(buildMolotov, {}, at('mol'), true), fire: renderSprite(buildMolotov, { empty: 1 }, at('mol', new T.Matrix4().makeTranslation(0, 0.08, 0.1))) },
   { idle: renderSprite(buildRL, {}, at('rl')), fire: renderSprite(buildRL, {}, at('rl'), true), reload: renderSprite(buildRL, {}, at('rl', cantM(-0.18, [0.42, -0.36, 1.5], -0.12))) },
 ];
+// AI-drawn weapon art (assets/weapons.js) replaces the rendered frames once loaded: idle is the picture, fire adds
+// our muzzle flash at its tip, reload tilts and drops it, the molotov's thrown frame is an empty hand-down (blank).
+const AI_WEAPON_ORDER = ['saw', 'smg', 'sg', 'mol', 'rl'];
+for (const [k, w] of Object.entries(window.AI_WEAPON || {})) {
+  const i = AI_WEAPON_ORDER.indexOf(k), img = new Image();
+  img.onload = () => {
+    const mk = (fn) => { const c = document.createElement('canvas'); c.width = SPR.W; c.height = SPR.H; fn(c.getContext('2d')); return c; };
+    const base = (g) => g.drawImage(img, 0, 0), S = SPRITES[i];
+    S.idle = mk(base);
+    if (k === 'saw') { S.idle2 = mk((g) => g.drawImage(img, 1, 1)); S.fire = mk((g) => g.drawImage(img, -1, 1)); S.fire2 = mk((g) => g.drawImage(img, 1, -1)); }
+    else if (k === 'mol') { S.idle2 = mk((g) => { base(g); star(g, w.mx, w.my + 4, 7, ['#ff4000', '#ff9a1e', '#fff0a0']); }); S.fire = mk(() => {}); }
+    else {
+      S.fire = mk((g) => { base(g); star(g, w.mx, w.my, k === 'sg' ? 26 : k === 'rl' ? 30 : 18); });
+      if (S.reload) S.reload = mk((g) => { g.translate(SPR.W, SPR.H + 30); g.rotate(k === 'rl' ? -0.25 : 0.3); g.translate(-SPR.W, -SPR.H); base(g); });
+    }
+    gunKey = '';
+  };
+  img.src = w.uri;
+}
 const gunc = document.getElementById('gunc'), gctx = gunc.getContext('2d');
 let gunKey = '';
-function sizeGun() { const k = Math.max(1, Math.round((innerHeight - 76) * 0.5 / SPR.H)); gunc.style.width = SPR.W * k + 'px'; gunc.style.height = SPR.H * k + 'px'; }
+function sizeGun() { const k = Math.max(1, Math.round((innerHeight - 104) * 0.5 / SPR.H)); gunc.style.width = SPR.W * k + 'px'; gunc.style.height = SPR.H * k + 'px'; }
 addEventListener('resize', sizeGun); sizeGun();
 function drawGun() {
   const w = CFG.weapons[player.w], S = SPRITES[player.w], t = performance.now(), sawing = w.melee && firing && !player.dead;
@@ -1423,7 +1473,7 @@ function updateFires(dt) {
 
 // ---------- update ----------
 function hurt(d) {
-  if (player.dead || PU.shield > 0) return; d *= DIFF[OPT.difficulty].dmg; player.hp -= d; dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15);
+  if (player.dead || PU.shield > 0) return; d *= DIFF[OPT.difficulty].dmg; player.hp -= d; dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); faceEl.classList.remove('pain'); void faceEl.offsetWidth; faceEl.classList.add('pain'); shake = Math.max(shake, 0.15);
   if (player.hp <= 0) { player.hp = 0; player.dead = true; setTimeout(() => endGame(false), 1200); }
 }
 function updatePlayer(dt) {
@@ -1536,7 +1586,7 @@ function updateProjectiles(dt) {
 }
 
 // ---------- HUD / messaging ----------
-const $ = (id) => document.getElementById(id), puEl = $('pu'), tallyEl = $('tally'), tallyCard = $('tallyCard'), dmgEl = $('dmg'), msgEl = $('msg'), popsEl = $('pops'), ov = $('ov');
+const $ = (id) => document.getElementById(id), faceEl = $('face'), puEl = $('pu'), tallyEl = $('tally'), tallyCard = $('tallyCard'), dmgEl = $('dmg'), msgEl = $('msg'), popsEl = $('pops'), ov = $('ov');
 let msgT = 0;
 function announce(t) { msgEl.textContent = t; msgT = 2.2; }
 function pop(t, color = '#f2e6d8') { const d = document.createElement('div'); d.textContent = t; d.style.color = color; popsEl.prepend(d); setTimeout(() => d.remove(), 1600); while (popsEl.children.length > 6) popsEl.lastChild.remove(); }
@@ -1552,7 +1602,7 @@ function updateHud(dt) {
   setTxt('hp', Math.ceil(player.hp) + '%'); setTxt('w', CFG.weapons[player.w].name);
   const a = player.ammo[player.w]; setTxt('a', a === Infinity ? '∞' : String(a)); setTxt('s', String(score));
   setTxt('r', active ? `${clearedN + 1}/9 W${active.wave}` : `${clearedN}/9`);
-  hud.hp.style.color = player.hp < 30 ? '#ff0000' : '';
+  faceEl.style.setProperty('--hurt', (1 - player.hp / CFG.player.hp).toFixed(2)); faceEl.style.filter = player.dead ? 'grayscale(1) brightness(.5)' : '';
   comboT -= dt; if (comboT <= 0) spree = 0; msgT -= dt; if (msgT <= 0 && msgEl.textContent) msgEl.textContent = '';
 }
 function endGame(win) {
