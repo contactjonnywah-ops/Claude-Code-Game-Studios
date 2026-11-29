@@ -14,6 +14,7 @@ canvas{display:block;image-rendering:pixelated}
 .lab{font-size:18px;letter-spacing:3px;color:var(--dim)}
 .val{font-family:'Press Start 2P',ui-monospace,monospace;font-size:22px;color:var(--red);text-shadow:3px 3px 0 #000;white-space:nowrap;font-variant-numeric:tabular-nums}
 .val.small{font-size:14px;color:var(--amber)}
+#gunc{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);image-rendering:pixelated;pointer-events:none;z-index:6}
 #cross{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;pointer-events:none;z-index:10}
 #cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px #000}
 #cross:before{left:8px;top:0;width:2px;height:18px}#cross:after{top:8px;left:0;height:2px;width:18px}
@@ -34,6 +35,7 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 </head>
 <body>
 <div id="dmg"></div>
+<canvas id="gunc" width="256" height="160" aria-hidden="true"></canvas>
 <div id="cross" aria-hidden="true"></div>
 <div id="msg" role="status" aria-live="polite"></div>
 <div id="pops" aria-hidden="true"></div>
@@ -59,7 +61,7 @@ const RM = matchMedia('(prefers-reduced-motion: reduce)').matches; // disables s
 
 // ---------- tuning (data-driven) ----------
 const CFG = {
-  vox: 0.1, room: 28, gap: 40, wallH: 6, doorW: 6, grid: 3, pixel: 1/3,
+  vox: 0.075, room: 28, gap: 40, wallH: 6, doorW: 6, grid: 3, pixel: 1/3,
   player: { speed: 8.5, accel: 70, hp: 100, radius: 0.4, eye: 1.6 },
   weapons: [
     { name: 'CHOPPER', rate: 0.075, pellets: 1, spread: 0.022, radius: 0.17, force: 6, ammo: Infinity, shake: 0.03, kick: 0.04 },
@@ -231,43 +233,87 @@ function updatePools(dt) {
 
 // ---------- voxel bodies ----------
 const voxGeo = new T.BoxGeometry(VOX * 0.96, VOX * 0.96, VOX * 0.96), voxMat = new T.MeshLambertMaterial();
-// [name, x0,y0,z0, w,h,d, pivotX,pivotY,pivotZ] in voxel units, feet at y=0, front = +z
-const SHAPE = [['legL', -3, 0, -1, 2, 8, 2, -2, 8, 0], ['legR', 1, 0, -1, 2, 8, 2, 2, 8, 0], ['torso', -3, 8, -2, 6, 7, 4, 0, 8, 0],
-  ['armL', -5, 8, -1, 2, 7, 2, -4, 15, 0], ['armR', 3, 8, -1, 2, 7, 2, 4, 15, 0], ['head', -2, 15, -2, 4, 4, 4, 0, 15, 0]];
+// Body sculpted from rounded primitives (metres; feet at y=0, front = +z), then sampled on the voxel grid.
+const capsule = (x, y, z, a, b, ra, rb) => {
+  const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], t = Math.max(0, Math.min(1, ((x - a[0]) * bx + (y - a[1]) * by + (z - a[2]) * bz) / (bx * bx + by * by + bz * bz)));
+  const dx = x - a[0] - bx * t, dy = y - a[1] - by * t, dz = z - a[2] - bz * t, r = ra + (rb - ra) * t; return dx * dx + dy * dy + dz * dz <= r * r;
+};
+const ellip = (x, y, z, cx, cy, cz, rx, ry, rz) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2 <= 1;
+const leg = (s) => (x, y, z) => s * x > 0 && y < 0.82 && (capsule(x, y, z, [s * .12, .86, 0], [s * .12, .47, .03], .125, .095) || capsule(x, y, z, [s * .12, .47, .03], [s * .12, .1, 0], .095, .07) || ellip(x, y, z, s * .12, .05, .06, .09, .06, .14));
+const arm = (s) => (x, y, z) => s * x > 0.22 && (capsule(x, y, z, [s * .3, 1.38, 0], [s * .32, 1.08, .02], .105, .085) || capsule(x, y, z, [s * .32, 1.08, .02], [s * .34, .86, .04], .085, .07) || ellip(x, y, z, s * .34, .82, .04, .085, .09, .085));
+const torso = (x, y, z) => {
+  if (y < 0.8 || y > 1.47) return false; const t = (y - 0.8) / 0.67;
+  let rx = t < 0.35 ? 0.2 - 0.04 * t / 0.35 : 0.16 + 0.13 * ((t - 0.35) / 0.65) ** 0.8; if (t > 0.85) rx *= 0.7 + 0.3 * Math.sqrt(1 - ((t - 0.85) / 0.15) ** 2);
+  const rz = 0.14 + 0.05 * Math.sin(t * Math.PI), cz = t > 0.5 ? 0.02 : 0; return (x / rx) ** 2 + ((z - cz) / rz) ** 2 <= 1;
+};
+const head = (x, y, z) => y > 1.47 && (ellip(x, y, z, 0, 1.65, 0.01, .15, .16, .155) || ellip(x, y, z, 0, 1.56, .05, .12, .08, .11) || capsule(x, y, z, [0, 1.44, 0], [0, 1.55, 0], .065, .065));
+const SHAPE = [['legL', [-.12, .86, 0], leg(-1)], ['legR', [.12, .86, 0], leg(1)], ['torso', [0, .85, 0], torso],
+  ['armL', [-.3, 1.38, 0], arm(-1)], ['armR', [.3, 1.38, 0], arm(1)], ['head', [0, 1.46, 0], head]];
+const anyIn = (x, y, z) => SHAPE.some((s) => s[2](x, y, z));
+const teeth = (x) => (Math.floor(x / VOX + 100) % 2 ? 0xe8e0c0 : 0x300000);
+const GLOW = new Set([0xff2000, 0x40e0ff, 0x00ff40]);
+// paint(part, x,y,z metres) -> hex. Details are what sells the form at this resolution.
 const PAINT = {
   grunt(n, x, y, z) {
-    if (n === 'head') { if (z === 1 && y === 17 && (x === -2 || x === 1)) return 0xff2000; if (z === 1 && y === 15 && x > -2 && x < 1) return 0x300000; return 0x7d8f5f; }
-    if (n.startsWith('arm')) return y < 10 ? 0x7d8f5f : 0xc8560f;
-    if (n.startsWith('leg')) return y < 2 ? 0x1a1410 : 0x2e2c26;
-    return (y === 12 && Math.abs(x + .5) < 2) ? 0x111111 : 0xc8560f;
+    const skin = 0x7d8f5f, ax = Math.abs(x);
+    if (n === 'head') { if (z > .08 && Math.abs(y - 1.665) < .035 && Math.abs(ax - .055) < .035) return 0xff2000; if (z > .1 && y > 1.51 && y < 1.6 && ax < .07) return Math.abs(y - 1.56) < .03 ? teeth(x) : 0x300000; if (z > .06 && Math.abs(y - 1.715) < .03) return 0x4d5a3a; return skin; }
+    if (n.startsWith('arm')) return y < 1.15 ? skin : 0xc8560f;
+    if (n.startsWith('leg')) return y < .13 ? 0x1a1410 : 0x2e2c26;
+    if (Math.abs(y - .88) < .04) return ax < .04 && z > 0 ? 0xb0a060 : 0x111111;
+    if (z > 0 && y > 1.08 && y < 1.38 && ax < .13) return Math.floor(y / VOX) % 2 ? 0x5a6a42 : 0x8a9c6a; // torn suit, ribs
+    return 0xc8560f;
   },
   gunner(n, x, y, z) {
-    if (n === 'head') { if (z === 1 && (y === 16 || y === 17)) return 0x40e0ff; return 0x4a4f55; }
-    if (n.startsWith('arm')) return y < 10 ? 0x222222 : 0x24407a;
-    if (n.startsWith('leg')) return 0x1d2230;
-    return (z === 1 && y > 12) ? 0x9a9a9a : 0x24407a;
+    if (n === 'head') { if (z > .06 && Math.abs(y - 1.66) < .045) return 0x40e0ff; return y > 1.7 ? 0x3a3f45 : 0x4a4f55; }
+    if (n.startsWith('arm')) return y < .92 ? 0x222222 : y > 1.28 ? 0x5a6068 : 0x24407a;
+    if (n.startsWith('leg')) return y < .13 ? 0x111111 : Math.abs(y - .47) < .05 && z > 0 ? 0x5a6068 : 0x1d2230;
+    if (Math.abs(y - .88) < .04) return 0x222222;
+    return z > .02 && y > 1.1 ? 0x8a8f96 : 0x24407a;
   },
   boss(n, x, y, z) {
-    if (n === 'head') { if (z === 1 && y === 17 && (x === -2 || x === 1)) return 0x00ff40; if (z === 1 && y === 15) return 0xffffff; return 0xd8a070; }
-    if (n.startsWith('arm')) return y < 10 ? 0xd8a070 : 0x6a1a7a;
-    if (n.startsWith('leg')) return 0x2a0a30;
-    return y === 9 ? 0xffc000 : 0x6a1a7a;
+    const ax = Math.abs(x);
+    if (n === 'head') { if (z > .08 && Math.abs(y - 1.665) < .035 && Math.abs(ax - .055) < .035) return 0x00ff40; if (z > .08 && y > 1.5 && y < 1.6 && ax < .1) return teeth(x); return y > 1.74 ? 0x2a1a10 : 0xd8a070; }
+    if (n.startsWith('arm')) return y < .92 ? 0xd8a070 : Math.abs(y - .95) < .03 ? 0xf0f0f0 : 0x6a1a7a;
+    if (n.startsWith('leg')) return y < .13 ? 0x111111 : 0x2a0a30;
+    if (Math.abs(y - .88) < .04) return 0xffc000;
+    if (z > 0 && ax < .08 && Math.abs(y - 1.38) < .04) return 0xff2060;
+    return z > 0 && ax < .07 ? 0xf0f0f0 : 0x6a1a7a;
   },
 };
-function makePart(def, paint) {
-  const [name, x0, y0, z0, w, h, d, px, py, pz] = def, n = w * h * d;
-  const im = new T.InstancedMesh(voxGeo, voxMat, n), pivot = new T.Group(), loc = new Float32Array(n * 3);
-  pivot.position.set(px * VOX, py * VOX, pz * VOX); pivot.add(im);
-  let i = 0;
-  for (let x = x0; x < x0 + w; x++) for (let y = y0; y < y0 + h; y++) for (let z = z0; z < z0 + d; z++) {
-    const surf = x === x0 || y === y0 || z === z0 || x === x0 + w - 1 || y === y0 + h - 1 || z === z0 + d - 1;
-    loc[i * 3] = (x + .5 - px) * VOX; loc[i * 3 + 1] = (y + .5 - py) * VOX; loc[i * 3 + 2] = (z + .5 - pz) * VOX;
-    im.setMatrixAt(i, _m.makeTranslation(loc[i * 3], loc[i * 3 + 1], loc[i * 3 + 2]));
-    // interior voxels are meat: holes reveal red insides
-    if (surf) _c.set(paint(name, x, y, z)).multiplyScalar(0.85 + Math.random() * 0.3); else _c.setRGB(0.35 + Math.random() * 0.25, 0.02, 0.03);
-    im.setColorAt(i++, _c);
+// Per-type template, built once: voxel positions + shaded base colours. Interior (body-level) voxels are meat.
+const TEMPLATES = {};
+function template(type) {
+  if (TEMPLATES[type]) return TEMPLATES[type];
+  const N = Math.ceil(1.9 / VOX) + 2, parts = [];
+  for (const [name, pv, fn] of SHAPE) {
+    const loc = [], col = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let i = -N; i < N; i++) for (let j = 0; j < N; j++) for (let k = -N; k < N; k++) {
+      const x = (i + .5) * VOX, y = (j + .5) * VOX, z = (k + .5) * VOX; if (!fn(x, y, z)) continue;
+      let empty = 0, up = false, down = false;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) if ((a || b || c) && !anyIn(x + a * VOX, y + b * VOX, z + c * VOX)) { empty++; if (b === 1 && !a && !c) up = true; if (b === -1 && !a && !c) down = true; }
+      const surf = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([a, b, c]) => !anyIn(x + a * VOX, y + b * VOX, z + c * VOX));
+      if (surf) {
+        const hex = PAINT[type](name, x, y, z); _c.set(hex);
+        // fake AO: crevices darker, convex edges and top faces lighter, darker toward the feet
+        let sh = (0.72 + 0.34 * y / 1.85) * (empty <= 4 ? 0.75 : empty >= 11 ? 1.12 : 1) * (up ? 1.12 : 1) * (down ? 0.8 : 1);
+        if (GLOW.has(hex)) sh = Math.max(sh, 1.15); _c.multiplyScalar(sh);
+      } else _c.setRGB(0.42, 0.03, 0.04);
+      loc.push(x - pv[0], y - pv[1], z - pv[2]); col.push(_c.r, _c.g, _c.b, surf ? 1 : 0);
+      lo[0] = Math.min(lo[0], x); lo[1] = Math.min(lo[1], y); lo[2] = Math.min(lo[2], z); hi[0] = Math.max(hi[0], x); hi[1] = Math.max(hi[1], y); hi[2] = Math.max(hi[2], z);
+    }
+    parts.push({ name, pivot: pv, loc: new Float32Array(loc), col, minHalf: Math.max(VOX, Math.min(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) });
   }
-  const part = { name, im, pivot, loc, alive: new Uint8Array(n).fill(1), count: n, total: n, attached: true, minHalf: Math.min(w, h, d) * VOX / 2, body: null };
+  return (TEMPLATES[type] = parts);
+}
+function makePart(tp) {
+  const n = tp.loc.length / 3, im = new T.InstancedMesh(voxGeo, voxMat, n), pivot = new T.Group();
+  pivot.position.fromArray(tp.pivot); pivot.add(im);
+  for (let i = 0; i < n; i++) {
+    im.setMatrixAt(i, _m.makeTranslation(tp.loc[i * 3], tp.loc[i * 3 + 1], tp.loc[i * 3 + 2]));
+    const jit = tp.col[i * 4 + 3] ? 0.92 + Math.random() * 0.16 : 0.75 + Math.random() * 0.5;
+    im.setColorAt(i, _c.setRGB(tp.col[i * 4] * jit, tp.col[i * 4 + 1] * jit, tp.col[i * 4 + 2] * jit));
+  }
+  const part = { name: tp.name, im, pivot, loc: tp.loc, alive: new Uint8Array(n).fill(1), count: n, total: n, attached: true, minHalf: tp.minHalf, joint: new T.Vector3().fromArray(tp.pivot), body: null };
   im.userData.part = part; return part;
 }
 // Remove every voxel of `part` within world radius r of p. Returns voxels removed. (Unit-checked in selfTest.)
@@ -297,7 +343,7 @@ function spawnEnemy(type, x, z) {
   root.position.set(x, 0, z); root.scale.setScalar(def.scale);
   const e = { type, def, root, parts, list: [], speed: def.speed[0] + Math.random() * (def.speed[1] - def.speed[0]), scale: def.scale,
     t: Math.random() * 6, cd: 1 + Math.random(), kb: new T.Vector3(), stumps: [], room: active, dead: false };
-  for (const s of SHAPE) { const p = makePart(s, PAINT[type]); p.body = e; parts[p.name] = p; e.list.push(p); root.add(p.pivot); }
+  for (const tp of template(type)) { const p = makePart(tp); p.body = e; parts[p.name] = p; e.list.push(p); root.add(p.pivot); }
   scene.add(root); enemies.push(e); return e;
 }
 function detach(e, part, dir, force) {
@@ -307,7 +353,7 @@ function detach(e, part, dir, force) {
   _v.set(0, 0, 0); let k = 0; for (let i = 0; i < part.total; i++) if (part.alive[i]) { _v.x += part.loc[i * 3]; _v.y += part.loc[i * 3 + 1]; _v.z += part.loc[i * 3 + 2]; k++; }
   if (k) _v.divideScalar(k);
   scene.attach(pv); const wc = im.localToWorld(_v.clone()); im.position.sub(_v); pv.position.copy(wc);
-  if (!e.dead) e.stumps.push({ p: new T.Vector3().fromArray([0, 0, 0]).copy(part.pivot.userData.joint || new T.Vector3(SHAPE.find(s => s[0] === part.name)[7] * VOX, SHAPE.find(s => s[0] === part.name)[8] * VOX, 0)), t: 2.5 });
+  if (!e.dead) e.stumps.push({ p: part.joint, t: 2.5 });
   const c = { body: { list: [part], scale: e.scale, chunk: true }, part, vel: new T.Vector3(dir.x * force * 0.5 + (Math.random() - .5) * 4, 3 + Math.random() * 5, dir.z * force * 0.5 + (Math.random() - .5) * 4),
     ang: new T.Vector3((Math.random() - .5) * 14, (Math.random() - .5) * 14, (Math.random() - .5) * 14), bleed: 2 + Math.random() * 2, rest: false };
   part.body = c.body; c.body.c = c; chunks.push(c);
@@ -348,17 +394,10 @@ function damageBody(body, p, r, dir, force, boom) {
 const player = { pos: new T.Vector3(0, 0, 4), vel: new T.Vector3(), yaw: 0, pitch: 0, hp: CFG.player.hp, w: 0, ammo: CFG.weapons.map(w => w.ammo), cd: 0, dead: false };
 const keys = {}; let firing = false, state = 'menu', shake = 0, score = 0, combo = 0, comboT = 0, clearedN = 0, active = null, bob = 0;
 const gun = new T.Group(); camera.add(gun); gun.position.set(0.32, -0.3, -0.55);
-const gunMat = new T.MeshLambertMaterial({ color: 0x2a2a2e }), gunAcc = new T.MeshLambertMaterial({ color: 0x8a1a10 }), wood = new T.MeshLambertMaterial({ color: 0x5a3418 });
-const gunModels = [[[0.1, 0.12, 0.5, 0, 0, 0, gunMat], [0.05, 0.05, 0.3, 0, 0.02, -0.38, gunMat], [0.06, 0.18, 0.08, 0, -0.12, 0.08, gunAcc], [0.04, 0.16, 0.06, 0, -0.1, -0.15, gunMat]],
-  [[0.08, 0.08, 0.7, -0.03, 0.02, -0.2, gunMat], [0.08, 0.08, 0.7, 0.05, 0.02, -0.2, gunMat], [0.14, 0.12, 0.35, 0.01, -0.04, 0.2, wood], [0.12, 0.06, 0.2, 0.01, -0.06, -0.15, wood]],
-  [[0.18, 0.18, 0.9, 0, 0.03, -0.15, gunAcc], [0.22, 0.22, 0.12, 0, 0.03, -0.6, gunMat], [0.06, 0.16, 0.08, 0, -0.14, 0.05, gunMat]]].map(parts => {
-  const g = new T.Group(); for (const [sx, sy, sz, x, y, z, m] of parts) { const b = new T.Mesh(new T.BoxGeometry(sx, sy, sz), m); b.position.set(x, y, z); g.add(b); } g.visible = false; gun.add(g); return g; });
-const flash = new T.Mesh(new T.PlaneGeometry(0.35, 0.35), new T.MeshBasicMaterial({ color: 0xffd060, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
-flash.position.set(0, 0.03, -0.75); gun.add(flash); flash.visible = false;
+const flash = { visible: false, rotation: {} }; // muzzle state only; the flash is drawn into the weapon sprite
 const flashLight = new T.PointLight(0xffaa44, 0, 12, 1); camera.add(flashLight);
 const boomLight = new T.PointLight(0xff6020, 0, 18, 1); scene.add(boomLight);
-function setWeapon(i) { if (i === player.w && gunModels[i].visible) return; player.w = i; gunModels.forEach((g, k) => g.visible = k === i); gun.position.y = -0.6; }
-setWeapon(0);
+function setWeapon(i) { if (i === player.w && gun.userData.set) return; gun.userData.set = true; player.w = i; gun.position.y = -0.6; }
 const ray = new T.Raycaster();
 function targets() {
   const t = []; for (const e of enemies) for (const p of e.list) t.push(p.im);
@@ -467,6 +506,180 @@ function collide(p, rad, list) {
   }
 }
 
+// ---------- weapon sprites: a tiny flat-shaded software renderer bakes Duke-style pixel art at load ----------
+const SPR = { W: 256, H: 160, f: 250, cx: 128, cy: 12 };
+const RAMP = {
+  metal: ['#0b0c0f', '#17191d', '#24272d', '#33373f', '#454a54', '#5d636f', '#7a818e', '#9ea5b1', '#c7ccd4'],
+  dark: ['#060607', '#0e0f11', '#16181b', '#202328', '#2c3036', '#3a3f46', '#4c525b'],
+  wood: ['#170a04', '#2b1408', '#43200d', '#5c2d13', '#773d1a', '#925024', '#ab6633', '#c47f45'],
+  glove: ['#0a0706', '#16100c', '#231912', '#33251a', '#463324', '#5c4330', '#745640'],
+  sleeve: ['#0f120a', '#1b2011', '#283019', '#364123', '#47552e', '#5a6b3a'],
+  red: ['#2a0303', '#4a0606', '#740b0b', '#a01414', '#cc2222', '#f04030'],
+  yellow: ['#2a2000', '#5a4500', '#9a7600', '#d4a800', '#ffd21e'],
+  brass: ['#3a2606', '#6a4a0e', '#9a7016', '#c89a24', '#ecc85a', '#fff0a0'],
+  skin: ['#2a140c', '#4a2616', '#6e3c22', '#94573a', '#b87656', '#d69a78', '#ecc0a0'],
+  olive: ['#12140a', '#1e2210', '#2c3218', '#3c4421', '#4e582b', '#636e37', '#7a8645', '#98a45a'],
+};
+const LIGHT = new T.Vector3(-0.4, 0.75, -0.5).normalize();
+let seed = 7; const srand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); // deterministic art
+const V = (x, y, z) => new T.Vector3(x, y, z), V3 = (a) => V(a[0], a[1], a[2]);
+function face(F, pts, ramp, o, center) {
+  const n = new T.Vector3().subVectors(pts[1], pts[0]).cross(new T.Vector3().subVectors(pts[2], pts[0])).normalize();
+  const cen = pts.reduce((a, p) => a.add(p), V(0, 0, 0)).divideScalar(pts.length); if (n.dot(cen.sub(center)) < 0) n.negate();
+  F.push({ pts, n, ramp, edge: o.edge !== false, grad: o.grad !== false, tex: o.tex, flat: o.flat, bias: o.bias || 0 });
+}
+function box(F, c, s, ramp, o = {}) {
+  const m = new T.Matrix4().makeRotationFromEuler(new T.Euler(o.rx || 0, o.ry || 0, o.rz || 0)).setPosition(c[0], c[1], c[2]), P = [];
+  for (let i = 0; i < 8; i++) P.push(V(i & 1 ? s[0] / 2 : -s[0] / 2, i & 2 ? s[1] / 2 : -s[1] / 2, i & 4 ? s[2] / 2 : -s[2] / 2).applyMatrix4(m));
+  for (const q of [[0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6], [0, 1, 3, 2], [4, 6, 7, 5]]) face(F, q.map((i) => P[i]), ramp, o, V3(c));
+}
+function basis(ax) { const u = Math.abs(ax.y) < 0.9 ? V(0, 1, 0) : V(1, 0, 0), rt = u.clone().cross(ax).normalize(); return [rt, ax.clone().cross(rt)]; }
+function cyl(F, a, b, r0, r1, n, ramp, o = {}) {
+  const A = V3(a), B = V3(b), ax = B.clone().sub(A).normalize(), [rt, up] = basis(ax), mid = A.clone().add(B).multiplyScalar(0.5);
+  const ring = (C, r) => Array.from({ length: n }, (_, i) => { const t = i / n * Math.PI * 2 + 0.3; return C.clone().addScaledVector(rt, Math.cos(t) * r).addScaledVector(up, Math.sin(t) * r); });
+  const ra = ring(A, r0), rb = ring(B, r1);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; face(F, [ra[i], ra[j], rb[j], rb[i]], ramp, { ...o, edge: false, grad: false }, mid); }
+  face(F, ra, ramp, o, mid); face(F, rb, ramp, o, mid);
+}
+// flat-coloured decal disc lying on a surface
+function disc(F, c, nrm, r, col, k = 10) {
+  const N = V3(nrm).normalize(), C = V3(c).addScaledVector(N, 0.006), [rt, up] = basis(N);
+  F.push({ pts: Array.from({ length: k }, (_, i) => { const t = i / k * Math.PI * 2; return C.clone().addScaledVector(rt, Math.cos(t) * r).addScaledVector(up, Math.sin(t) * r); }), n: N, flat: col, edge: false, bias: -0.08 });
+}
+function hand(F, c, w, rx, fingersZ) { // gloved fist: palm, four fingers wrapped round a grip, thumb, knuckle studs
+  box(F, c, [w, 0.5, 0.42], 'glove', { rx });
+  for (let i = 0; i < 4; i++) { const y = c[1] + 0.16 - i * 0.13; cyl(F, [c[0] - w / 2 - 0.04, y, fingersZ], [c[0] + w / 2 + 0.02, y, fingersZ], 0.075, 0.07, 8, 'skin'); disc(F, [c[0] - w / 2 - 0.05, y + 0.03, fingersZ - 0.02], [-1, 0.3, -0.3], 0.022, '#ecc0a0', 6); }
+  cyl(F, [c[0] - w / 2 - 0.02, c[1] + 0.2, c[2]], [c[0] - w / 2, c[1] + 0.42, fingersZ - 0.05], 0.075, 0.062, 8, 'skin');
+}
+function texture(g, s, tex, C) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, a = 0, best = 0;
+  s.forEach(([x, y], i) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); const [u, v] = s[(i + 1) % s.length], l = Math.hypot(u - x, v - y); if (l > best) { best = l; a = Math.atan2(v - y, u - x); } });
+  g.save(); g.clip(); g.lineWidth = 1;
+  if (tex === 'wood') { g.translate((x0 + x1) / 2, (y0 + y1) / 2); g.rotate(a); const R = Math.hypot(x1 - x0, y1 - y0);
+    for (let k = -R; k < R; k += 2 + srand() * 2) { g.strokeStyle = C(srand() < 0.6 ? -1 : 1); g.beginPath(); const ph = srand() * 9; for (let x = -R; x <= R; x += 3) g.lineTo(x, k + Math.sin(x * 0.07 + ph) * 1.4); g.stroke(); } }
+  else { const n = (x1 - x0) * (y1 - y0) / 18; for (let k = 0; k < n; k++) { g.fillStyle = C(srand() < 0.5 ? -1 : 1); g.fillRect(x0 + srand() * (x1 - x0) | 0, y0 + srand() * (y1 - y0) | 0, 1, 1); }
+    for (let k = 0; k < n / 25; k++) { g.strokeStyle = C(2); g.beginPath(); const x = x0 + srand() * (x1 - x0), y = y0 + srand() * (y1 - y0); g.moveTo(x, y); g.lineTo(x + srand() * 6 - 3, y + srand() * 3); g.stroke(); } }
+  g.restore();
+}
+function post(g) { // hard alpha, film grain, 1px black ink outline
+  const im = g.getImageData(0, 0, SPR.W, SPR.H), d = im.data, W = SPR.W, op = new Uint8Array(W * SPR.H);
+  for (let i = 0; i < op.length; i++) { const k = i * 4; if (d[k + 3] < 110) { d[k + 3] = 0; continue; } op[i] = 1; d[k + 3] = 255; const n = (srand() - 0.5) * 14; d[k] += n; d[k + 1] += n; d[k + 2] += n; }
+  for (let i = 0; i < op.length; i++) { if (op[i]) continue; const x = i % W; if ((x > 0 && op[i - 1]) || (x < W - 1 && op[i + 1]) || op[i - W] || op[i + W]) { const k = i * 4; d[k] = d[k + 1] = d[k + 2] = 5; d[k + 3] = 255; } }
+  g.putImageData(im, 0, 0);
+}
+function star(g, x, y, r) {
+  const rot = srand() * 6;
+  for (const [rr, col] of [[1, '#ff7a00'], [0.72, '#ffc21e'], [0.42, '#fff6c0']]) {
+    g.fillStyle = col; g.beginPath();
+    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2 + rot, R = (i % 2 ? 0.42 : 1) * r * rr * (0.75 + srand() * 0.5); g.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R * 0.85); }
+    g.fill();
+  }
+}
+const proj = (p) => [SPR.cx + SPR.f * p.x / p.z, SPR.cy - SPR.f * p.y / p.z];
+function renderSprite(build, M, flashes, view = {}) {
+  SPR.f = view.f || 250; SPR.cy = view.cy ?? 12; // per-weapon framing
+  const c = document.createElement('canvas'); c.width = SPR.W; c.height = SPR.H; const g = c.getContext('2d'), F = [], list = [];
+  build(F);
+  for (const f of F) {
+    if (M) { f.pts.forEach((p) => p.applyMatrix4(M)); f.n.transformDirection(M); }
+    if (f.pts.some((p) => p.z < 0.6)) continue;
+    const cen = f.pts.reduce((a, p) => a.add(p), V(0, 0, 0)).divideScalar(f.pts.length);
+    if (f.n.dot(cen) >= 0) continue; f.key = cen.length() + f.bias; list.push(f);
+  }
+  list.sort((a, b) => b.key - a.key);
+  for (const f of list) {
+    const s = f.pts.map(proj); let ar = 0; s.forEach(([x, y], i) => { const [u, v] = s[(i + 1) % s.length]; ar += x * v - u * y; });
+    if (Math.abs(ar) < 4) continue; // edge-on sliver: its outline stroke would leave stray lines
+    g.beginPath(); s.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
+    if (f.flat) { g.fillStyle = f.flat; g.fill(); continue; }
+    const R = RAMP[f.ramp], idx = Math.round((0.12 + 0.88 * Math.max(0, f.n.dot(LIGHT))) * (R.length - 1)), C = (k) => R[Math.max(0, Math.min(R.length - 1, idx + k))];
+    if (f.grad) { let y0 = 1e9, y1 = -1e9; for (const [, y] of s) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const gr = g.createLinearGradient(0, y0, 0, y1 + 0.01); for (const [t, k] of [[0, 1], [0.22, 1], [0.22, 0], [0.72, 0], [0.72, -1], [1, -1]]) gr.addColorStop(t, C(k)); g.fillStyle = gr; }
+    else g.fillStyle = C(0);
+    g.fill(); if (f.tex) texture(g, s, f.tex, C);
+    if (f.edge) { g.beginPath(); s.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.strokeStyle = C(-2); g.lineWidth = 1; g.stroke(); } // re-trace: texture() replaced the path
+  }
+  post(g);
+  for (const [p, r] of flashes || []) { const q = M ? p.clone().applyMatrix4(M) : p, [x, y] = proj(q); star(g, x, y, r * SPR.f / q.z); }
+  return c;
+}
+function buildSMG(F) {
+  const X = 0.55, Y = -1.12;
+  cyl(F, [X + 0.3, Y - 1.5, 1.7], [X + 0.08, Y - 0.62, 2.95], 0.34, 0.27, 12, 'sleeve');
+  cyl(F, [X + 0.12, Y - 0.78, 2.75], [X + 0.07, Y - 0.6, 3.0], 0.29, 0.29, 12, 'dark');
+  box(F, [X, Y, 4.3], [0.34, 0.4, 2.6], 'metal', { tex: 'metal' });
+  box(F, [X, Y + 0.24, 4.3], [0.14, 0.08, 2.5], 'dark');
+  for (let z = 3.3; z < 5.5; z += 0.22) box(F, [X, Y + 0.3, z], [0.17, 0.04, 0.08], 'metal');
+  box(F, [X - 0.175, Y + 0.03, 4.4], [0.012, 0.06, 1.6], 'red', { edge: false });
+  box(F, [X - 0.2, Y + 0.08, 4.8], [0.12, 0.07, 0.1], 'metal'); cyl(F, [X - 0.26, Y + 0.08, 4.8], [X - 0.32, Y + 0.08, 4.8], 0.05, 0.05, 8, 'dark');
+  for (let k = 0; k < 4; k++) disc(F, [X - 0.17, Y - 0.1, 3.6 + k * 0.45], [-1, 0, 0], 0.025, '#c7ccd4', 6);
+  cyl(F, [X, Y + 0.04, 5.55], [X, Y + 0.04, 8.2], 0.17, 0.17, 12, 'metal');
+  for (let z = 5.9; z < 8; z += 0.3) for (const a of [1.3, 1.9, 2.6, 3.1]) disc(F, [X + Math.cos(a) * 0.17, Y + 0.04 + Math.sin(a) * 0.17, z], [Math.cos(a), Math.sin(a), 0], 0.045, '#050506', 8);
+  cyl(F, [X, Y + 0.04, 8.2], [X, Y + 0.04, 8.65], 0.09, 0.09, 8, 'dark');
+  box(F, [X, Y + 0.3, 8.0], [0.05, 0.18, 0.08], 'dark'); box(F, [X - 0.07, Y + 0.33, 3.2], [0.05, 0.14, 0.1], 'dark'); box(F, [X + 0.07, Y + 0.33, 3.2], [0.05, 0.14, 0.1], 'dark');
+  box(F, [X, Y - 0.55, 4.75], [0.22, 0.85, 0.38], 'dark', { rx: -0.25 });
+  for (let k = 0; k < 4; k++) box(F, [X - 0.115, Y - 0.32 - k * 0.17, 4.7 + k * 0.04], [0.01, 0.04, 0.3], 'metal', { edge: false });
+  box(F, [X + 0.02, Y - 0.55, 3.3], [0.26, 0.75, 0.34], 'dark', { rx: 0.3 });
+  box(F, [X, Y - 0.3, 3.75], [0.06, 0.05, 0.4], 'dark');
+  hand(F, [X + 0.04, Y - 0.52, 3.05], 0.38, 0.3, 3.5);
+}
+function buildSG(F) {
+  const X = 0.24, Y = -1.0;
+  cyl(F, [X - 0.75, Y - 1.7, 3.0], [X - 0.08, Y - 0.55, 5.0], 0.36, 0.29, 12, 'sleeve');
+  for (const dx of [-0.15, 0.15]) cyl(F, [X + dx, Y, 3.7], [X + dx, Y + 0.1, 9.0], 0.155, 0.14, 12, 'metal');
+  box(F, [X, Y + 0.16, 6.35], [0.08, 0.05, 5.3], 'dark'); cyl(F, [X, Y + 0.22, 8.9], [X, Y + 0.22, 8.97], 0.035, 0.035, 6, 'brass');
+  box(F, [X, Y - 0.05, 3.3], [0.64, 0.42, 0.9], 'metal', { tex: 'metal' });
+  for (let k = 0; k < 5; k++) box(F, [X - 0.2 + k * 0.1, Y + 0.165, 3.1 + (k % 2) * 0.15], [0.05, 0.01, 0.25], 'brass', { edge: false });
+  for (let k = 0; k < 3; k++) box(F, [X - 0.321, Y - 0.12 + k * 0.08, 3.3], [0.01, 0.025, 0.55 - k * 0.12], 'brass', { edge: false });
+  cyl(F, [X - 0.34, Y - 0.15, 3.72], [X + 0.34, Y - 0.15, 3.72], 0.06, 0.06, 8, 'brass');
+  box(F, [X, Y - 0.24, 5.2], [0.5, 0.22, 2.0], 'wood', { tex: 'wood' });
+  for (let k = 0; k < 6; k++) box(F, [X - 0.251, Y - 0.24, 4.6 + k * 0.2], [0.01, 0.16, 0.03], 'wood', { edge: false });
+  box(F, [X + 0.05, Y - 0.45, 2.35], [0.44, 0.52, 1.4], 'wood', { tex: 'wood', rx: 0.28 });
+  box(F, [X, Y - 0.32, 3.55], [0.05, 0.18, 0.04], 'dark');
+  box(F, [X, Y - 0.44, 5.2], [0.62, 0.2, 0.7], 'glove');
+  for (let k = 0; k < 4; k++) cyl(F, [X + 0.29, Y - 0.42, 4.95 + k * 0.15], [X + 0.29, Y - 0.17, 4.95 + k * 0.15], 0.065, 0.058, 8, 'skin');
+  cyl(F, [X - 0.29, Y - 0.42, 5.0], [X - 0.29, Y - 0.16, 5.45], 0.07, 0.06, 8, 'skin');
+  hand(F, [X + 0.1, Y - 0.62, 2.75], 0.44, 0.35, 3.15);
+}
+function buildRL(F) {
+  const X = 0.66, Y = -0.95;
+  cyl(F, [X + 0.15, Y - 1.6, 1.9], [X + 0.05, Y - 0.72, 3.25], 0.34, 0.27, 12, 'sleeve');
+  cyl(F, [X, Y, 1.55], [X, Y + 0.08, 8.0], 0.4, 0.4, 16, 'olive', { tex: 'metal' });
+  for (const [z0, z1, r] of [[6.6, 6.8, 'yellow'], [6.8, 6.95, 'dark'], [6.95, 7.15, 'yellow'], [7.15, 7.3, 'dark'], [7.3, 7.5, 'yellow']]) cyl(F, [X, Y + 0.08 * z0 / 8, z0], [X, Y + 0.08 * z1 / 8, z1], 0.41, 0.41, 16, r);
+  cyl(F, [X, Y + 0.08, 7.9], [X, Y + 0.085, 8.35], 0.46, 0.46, 16, 'metal');
+  cyl(F, [X, Y, 1.55], [X, Y + 0.005, 1.95], 0.46, 0.46, 16, 'metal');
+  disc(F, [X, Y, 1.55], [0, 0, -1], 0.34, '#0a0a0b', 16); disc(F, [X, Y, 1.56], [0, 0, -1], 0.2, '#7a1010', 12); disc(F, [X, Y, 1.565], [0, 0, -1], 0.1, '#c02020', 8);
+  for (const a of [0.8, 2.4, 3.9, 5.5]) { const ca = Math.cos(a), sa = Math.sin(a); F.push({ pts: [V(X + ca * 0.1, Y + sa * 0.1, 1.57), V(X + ca * 0.3, Y + sa * 0.3, 1.57), V(X + ca * 0.3 - sa * 0.04, Y + sa * 0.3 + ca * 0.04, 1.57), V(X + ca * 0.1 - sa * 0.04, Y + sa * 0.1 + ca * 0.04, 1.57)], n: V(0, 0, -1), flat: '#3a3f46', edge: false, bias: -0.2 }); }
+  box(F, [X - 0.45, Y + 0.32, 4.0], [0.1, 0.3, 0.9], 'metal');
+  cyl(F, [X - 0.45, Y + 0.56, 3.3], [X - 0.45, Y + 0.56, 4.6], 0.12, 0.12, 10, 'dark');
+  disc(F, [X - 0.45, Y + 0.56, 3.3], [0, 0, -1], 0.085, '#30c8dc', 10); disc(F, [X - 0.47, Y + 0.59, 3.29], [0, 0, -1], 0.03, '#d0fbff', 6);
+  box(F, [X - 0.42, Y - 0.05, 4.2], [0.06, 0.34, 1.9], 'metal', { tex: 'metal' });
+  for (let k = 0; k < 5; k++) for (const dy of [-0.12, 0.12]) disc(F, [X - 0.451, Y - 0.05 + dy, 3.4 + k * 0.4], [-1, 0, 0], 0.025, '#b0b6c0', 6);
+  box(F, [X - 0.12, Y + 0.405, 5.3], [0.16, 0.02, 1.4], 'red', { edge: false });
+  box(F, [X + 0.05, Y - 0.62, 3.6], [0.2, 0.55, 0.3], 'dark', { rx: 0.25 });
+  hand(F, [X + 0.07, Y - 0.6, 3.35], 0.34, 0.25, 3.75);
+}
+// reload pose: gun canted over and dropped
+const cantM = (a, p, dy) => new T.Matrix4().makeTranslation(p[0], p[1] + dy, p[2]).multiply(new T.Matrix4().makeRotationZ(a)).multiply(new T.Matrix4().makeRotationX(-0.15)).multiply(new T.Matrix4().makeTranslation(-p[0], -p[1], -p[2]));
+const SMGV = { f: 320, cy: -25 };
+const SPRITES = [
+  { idle: renderSprite(buildSMG, null, null, SMGV), fire: renderSprite(buildSMG, null, [[V(0.55, -1.08, 8.8), 0.6]], SMGV) },
+  { idle: renderSprite(buildSG), fire: renderSprite(buildSG, null, [[V(0.09, -0.9, 9.15), 0.85], [V(0.39, -0.9, 9.15), 0.85]]), reload: renderSprite(buildSG, cantM(0.55, [0.24, -1, 4], -0.3)) },
+  { idle: renderSprite(buildRL), fire: renderSprite(buildRL, null, [[V(0.66, -0.87, 8.6), 1.0], [V(0.66, -0.95, 1.5), 0.5]]), reload: renderSprite(buildRL, cantM(-0.4, [0.66, -0.95, 4], -0.35)) },
+];
+const gunc = document.getElementById('gunc'), gctx = gunc.getContext('2d');
+let gunKey = '';
+function sizeGun() { const k = Math.max(1, Math.round((innerHeight - 76) * 0.6 / SPR.H)); gunc.style.width = SPR.W * k + 'px'; gunc.style.height = SPR.H * k + 'px'; }
+addEventListener('resize', sizeGun); sizeGun();
+function drawGun() {
+  const w = CFG.weapons[player.w], S = SPRITES[player.w];
+  const fr = flashT > 0 ? 'fire' : S.reload && player.cd > 0.12 && player.cd < w.rate - 0.08 ? 'reload' : 'idle', key = player.w + fr;
+  if (key !== gunKey) { gunKey = key; gctx.clearRect(0, 0, SPR.W, SPR.H); gctx.drawImage(S[fr], 0, 0); }
+  // reuse the old viewmodel's spring values (kick / raise / bob) as sprite offsets
+  gunc.style.transform = `translate(calc(-50% + ${((gun.position.x - 0.32) * 400).toFixed(1)}px), ${((gun.position.z + 0.55) * 300 + (-0.3 - gun.position.y) * 500).toFixed(1)}px)`;
+  gunc.style.visibility = player.dead ? 'hidden' : 'visible';
+}
+
 // ---------- update ----------
 function hurt(d) {
   if (player.dead) return; player.hp -= d; dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15);
@@ -488,6 +701,7 @@ function updatePlayer(dt) {
   gun.position.y += (-0.3 + Math.abs(Math.sin(bob)) * -0.025 - gun.position.y) * Math.min(1, dt * 10);
   gun.position.x = 0.32 + Math.cos(bob) * 0.02;
   flashT -= dt; if (flashT <= 0) { flash.visible = false; flashLight.intensity = 0; }
+  drawGun();
   boomLight.intensity *= Math.exp(-dt * 8);
   dmgEl.style.opacity = Math.max(0, (+dmgEl.style.opacity || 0) - dt * 1.5);
   for (const p of pickups.slice()) { p.m.rotation.y += dt * 3; p.m.position.y = 0.5 + Math.sin(performance.now() / 300) * 0.1; if (p.m.position.distanceTo(_v.set(player.pos.x, 0.5, player.pos.z)) < 1.2) takePickup(p); }
@@ -654,10 +868,10 @@ frame();
 function selfTest() {
   const e = spawnEnemy('grunt', 0, -6); scene.updateMatrixWorld(true);
   const head = e.parts.head, before = head.count;
-  const P1 = new T.Vector3(0, 1.7, -6); const n = carve(head, P1, 0.15, _v2.set(0, 0, -1), 5, { n: 5 });
+  const P1 = new T.Vector3(0, 1.66, -6); const n = carve(head, P1, 0.15, _v2.set(0, 0, -1), 5, { n: 5 });
   console.assert(n > 0 && head.count === before - n, 'carve removes voxels near the hit');
   console.assert(carve(head, P1, 0.15, _v2, 5, { n: 0 }) === 0, 'carving the same spot twice removes nothing');
-  damageBody(e, new T.Vector3(0, 1.7, -6), 0.4, _v2.set(0, 0, -1), 5, false);
+  damageBody(e, new T.Vector3(0, 1.66, -6), 0.4, _v2.set(0, 0, -1), 5, false);
   console.assert(e.dead && !head.attached, 'blowing the head off detaches it and kills');
   const g = spawnEnemy('grunt', 3, -6); scene.updateMatrixWorld(true);
   damageBody(g, new T.Vector3(3 - 0.4, 1.2, -6), 0.25, _v2.set(1, 0, 0), 5, false);
@@ -665,6 +879,7 @@ function selfTest() {
   console.log('SELFTEST DONE');
   return { headRemoved: n, killed: e.dead, armOff: !g.parts.armL.attached, alive: !g.dead };
 }
+window.__SPR = SPRITES;
 window.G = { player, enemies, chunks, rooms, spawnEnemy, damageBody, explode, fire, go, selfTest, setWeapon, get state() { return state; } };
 </script>
 </body>
