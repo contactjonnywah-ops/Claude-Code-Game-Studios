@@ -19,7 +19,7 @@ assets/ui.js:
   license: generated for this project under the user's ElevenLabs account terms
 assets/sfx.js:
   source: AI-generated with ElevenLabs (model eleven_text_to_sound_v2), prompts written for this project; trimmed, faded and re-encoded as mono 40 kbps MP3
-  contents: 47 effects — looping studio-audience crowd bed (one 2 s take, layered and pitch-shifted into a 5 s loop), pistol shot, gun pickup cock, gunner rifle burst, cash-register ka-ching, minigun, tesla, flamethrower and microwave loops, nail gun shot and nail impact, crowd applause, ooh, boo and roar, weapons, reloads, swap, empty click, impacts, enemy pain/death/screech/roar/growl/burst, enemy fireball, hazard saw/flame/crusher/sweeper/shock, footstep, crowd — as data URIs
+  contents: 49 effects — microwave hum loop, microwave ding, looping studio-audience crowd bed (one 2 s take, layered and pitch-shifted into a 5 s loop), pistol shot, gun pickup cock, gunner rifle burst, cash-register ka-ching, minigun, tesla, flamethrower and microwave loops, nail gun shot and nail impact, crowd applause, ooh, boo and roar, weapons, reloads, swap, empty click, impacts, enemy pain/death/screech/roar/growl/burst, enemy fireball, hazard saw/flame/crusher/sweeper/shock, footstep, crowd — as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/vo.js:
   source: AI-generated with ElevenLabs text-to-speech (model eleven_v3, library voice "David - Sports Arena Announcer", id DduhIyyKkOosbP8VefhP), lines written for this project and by the user; one take per line, two swear words bleeped with a 1 kHz tone at word timestamps from ElevenLabs speech-to-text; trimmed, loudness-normalised mono 40 kbps MP3
