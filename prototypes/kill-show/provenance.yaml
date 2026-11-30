@@ -3,11 +3,11 @@ vendor/three.min.js:
   license: MIT
 assets/enemies.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project (original characters); downscaled to 88x156 and palette-reduced
-  contents: grunt, gunner, crawler, bloater, riot, boss front sprites as PNG data URIs
+  contents: grunt, gunner, crawler, bloater, riot, boss front sprites as PNG data URIs (each one is a walk-cycle frame from assets/frames.js — the most compact stride, or the crawler's first crawl frame — so the voxel body never pokes out from behind the walking sprite)
   license: generated for this project under the user's ElevenLabs account terms
 assets/weapons.js:
-  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; background removed, fitted to the 320x180 viewmodel canvas and palette-reduced
-  contents: chainsaw, SMG, shotgun, molotov, rocket launcher first-person sprites as PNG data URIs
+  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project, then each re-edited from its own image so every hand wears the same black fingerless gloves; background removed, fitted to the 320x180 viewmodel canvas and palette-reduced
+  contents: chainsaw, SMG, shotgun, molotov, nailer, rocket launcher, minigun, tesla cannon, scrap flamethrower and microwave first-person sprites (plus the microwave turned to face away, edited from its own image) as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/textures.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; made tileable (offset cross-fade), downscaled and palette-reduced
@@ -18,22 +18,26 @@ assets/ui.js:
   contents: status bar panel and title key art as data URIs (the title logo is styled text, not an image)
   license: generated for this project under the user's ElevenLabs account terms
 assets/sfx.js:
-  source: AI-generated with ElevenLabs (model eleven_text_to_sound_v2), prompts written for this project; trimmed, faded and re-encoded as mono 56 kbps MP3
-  contents: 33 effects — weapons, reloads, swap, empty click, impacts, enemy pain/death/screech/roar/growl/burst, enemy fireball, hazard saw/flame/crusher/sweeper/shock, footstep, crowd — as data URIs
+  source: AI-generated with ElevenLabs (model eleven_text_to_sound_v2), prompts written for this project; trimmed, faded and re-encoded as mono 40 kbps MP3
+  contents: 42 effects — minigun, tesla, flamethrower and microwave loops, nail gun shot and nail impact, crowd applause, ooh, boo and roar, weapons, reloads, swap, empty click, impacts, enemy pain/death/screech/roar/growl/burst, enemy fireball, hazard saw/flame/crusher/sweeper/shock, footstep, crowd — as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/vo.js:
-  source: AI-generated with ElevenLabs text-to-speech (model eleven_v3, library voice "Ed - Late Night Announcer"), lines written for this project; one take split on pauses, loudness-normalised mono MP3
-  contents: 34 announcer lines as data URIs
+  source: AI-generated with ElevenLabs text-to-speech (model eleven_v3, library voice "Ed - Late Night Announcer"), lines written for this project; one take split on pauses, loudness-normalised mono 40 kbps MP3
+  contents: 38 announcer lines (34 show lines, 4 boss-fight lines) as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/props.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; sliced from three sheets, background keyed, downscaled and palette-reduced
-  contents: six prize crates, four projectile sprites, five hazard surface textures as PNG data URIs
+  contents: six prize crates, four projectile sprites, five hazard surface textures, four power-gun pickup sprites as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/frames.js:
-  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5, each enemy's own earlier generation as the reference image), prompts written for this project; cut from one 4-pose sheet per enemy, scaled to match assets/enemies.js, palette-reduced
-  contents: walk A, walk B, attack and pain frames for grunt, gunner, crawler, bloater and boss (riot keeps its joint animation — the drawn poses include a shield the game already models)
+  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5, each enemy's own earlier generation as the reference image), prompts written for this project; cut from pose and walk-cycle sheets, scaled to match assets/enemies.js, centred on the head's centre of mass, trapped white background removed, palette-reduced
+  contents: per enemy an attack frame, a pain frame and a 6-frame front-facing walk cycle (the riot officer's attack and pain are drawn without the shield the game models)
   license: generated for this project under the user's ElevenLabs account terms
 assets/gore.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompt written for this project; sliced from one sheet, background keyed, palette-reduced
   contents: four floor blood pools, four meat chunks, four wall smears as PNG data URIs
+  license: generated for this project under the user's ElevenLabs account terms
+assets/music.js:
+  source: AI-generated with ElevenLabs (model eleven_music_v2_5), prompts written for this project; edge-faded for looping, mono 40 kbps MP3
+  contents: title theme (45 s), combat loop (60 s), boss fight (60 s) as data URIs
   license: generated for this project under the user's ElevenLabs account terms
