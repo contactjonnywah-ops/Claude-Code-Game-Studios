@@ -1,0 +1,152 @@
+/* PROTOTYPE - NOT FOR PRODUCTION */
+'use strict';
+// ---------- update ----------
+const hitDir = { t: 0, b: 0, l: 0, r: 0 };
+function hurt(d, from) {
+  if (player.dead || (PU.shield > 0 || PU.rampage > 0)) return;
+  if (from) { const dx = from.x - player.pos.x, dz = from.z - player.pos.z, L = Math.hypot(dx, dz) || 1, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+    const fw = (-dx * sy - dz * cy) / L, rt = (dx * cy - dz * sy) / L, k = Math.min(1, 0.45 + d / 20); // facing component and side component of the attack
+    hitDir.t = Math.max(hitDir.t, fw * k); hitDir.b = Math.max(hitDir.b, -fw * k); hitDir.r = Math.max(hitDir.r, rt * k); hitDir.l = Math.max(hitDir.l, -rt * k); } d *= DIFF[OPT.difficulty].dmg; player.hp -= d; if (!from) dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15); if (d >= 15) sfx.boo(); // the crowd turns on you when you take a beating
+  if (player.hp <= 0) { player.hp = 0; player.dead = true; sfx.boo(1.3); setTimeout(() => endGame(false), 1200); }
+}
+function updatePlayer(dt) {
+  const w = CFG.player, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.y - tch.y, s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.x + tch.x; // keys, stick and touch stick add up
+  _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
+  if (player.dead) _v.set(0, 0, 0);
+  player.vel.lerp(_v, Math.min(1, w.accel * dt / w.speed));
+  const ox = player.pos.x, oz = player.pos.z;
+  player.pos.addScaledVector(player.vel, dt); collide(player.pos, w.radius, colliders());
+  // ledges: anything higher than a step blocks you (slide along whichever axis is free); drops are fine
+  const tooHigh = (x, z) => floorAt(x, z) - player.pos.y > w.step;
+  if (tooHigh(player.pos.x, player.pos.z)) { const nx = player.pos.x, nz = player.pos.z; player.pos.x = ox; player.pos.z = oz;
+    if (!tooHigh(nx, oz)) player.pos.x = nx; else if (!tooHigh(ox, nz)) player.pos.z = nz; }
+  const fl = floorAt(player.pos.x, player.pos.z);
+  if (fl >= player.pos.y - 0.02) { player.pos.y += (fl - player.pos.y) * Math.min(1, dt * 18); player.vy = 0; }
+  else { player.vy = (player.vy || 0) - 22 * dt; player.pos.y = Math.max(fl, player.pos.y + player.vy * dt); }
+  const spd = player.vel.length(); bob += spd * dt * 1.6;
+  if (Math.floor(bob / Math.PI) !== stepN) { stepN = Math.floor(bob / Math.PI); if (spd > 2 && !player.dead) sfx.step(0.45); }
+  player.cd -= dt; if (firing && player.cd <= 0 && !player.dead) fire();
+  pitchKick *= Math.exp(-dt * 12);
+  const sh = RM || !OPT.shake ? 0 : shake; shake = Math.max(0, shake - dt * 1.8);
+  camera.position.set(player.pos.x + (Math.random() - .5) * sh * 0.4, player.pos.y + (player.dead ? 0.4 : w.eye) + Math.sin(bob * 2) * 0.05 * Math.min(1, spd / 5) + (Math.random() - .5) * sh * 0.4, player.pos.z + (Math.random() - .5) * sh * 0.4);
+  camera.rotation.set(player.pitch + pitchKick, player.yaw, player.dead ? 0.5 : 0);
+  gun.position.z += (-0.55 - gun.position.z) * Math.min(1, dt * 14);
+  gun.position.y += (-0.3 + Math.abs(Math.sin(bob)) * -0.025 - gun.position.y) * Math.min(1, dt * 10);
+  gun.position.x = 0.32 + Math.cos(bob) * 0.02;
+  flashT -= dt; if (flashT <= 0) { flash.visible = false; flashLight.intensity = 0; }
+  drawGun();
+  boomLight.intensity *= Math.exp(-dt * 8);
+  dmgEl.style.opacity = Math.max(0, (+dmgEl.style.opacity || 0) - dt * 1.5);
+  for (const p of pickups.slice()) { p.m.rotation.y += dt * 3; p.m.position.y = (p.m.userData.fy || 0) + 0.5 + Math.sin(performance.now() / 300) * 0.1; if (p.m.position.distanceTo(_v.set(player.pos.x, player.pos.y + 0.5, player.pos.z)) < 1.2) takePickup(p); }
+}
+// sprites are unlit, so light them by hand: the set's colour, the player's muzzle flash, a white flash when hit
+const _tint = new T.Color();
+function tintEnemy(e, dt) {
+  e.hitT = Math.max(0, (e.hitT || 0) - dt);
+  _tint.set(0xffffff).lerp(e.room ? e.room.light.color : _tint, 0.28).multiplyScalar(0.82 + flashLight.intensity * 0.12);
+  if (e.hitT > 0) _tint.setRGB(2, 1.4, 1.4);
+  for (const p of e.list) if (p.plane) p.plane.material.color.copy(_tint);
+  if (e.parts.torso.skel) e.parts.torso.skel.material.color.copy(_tint);
+}
+function updateEnemies(dt) {
+  const pp = player.pos;
+  for (const e of enemies) {
+    const r = e.root, def = e.def, dx = pp.x - r.position.x, dz = pp.z - r.position.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
+    if (e.rise > 0) { e.rise -= dt; r.position.y = -5 * Math.max(0, e.rise / 1.6) ** 2; r.rotation.y = Math.atan2(dx, dz); continue; } // boss stage lift
+    if (e.wait > 0) { e.wait -= dt; r.rotation.y = Math.atan2(dx, dz); continue; } // stepping out of a hatch
+    const legs = (e.parts.legL.attached ? 1 : 0) + (e.parts.legR.attached ? 1 : 0), spd = e.speed * DIFF[OPT.difficulty].speed * (legs === 2 ? 1 : 0.35); // difficulty applies live
+    if (def.turn) { const a = Math.atan2(dx, dz), d = Math.atan2(Math.sin(a - r.rotation.y), Math.cos(a - r.rotation.y)); r.rotation.y += Math.max(-def.turn * dt, Math.min(def.turn * dt, d)); } // slow turners can be flanked
+    else r.rotation.y = Math.atan2(dx, dz);
+    let mv = 1;
+    if (e.type === 'gunner') mv = dist > 10 ? 1 : dist < 6 ? -0.7 : 0;
+    const reach = (def.reach || 1.3) * e.scale;
+    if (e.type !== 'gunner' && dist < reach) mv = 0;
+    // strafe a little so packs spread out
+    const st = Math.sin(e.t * 0.7) * (def.strafe || 0.4);
+    const lunge = e.type !== 'gunner' && dist < reach * CFG.lunge.range && dist > reach ? CFG.lunge.boost : 1; // a burst of speed for the last few metres
+    r.position.x += (nx * mv - nz * st) * spd * lunge * dt + e.kb.x * dt; r.position.z += (nz * mv + nx * st) * spd * lunge * dt + e.kb.z * dt;
+    e.kb.multiplyScalar(Math.exp(-dt * 6));
+    for (const o of enemies) if (o !== e) { const ox = r.position.x - o.root.position.x, oz = r.position.z - o.root.position.z, d2 = ox * ox + oz * oz, mind = 0.6 * (e.scale + o.scale);
+      if (d2 < mind * mind && d2 > 1e-6) { const d = Math.sqrt(d2), push = (mind - d) * 0.5; r.position.x += ox / d * push; r.position.z += oz / d * push; } }
+    if (e.room) { const lx = e.room.hx - 0.5 * e.scale, lz = e.room.hz - 0.5 * e.scale; r.position.x = Math.max(e.room.cx - lx, Math.min(e.room.cx + lx, r.position.x)); r.position.z = Math.max(e.room.cz - lz, Math.min(e.room.cz + lz, r.position.z)); }
+    // walk cycle: the phase advances with ground covered (one step per CFG.anim.stride m), so feet do not skate
+    const A = CFG.anim, gait = e.gait = (e.gait || 0) + ((Math.min(1, Math.abs(mv) + Math.abs(st) * 0.6) - (e.gait || 0)) * Math.min(1, dt * 6));
+    const stepLen = Math.max(A.stride * e.scale, spd / (def.cadence || A.cadence)); // fast walkers lengthen their stride instead of stepping faster
+    e.t += dt * spd * gait * Math.PI / stepLen;
+    const sw = Math.sin(e.t) * Math.max(gait, 0.12), P = e.parts, pass = 1 - Math.abs(Math.sin(e.t)); // pass: 1 when the legs cross, 0 at foot contact
+    if (r.rotation.order !== 'YXZ') r.rotation.order = 'YXZ'; // yaw first, so the lean tips toward the player
+    // legs lift in turn, the body rises as they pass and drops on each footfall, weight sways side to side, torso leans in
+    const lift = e.list.some((p) => p.spr && p.spr.cvs.length > 3) ? 0 : A.lift; // drawn walk frames move the legs themselves
+    if (P.legL.attached) P.legL.pivot.position.y = P.legL.joint.y + Math.max(0, sw) * lift * e.scale; if (P.legR.attached) P.legR.pivot.position.y = P.legR.joint.y + Math.max(0, -sw) * lift * e.scale;
+    { const ft = floorAt(r.position.x, r.position.z), up = ft > (e.fy || 0); e.fy = (e.fy || 0) + (ft - (e.fy || 0)) * Math.min(1, dt * (up ? CFG.anim.climb : 14)); } // climb up ledges, drop down quickly
+    r.position.y = e.fy + pass * A.bob * e.scale * gait; r.rotation.z = sw * A.sway; r.rotation.x = A.lean * gait * (mv < 0 ? -1 : 1);
+    const contact = Math.sign(Math.sin(e.t)); if (gait > 0.3 && contact !== e.foot) { e.foot = contact; // footfall
+      const d = Math.hypot(r.position.x - pp.x, r.position.z - pp.z);
+      if (e.type === 'boss') { sfx.hzcrush(Math.max(0.15, 0.6 - d / 40)); shake = Math.max(shake, 0.12 * Math.max(0, 1 - d / 25)); } else if (d < 9) sfx.step(0.25 * (1 - d / 9)); }
+    const posed = e.list.some((p) => p.spr && p.spr.cvs.length > 3), atkNow = e.cd < 0.25 && dist < reach * 1.5 || gt < (e.atkT || 0);
+    if (posed) { const nw = e.list.find((q) => q.spr).spr.cvs.length - 3, cyc = ((e.t % 6.2832) + 6.2832) % 6.2832 / 6.2832; // drawn walk cycle: one loop per two strides
+      setFrame(e, gt < (e.painT || 0) ? 2 : atkNow ? 1 : gait > 0.3 ? 3 + Math.floor(cyc * nw) % nw : 0); }
+    if (def.holdArms || posed) { if (P.armL.attached) { P.armL.pivot.rotation.x = 0; P.armL.pivot.rotation.z *= 0.8; } if (P.armR.attached) { P.armR.pivot.rotation.x = 0; P.armR.pivot.rotation.z *= 0.8; } } // rifle held across the body / pose frames draw the arms
+    else { // arms swing in the sprite's own plane (around the shoulder), so they stay joined; attacks raise them to claw
+      const atk = e.cd < 0.25 && dist < reach * 1.5 ? 1.4 : -sw * CFG.anim.armSwing;
+      if (P.armL.attached) P.armL.pivot.rotation.z += (-atk * 0.85 - P.armL.pivot.rotation.z) * Math.min(1, dt * 14); if (P.armR.attached) P.armR.pivot.rotation.z += (atk * 0.85 - P.armR.pivot.rotation.z) * Math.min(1, dt * 14); }
+    if (legs < 2) r.position.y = e.fy; // crawl: no bob
+    tintEnemy(e, dt);
+    // attacks
+    e.cd -= dt;
+    if (e.burst > 0 && gt >= e.burstT && !player.dead) { e.burst--; e.burstT = gt + def.burstGap; tracerShot(e, r, nx, nz, pp, def); }
+    if (!player.dead && e.cd <= 0) {
+      if (e.windT) { if (gt >= e.windT) { e.windT = 0; e.cd = 0.9; if (dist < reach + 0.5) { hurt(def.melee, r.position); sfx.punch(); } } } // swing lands, or whiffs if you backed off
+      else if (dist < reach + 0.2) { e.windT = gt + CFG.meleeWindup; e.atkT = e.windT + 0.15; } // wind-up: arms go up first
+      else if (def.fire && dist < 40 && (P.armL.attached || P.armR.attached)) {
+        e.cd = def.fire * (0.7 + Math.random() * 0.6); e.atkT = gt + 0.35;
+        if (def.burst) { e.burst = def.burst; e.burstT = gt; sfx.rifle(near(r.position.x, r.position.z)); } else {
+        sfx.eshot(near(r.position.x, r.position.z));
+        const n = e.type === 'boss' ? 5 : 1;
+        for (let k = 0; k < n; k++) {
+          const a = (k - (n - 1) / 2) * 0.18, m = PROPT.prj.fireball ? propSprite(PROPT.prj.fireball, 0.7) : new T.Mesh(shotGeo, shotMat);
+          m.position.set(r.position.x + nx * 0.5 * e.scale, 1.35 * e.scale, r.position.z + nz * 0.5 * e.scale); scene.add(m);
+          _v.set(pp.x, pp.y + 1.2, pp.z).sub(m.position).normalize().applyAxisAngle(_v2.set(0, 1, 0), a);
+          shots.push({ m, v: _v.clone().multiplyScalar(def.shotSpeed), dmg: def.shotDmg, life: 4 });
+        } }
+      } else e.cd = 0.3;
+    }
+    // stump bleeding
+    for (const s of e.stumps) if (s.t > 0) { s.t -= dt; _v.copy(s.p); r.localToWorld(_v); emit(DROPS, _v.x, _v.y, _v.z, (Math.random() - .5) * 2, 3 + Math.random() * 3, (Math.random() - .5) * 2, 0.05, _c.setRGB(0.6, 0, 0), 2); }
+  }
+}
+function updateProjectiles(dt) {
+  const wl = colliders();
+  for (const s of shots.slice()) {
+    s.m.position.addScaledVector(s.v, dt); s.life -= dt; if (!s.tracer) s.m.rotation.x += dt * 9;
+    const p = s.m.position, hitWall = wl.some(b => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1);
+    if (_v.set(player.pos.x, player.pos.y + 1.2, player.pos.z).distanceTo(p) < 0.7 && !player.dead) { hurt(s.dmg, { x: p.x - s.v.x, z: p.z - s.v.z }); s.life = 0; }
+    if (hitWall || p.y < floorAt(p.x, p.z) || s.life <= 0) { sparks(p, s.tracer ? 4 : 8, s.tracer ? 0xffd040 : 0xff8020); scene.remove(s.m); shots.splice(shots.indexOf(s), 1); }
+  }
+  let tg = null;
+  for (const r of rockets.slice()) {
+    const step = r.v.length() * dt; tg = tg || targets();
+    const h = castFirst(r.m.position, _v.copy(r.v).normalize(), step + 0.1, tg); r.life -= dt;
+    if (h || r.life <= 0 || r.m.position.y < floorAt(r.m.position.x, r.m.position.z)) { explode(h ? h.point.clone().addScaledVector(_v, -0.2) : r.m.position.clone()); scene.remove(r.m); rockets.splice(rockets.indexOf(r), 1); tg = null; continue; }
+    r.m.position.addScaledVector(r.v, dt); sparks(r.m.position, 1, 0xffaa40);
+    if (r.m.isSprite) { const f = 0.5 + Math.random() * 0.12; r.m.scale.set(f, f, 1); r.m.material.rotation += dt * 9; } // exhaust flicker and spin
+    r.trail = (r.trail || 0) - dt; if (r.trail <= 0) { r.trail = 0.03; _v2.copy(r.m.position).addScaledVector(_v.copy(r.v).normalize(), -0.4); fxSprite(_v2, 0.25, 0.9, 0.7, false, 0x777066, 0.4); fxSprite(_v2, 0.22, 0.1, 0.08, true, 0xffb060); }
+  }
+  for (const c of chunks) {
+    if (c.bleed > 0) { c.bleed -= dt; if (Math.random() < 0.6) { const q = c.part.pivot.position; emit(DROPS, q.x, q.y, q.z, (Math.random() - .5) * 2, 1 + Math.random() * 2, (Math.random() - .5) * 2, 0.05, _c.setRGB(0.55, 0, 0), 2); } }
+    if (c.rest) continue;
+    if (c.pin) { const pv = c.part.pivot, toGo = _v.subVectors(c.pin.to, pv.position), dist = toGo.length(), step = CFG.nails.pinSpeed * dt; // flying to the wall
+      pv.rotation.x += c.ang.x * dt * 0.3; pv.rotation.z += c.ang.z * dt * 0.3;
+      if (dist > step) { pv.position.addScaledVector(toGo, step / dist); continue; }
+      pv.position.copy(c.pin.to); c.pinned = true; c.rest = true; const N = c.pin.nrm; c.pin = null; sfx.nailhit(near(pv.position.x, pv.position.z)); sfx.splat();
+      if (Math.abs(N.y) < 0.5) splat(pv.position.x - N.x * 0.1, pv.position.y, pv.position.z - N.z * 0.1, N.x, N.z, 1.1); else splat(pv.position.x, 0, pv.position.z, 0, 0, 0.9); // smear where it hit
+      blood(pv.position, N, 12, 3); continue; }
+    const pv = c.part.pivot, fl = c.part.minHalf * c.body.scale;
+    c.vel.y -= 22 * dt; pv.position.addScaledVector(c.vel, dt);
+    pv.rotation.x += c.ang.x * dt; pv.rotation.y += c.ang.y * dt; pv.rotation.z += c.ang.z * dt;
+    if (c.part.sprite) c.part.sprite.material.rotation += c.ang.z * dt;
+    roomClamp(pv.position, c.vel, 0.3, null);
+    if (pv.position.y < fl) { pv.position.y = fl; c.vel.y = Math.abs(c.vel.y) > 2 ? -c.vel.y * 0.3 : 0; c.vel.x *= 0.6; c.vel.z *= 0.6; c.ang.multiplyScalar(0.55);
+      if (c.vel.lengthSq() < 0.05) { c.rest = true; if (c.part.sprite && c.part.spr.h > c.part.spr.w) c.part.sprite.material.rotation = Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1); splat(pv.position.x, 0, pv.position.z, 0, 0, 0.6 + Math.random() * 0.6); } }
+  }
+}

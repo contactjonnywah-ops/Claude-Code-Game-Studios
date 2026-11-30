@@ -1,0 +1,39 @@
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+# KILL SHOW LIVE: source map
+
+`index.html` holds only the page (HTML, CSS, HUD elements) and the loader. The loader loads `assets/*.js`, then runs
+the files below **in this order**. They are plain scripts sharing one global scope, so a file may only use, at load
+time, names defined in files above it. Calls inside functions can reach any file.
+
+| # | File | Owns | Key names |
+|---|---|---|---|
+| 1 | `config.js` | **every tuning number**, difficulty, saved options | `CFG`, `DIFF`, `OPT` |
+| 2 | `scene.js` | renderer, camera, studio walls, signs, TV screens, the 9 arena layouts and the run path | `LAYOUTS`, `plat`, `stairs`, `addWall`, `RUN`, `roomAt`, `floorAt` |
+| 3 | `gore.js` | particle pools (gibs, blood, flames), floor splats and pools, flying meat | `emit`, `splat`, `blood`, `sparks`, `flingMeat` |
+| 4 | `enemy-art.js` | enemy drawings, AI art slicing, voxel templates, per-part sprites, poses, wounds | `ART`, `enemyArt`, `template`, `spriteParts`, `attachSprite`, `ownSprite`, `wound`, `setFrame` |
+| 5 | `enemies.js` | spawning, limb loss, kills and death types (fall, gib, zap, burn, ash), damage | `spawnEnemy`, `detach`, `killEnemy`, `updateDying`, `damageBody` |
+| 6 | `combat.js` | boss fight, gunner tracers, combo meter, hit-direction glow, firing (hitscan, nails, rockets), power guns, explosions, pickups and gun drops | `updateBoss`, `fire`, `hitscan`, `fireBeam`, `explode`, `dropGun`, `zoneGuns` |
+| 7 | `sets.js` | riot shields, bloater acid, wave mix, hazards (saw, flame, press, sweeper, Live Wire), rooms, doors, waves | `WAVE_MIX`, `HAZ`, `startRoom`, `startWave`, `openNext` |
+| 8 | `viewmodel.js` | first-person gun art and animation (recoil, smoke, microwave turn), molotov fire | `VMCFG`, `drawAnimatedGun`, `vmFired`, `updateFires` |
+| 9 | `update.js` | player damage and movement, enemy AI and animation, enemy projectiles | `hurt`, `updatePlayer`, `updateEnemies`, `updateProjectiles` |
+| 10 | `show.js` | HUD text, pop-ups, high scores, game over, prizes and power-ups, Rampage, kill callouts, announcer lines, set tally, bonus round | `pop`, `announce`, `endGame`, `PRIZES`, `claimPrize`, `onKill`, `LINES`, `VO_KEY`, `say`, `startBonus` |
+| 11 | `audio.js` | music, sample playback, crowd bed, audio init (announcer TV filter + reverb), synth fallbacks, sound volumes | `setMusic`, `play`, `updateCrowd`, `initAudio`, `SYN`, `SFX_GAIN`, `LOOPED` |
+| 12 | `input.js` | keyboard, mouse, gamepad, touch, title / pause / options menus | `pollInput`, `go`, `showTitle`, `showOptions` |
+| 13 | `main.js` | the frame loop, enemy-art warm-up, self-test | `frame`, `selfTest` |
+
+## Where to change things
+
+| To change | Look in |
+|---|---|
+| speeds, health, damage, spawn rates, timers | `config.js` (`CFG`) |
+| an arena's layout | `scene.js` (`LAYOUTS`) |
+| which enemies appear in which set | `sets.js` (`WAVE_MIX`, `pickEnemy`) |
+| a weapon's stats | `config.js` (`CFG.weapons`) |
+| a weapon's on-screen animation | `viewmodel.js` (`VMCFG`, `drawAnimatedGun`) |
+| what a weapon does when fired | `combat.js` (`fire`, `hitscan`, `fireBeam`) |
+| enemy behaviour | `update.js` (`updateEnemies`) |
+| how enemies die | `enemies.js` (`killEnemy`, `updateDying`) |
+| announcer lines and when they play | `show.js` (`LINES`, `VO_KEY`, `onKill`) |
+| a sound's volume | `audio.js` (`SFX_GAIN`) |
+| HUD look | `index.html` (CSS) and `show.js` |
+| art and audio themselves | `assets/*.js`; see `provenance.yaml` |

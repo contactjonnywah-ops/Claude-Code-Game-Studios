@@ -1,0 +1,69 @@
+/* PROTOTYPE - NOT FOR PRODUCTION */
+'use strict';
+const T = THREE;
+{ const U = window.AI_UI || {}, st = document.documentElement.style; // AI-drawn UI art (assets/ui.js)
+  if (U.hud) st.setProperty('--hud-img', `url(${U.hud})`); if (U.title) st.setProperty('--title-img', `url(${U.title})`);  }
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches; // disables screen shake
+
+// ---------- tuning (data-driven) ----------
+const CFG = {
+  vo: { gibWindow: 1.5, gibGroup: 3, gibGap: 8, callChance: 0.12, callGap: 9, reverb: 0.32 }, // announcer: gib-group trigger, random callouts, reverb wet level
+  crowd: { base: 0.12, max: 0.6, decay: 0.12 }, // crowd bed: idle level, peak level, fall per second
+  bonus: { after: [3, 6], time: 20, every: 0.3, life: 6, value: { cash: 100, bag: 250, gold: 500, gem: 1000 }, weight: { cash: 5, bag: 3, gold: 2, gem: 0.6 } }, // bonus cash-grab rounds after these sets
+  theme: { wall: 0.3, floor: 0.22 }, // how strongly each set's colour tints its walls and floor
+  vm: { miniR: 16, miniH: 46 }, // viewmodel: half-width and height (px) of the minigun barrel cluster that shows the spin
+  shock: { cycle: 4.2, warn: 1.6, live: 1.4, share: 0.3, dmg: 6 }, // Live Wire floor: s per cycle, warning flash, live time; share of tiles picked each cycle; damage per 0.2 s
+  deaths: { gibRange: 3, fall: 0.45, corpse: 6, sink: 1.2, zapShake: 0.9, zapHold: 0.45, ashChar: 0.9, ashCrumble: 0.7 }, // seconds: electrocution convulse / charred pause, burn-to-charcoal / crumble
+  power: { dropMin: 6, dropRand: 12 }, // power-gun drop: seconds into the first wave
+  spawnSafe: { dist: 10, behind: 0.64 }, // no hatch within dist m, or inside the ~100° cone behind you (cos of half-angle)
+  nails: { maxStuck: 160, pinRange: 9, pinSpeed: 32 }, // pinRange: how far a nailed limb can be carried to a wall; pinSpeed m/s // nails left stuck in the set before the oldest disappear
+  boss: { spot: 6, backup: 3, rageSpeed: 1.4, slamRange: 7, slamWindup: 0.8, slamEvery: 4, slamRadius: 6, slamDmg: 22, sprayEvery: 3.5, sprayN: 12 }, // boss phases at 66% / 33% health
+  pickTone: { f1: 196, d1: 0.05, f2: 294, gap: 0.06, d2: 0.13 }, // pickup "d-doop": Hz and seconds
+  tvVoice: { low: 450, high: 3200, honk: 1700, drive: 2.2 }, // announcer filter: band edges (Hz), mid boost (Hz), clipping
+  anim: { climb: 5, stride: 0.7, cadence: 2.2, lift: 0.08, bob: 0.02, sway: 0.015, lean: 0.05, armSwing: 0.35 }, // enemy walk: shortest step (m), most steps per second, knee lift, body rise, roll, forward lean, arm swing
+  input: { deadzone: 0.15, padLook: 2.6, touchLook: 0.005 }, // stick dead zone, stick turn speed (rad/s), touch drag (rad/px)
+  musicVol: 0.45, // music level relative to the master volume
+  vox: 0.075, room: 44, gap: 80, wallH: 6, doorW: 6, grid: 3,
+  player: { step: 0.55, speed: 9.5, accel: 70, hp: 100, radius: 0.4, eye: 1.6 },
+  weapons: [
+    { name: 'RIPPER', melee: true, rate: 0.06, range: 2.4, pellets: 1, spread: 0.04, radius: 0.16, force: 4, ammo: 0, shake: 0.05, kick: 0.01, sfx: 'saw' }, // Rampage only
+    { name: 'PISTOL', rate: 0.2, pellets: 1, spread: 0.012, radius: 0.15, force: 8, ammo: Infinity, shake: 0.05, kick: 0.07, sfx: 'pistol' },
+    { name: 'BOOMSTICK', rate: 0.8, pellets: 11, spread: 0.085, radius: 0.1, force: 14, ammo: 0, give: 16, shake: 0.22, kick: 0.2, sfx: 'shotgun', pick: 'shells', pickN: 8 },
+    { name: 'MOLOTOV', throw: true, rate: 0.9, speed: 15, fireR: 2.6, fireT: 5, ammo: 0, give: 4, shake: 0.04, kick: 0.12, sfx: 'whoosh', pick: 'molotovs', pickN: 2 },
+    { name: 'NAILER', nail: true, rate: 0.075, speed: 75, spread: 0.018, radius: 0.1, force: 5, ammo: 0, give: 80, shake: 0.02, kick: 0.03, sfx: 'nail', pick: 'nails', pickN: 40 }, // nails fly as fast projectiles and stay stuck where they land
+    { name: 'MEAT ROCKET', rate: 0.85, rocket: true, speed: 32, radius: 2.4, ammo: 0, give: 5, shake: 0.18, kick: 0.15, sfx: 'rocket', pick: 'rockets', pickN: 3 },
+    // power guns: dropped once a set from set 2; ammo comes only from the pickup, and the gun is gone when it runs dry
+    { name: 'SHREDDER', power: 'mini', rate: 0.04, pellets: 1, spread: 0.045, radius: 0.11, force: 6, ammo: 0, give: 320, shake: 0.04, kick: 0.03, sfx: 'mini', color: 0xffd040 },
+    { name: 'TESLA CANNON', power: 'tesla', beam: true, rate: 0.07, ammo: 0, give: 110, range: 16, targets: 3, shake: 0.02, kick: 0.01, sfx: 'tesla', color: 0x40c0ff },
+    { name: 'SCRAP TORCH', power: 'flame', beam: true, rate: 0.05, ammo: 0, give: 170, range: 8, shake: 0.01, kick: 0.005, sfx: 'flamer', color: 0xff7020 },
+    { name: 'MICROWAVE', power: 'micro', beam: true, rate: 0.06, ammo: 0, give: 140, range: 11, cone: 0.86, cook: 1.4, shake: 0.01, kick: 0, sfx: 'micro', color: 0xb0ff40 },
+  ],
+  enemy: {
+    grunt:  { scale: 1.1, speed: [2.8, 3.8], melee: 10, hp: 40, score: 100 },
+    gunner: { scale: 1.08, speed: [2.4, 3.2], melee: 8, hp: 36, holdArms: true, fire: 2.1, burst: 3, burstGap: 0.1, spread: 0.035, shotSpeed: 30, shotDmg: 5, score: 150 },
+    crawler: { scale: 1.35, speed: [3.3, 3.9], melee: 6, hp: 12, reach: 1.2, strafe: 1.2, score: 80, cadence: 3.6 }, // cadence: steps/s, scuttles faster than walkers
+    bloater: { scale: 1.2, speed: [1.6, 2], melee: 15, hp: 70, score: 250 },
+    riot:   { scale: 1.08, speed: [2.4, 2.8], melee: 14, hp: 40, shield: 40, turn: 1.4, holdArms: true, score: 300 }, // shield: hits it takes
+    boss:   { scale: 2.6, speed: [2.6, 2.6], melee: 30, hp: 380, fire: 1.4, shotSpeed: 16, shotDmg: 15, score: 5000 },
+  },
+  // Death rule: an enemy dies when weighted voxel damage reaches its hp, or it loses 65% of its torso (the skeleton shows first) or 40% of its head,
+  // or its head or both legs come off. Weights = damage per voxel destroyed in that part.
+  dmgWeight: { head: 3, torso: 1.5, arm: 0.5, leg: 0.7 }, lethal: { torso: 0.65, head: 0.4 },
+  limbBreak: 0.5, spawnGap: 0.9, aliveCap: 6, meleeWindup: 0.35, lunge: { range: 2.4, boost: 1.6 }, // aliveCap: + set number; windup: s before a melee hit lands
+   comboWindow: 2.5,
+  // prizes drop on every 5-kill spree and on 3+ kills inside multiWindow seconds
+  acid: { radius: 3, damage: 30, enemyDmg: 25 },
+  prizes: { time: 12, life: 15, spreeEvery: 5, multiWindow: 1 },
+  drops: { chance: 0.18, health: 25, weapon: 0.04 }, // weapon: chance a kill drops a gun you do not have yet
+  rampage: { time: 10, speed: 1.35 }, // Rampage power-up: chainsaw, invulnerable, faster, double damage
+  zoneGuns: [2, 4, 3, 5], // guns hidden in sets 2, 3, 4, 5 of each run (weapon indices); later sets get a random one
+  fire: { playerDps: 22, afterburn: 2.5, burnKill: 2.2 }, // burnKill: seconds alight before an enemy dies
+};
+// ---------- player options (saved in this browser) ----------
+const DIFF = { easy: { dmg: 0.5, count: 0.7, speed: 0.7 }, normal: { dmg: 1, count: 1, speed: 1 }, hard: { dmg: 1.5, count: 1.3, speed: 1.3 }, nightmare: { dmg: 2, count: 1.6, speed: 1.6 } };
+const GORE_K = { off: 0, low: 0.35, normal: 1, extreme: 2 }, GORE = () => Math.min(1, GORE_K[OPT.gore]);
+const PIXEL = { chunky: 1 / 3, medium: 1 / 2, sharp: 1 };
+const OPT = { difficulty: 'normal', volume: 70, gore: 'normal', pixel: 'chunky', shake: true };
+try { const o = JSON.parse(localStorage.getItem('killshow-options') || '{}'); for (const k in OPT) if (k in o && typeof o[k] === typeof OPT[k]) OPT[k] = o[k]; } catch (e) {}
+if (!DIFF[OPT.difficulty]) OPT.difficulty = 'normal'; if (!(OPT.gore in GORE_K)) OPT.gore = 'normal'; if (!PIXEL[OPT.pixel]) OPT.pixel = 'chunky';
+const VOX = CFG.vox, HALF = CFG.room / 2;

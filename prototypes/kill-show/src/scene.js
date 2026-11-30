@@ -1,0 +1,227 @@
+/* PROTOTYPE - NOT FOR PRODUCTION */
+'use strict';
+// ---------- renderer / scene ----------
+const renderer = new T.WebGLRenderer({ antialias: false });
+renderer.useLegacyLights = true;
+document.body.prepend(renderer.domElement);
+const scene = new T.Scene();
+scene.background = new T.Color(0x070303);
+scene.fog = new T.Fog(0x070303, 16, 75);
+const camera = new T.PerspectiveCamera(75, 1, 0.05, 120);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+function resize() { renderer.setPixelRatio(PIXEL[OPT.pixel]); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+scene.add(new T.AmbientLight(0x6a5a5a, 0.55));
+scene.add(new T.HemisphereLight(0x553333, 0x110505, 0.5));
+
+function canvasTex(w, h, draw, rx = 1, ry = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new T.CanvasTexture(c); t.magFilter = T.NearestFilter; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4;
+  t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = T.SRGBColorSpace; return t;
+}
+function grime(g, w, h, n, a) { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * a})`; g.fillRect(Math.random() * w | 0, Math.random() * h | 0, 1 + Math.random() * 3 | 0, 1 + Math.random() * 2 | 0); } }
+// Environment art: denser, grimier studio textures (64px per 4 m). Mipmapped minification stops floor and wall shimmer.
+const rnd = (a, b) => a + Math.random() * (b - a);
+function stains(g, w, h, n, col, rmax) { for (let i = 0; i < n; i++) { g.fillStyle = col; g.globalAlpha = rnd(0.15, 0.5); g.beginPath(); g.ellipse(rnd(0, w), rnd(0, h), rnd(1, rmax), rnd(1, rmax * 0.7), rnd(0, 3), 0, 7); g.fill(); } g.globalAlpha = 1; }
+const floorTex = canvasTex(64, 64, (g) => {
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
+    const dark = (x + y) % 2, base = dark ? [52, 14, 16] : [26, 24, 30], v = rnd(-6, 6);
+    g.fillStyle = `rgb(${base[0] + v},${base[1] + v},${base[2] + v})`; g.fillRect(x * 32, y * 32, 32, 32);
+    g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 1); g.fillRect(x * 32 + 1, y * 32 + 1, 1, 30); // bevel
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x * 32 + 1, y * 32 + 30, 30, 1); g.fillRect(x * 32 + 30, y * 32 + 1, 1, 30);
+    for (let k = 0; k < 6; k++) { g.strokeStyle = 'rgba(255,255,255,0.05)'; g.beginPath(); const sx = x * 32 + rnd(2, 28), sy = y * 32 + rnd(2, 28); g.moveTo(sx, sy); g.lineTo(sx + rnd(-6, 6), sy + rnd(-3, 3)); g.stroke(); } // scuffs
+  }
+  g.fillStyle = '#080606'; for (const p of [0, 32]) { g.fillRect(p, 0, 1, 64); g.fillRect(0, p, 64, 1); } // grout
+  stains(g, 64, 64, 6, '#3a0404', 6); grime(g, 64, 64, 260, 0.5);
+}, 70, 70);
+const wallTex = canvasTex(64, 96, (g) => {
+  g.fillStyle = '#2c2630'; g.fillRect(0, 0, 64, 96);
+  for (let y = 8; y < 56; y += 8) for (let x = (y / 8) % 2 ? 0 : 4; x < 64; x += 8) { // acoustic foam wedges
+    g.fillStyle = '#3a3240'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 4, y + 4); g.lineTo(x, y + 8); g.fill();
+    g.fillStyle = '#1e1a22'; g.beginPath(); g.moveTo(x + 8, y); g.lineTo(x + 4, y + 4); g.lineTo(x + 8, y + 8); g.fill();
+  }
+  g.fillStyle = '#16121a'; g.fillRect(0, 0, 64, 7); g.fillRect(0, 56, 64, 3);
+  g.fillStyle = '#ff2a55'; g.fillRect(0, 59, 64, 2); g.fillStyle = '#7a1028'; g.fillRect(0, 61, 64, 1); // neon strip
+  for (let x = 0; x < 64; x += 32) { // riveted steel wainscot
+    g.fillStyle = '#3c3a40'; g.fillRect(x, 62, 32, 34); g.fillStyle = '#4e4c54'; g.fillRect(x + 1, 63, 30, 1); g.fillStyle = '#1c1a20'; g.fillRect(x + 31, 62, 1, 34);
+    g.fillStyle = '#6a6870'; for (const [rx, ry] of [[3, 66], [28, 66], [3, 91], [28, 91]]) g.fillRect(x + rx, ry, 2, 2);
+  }
+  for (let k = 0; k < 4; k++) { const x = rnd(4, 60); g.fillStyle = 'rgba(10,6,4,0.45)'; g.fillRect(x, 7, 1, rnd(6, 40)); } // drips from the top band
+  stains(g, 64, 96, 3, '#4a0606', 5); grime(g, 64, 96, 300, 0.45);
+});
+const ceilTex = canvasTex(32, 32, (g) => {
+  g.fillStyle = '#0e0c10'; g.fillRect(0, 0, 32, 32); g.strokeStyle = '#2c2832'; g.lineWidth = 2;
+  g.strokeRect(1, 1, 30, 30); g.beginPath(); g.moveTo(1, 1); g.lineTo(31, 31); g.moveTo(31, 1); g.lineTo(1, 31); g.stroke(); // lighting truss
+  g.fillStyle = '#4a4650'; for (const p of [[0, 0], [30, 0], [0, 30], [30, 30]]) g.fillRect(p[0], p[1], 2, 2); grime(g, 32, 32, 60, 0.5);
+}, 70, 70);
+// AI-painted textures (assets/textures.js) are drawn into the same canvases when loaded, so every wall clone updates
+for (const [k, tex] of [['floor', floorTex], ['wall', wallTex], ['ceil', ceilTex]]) {
+  const uri = (window.AI_TEX || {})[k]; if (!uri) continue;
+  const img = new Image(); img.onload = () => { const c = tex.image; c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); tex.source.needsUpdate = true; if (k !== 'wall') tex.repeat.set(35, 35); /* AI floor/ceiling tiles span 8 m */ }; img.src = uri;
+}
+const doorTex = canvasTex(32, 32, (g) => { for (let i = -32; i < 64; i += 8) { g.fillStyle = (i / 8) % 2 ? '#111' : '#e0b000'; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 8, 0); g.lineTo(i + 40, 32); g.lineTo(i + 32, 32); g.fill(); } grime(g, 32, 32, 60, .5); }, 2, 2);
+function signTex(text, fg, bg) {
+  return canvasTex(128, 32, (g) => { g.fillStyle = bg; g.fillRect(0, 0, 128, 32); g.strokeStyle = fg; g.lineWidth = 2; g.strokeRect(2, 2, 124, 28); g.fillStyle = fg; g.font = 'bold 18px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 17); });
+}
+
+// ---------- level: 3x3 grid of TV sets ----------
+const walls = [];   // AABB colliders {x0,x1,z0,z1}
+const wallMeshes = [];
+const ext = CFG.gap * (CFG.grid - 1);
+const floor = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshLambertMaterial({ map: floorTex }));
+floor.rotation.x = -Math.PI / 2; floor.position.set(ext / 2, 0, ext / 2); scene.add(floor);
+const ceil = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshLambertMaterial({ map: ceilTex }));
+ceil.rotation.x = Math.PI / 2; ceil.position.set(ext / 2, CFG.wallH, ext / 2); scene.add(ceil);
+
+function addWall(cx, cz, sx, sz, h = CFG.wallH) {
+  const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(Math.max(sx, sz) / 4, h / CFG.wallH);
+  const m = new T.Mesh(new T.BoxGeometry(sx, h, sz), new T.MeshLambertMaterial({ map: t }));
+  m.position.set(cx, h / 2, cz); scene.add(m); wallMeshes.push(m);
+  walls.push({ x0: cx - sx / 2, x1: cx + sx / 2, z0: cz - sz / 2, z1: cz + sz / 2 });
+}
+const SIGNS = [['ON AIR', '#ff2a2a', '#200'], ['KILL FOR CASH', '#ffd000', '#210'], ['APPLAUSE', '#ff60ff', '#202'], ['STAY TUNED', '#40e0ff', '#022'], ['BIG MONEY', '#60ff60', '#020'], ['NO REFUNDS', '#ff8020', '#210']];
+const LIGHTS = [0xff3355, 0x3388ff, 0xffaa22, 0xff22cc, 0x22ffaa, 0xff5511, 0x8844ff, 0xffee44, 0xff0000];
+const rooms = [];
+// studio dressing shared by every set
+const coneGeo = new T.CylinderGeometry(0.5, 3.2, CFG.wallH - 0.45, 16, 1, true);
+const coneMat = (c) => (coneMat[c] = coneMat[c] || new T.MeshBasicMaterial({ color: new T.Color(c).lerp(new T.Color(0xfff0d0), 0.6), transparent: true, opacity: 0.07, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+const tvCanvas = document.createElement('canvas'); tvCanvas.width = 48; tvCanvas.height = 36;
+const tvTex = new T.CanvasTexture(tvCanvas); tvTex.magFilter = tvTex.minFilter = T.NearestFilter; tvTex.generateMipmaps = false; tvTex.colorSpace = T.SRGBColorSpace;
+function drawTV() { // static with a LIVE bug and the ratings ticker
+  const g = tvCanvas.getContext('2d'), im = g.createImageData(48, 36);
+  for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 120 | 0; im.data[i] = v + 20; im.data[i + 1] = v; im.data[i + 2] = v + 10; im.data[i + 3] = 255; }
+  g.putImageData(im, 0, 0); g.fillStyle = '#c00'; g.fillRect(2, 2, 16, 7); g.fillStyle = '#fff'; g.font = 'bold 7px monospace'; g.fillText('LIVE', 3, 8);
+  g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(0, 27, 48, 9); g.fillStyle = '#ffb000'; let sc = 0; try { sc = score; } catch (e) {} /* not declared yet on the first draw */ g.fillText(String(sc).padStart(7, '0'), 4, 34); tvTex.needsUpdate = true;
+}
+drawTV();
+const camMat = new T.MeshLambertMaterial({ color: 0x2a2a30 }), tallyMat = new T.MeshBasicMaterial({ color: 0xff1010 }), tvFrameMat = new T.MeshLambertMaterial({ color: 0x151418 }), tvMat = new T.MeshBasicMaterial({ map: tvTex });
+function studioProps(r) {
+  for (const [ax, az] of [[-0.84, -0.84], [0.84, 0.84]]) { // TV cameras on tripods, aimed at the stage
+    const g = new T.Group(); g.position.set(r.cx + ax * r.hx, floorIn(r, r.cx + ax * r.hx, r.cz + az * r.hz), r.cz + az * r.hz); g.rotation.y = Math.atan2(-ax, -az);
+    for (let k = 0; k < 3; k++) { const a = k / 3 * 6.283, leg = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 1.6), camMat); leg.position.set(Math.cos(a) * 0.35, 0.75, Math.sin(a) * 0.35); leg.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4); g.add(leg); }
+    const body = new T.Mesh(new T.BoxGeometry(0.5, 0.5, 0.9), camMat); body.position.y = 1.75; g.add(body);
+    const lens = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 0.4, 12), camMat); lens.rotation.x = Math.PI / 2; lens.position.set(0, 1.75, 0.6); g.add(lens);
+    const tally = new T.Mesh(new T.BoxGeometry(0.1, 0.06, 0.06), tallyMat); tally.position.set(0, 2.04, 0.3); g.add(tally); scene.add(g);
+  }
+  for (const s of [-1, 1]) for (const off of [-0.45, 0.45]) { // wall monitors on the side walls
+    const x = r.cx + s * (r.hx - 0.1), z = r.cz + off * r.hz, ry = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+    const f = new T.Mesh(new T.BoxGeometry(2.4, 1.8, 0.2), tvFrameMat); f.position.set(x, 3.9, z); f.rotation.y = ry; scene.add(f);
+    const sc = new T.Mesh(new T.PlaneGeometry(2.1, 1.55), tvMat); sc.position.set(x - s * 0.11, 3.9, z); sc.rotation.y = ry; scene.add(sc);
+  }
+}
+// ---------- arenas: every set has its own layout; the run visits them along a random path ----------
+// Platforms are boxes you can stand on (floorAt); anything taller than CFG.player.step needs stairs. Door lanes (|offset| < 4.5
+// from each wall's centre) and the middle ~62% of the floor stay clear, so doors and the set hazards always fit.
+const platMat = new T.MeshLambertMaterial({ map: (() => { const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(1, 0.4); return t; })(), color: 0x9a8a80 });
+const stairMat = new T.MeshLambertMaterial({ color: 0x5a4a44 }), edgeMat = new T.MeshBasicMaterial({ color: 0xffb000 });
+function plat(r, x0, x1, z0, z1, h, mat = platMat) {
+  const m = new T.Mesh(new T.BoxGeometry(x1 - x0, h, z1 - z0), mat); m.position.set(r.cx + (x0 + x1) / 2, h / 2, r.cz + (z0 + z1) / 2); scene.add(m); wallMeshes.push(m);
+  r.plats.push({ x0: r.cx + x0, x1: r.cx + x1, z0: r.cz + z0, z1: r.cz + z1, h });
+  if (mat === platMat) { const e = new T.Mesh(new T.BoxGeometry(x1 - x0 + 0.04, 0.08, z1 - z0 + 0.04), edgeMat); e.position.set(m.position.x, h - 0.03, m.position.z); scene.add(e); } // lit lip so ledges read
+}
+function stairs(r, x0, x1, z0, z1, h, axis, dir) { // rises toward +axis (dir 1) or -axis (dir -1), steps <= 0.4 m
+  const n = Math.ceil(h / 0.4);
+  for (let k = 0; k < n; k++) { const f0 = k / n, f1 = (k + 1) / n, hh = h * (k + 1) / n;
+    if (axis === 'x') { const a = dir > 0 ? x0 + (x1 - x0) * f0 : x1 - (x1 - x0) * f1, b = dir > 0 ? x0 + (x1 - x0) * f1 : x1 - (x1 - x0) * f0; plat(r, a, b, z0, z1, hh, stairMat); }
+    else { const a = dir > 0 ? z0 + (z1 - z0) * f0 : z1 - (z1 - z0) * f1, b = dir > 0 ? z0 + (z1 - z0) * f1 : z1 - (z1 - z0) * f0; plat(r, x0, x1, a, b, hh, stairMat); } }
+}
+const pillar = (r, x, z, w = 1.4, h = CFG.wallH) => addWall(r.cx + x, r.cz + z, w, w, h);
+const LAYOUTS = [
+  { name: 'STUDIO A', col: 0xff3355, hx: 22, hz: 22, build() {} },
+  { name: 'THE LONG HALL', col: 0x3388ff, hx: 13, hz: 36, build(r) { for (const x of [-10, 10]) for (let z = -30; z <= 30; z += 10) pillar(r, x, z, 1.6); } },
+  { name: 'THE BIG TOP', col: 0xffaa22, hx: 32, hz: 32, build(r) { // two balconies along the side walls
+    for (const s of [-1, 1]) for (const zs of [-1, 1]) { const x0 = s > 0 ? 24 : -32, x1 = s > 0 ? 32 : -24;
+      plat(r, x0, x1, zs > 0 ? 7 : -22, zs > 0 ? 22 : -7, 1.8); stairs(r, x0, x1, zs > 0 ? 4 : -7, zs > 0 ? 7 : -4, 1.8, 'z', zs); } } },
+  { name: 'THE RING', col: 0x22ffaa, hx: 24, hz: 24, build(r) { // a raised walkway round the walls, broken at the doors
+    for (const zs of [-1, 1]) for (const xs of [-1, 1]) {
+      plat(r, xs > 0 ? 5 : -24, xs > 0 ? 24 : -5, zs > 0 ? 20 : -24, zs > 0 ? 24 : -20, 1.4); stairs(r, xs > 0 ? 2.5 : -5, xs > 0 ? 5 : -2.5, zs > 0 ? 20 : -24, zs > 0 ? 24 : -20, 1.4, 'x', xs);
+      plat(r, xs > 0 ? 20 : -24, xs > 0 ? 24 : -20, zs > 0 ? 5 : -24, zs > 0 ? 24 : -5, 1.4); stairs(r, xs > 0 ? 20 : -24, xs > 0 ? 24 : -20, zs > 0 ? 2.5 : -5, zs > 0 ? 5 : -2.5, 1.4, 'z', zs); } } },
+  { name: 'THE MAZE', col: 0x9955ff, hx: 26, hz: 26, build(r) { // corridors of set walls round a central killing floor
+    for (const s of [-1, 1]) for (const o of [-1, 1]) { const a = o > 0 ? 6 : -15, b = o > 0 ? 15 : -6, mid = (a + b) / 2;
+      addWall(r.cx + mid, r.cz + s * 17, b - a, 1, 4.5); addWall(r.cx + s * 17, r.cz + mid, 1, b - a, 4.5);
+      addWall(r.cx + o * 10.5, r.cz + s * 21, 1, 5, 4.5); addWall(r.cx + s * 21, r.cz + o * 10.5, 5, 1, 4.5); } } },
+  { name: 'THE CATWALKS', col: 0x44ddff, hx: 30, hz: 18, build(r) { // high walkways along both long walls
+    for (const zs of [-1, 1]) for (const xs of [-1, 1]) { const x0 = xs > 0 ? 5 : -26, x1 = xs > 0 ? 26 : -5, z0 = zs > 0 ? 13 : -18, z1 = zs > 0 ? 18 : -13;
+      plat(r, x0, x1, z0, z1, 2); stairs(r, xs > 0 ? 1.5 : -5, xs > 0 ? 5 : -1.5, z0, z1, 2, 'x', xs); } } },
+  { name: 'THE BLEACHERS', col: 0xff7722, hx: 34, hz: 16, build(r) { // tiered seating along one wall, crates along the other
+    for (const xs of [-1, 1]) { const x0 = xs > 0 ? 5 : -30, x1 = xs > 0 ? 30 : -5;
+      plat(r, x0, x1, -16, -14, 1.5); plat(r, x0, x1, -14, -12, 1.0, stairMat); plat(r, x0, x1, -12, -10, 0.5, stairMat); }
+    for (const x of [-24, -14, 14, 24]) plat(r, x - 1.2, x + 1.2, 11, 13.4, 1.2); } },
+  { name: 'THE PILLAR FOREST', col: 0x66ff44, hx: 26, hz: 26, build(r) {
+    for (let x = -22; x <= 22; x += 5.5) for (let z = -22; z <= 22; z += 5.5) { const m = Math.max(Math.abs(x), Math.abs(z));
+      if (m < 16.5 || (Math.abs(x) < 4.5 && Math.abs(z) > 16) || (Math.abs(z) < 4.5 && Math.abs(x) > 16)) continue; pillar(r, x, z, 1.4); } } },
+  { name: 'THE MAIN STAGE', col: 0xff0033, hx: 30, hz: 30, build(r) { // four corner risers for the finale
+    for (const xs of [-1, 1]) for (const zs of [-1, 1]) { const x0 = xs > 0 ? 19 : -30, x1 = xs > 0 ? 30 : -19, z0 = zs > 0 ? 19 : -30, z1 = zs > 0 ? 30 : -19;
+      plat(r, x0, x1, z0, z1, 1.2); stairs(r, x0, x1, zs > 0 ? 16 : -19, zs > 0 ? 19 : -16, 1.2, 'z', zs); } } },
+];
+// A random path from set 1 that visits every set once, moving only between neighbours; each set takes the layout for its place in the run
+function runPath() {
+  const N = CFG.grid, path = [0], seen = new Set(path);
+  const nb = (i) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => [i % N + dx, (i / N | 0) + dz]).filter(([x, z]) => x >= 0 && z >= 0 && x < N && z < N).map(([x, z]) => z * N + x);
+  const step = () => { if (path.length === N * N) return true;
+    for (const i of nb(path[path.length - 1]).filter((i) => !seen.has(i)).sort(() => Math.random() - 0.5)) { seen.add(i); path.push(i); if (step()) return true; seen.delete(i); path.pop(); }
+    return false; };
+  step(); return path;
+}
+const RUN = runPath(), LAY = []; RUN.forEach((id, k) => { LAY[id] = LAYOUTS[k]; });
+function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / CFG.gap); return gx >= 0 && gz >= 0 && gx < CFG.grid && gz < CFG.grid ? rooms[gz * CFG.grid + gx] : null; }
+function floorIn(r, x, z) { let h = 0; if (r) for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; return h; }
+const floorAt = (x, z) => floorIn(roomAt(x, z), x, z);
+const HATCH = { w: 2.2, h: 3 };
+const hatchHoleGeo = new T.PlaneGeometry(HATCH.w, HATCH.h), hatchHoleMat = new T.MeshBasicMaterial({ color: 0x050202 });
+const hatchFrameGeo = new T.BoxGeometry(HATCH.w + 0.4, 0.24, 0.06), hatchFrameMat = new T.MeshBasicMaterial({ color: 0xff2a2a });
+const hatchPanelGeo = new T.BoxGeometry(HATCH.w, HATCH.h, 0.18);
+const doorGeo = new T.BoxGeometry(CFG.doorW, CFG.wallH, 0.8), doorMat = new T.MeshLambertMaterial({ map: doorTex, emissive: 0x221800 });
+for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
+  const wm0 = wallMeshes.length, id = rooms.length, lay = LAY[id], cx = gx * CFG.gap, cz = gz * CFG.gap, r = { id, gx, gz, cx, cz, hx: lay.hx, hz: lay.hz, lay, plats: [], cleared: false, doors: [], wave: 0, waves: 0, q: [], spawnT: 0, waveT: 0 };
+  // sides: [dx,dz] = direction of neighbour
+  for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    const nx = gx + dx, nz = gz + dz, open = nx >= 0 && nz >= 0 && nx < CFG.grid && nz < CFG.grid;
+    const horiz = dz !== 0, L = (horiz ? r.hx : r.hz) * 2 + 1, seg = (L - CFG.doorW) / 2, so = CFG.doorW / 2 + seg / 2, wx = cx + dx * (r.hx + 0.5), wz = cz + dz * (r.hz + 0.5);
+    if (!open) { horiz ? addWall(wx, wz, L, 1) : addWall(wx, wz, 1, L); continue; }
+    if (horiz) { addWall(wx - so, wz, seg, 1); addWall(wx + so, wz, seg, 1); } else { addWall(wx, wz - so, 1, seg); addWall(wx, wz + so, 1, seg); }
+    const d = new T.Mesh(doorGeo, doorMat); d.position.set(wx, -CFG.wallH, wz); if (!horiz) d.rotation.y = Math.PI / 2; scene.add(d);
+    const hw = CFG.doorW / 2, ht = 0.5;
+    const sign = new T.Mesh(new T.PlaneGeometry(4, 1), new T.MeshBasicMaterial({ map: signTex('NEXT SET', '#60ff60', '#020'), fog: false })); // lit only on the way onward
+    sign.position.set(wx - dx * 0.62, CFG.wallH - 0.9, wz - dz * 0.62); sign.rotation.y = Math.atan2(-dx, -dz); sign.visible = false; scene.add(sign);
+    r.doors.push({ to: nz * CFG.grid + nx, sign, mesh: d, open: false, box: horiz ? { x0: wx - hw, x1: wx + hw, z0: wz - ht, z1: wz + ht } : { x0: wx - ht, x1: wx + ht, z0: wz - hw, z1: wz + hw } });
+    if (dx > 0 || dz > 0) { // corridor to the +x / +z neighbour
+      const nl = LAY[nz * CFG.grid + nx], a = horiz ? cz + r.hz + 1 : cx + r.hx + 1, b = horiz ? cz + CFG.gap - nl.hz - 1 : cx + CFG.gap - nl.hx - 1; // corridor length follows both sets' sizes
+      const len = b - a, mid = (a + b) / 2, o = CFG.doorW / 2 + 0.5;
+      horiz ? (addWall(cx - o, mid, 1, len), addWall(cx + o, mid, 1, len)) : (addWall(mid, cz - o, len, 1), addWall(mid, cz + o, len, 1));
+    }
+  }
+  // set dressing: signs, stage, light rig, room light
+  lay.build(r);
+  for (const side of [-1, 1]) for (const off of [-r.hx * 0.55, r.hx * 0.55]) {
+    const [txt, fg, bg] = SIGNS[(r.id * 3 + (side + 1) + (off > 0)) % SIGNS.length];
+    const s = new T.Mesh(new T.PlaneGeometry(4, 1), new T.MeshBasicMaterial({ map: signTex(txt, fg, bg), fog: false }));
+    s.position.set(cx + off, 4.2, cz + side * (r.hz - 0.02)); if (side > 0) s.rotation.y = Math.PI; scene.add(s);
+  }
+  const stage = new T.Mesh(new T.CylinderGeometry(6, 6.4, 0.12, 24), new T.MeshLambertMaterial({ color: 0x3a0a10, emissive: 0x150205 }));
+  stage.position.set(cx, 0.06, cz); scene.add(stage);
+  const rim = new T.Mesh(new T.TorusGeometry(6.2, 0.1, 4, 40), new T.MeshBasicMaterial({ color: lay.col }));
+  rim.rotation.x = Math.PI / 2; rim.position.set(cx, 0.13, cz); scene.add(rim);
+  for (const [lx, lz] of [-0.5, 0, 0.5].flatMap((a) => [-0.5, 0.5].map((b) => [a * r.hx, b * r.hz]))) {
+    const rig = new T.Mesh(new T.BoxGeometry(2, 0.3, 0.6), new T.MeshBasicMaterial({ color: 0xfff0d0 })); rig.position.set(cx + lx, CFG.wallH - 0.3, cz + lz); scene.add(rig);
+    const cone = new T.Mesh(coneGeo, coneMat(lay.col)); cone.position.set(cx + lx, (CFG.wallH - 0.45) / 2, cz + lz); scene.add(cone);
+  }
+  studioProps(r);
+  const tint = new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.wall); // this set's walls, pillars and platforms take its colour
+  for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i]; if (m.material !== stairMat && m.material !== platMat) m.material.color.multiply(tint); }
+  const ft = floorTex.clone(); ft.needsUpdate = true; ft.repeat.set(r.hx / 6, r.hz / 6);
+  const fl = new T.Mesh(new T.PlaneGeometry(r.hx * 2, r.hz * 2), new T.MeshLambertMaterial({ map: ft, color: new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.floor) }));
+  fl.rotation.x = -Math.PI / 2; fl.position.set(cx, 0.004, cz); scene.add(fl);
+  // enemy hatches: four small drop-panel doors in every wall, two either side of the main door
+  r.hatches = [];
+  for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) for (const k of [-0.62, -0.3, 0.3, 0.62]) {
+    const x = cx - nx * r.hx + (nz ? k * r.hx : 0), z = cz - nz * r.hz + (nx ? k * r.hz : 0), ry = Math.atan2(nx, nz);
+    const hole = new T.Mesh(hatchHoleGeo, hatchHoleMat); hole.position.set(x + nx * 0.02, HATCH.h / 2, z + nz * 0.02); hole.rotation.y = ry; scene.add(hole);
+    const frame = new T.Mesh(hatchFrameGeo, hatchFrameMat); frame.position.set(x + nx * 0.03, HATCH.h + 0.12, z + nz * 0.03); frame.rotation.y = ry; scene.add(frame);
+    const panel = new T.Mesh(hatchPanelGeo, doorMat); panel.position.set(x + nx * 0.1, HATCH.h / 2, z + nz * 0.1); panel.rotation.y = ry; scene.add(panel);
+    r.hatches.push({ x, z, nx, nz, panel, openT: 0 });
+  }
+  r.light = { color: new T.Color(lay.col), intensity: 1.9, distance: Math.max(56, Math.max(r.hx, r.hz) * 2.4), position: new T.Vector3(cx, 5, cz) }; // lit by the shared ROOM_LIGHTS pool
+  rooms.push(r);
+}

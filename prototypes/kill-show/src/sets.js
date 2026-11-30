@@ -1,0 +1,234 @@
+/* PROTOTYPE - NOT FOR PRODUCTION */
+'use strict';
+// ---------- rooms & waves ----------
+// riot shield: its own sprite on the enemy's front; blocks hitscan and melee until broken (rockets and fire get round it)
+const SHIELD_ART = {};
+function shieldSprite() {
+  if (SHIELD_ART.s) return SHIELD_ART.s;
+  seed = 4242; const c = document.createElement('canvas'); c.width = SW; c.height = SH; const g = c.getContext('2d');
+  slab(g, [[-0.31, 0.6], [0.31, 0.6], [0.33, 0.66], [0.33, 1.52], [0.31, 1.58], [-0.31, 1.58], [-0.33, 1.52], [-0.33, 0.66]], 0x4a5866);
+  stroke(g, [[-0.28, 0.64], [0.28, 0.64], [0.29, 1.54], [-0.29, 1.54], [-0.28, 0.64]], 0x8aa0b0, 1);
+  slab(g, [[-0.22, 1.42], [0.22, 1.42], [0.22, 1.48], [-0.22, 1.48]], 0x10161c);
+  for (let k = 0; k < 6; k++) slab(g, [[-0.3 + k * 0.1, 0.66], [-0.25 + k * 0.1, 0.66], [-0.2 + k * 0.1, 0.74], [-0.25 + k * 0.1, 0.74]], 0xd4a800);
+  for (let k = 0; k < 5; k++) ball(g, -0.2 + srand() * 0.4, 0.8 + srand() * 0.6, 0.03, 0.025, 0x2a323c, 0.8);
+  smear(g, 0.08, 1.15, 0.08, 6); finish(c);
+  const d = g.getImageData(0, 0, SW, SH).data; let i0 = SW, j0 = SH, i1 = -1, j1 = -1;
+  for (let q = 0; q < SW * SH; q++) if (d[q * 4 + 3]) { const i = q % SW, j = (q / SW) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+  const w = i1 - i0 + 1, h = j1 - j0 + 1, cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(c, -i0, -j0);
+  const tex = new T.CanvasTexture(cv); tex.magFilter = T.NearestFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.colorSpace = T.SRGBColorSpace; // mipmaps stop distant shimmer
+  return (SHIELD_ART.s = { tex, w: w * SRES, h: h * SRES, cx: SX0 + (i0 + w / 2) * SRES, cy: SY1 - (j0 + h / 2) * SRES });
+}
+function attachShield(e) {
+  const sk = shieldSprite(), m = new T.Mesh(new T.PlaneGeometry(sk.w, sk.h), new T.MeshBasicMaterial({ map: sk.tex, alphaTest: 0.5, side: T.DoubleSide }));
+  m.position.set(sk.cx, sk.cy, 0.24); m.userData.shieldOf = e; e.root.add(m); e.shield = { mesh: m, hp: e.def.shield };
+}
+function hitShield(e, p) {
+  sparks(p, 5, 0xbfe0ff); sfx.clang();
+  if ((e.shield.hp -= 1) > 0) return;
+  e.root.remove(e.shield.mesh); e.shield = null; sfx.boom(); pop('SHIELD BROKEN!', '#bfe0ff');
+  for (let k = 0; k < 24; k++) emit(GIBS, p.x, p.y, p.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6, 0.08, _c.set(0x4a5866), 0);
+}
+// bloater death: a burst of acid that hurts anything close, including you and other enemies
+function acidBurst(p, sc) {
+  const R = CFG.acid.radius * sc; sfx.burst(); shake = Math.max(shake, 0.4);
+  for (let k = 0; k < 70; k++) emit(FLAMES, p.x + (Math.random() - 0.5) * R, 0.3 + Math.random() * 1.8 * sc, p.z + (Math.random() - 0.5) * R, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.2 + Math.random() * 0.3, _c.setRGB(0.4, 1, 0.1), -(0.5 + Math.random() * 0.6));
+  for (let k = 0; k < 10; k++) splat(p.x + (Math.random() - 0.5) * R * 1.4, 0, p.z + (Math.random() - 0.5) * R * 1.4, 0, 0, 0.6 + Math.random() * 0.8, _c.setRGB(0.3, 0.6, 0.05));
+  const pd = Math.hypot(player.pos.x - p.x, player.pos.z - p.z); if (pd < R) hurt(CFG.acid.damage * (1 - pd / R), p);
+  for (const o of enemies.slice()) {
+    if (o.dead || Math.hypot(o.root.position.x - p.x, o.root.position.z - p.z) > R) continue;
+    char(o, 30); o.dmg = (o.dmg || 0) + CFG.acid.enemyDmg; checkEnemy(o, V(0, 1, 0), 3, false);
+  }
+}
+const WAVE_MIX = (c) => ({ grunt: 1, gunner: 0.18 + c * 0.035, crawler: c >= 1 ? Math.min(0.3, 0.12 + (c - 1) * 0.05) : 0, bloater: c >= 2 ? 0.16 : 0, riot: c >= 3 ? 0.16 : 0 });
+function pickEnemy() {
+  const w = WAVE_MIX(clearedN); let x = Math.random() * Object.values(w).reduce((a, b) => a + b, 0);
+  for (const k in w) if ((x -= w[k]) < 0) return k; return 'grunt';
+}
+// ---------- set hazards: one per set, running only while that set's fight is on; they hurt enemies too ----------
+const HZ = { saw: 'BUZZSAW ALLEY', flame: 'THE BARBECUE', crusher: 'THE PRESS', sweeper: 'THE SWEEPER', shock: 'LIVE WIRE' };
+// AI-drawn props (assets/props.js): prize crates, projectiles and hazard surfaces, loaded as textures
+const PROPT = { prize: {}, prj: {}, hz: {}, pw: {}, bonus: {}, wp: {} };
+{ const TL = new T.TextureLoader(), A = window.AI_PROPS || {};
+  for (const g of ['prize', 'prj', 'hz', 'pw', 'bonus', 'wp']) for (const [k, u] of Object.entries(A[g] || {})) { const t = PROPT[g][k] = TL.load(u); t.colorSpace = T.SRGBColorSpace; } }
+const propSprite = (tex, s) => { const m = new T.Sprite(new T.SpriteMaterial({ map: tex, alphaTest: 0.3 })); m.scale.set(s, s, 1); return m; };
+const hzMat = (k, color) => new T.MeshBasicMaterial({ color, map: PROPT.hz[k] || null });
+const HZ_ORDER = ['saw', 'flame', 'crusher', 'sweeper', 'shock'];
+const hzMetal = new T.MeshBasicMaterial({ color: 0xc8ced8 }), hzDark = new T.MeshBasicMaterial({ color: 0x080606 }), hzGlow = new T.MeshBasicMaterial({ color: 0xffb000 }); // hazards are fullbright so they read across the set
+const hzStripe = doorTex.clone(); hzStripe.needsUpdate = true; hzStripe.repeat.set(3, 3);
+const hzStripeMat = new T.MeshBasicMaterial({ map: hzStripe }), hzBlade = new T.MeshBasicMaterial({ map: PROPT.hz.blade || null, transparent: true, alphaTest: 0.4, color: PROPT.hz.blade ? 0xffffff : 0xc8ced8 });
+// once-per-`every`-seconds gate per thing (player or enemy) per hazard
+const tick = (o, key, every) => (gt >= (o[key] || 0) ? ((o[key] = gt + every), true) : false);
+const alive = () => enemies.filter((e) => !e.dead);
+const near2 = (o, x, z) => Math.hypot(o.x - x, o.z - z);
+function legHit(e, x, z, r, dmg) { if (!e.dead) damageBody(e, new T.Vector3(e.root.position.x, 0.35 * e.scale, e.root.position.z), r, new T.Vector3(e.root.position.x - x, 0.6, e.root.position.z - z).normalize(), dmg, false); }
+const HAZ = {
+  saw(r) {
+    const blades = [];
+    [[1, -0.45], [0, 0], [1, 0.45]].forEach(([ax, off], k) => { const L = (ax ? r.hx : r.hz) * 1.2;
+      const track = new T.Mesh(new T.PlaneGeometry(ax ? L : 0.4, ax ? 0.4 : L), hzDark); track.rotation.x = -Math.PI / 2;
+      for (const sgn of [-1, 1]) { const edge = new T.Mesh(new T.PlaneGeometry(ax ? L : 0.08, ax ? 0.08 : L), hzGlow); edge.rotation.x = -Math.PI / 2; edge.position.set(r.cx + (ax ? 0 : off * r.hx + sgn * 0.26), 0.014, r.cz + (ax ? off * r.hz + sgn * 0.26 : 0)); scene.add(edge); }
+      const cx = r.cx + (ax ? 0 : off * r.hx), cz = r.cz + (ax ? off * r.hz : 0); track.position.set(cx, 0.012, cz); scene.add(track);
+      const grp = new T.Group(), disc = new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 0.07, 16), [hzMetal, hzBlade, hzBlade]), hub = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.12, 10), hzDark);
+      grp.add(disc, hub); if (ax) grp.rotation.x = Math.PI / 2; else grp.rotation.z = Math.PI / 2; grp.position.set(cx, 0.45, cz); scene.add(grp);
+      blades.push({ grp, disc, hub, ax, cx, cz, L, ph: k * 2.1 });
+    });
+    return { update(dt, on) {
+      for (const b of blades) {
+        if (!on) continue;
+        const s = Math.sin(gt * 0.8 + b.ph) * (b.L / 2 - 0.7), x = b.cx + (b.ax ? s : 0), z = b.cz + (b.ax ? 0 : s);
+        b.grp.position.set(x, 0.45, z); b.disc.rotation.y += dt * 30; b.hub.rotation.y = b.disc.rotation.y; if (Math.random() < 0.3) sparks(new T.Vector3(x, 0.05, z), 2, 0xffd080);
+        if (near2(player.pos, x, z) < 1.05 && tick(b, 'p', 0.25)) { hurt(12); sparks(new T.Vector3(x, 0.5, z), 8, 0xffd080); sfx.hzsaw(); }
+        for (const e of alive()) if (near2(e.root.position, x, z) < 0.75 + 0.3 * e.scale && tick(e, 'saw', 0.2)) { legHit(e, x, z, 0.28, 8); sfx.hzsaw(near(x, z)); }
+      }
+    } };
+  },
+  flame(r) {
+    const vents = [[-0.5, -0.4], [0, -0.55], [0.5, -0.4], [-0.5, 0.4], [0, 0.55], [0.5, 0.4]].map(([a, b], k) => {
+      const x = r.cx + a * r.hx, z = r.cz + b * r.hz, grate = new T.Mesh(new T.BoxGeometry(2.1, 0.06, 2.1), hzDark);
+      const glow = new T.Mesh(new T.PlaneGeometry(1.8, 1.8), hzMat('flame', 0x702000)); glow.rotation.x = -Math.PI / 2;
+      grate.position.set(x, 0.03, z); glow.position.set(x, 0.065, z); scene.add(grate, glow);
+      return { x, z, glow, ph: k * 0.7 };
+    });
+    return { update(dt, on) {
+      for (const v of vents) {
+        const t = on ? (gt + v.ph) % 4 : 0, warn = t > 2.2 && t < 3, fire = t >= 3;
+        v.glow.material.color.setHex(fire ? 0xffd040 : warn ? (Math.sin(gt * 30) > 0 ? 0xff6000 : 0x702000) : 0x702000);
+        if (fire && !v.lit) sfx.hzflame(near(v.x, v.z)); v.lit = fire;
+        if (!fire) continue;
+        for (let k = 0; k < 9; k++) emit(FLAMES, v.x + (Math.random() - 0.5) * 1.3, 0.1, v.z + (Math.random() - 0.5) * 1.3, (Math.random() - 0.5) * 0.8, 4 + Math.random() * 4, (Math.random() - 0.5) * 0.8, 0.25 + Math.random() * 0.25, _c.setRGB(1, 0.3 + Math.random() * 0.5, 0.05), -(0.4 + Math.random() * 0.3));
+        if (near2(player.pos, v.x, v.z) < 1.3 && tick(v, 'p', 0.2)) hurt(6);
+        for (const e of alive()) if (near2(e.root.position, v.x, v.z) < 0.8 + 0.3 * e.scale) e.onFire = CFG.fire.afterburn;
+      }
+    } };
+  },
+  crusher(r) {
+    const top = CFG.wallH - 0.8, S = 3;
+    const cs = [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].map(([a, b], k) => {
+      const x = r.cx + a * r.hx, z = r.cz + b * r.hz, mark = new T.Mesh(new T.PlaneGeometry(S, S), hzStripeMat.clone()); mark.rotation.x = -Math.PI / 2; mark.position.set(x, 0.014, z);
+      const block = new T.Mesh(new T.BoxGeometry(S - 0.1, 1.6, S - 0.1), PROPT.hz.crusher ? hzMat('crusher', 0xffffff) : hzStripeMat); block.position.set(x, top, z); scene.add(mark, block);
+      return { x, z, mark, block, ph: k * 1.25, hit: false };
+    });
+    return { update(dt, on) {
+      for (const c of cs) {
+        const t = on ? (gt + c.ph) % 5 : 0, warn = t >= 3 && t < 4;
+        c.mark.material.color.setHex(warn && Math.sin(gt * 25) > 0 ? 0xff4040 : 0xffffff);
+        const y = t < 4 ? top : t < 4.15 ? top - (top - 0.8) * ((t - 4) / 0.15) : t < 4.6 ? 0.8 : 0.8 + (top - 0.8) * ((t - 4.6) / 0.4);
+        c.block.position.y = y;
+        if (t >= 4.15 && t < 4.6 && !c.hit) { // slam
+          c.hit = true; sfx.hzcrush(near(c.x, c.z)); shake = Math.max(shake, 0.35);
+          const inside = (o) => Math.abs(o.x - c.x) < S / 2 && Math.abs(o.z - c.z) < S / 2;
+          if (inside(player.pos)) hurt(60);
+          for (const e of alive()) if (inside(e.root.position)) { damageBody(e, e.root.position.clone().setY(1 * e.scale), 1.6 * e.scale, new T.Vector3(0, -1, 0), 12, true); for (let k = 0; k < 4; k++) splat(c.x + (Math.random() - 0.5) * S, 0, c.z + (Math.random() - 0.5) * S, 0, 0, 1 + Math.random()); }
+        }
+        if (t < 4) c.hit = false;
+      }
+    } };
+  },
+  sweeper(r) {
+    const Lr = Math.min(r.hx, r.hz) * 0.55, grp = new T.Group(), arm = new T.Mesh(new T.BoxGeometry(Lr, 0.5, 0.5), PROPT.hz.beam ? hzMat('beam', 0xffffff) : hzStripeMat), hub = new T.Mesh(new T.CylinderGeometry(0.6, 0.7, 1.2, 12), hzMetal);
+    arm.position.set(Lr / 2 + 0.5, 0.6, 0); grp.add(arm, hub); hub.position.y = 0.6; grp.position.set(r.cx, 0, r.cz); scene.add(grp);
+    const tip = new T.Mesh(new T.BoxGeometry(0.4, 0.4, 0.4), new T.MeshBasicMaterial({ color: 0xff2020 })); tip.position.set(Lr + 0.6, 0.6, 0); grp.add(tip);
+    const hit = (o, a) => { const dx = o.x - r.cx, dz = o.z - r.cz, along = dx * Math.cos(a) - dz * Math.sin(a), perp = dx * Math.sin(a) + dz * Math.cos(a); return along > 0.4 && along < Lr + 0.8 && Math.abs(perp) < 0.55; };
+    return { update(dt, on) {
+      if (!on) return; grp.rotation.y += dt * 0.6; const a = grp.rotation.y, px = -Math.sin(a), pz = -Math.cos(a); // push direction: the way the bar sweeps
+      if (hit(player.pos, a) && tick(grp, 'p', 0.8)) { hurt(20); player.pos.x += px * 1.5; player.pos.z += pz * 1.5; sfx.hzsweep(); }
+      for (const e of alive()) if (hit(e.root.position, a) && tick(e, 'sweep', 0.8)) { legHit(e, e.root.position.x - px, e.root.position.z - pz, 0.3, 10); e.kb.set(px * 12, 0, pz * 12); }
+    } };
+  },
+  shock(r) {
+    const tiles = [];
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+      const sx = r.hx * 1.6 / 6, sz = r.hz * 1.6 / 6, x = r.cx + (i - 2.5) * sx, z = r.cz + (j - 2.5) * sz, m = new T.Mesh(new T.PlaneGeometry(sx * 0.9, sz * 0.9), hzMat('shock', 0x0a1830));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.016, z); scene.add(m); tiles.push({ x, z, m, hw: sx * 0.45, hd: sz * 0.45, pick: false });
+    }
+    const SH = PROPT.hz.shock ? [0xffffff, 0xd0f0ff, 0xffb040, 0x404c66] : [0x50b0ff, 0xd0f0ff, 0xffa020, 0x12284a]; // tints: live, flicker, warn (amber), idle
+    const C = CFG.shock; let cyc = -1;
+    return { update(dt, on) {
+      // each cycle a random handful of tiles is picked: they flash a warning first, then go live; only the player is hurt
+      const t = on ? gt % C.cycle : -1, n = on ? Math.floor(gt / C.cycle) : -1;
+      if (n !== cyc) { cyc = n; for (const s of tiles) s.pick = on && Math.random() < C.share; }
+      const warn = on && t < C.warn, live = on && t >= C.warn && t < C.warn + C.live;
+      if (live && !this.wasLive) sfx.hzshock(0.6); this.wasLive = live;
+      for (const s of tiles) {
+        const w = warn && s.pick, l = live && s.pick, f = t / C.warn; // the warning pulses faster as it nears going live
+        s.m.material.color.setHex(l ? (Math.random() < 0.8 ? SH[0] : SH[1]) : w && Math.sin(gt * (8 + 30 * f)) > 0 ? SH[2] : SH[3]);
+        if (w && Math.random() < 0.04 + 0.1 * f) sparks(new T.Vector3(s.x + (Math.random() - 0.5) * s.hw * 1.8, 0.1, s.z + (Math.random() - 0.5) * s.hd * 1.8), 1, 0x6090ff);
+        if (!l) continue;
+        if (Math.random() < 0.15) sparks(new T.Vector3(s.x + (Math.random() - 0.5) * s.hw * 1.8, 0.1, s.z + (Math.random() - 0.5) * s.hd * 1.8), 2, 0x80d0ff);
+        if (Math.abs(player.pos.x - s.x) < s.hw && Math.abs(player.pos.z - s.z) < s.hd && player.pos.y < 0.2 && Math.hypot(player.pos.x - r.cx, player.pos.z - r.cz) > 6.3 && tick(s, 'p', 0.2)) { hurt(C.dmg); sfx.zap(); } // safe on a platform or on the centre stage, which covers the tiles
+      }
+    } };
+  },
+};
+const HZ_RUN = HZ_ORDER.slice(); for (let i = HZ_RUN.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [HZ_RUN[i], HZ_RUN[j]] = [HZ_RUN[j], HZ_RUN[i]]; } // each run deals the hazards in a new order
+for (const r of rooms) { const k = RUN.indexOf(r.id); r.hzKind = k === 0 ? null : HZ_RUN[(k - 1) % HZ_RUN.length]; r.hazard = r.hzKind ? HAZ[r.hzKind](r) : { update() {} }; } // the first set is a trap-free warm-up
+zoneGuns();
+function openNext(r) { // only the door to the next set on this run's path opens, with its NEXT SET sign lit
+  const nxt = RUN[clearedN]; if (nxt === undefined) return;
+  for (const d of r.doors) if (d.to === nxt) { d.open = true; d.sign.visible = true; }
+  for (const d of rooms[nxt].doors) if (d.to === r.id) d.open = true;
+}
+// Every lit surface pays for every light, so only the set you are in and the nearest other set get a light (a fixed pair:
+// a constant light count also avoids shader recompiles); the rest of the level is far, fogged and walled off anyway.
+const ROOM_LIGHTS = [0, 1].map(() => { const l = new T.PointLight(0xffffff, 0, 56, 1.0); scene.add(l); return l; });
+function updateRoomLights() {
+  const near = rooms.slice().sort((a, b) => a.cx === b.cx && a.cz === b.cz ? 0 : Math.hypot(a.cx - player.pos.x, a.cz - player.pos.z) - Math.hypot(b.cx - player.pos.x, b.cz - player.pos.z));
+  ROOM_LIGHTS.forEach((l, i) => { const L = near[i].light; l.position.copy(L.position); l.color.copy(L.color); l.intensity = L.intensity; l.distance = L.distance; });
+}
+function updateHazards(dt) { for (const r of rooms) r.hazard.update(dt, r === active); }
+function startRoom(r) {
+  active = r; r.wave = 0; r.waves = 2 + Math.floor(clearedN / 3); r.waveT = 1.5; r.q = [];
+  for (const rr of rooms) for (const d of rr.doors) { d.open = false; d.sign.visible = false; } sfx.door();
+  STATS = { room: r, kills: 0, decaps: 0, limbs: 0, shots: 0, hits: 0, best: 0, prizes: 0, t0: gt, score0: score };
+  const fin = clearedN === CFG.grid * CFG.grid - 1;
+  const hz = r.hzKind && HZ[r.hzKind];
+  announce(fin ? `FINAL SET — ${r.lay.name} — MEET THE MASCOT!` : `SET ${clearedN + 1}: ${r.lay.name}${hz ? ' · ' + hz : ''}`); say(fin ? 'Final set. Meet the mascot!' : hz ? `Welcome to ${hz.toLowerCase()}. Fight!` : 'Fight!', true); if (hz) pop('HAZARD: ' + hz, '#ff8a40');
+}
+function startWave(r) {
+  r.wave++; if (r.wave === 1 && clearedN > 0) r.powerT = gt + CFG.power.dropMin + Math.random() * CFG.power.dropRand;
+  const n = Math.round((6 + clearedN * 2 + r.wave * 3) * DIFF[OPT.difficulty].count), gf = 0.18 + clearedN * 0.035;
+  for (let i = 0; i < n; i++) { const t = pickEnemy(); r.q.push(t); if (t === 'crawler') r.q.push(t); } // crawlers come in pairs
+  if (clearedN === CFG.grid * CFG.grid - 1 && r.wave === r.waves) r.q.splice(3, 0, 'boss');
+  announce(`WAVE ${r.wave}/${r.waves}`); say(r.wave === r.waves ? 'Final wave!' : 'Wave ' + r.wave + '!', true);
+}
+function spawnFromQueue(r) {
+  const type = r.q.shift();
+  if (type === 'boss') { // too big for a hatch: rises out of the stage
+    const e = spawnEnemy('boss', r.cx, r.cz); e.rise = 1.6; e.root.position.y = -5; sfx.door(); sfx.roar(); bossStart(e, r); _v.set(r.cx, 0.3, r.cz); sparks(_v, 40, 0xffc000); return;
+  }
+  // fair spawns: skip hatches close to the player or behind them; if none qualify, use the farthest one
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), SS = CFG.spawnSafe;
+  const fair = r.hatches.filter((h) => { const dx = h.x - player.pos.x, dz = h.z - player.pos.z, d = Math.hypot(dx, dz); return d >= SS.dist && (dx * fx + dz * fz) / d > -SS.behind; });
+  const h = fair.length ? fair[Math.random() * fair.length | 0] : r.hatches.reduce((a, b) => (Math.hypot(b.x - player.pos.x, b.z - player.pos.z) > Math.hypot(a.x - player.pos.x, a.z - player.pos.z) ? b : a));
+  if (h.openT <= 0) { sfx.hatch(); if (Math.random() < 0.5) sfx.growl(); } h.openT = 1.4;
+  const e = spawnEnemy(type, h.x + h.nx * 0.5, h.z + h.nz * 0.5); e.wait = 0.4;
+  _v.set(h.x + h.nx * 0.3, 1.2, h.z + h.nz * 0.3); sparks(_v, 6, 0xff2a55);
+}
+function updateRooms(dt) {
+  if (!active) {
+    for (const r of rooms) if (!r.cleared && Math.abs(player.pos.x - r.cx) < r.hx - 2 && Math.abs(player.pos.z - r.cz) < r.hz - 2) { startRoom(r); break; }
+  } else {
+    const r = active;
+    if (r.q.length) { r.spawnT -= dt; if (r.spawnT <= 0 && (r.q[0] === 'boss' || alive().length < CFG.aliveCap + clearedN)) { spawnFromQueue(r); r.spawnT = CFG.spawnGap; } } // the rest wait until the floor thins
+    else if (!enemies.length) {
+      if (r.wave < r.waves) { r.waveT -= dt; if (r.waveT <= 0) { startWave(r); r.waveT = 1.6; } }
+      else {
+        r.cleared = true; active = null; clearedN++; if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else openNext(r); sfx.door(); sfx.cheer(); sfx.applause(); // set cleared: the crowd goes wild
+        dropPickup(r.cx - 1.5, r.cz); dropPickup(r.cx + 1.5, r.cz);
+        announce('SET CLEARED!'); sayOne('round', true); crowdHype(1); setTimeout(queueTally, 1500);
+      }
+    }
+  }
+  for (const r of rooms) for (const h of r.hatches) { h.openT -= dt; h.panel.position.y += ((h.openT > 0 ? -1.7 : HATCH.h / 2) - h.panel.position.y) * Math.min(1, dt * 12); }
+  for (const r of rooms) for (const d of r.doors) { const ty = d.open ? -CFG.wallH : CFG.wallH / 2; d.mesh.position.y += (ty - d.mesh.position.y) * Math.min(1, dt * 6); }
+}
+function colliders() { const c = walls.slice(); for (const r of rooms) for (const d of r.doors) if (!d.open) c.push(d.box); return c; }
+function collide(p, rad, list) {
+  for (const b of list) {
+    const cx = Math.max(b.x0, Math.min(p.x, b.x1)), cz = Math.max(b.z0, Math.min(p.z, b.z1)), dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
+    if (d2 >= rad * rad) continue;
+    if (d2 > 1e-9) { const d = Math.sqrt(d2); p.x += dx / d * (rad - d); p.z += dz / d * (rad - d); }
+    else { const pen = [p.x - b.x0, b.x1 - p.x, p.z - b.z0, b.z1 - p.z], m = Math.min(...pen), k = pen.indexOf(m);
+      if (k === 0) p.x = b.x0 - rad; else if (k === 1) p.x = b.x1 + rad; else if (k === 2) p.z = b.z0 - rad; else p.z = b.z1 + rad; }
+  }
+}
