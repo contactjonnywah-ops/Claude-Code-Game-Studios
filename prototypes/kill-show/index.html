@@ -135,7 +135,7 @@ const CFG = {
   deaths: { zapShake: 0.9, zapHold: 0.45, ashChar: 0.9, ashCrumble: 0.7 }, // seconds: electrocution convulse / charred pause, burn-to-charcoal / crumble
   power: { dropMin: 6, dropRand: 12 }, // power-gun drop: seconds into the first wave
   spawnSafe: { dist: 10, behind: 0.64 }, // no hatch within dist m, or inside the ~100° cone behind you (cos of half-angle)
-  nails: { maxStuck: 160 }, // nails left stuck in the set before the oldest disappear
+  nails: { maxStuck: 160, pinRange: 9, pinSpeed: 32 }, // pinRange: how far a nailed limb can be carried to a wall; pinSpeed m/s // nails left stuck in the set before the oldest disappear
   boss: { spot: 6, backup: 3, rageSpeed: 1.4, slamRange: 7, slamWindup: 0.8, slamEvery: 4, slamRadius: 6, slamDmg: 22, sprayEvery: 3.5, sprayN: 12 }, // boss phases at 66% / 33% health
   pickTone: { f1: 196, d1: 0.05, f2: 294, gap: 0.06, d2: 0.13 }, // pickup "d-doop": Hz and seconds
   tvVoice: { low: 450, high: 3200, honk: 1700, drive: 2.2 }, // announcer filter: band edges (Hz), mid boost (Hz), clipping
@@ -1195,6 +1195,15 @@ function fireNail(w) {
   const m = new T.Mesh(nailGeo, nailMat); m.position.copy(_s).addScaledVector(d, 0.5); m.position.y -= 0.1; m.lookAt(_v.copy(m.position).add(d)); scene.add(m);
   nails.push({ m, d, life: 1.5, w });
 }
+// Pinning: a nail that hits a loose body part drives it to the nearest wall or platform behind it, where it stays nailed up and bleeding
+const _pinRay = new T.Raycaster();
+function pinChunk(c, d) {
+  if (!c || c.pin || c.pinned) return; const pv = c.part.pivot;
+  _pinRay.set(pv.position, d); _pinRay.far = CFG.nails.pinRange; const h = _pinRay.intersectObjects(wallMeshes, false)[0];
+  if (!h) { c.vel.addScaledVector(d, 10); c.rest = false; return; } // nothing behind it: just a hard shove
+  const nrm = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : d.clone().negate();
+  c.pin = { to: h.point.clone().addScaledVector(nrm, c.part.minHalf * c.body.scale * 0.6 + 0.05), nrm }; c.rest = false; c.bleed = Math.max(c.bleed, 3);
+}
 function stickNail(m, obj, p, d) {
   m.position.copy(p).addScaledVector(d, -0.08); m.lookAt(_v.copy(m.position).add(d)); if (obj) obj.attach(m);
   stuckNails.push(m); if (stuckNails.length > CFG.nails.maxStuck) { const o = stuckNails.shift(); o.parent && o.parent.remove(o); }
@@ -1208,7 +1217,9 @@ function updateNails(dt) {
     if (sh) { if (sh.shield) hitShield(sh, h.point); stickNail(n.m, h.object, h.point, n.d); sfx.nailhit(near(h.point.x, h.point.z)); continue; }
     if (part) { part.body.painT = gt + 0.22; if (tick(part.body, 'pain', 0.35)) sfx.epain(); if (STATS) STATS.hits++;
       damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * (PU.double > 0 ? 1.5 : 1), n.d, w.force, false);
-      if (!part.body.dead && part.alive) stickNail(n.m, part.im || h.object, h.point, n.d); else scene.remove(n.m); continue; }
+      if (!part.body.dead && part.alive) stickNail(n.m, part.im || h.object, h.point, n.d); else scene.remove(n.m);
+      if (part.body.chunk) pinChunk(part.body.c, n.d); // a severed limb (or one the nail just took off) is carried to the wall behind it
+      continue; }
     stickNail(n.m, null, h.point, n.d); sparks(_v.copy(h.point).addScaledVector(n.d, -0.05), 2, 0xffcc66); sfx.nailhit(near(h.point.x, h.point.z) * 0.7);
   }
 }
@@ -2076,6 +2087,12 @@ function updateProjectiles(dt) {
   for (const c of chunks) {
     if (c.bleed > 0) { c.bleed -= dt; if (Math.random() < 0.6) { const q = c.part.pivot.position; emit(DROPS, q.x, q.y, q.z, (Math.random() - .5) * 2, 1 + Math.random() * 2, (Math.random() - .5) * 2, 0.05, _c.setRGB(0.55, 0, 0), 2); } }
     if (c.rest) continue;
+    if (c.pin) { const pv = c.part.pivot, toGo = _v.subVectors(c.pin.to, pv.position), dist = toGo.length(), step = CFG.nails.pinSpeed * dt; // flying to the wall
+      pv.rotation.x += c.ang.x * dt * 0.3; pv.rotation.z += c.ang.z * dt * 0.3;
+      if (dist > step) { pv.position.addScaledVector(toGo, step / dist); continue; }
+      pv.position.copy(c.pin.to); c.pinned = true; c.rest = true; const N = c.pin.nrm; c.pin = null; sfx.nailhit(near(pv.position.x, pv.position.z)); sfx.splat();
+      if (Math.abs(N.y) < 0.5) splat(pv.position.x - N.x * 0.1, pv.position.y, pv.position.z - N.z * 0.1, N.x, N.z, 1.1); else splat(pv.position.x, 0, pv.position.z, 0, 0, 0.9); // smear where it hit
+      blood(pv.position, N, 12, 3); continue; }
     const pv = c.part.pivot, fl = c.part.minHalf * c.body.scale;
     c.vel.y -= 22 * dt; pv.position.addScaledVector(c.vel, dt);
     pv.rotation.x += c.ang.x * dt; pv.rotation.y += c.ang.y * dt; pv.rotation.z += c.ang.z * dt;
