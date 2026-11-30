@@ -19,15 +19,15 @@ assets/ui.js:
   license: generated for this project under the user's ElevenLabs account terms
 assets/sfx.js:
   source: AI-generated with ElevenLabs (model eleven_text_to_sound_v2), prompts written for this project; trimmed, faded and re-encoded as mono 40 kbps MP3
-  contents: 42 effects — minigun, tesla, flamethrower and microwave loops, nail gun shot and nail impact, crowd applause, ooh, boo and roar, weapons, reloads, swap, empty click, impacts, enemy pain/death/screech/roar/growl/burst, enemy fireball, hazard saw/flame/crusher/sweeper/shock, footstep, crowd — as data URIs
+  contents: 44 effects — gunner rifle burst, cash-register ka-ching, minigun, tesla, flamethrower and microwave loops, nail gun shot and nail impact, crowd applause, ooh, boo and roar, weapons, reloads, swap, empty click, impacts, enemy pain/death/screech/roar/growl/burst, enemy fireball, hazard saw/flame/crusher/sweeper/shock, footstep, crowd — as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/vo.js:
   source: AI-generated with ElevenLabs text-to-speech (model eleven_v3, library voice "Ed - Late Night Announcer"), lines written for this project; one take split on pauses, loudness-normalised mono 40 kbps MP3
-  contents: 38 announcer lines (34 show lines, 4 boss-fight lines) as data URIs
+  contents: 40 announcer lines (34 show lines, 4 boss-fight lines, 2 bonus-round lines) as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/props.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; sliced from three sheets, background keyed, downscaled and palette-reduced
-  contents: six prize crates, four projectile sprites, five hazard surface textures, four power-gun pickup sprites as PNG data URIs
+  contents: six prize crates, four projectile sprites, five hazard surface textures, four power-gun pickup sprites, four bonus-round prizes (cash, money bag, gold bar, diamond) as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/frames.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5, each enemy's own earlier generation as the reference image), prompts written for this project; cut from pose and walk-cycle sheets, scaled to match assets/enemies.js, centred on the head's centre of mass, trapped white background removed, palette-reduced
