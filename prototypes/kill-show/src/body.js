@@ -33,7 +33,7 @@ function drawLegs() {
   const show = sliding ? Math.max(look, 0.9 * slideK()) : look;
   legc.style.visibility = show > 0.02 && !player.dead && state === 'play' ? 'visible' : 'hidden'; if (legc.style.visibility === 'hidden') return;
   const fr = sliding ? 5 : spd > 1.2 ? 1 + (Math.floor(bob * 2 / Math.PI) % 4 + 4) % 4 : 0; // the walk cycle steps with the head-bob clock
-  if (legc.dataset.f != fr) { legc.dataset.f = fr; lctx.clearRect(0, 0, 320, 180); if (im[fr] && im[fr].complete) lctx.drawImage(im[fr], 0, 0, 320, 180); }
+  if (legc.dataset.f != fr && im[fr] && im[fr].complete && im[fr].naturalWidth) { legc.dataset.f = fr; lctx.clearRect(0, 0, 320, 180); lctx.drawImage(im[fr], 0, 0, 320, 180); } // a frame counts as shown only once its image has loaded
   const h = parseFloat(legc.style.height) || 180, side = Math.max(-1, Math.min(1, player.vel.clone().applyAxisAngle(_v2.set(0, 1, 0), -player.yaw).x / 6)); // strafing leans the legs
   const lie = sliding ? slideK() : 0; // sliding: the frame drops and flattens so the outstretched leg lies along the floor, below the horizon
   legc.style.transformOrigin = '50% 100%';

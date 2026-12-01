@@ -42,7 +42,7 @@ assets/music.js:
   contents: title theme (45 s), combat loop (60 s), boss fight (60 s) as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/legs.js:
-  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompt written for this project; white keyed, the five standing/walk frames flipped vertically into the looking-down view, fitted to the 320x180 viewmodel canvas, 48 colours
+  source: AI-generated with ElevenLabs - slide pose from bytedance-seedream-5.5; stand and 4-frame walk redrawn as a true looking-down view by gpt-image-2.5-sunburst with the original legs sheet as reference; white keyed, fitted to the 320x180 viewmodel canvas (walk frames widened 1.3x to match the slide), 48 colours
   contents: the player's first-person legs and boots - stand, a 4-frame walk cycle, and the slide pose - as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/crowd.js:
