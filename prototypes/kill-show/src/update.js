@@ -11,7 +11,7 @@ function hurt(d, from) {
 }
 function updatePlayer(dt) {
   const w = CFG.player, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.y - tch.y, s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.x + tch.x; // keys, stick and touch stick add up
-  _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
+  _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * (frenzy() ? CFG.aggro.frenzySpeed : 1) * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
   if (player.dead) _v.set(0, 0, 0);
   player.vel.lerp(_v, Math.min(1, w.accel * dt / w.speed));
   const ox = player.pos.x, oz = player.pos.z;
@@ -45,6 +45,7 @@ function tintEnemy(e, dt) {
   e.hitT = Math.max(0, (e.hitT || 0) - dt);
   _tint.set(0xffffff).lerp(e.room ? e.room.light.color : _tint, 0.28).multiplyScalar(0.82 + flashLight.intensity * 0.12);
   if (e.hitT > 0) _tint.setRGB(2, 1.4, 1.4);
+  if (e.stagger > gt && Math.sin(gt * 22) > 0) _tint.setRGB(2.4, 2.4, 2.6); // staggered: strobing white
   for (const p of e.list) if (p.plane) p.plane.material.color.copy(_tint);
   if (e.parts.torso.skel) e.parts.torso.skel.material.color.copy(_tint);
 }
@@ -54,6 +55,7 @@ function updateEnemies(dt) {
     const r = e.root, def = e.def, dx = pp.x - r.position.x, dz = pp.z - r.position.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
     if (e.rise > 0) { e.rise -= dt; r.position.y = -5 * Math.max(0, e.rise / 1.6) ** 2; r.rotation.y = Math.atan2(dx, dz); continue; } // boss stage lift
     if (e.wait > 0) { e.wait -= dt; r.rotation.y = Math.atan2(dx, dz); continue; } // stepping out of a hatch
+    if (e.stagger > gt) { e.cd = Math.max(e.cd, 0.4); setFrame(e, 2); tintEnemy(e, dt); continue; } // staggered: rooted to the spot, flashing, open to a glory kill
     const legs = (e.parts.legL.attached ? 1 : 0) + (e.parts.legR.attached ? 1 : 0), spd = e.speed * DIFF[OPT.difficulty].speed * (legs === 2 ? 1 : 0.35); // difficulty applies live
     if (def.turn) { const a = Math.atan2(dx, dz), d = Math.atan2(Math.sin(a - r.rotation.y), Math.cos(a - r.rotation.y)); r.rotation.y += Math.max(-def.turn * dt, Math.min(def.turn * dt, d)); } // slow turners can be flanked
     else r.rotation.y = Math.atan2(dx, dz);
@@ -84,7 +86,7 @@ function updateEnemies(dt) {
       const d = Math.hypot(r.position.x - pp.x, r.position.z - pp.z);
       if (e.type === 'boss') { sfx.hzcrush(Math.max(0.15, 0.6 - d / 40)); shake = Math.max(shake, 0.12 * Math.max(0, 1 - d / 25)); } else if (d < 9) sfx.step(0.25 * (1 - d / 9)); }
     const posed = e.list.some((p) => p.spr && p.spr.cvs.length > 3), atkNow = e.cd < 0.25 && dist < reach * 1.5 || gt < (e.atkT || 0);
-    if (posed) { const nw = e.list.find((q) => q.spr).spr.cvs.length - 3, cyc = ((e.t % 6.2832) + 6.2832) % 6.2832 / 6.2832; // drawn walk cycle: one loop per two strides
+    if (posed) { const sq = e.list.find((q) => q.spr).spr, nw = sq.cvs.length - 3 - (sq.nDeath || 0), cyc = ((e.t % 6.2832) + 6.2832) % 6.2832 / 6.2832; // drawn walk cycle: one loop per two strides
       setFrame(e, gt < (e.painT || 0) ? 2 : atkNow ? 1 : gait > 0.3 ? 3 + Math.floor(cyc * nw) % nw : 0); }
     if (def.holdArms || posed) { if (P.armL.attached) { P.armL.pivot.rotation.x = 0; P.armL.pivot.rotation.z *= 0.8; } if (P.armR.attached) { P.armR.pivot.rotation.x = 0; P.armR.pivot.rotation.z *= 0.8; } } // rifle held across the body / pose frames draw the arms
     else { // arms swing in the sprite's own plane (around the shoulder), so they stay joined; attacks raise them to claw

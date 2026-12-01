@@ -36,7 +36,11 @@ function killEnemy(e, dir, force, how) {
   if (throes) startDeath(e, how, dir);
   else if (how !== 'boom' && e.type !== 'boss') { // ordinary kill: the body topples over whole, so a gib stays special
     blood(_v, _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (e.parts.head.attached && how === 'head') detach(e, e.parts.head, dir, force);
-    e.dieT = 0; e.dieHow = 'fall'; e.y0 = e.root.position.y; e.root.rotation.order = 'YXZ'; e.root.rotation.z = 0; setFrame(e, 2); dying.push(e); }
+    e.dieT = 0; e.dieHow = 'fall'; e.dieDir = dir.clone(); const ds = e.list.find((p) => p.spr && p.spr.nDeath); e.death0 = ds ? ds.spr.cvs.length - ds.spr.nDeath : 0; // e.death0: first drawn death frame, if this type has them
+    if (e.death0 && e.shield) { e.root.remove(e.shield.mesh); e.shield = null; } // the death frames draw the dropped shield themselves
+    if (e.death0 && e.parts.torso.skel) e.parts.torso.skel.visible = false; // the bone layer is drawn for the standing pose only
+    e.stagger = 0; e.hitT = 0; tintEnemy(e, 0); // a stagger's white strobe must not stick to the corpse
+    e.sy = e.root.scale.y; e.y0 = e.root.position.y; e.root.rotation.order = 'YXZ'; e.root.rotation.z = 0; setFrame(e, 2); dying.push(e); }
   else { blood(_v, _v2.set(0, 1, 0), 40, 7); for (const p of e.list.slice()) detach(e, p, dir, force * (0.6 + Math.random())); scene.remove(e.root); sfx.splat(); sfx.splat(); flingMeat(_v, how === 'boom' ? 8 : 3, how === 'boom' ? 9 : 4); }
   const base = e.def.score + (how === 'head' ? 200 : how === 'burn' || how === 'zap' || how === 'ash' ? 150 : 0);
   addScore(base, { head: 'DECAPITATED!', boom: 'GIBBED!', burn: 'TORCHED!', zap: 'FRIED!', ash: 'COOKED!' }[how] || 'KILL'); onKill(how === 'ash' ? 'burn' : how);
@@ -59,13 +63,29 @@ function updateDying(dt) {
   for (let i = dying.length - 1; i >= 0; i--) {
     const e = dying[i], r = e.root, D = CFG.deaths; e.dieT += dt; const t = e.dieT, top = r.position.y + 1.2 * e.scale;
     if (e.dieHow === 'fall') { // tips backward, lies in a pool, then sinks away
-      const k = Math.min(1, t / D.fall);
-      if (e.type === 'crawler') { // low already, so it hops, flips onto its side (facing you, in the screen plane) and twitches
+      const k = Math.min(1, t / (e.type === 'crawler' ? D.crawlFall : D.fall));
+      if (e.death0) { // drawn death: recoil, knees go, collapse, heap; always facing the camera, damage carried onto every frame
+        const T0 = CFG.deaths.frames, f = t < T0[0] ? 0 : t < T0[1] ? 1 : t < T0[2] ? 2 : 3; setFrame(e, e.death0 + f);
+        r.rotation.set(0, Math.atan2(player.pos.x - r.position.x, player.pos.z - r.position.z), 0);
+        const a = Math.min(1, t / T0[0]), F = e.fall || (e.fall = { x0: r.position.x, z0: r.position.z }); r.position.x = F.x0 + e.dieDir.x * 0.5 * a; r.position.z = F.z0 + e.dieDir.z * 0.5 * a;
+        if (f === 3 && !e.thudded) { e.thudded = true; sfx.punch(); shake = Math.max(shake, 0.08 * e.scale); } }
+      else if (e.type === 'crawler') { // low already, so it hops, flips onto its side (facing you, in the screen plane) and twitches
         e.side = e.side || (Math.random() < 0.5 ? -1 : 1); r.rotation.z = e.side * 1.9 * (1 - (1 - k) ** 3) + (t < 1.6 ? Math.sin(t * 40) * 0.08 * (1.6 - t) : 0);
         r.position.y = e.y0 + Math.sin(Math.min(1, k) * Math.PI) * 0.45 + 0.1 * k; }
-      else { r.rotation.x = -1.5 * k * k; r.position.y = e.y0 + 0.12 * k; }
+      else { // a body, not a board: knocked back, knees buckle, then it crumples sideways (in the screen plane, so it stays readable) with limbs flopping
+        const F = e.fall || (e.fall = { s: Math.random() < 0.5 ? -1 : 1, fwd: Math.random() < 0.4, x0: r.position.x, z0: r.position.z }), ease = (x) => 1 - (1 - x) ** 3, cl = (x) => Math.max(0, Math.min(1, x));
+        const a = ease(cl(t / 0.2)), b = ease(cl((t - 0.1) / 0.3)), c = cl((t - 0.3) / (D.fall - 0.3)), cz = c * c * (3 - 2 * c), land = t - D.fall;
+        r.position.x = F.x0 + e.dieDir.x * 0.7 * a; r.position.z = F.z0 + e.dieDir.z * 0.7 * a; // the hit carries it back a step
+        r.scale.y = e.sy * (1 - 0.14 * b * (1 - cz * 0.5)); // knees give
+        const thud = land > 0 ? Math.exp(-land * 7) * Math.sin(land * 26) * 0.07 : 0; // one bounce as it hits the floor
+        r.rotation.z = F.s * (1.42 * cz + thud); r.rotation.x = (F.fwd ? 0.28 : -0.22) * cz; r.position.y = e.y0 + 0.12 * cz;
+        const P = e.parts, rot = (n, z) => { if (P[n] && P[n].attached) P[n].pivot.rotation.z = z; };
+        rot('legL', -0.38 * b * (1 - cz * 0.6)); rot('legR', 0.38 * b * (1 - cz * 0.6)); // legs splay as it buckles
+        const fl = Math.sin(t * 13) * 0.45 * (1 - cz); rot('armL', -F.s * 0.75 * cz + fl); rot('armR', -F.s * 0.75 * cz - fl); // arms flail, then flop toward the floor
+        rot('head', -F.s * 0.45 * cz + Math.sin(t * 9) * 0.2 * (1 - cz)); // head lolls toward the floor
+        if (land > 0 && !e.thudded) { e.thudded = true; sfx.punch(); shake = Math.max(shake, 0.08 * e.scale); } }
       if (k >= 1 && !e.pooled) { e.pooled = true; splat(r.position.x, 0, r.position.z, 0, 0, 1.6 * e.scale); sfx.splat(); }
-      if (t > D.fall + D.corpse) r.position.y = e.y0 + 0.12 - (t - D.fall - D.corpse) / D.sink * 0.6;
+      if (t > D.fall + D.corpse) r.position.y = e.y0 + 0.12 - (t - D.fall - D.corpse) / D.sink * 0.6 * e.scale;
       if (t > D.fall + D.corpse + D.sink) { scene.remove(r); dying.splice(i, 1); }
       continue; }
     if (e.dieHow === 'zap') {
@@ -88,7 +108,7 @@ function updateDying(dt) {
   }
 }
 function checkEnemy(e, dir, force, boom) {
-  if (e.dead) return;
+  if (e.dead) return; queueMicrotask(() => tryStagger(e)); // after this hit has been judged
   for (const n of ['head', 'armL', 'armR', 'legL', 'legR']) {
     const p = e.parts[n];
     if (p.attached && p.cols < p.colTotal * CFG.limbBreak) { detach(e, p, dir, force); if (n !== 'head') { addScore(50, 'LIMB OFF!'); RUNSTAT.limbs++; if (STATS) STATS.limbs++; } sfx.splat(); }

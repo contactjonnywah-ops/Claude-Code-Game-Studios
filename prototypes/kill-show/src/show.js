@@ -112,7 +112,7 @@ const RUNSTAT = { kills: 0, decaps: 0, gibs: 0, limbs: 0, combo: 0, spree: 0, t0
 let gibTimes = [], gibSaid = -99, callSaid = -99;
 function onKill(how) {
   if (how === 'head' || how === 'boom') sfx.ooh(); // decapitations and gibbings draw a gasp
-  RUNSTAT.kills++; if (how === 'head') RUNSTAT.decaps++; crowdHype(how === 'boom' || how === 'head' ? 0.35 : 0.15);
+  RUNSTAT.kills++; if (how === 'head') RUNSTAT.decaps++; healP(CFG.aggro.heal[how] || CFG.aggro.heal.body); crowdHype(how === 'boom' || how === 'head' ? 0.35 : 0.15);
   if (how === 'boom') { RUNSTAT.gibs++; gibTimes = gibTimes.filter((t) => gt - t < CFG.vo.gibWindow); gibTimes.push(gt);
     if (gibTimes.length >= CFG.vo.gibGroup && gt - gibSaid > CFG.vo.gibGap) { gibSaid = gt; gibTimes = []; sayOne('gib', true); sfx.cheer(); crowdHype(1); } }
   if ((how === 'head' || how === 'boom' || how === 'body') && gt - callSaid > CFG.vo.callGap && Math.random() < CFG.vo.callChance) { callSaid = gt; sayOne('call'); }

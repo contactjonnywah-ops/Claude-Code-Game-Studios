@@ -10,11 +10,14 @@ const CFG = {
   vo: { gibWindow: 1.5, gibGroup: 3, gibGap: 8, callChance: 0.12, callGap: 9, reverb: 0.32 }, // announcer: gib-group trigger, random callouts, reverb wet level
   crowd: { base: 0.12, max: 0.6, decay: 0.12 }, // crowd bed: idle level, peak level, fall per second
   bonus: { after: [3, 6], time: 20, every: 0.3, life: 6, value: { cash: 100, bag: 250, gold: 500, gem: 1000 }, weight: { cash: 5, bag: 3, gold: 2, gem: 0.6 } }, // bonus cash-grab rounds after these sets
+  // aggression loop: health drains in a fight and kills buy it back; a long combo sends you into FRENZY; a badly hurt enemy staggers and can be finished with a glory kill
+  aggro: { drain: 1.6, floor: 25, heal: { body: 4, head: 8, boom: 10, burn: 6, zap: 6, ash: 6 }, frenzyAt: 5, frenzyDmg: 1.35, frenzySpeed: 1.18,
+    staggerAt: 0.18, staggerChance: 0.4, staggerT: 2.6, gloryRange: 3.2, gloryHeal: 25, gloryAmmo: 1, slow: 0.25, slowMs: 380 },
   light: { spots: 3, spot: 2.2, spotRange: 14, muzzle: 4.5, muzzleT: 0.06, kill: 3.5, gib: 7, killT: 0.35, ambient: 0.8, hemi: 0.65, room: 2.3, roomTint: 0.38, fogNear: 24, fogFar: 95, exposure: 1.25 }, // fill light, set light strength and how much of the set colour it carries, fog range, tone-map exposure
   theme: { wall: 0.3, floor: 0.22 }, // how strongly each set's colour tints its walls and floor
   vm: { miniR: 16, miniH: 46 }, // viewmodel: half-width and height (px) of the minigun barrel cluster that shows the spin
   shock: { cycle: 4.2, warn: 1.6, live: 1.4, share: 0.3, dmg: 6 }, // Live Wire floor: s per cycle, warning flash, live time; share of tiles picked each cycle; damage per 0.2 s
-  deaths: { gibRange: 3, fall: 0.45, corpse: 6, sink: 1.2, zapShake: 0.9, zapHold: 0.45, ashChar: 0.9, ashCrumble: 0.7 }, // seconds: electrocution convulse / charred pause, burn-to-charcoal / crumble
+  deaths: { gibRange: 3, frames: [0.14, 0.34, 0.56], fall: 0.95, crawlFall: 0.45, corpse: 6, sink: 1.2, zapShake: 0.9, zapHold: 0.45, ashChar: 0.9, ashCrumble: 0.7 }, // seconds: electrocution convulse / charred pause, burn-to-charcoal / crumble
   power: { dropMin: 6, dropRand: 12 }, // power-gun drop: seconds into the first wave
   spawnSafe: { dist: 10, behind: 0.64 }, // no hatch within dist m, or inside the ~100° cone behind you (cos of half-angle)
   nails: { maxStuck: 160, pinRange: 9, pinSpeed: 32 }, // pinRange: how far a nailed limb can be carried to a wall; pinSpeed m/s // nails left stuck in the set before the oldest disappear

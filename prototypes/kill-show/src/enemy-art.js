@@ -416,7 +416,7 @@ function attachSkeleton(part, sk) {
   const pl = new T.Mesh(new T.PlaneGeometry(sk.w, sk.h), new T.MeshBasicMaterial({ map: sk.tex, alphaTest: 0.5, side: T.DoubleSide }));
   pl.position.set(sk.cx - part.joint.x, sk.cy - part.joint.y, 0.008 - part.joint.z); part.im.add(pl); part.skel = pl;
 }
-const SPRITE_PARTS = {};
+const SPRITE_PARTS = {}, DEATH_N = 4; // drawn frames per type: [attack, pain, walk x6, death x4]
 function spriteParts(type) {
   if (SPRITE_PARTS[type]) return SPRITE_PARTS[type];
   const L = enemyArt(type);
@@ -428,8 +428,10 @@ function spriteParts(type) {
       for (let q = 0; q < SW * SH; q++) if (d[q * 4 + 3]) { const i = q % SW, j = (q / SW) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); } }
     if (i1 < 0) { i0 = j0 = 0; i1 = j1 = 0; }
     const w = i1 - i0 + 1, h = j1 - j0 + 1, crop = (c) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(c, -i0, -j0); return cv; };
-    const cvs = all.map(crop);
-    return { canvas: cvs[0], frames: cvs, w: w * SRES, h: h * SRES, cx: SX0 + (i0 + w / 2) * SRES, cy: SY1 - (j0 + h / 2) * SRES, z };
+    const cvs = all.map(crop), bb = cvs.map((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+      for (let q = 0; q < c.width * c.height; q++) if (d[q * 4 + 3]) { const x = q % c.width, y = (q / c.width) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }; }); // where this part sits in each pose, for carrying wounds between poses
+    return { canvas: cvs[0], frames: cvs, bb, nDeath: (L.frames || []).length >= 8 + DEATH_N ? DEATH_N : 0, w: w * SRES, h: h * SRES, cx: SX0 + (i0 + w / 2) * SRES, cy: SY1 - (j0 + h / 2) * SRES, z };
   }));
 }
 const sprTex = (cv) => { const t = new T.CanvasTexture(cv); t.magFilter = T.NearestFilter; t.minFilter = T.LinearMipmapLinearFilter; t.colorSpace = T.SRGBColorSpace; return t; }; // mipmaps stop distant shimmer
@@ -437,7 +439,7 @@ const sharedTex = (sp) => sp.tex || (sp.tex = sp.frames.map(sprTex));
 function attachSprite(part, tp, sp) { // every enemy starts on the type's shared, already-uploaded pose textures; nothing is copied or uploaded per spawn
   const tx = sharedTex(sp), pl = new T.Mesh(sp.geo || (sp.geo = new T.PlaneGeometry(sp.w, sp.h)), new T.MeshBasicMaterial({ map: tx[0], alphaTest: 0.5, side: T.DoubleSide }));
   pl.position.set(sp.cx - tp.pivot[0], sp.cy - tp.pivot[1], sp.z - tp.pivot[2]); part.im.add(pl);
-  part.spr = { shared: sp, cvs: sp.frames, f: 0, tex: tx[0], w: sp.w, h: sp.h, cw: sp.frames[0].width, ch: sp.frames[0].height }; part.plane = pl;
+  part.spr = { shared: sp, cvs: sp.frames, bb: sp.bb, nDeath: sp.nDeath, f: 0, tex: tx[0], w: sp.w, h: sp.h, cw: sp.frames[0].width, ch: sp.frames[0].height }; part.plane = pl;
 }
 function ownSprite(part) { // first wound: this enemy gets its own canvases to paint on (the shared ones stay clean)
   const S = part.spr; if (!S || !S.shared) return S;
@@ -450,8 +452,9 @@ function blob(g, x, y, r, col) { g.fillStyle = col; g.beginPath(); for (let k = 
 function wound(part, p, r) {
   const pl = part.plane; if (!part.spr || !pl.parent) return; const S = ownSprite(part);
   _cv.copy(p); pl.worldToLocal(_cv);
-  const x = (_cv.x / S.w + 0.5) * S.cw, y = (0.5 - _cv.y / S.h) * S.ch, rp = r / part.body.scale / SRES;
-  for (const g of S.gs) {
+  const x0 = (_cv.x / S.w + 0.5) * S.cw, y0 = (0.5 - _cv.y / S.h) * S.ch, rp0 = r / part.body.scale / SRES, B = S.bb || [], b0 = B[S.f];
+  S.gs.forEach((g, fi) => { const b = B[fi], m = b0 && b && fi !== S.f; // map the hit from the pose on screen to the same place on the part in every other pose
+  const x = m ? b.x + (x0 - b0.x) / b0.w * b.w : x0, y = m ? b.y + (y0 - b0.y) / b0.h * b.h : y0, rp = m ? rp0 * Math.sqrt(b.w * b.h / (b0.w * b0.h)) : rp0;
   g.globalCompositeOperation = 'source-atop';
   if (GORE()) {
   blob(g, x, y, rp * 1.35, '#4a0505'); blob(g, x, y, rp * 0.95, '#8a0c0c');
@@ -460,7 +463,7 @@ function wound(part, p, r) {
   }
   g.globalCompositeOperation = 'destination-out'; blob(g, x, y, rp * 0.85, '#000');
   g.globalCompositeOperation = 'source-over';
-  }
+  });
   S.tex.needsUpdate = true;
 }
 function setFrame(e, f) { // show pose f (0 base, 1 attack, 2 pain, 3+ walk cycle) on every attached part that has it

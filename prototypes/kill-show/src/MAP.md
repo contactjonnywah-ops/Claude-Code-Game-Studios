@@ -12,7 +12,7 @@ time, names defined in files above it. Calls inside functions can reach any file
 | 3 | `gore.js` | particle pools (gibs, blood, flames), floor splats and pools, flying meat | `emit`, `splat`, `blood`, `sparks`, `flingMeat` |
 | 4 | `enemy-art.js` | enemy drawings, AI art slicing, voxel templates, per-part sprites, poses, wounds | `ART`, `enemyArt`, `template`, `spriteParts`, `attachSprite`, `ownSprite`, `wound`, `setFrame` |
 | 5 | `enemies.js` | spawning, limb loss, kills and death types (fall, gib, zap, burn, ash), damage | `spawnEnemy`, `detach`, `killEnemy`, `updateDying`, `damageBody` |
-| 6 | `combat.js` | boss fight, gunner tracers, combo meter, hit-direction glow, firing (hitscan, nails, rockets), power guns, explosions, pickups and gun drops | `updateBoss`, `fire`, `hitscan`, `fireBeam`, `explode`, `dropGun`, `zoneGuns` |
+| 6 | `combat.js` | aggression loop (health drain, frenzy, stagger, glory kills), boss fight, gunner tracers, combo meter, hit-direction glow, firing (hitscan, nails, rockets), power guns, explosions, pickups and gun drops | `updateBoss`, `fire`, `hitscan`, `fireBeam`, `explode`, `dropGun`, `zoneGuns` |
 | 7 | `sets.js` | riot shields, bloater acid, wave mix, hazards (saw, flame, press, sweeper, Live Wire), rooms, doors, waves | `WAVE_MIX`, `HAZ`, `startRoom`, `startWave`, `openNext` |
 | 8 | `viewmodel.js` | first-person gun art and animation (recoil, smoke, microwave turn), molotov fire | `VMCFG`, `drawAnimatedGun`, `vmFired`, `updateFires` |
 | 9 | `update.js` | player damage and movement, enemy AI and animation, enemy projectiles | `hurt`, `updatePlayer`, `updateEnemies`, `updateProjectiles` |
@@ -26,6 +26,7 @@ time, names defined in files above it. Calls inside functions can reach any file
 | To change | Look in |
 |---|---|
 | speeds, health, damage, spawn rates, timers | `config.js` (`CFG`) |
+| health drain, kill heals, frenzy, glory kills | `config.js` (`CFG.aggro`), `combat.js` (`updateAggro`, `tryGlory`) |
 | an arena's layout | `scene.js` (`LAYOUTS`) |
 | which enemies appear in which set | `sets.js` (`WAVE_MIX`, `pickEnemy`) |
 | a weapon's stats | `config.js` (`CFG.weapons`) |

@@ -7,7 +7,7 @@ function frame() {
   updateRoomLights();
   pollInput(Math.min(0.05, lastDt || 0.016));
   if (AC) { const [m, lv] = musicFor(); setMusic(m, lv); updateCrowd(Math.min(0.05, lastDt || 0.016)); }
-  const dt = Math.min(0.05, clock.getDelta());
+  const dt = Math.min(0.05, clock.getDelta()) * (performance.now() < slowEnd ? CFG.aggro.slow : 1); // glory kills run in slow motion
   if (state === 'play' || state === 'over') {
     if (state === 'play') { gt += dt; updatePlayer(dt); updateRooms(dt); updateEnemies(dt); updatePrizes(dt); updateHazards(dt); }
     lastDt = dt;

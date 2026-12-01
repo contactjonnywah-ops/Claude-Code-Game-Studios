@@ -4,6 +4,36 @@
 const player = { pos: new T.Vector3(0, 0, 4), vel: new T.Vector3(), yaw: 0, pitch: 0, hp: CFG.player.hp, w: 1, ammo: CFG.weapons.map(w => w.ammo), cd: 0, dead: false };
 const keys = {}, pad = { x: 0, y: 0, prev: [] }, tch = { x: 0, y: 0, fire: false }; let mouseFire = false, firing = false, state = 'menu', shake = 0, score = 0, combo = 0, comboT = 0, clearedN = 0, active = null, bob = 0;
 const gun = new T.Group(); camera.add(gun); gun.position.set(0.32, -0.3, -0.55);
+// ---------- aggression loop (CFG.aggro) ----------
+let slowEnd = 0, fovPunch = 0, frenzyOn = false;
+const frenzy = () => combo >= CFG.aggro.frenzyAt && comboT > 0 && state === 'play';
+function healP(n, label) { if (player.dead || n <= 0) return; const before = player.hp; player.hp = Math.min(CFG.player.hp, player.hp + n); const got = Math.round(player.hp - before); if (got > 0 && label) pop(label + ' +' + got + ' HP', '#40ff60'); }
+function enemyHealth(e) { const t = e.parts.torso, h = e.parts.head, L = CFG.lethal; // 1 = untouched, 0 = dead (same rules as checkEnemy)
+  return Math.max(0, 1 - Math.max((e.dmg || 0) / e.def.hp, (1 - t.cols / t.colTotal) / L.torso, h.attached ? (1 - h.cols / h.colTotal) / L.head : 1)); }
+function tryStagger(e) { // a badly hurt enemy freezes and flashes: walk up and finish it
+  if (e.dead || e.staggered || e.type === 'boss' || enemyHealth(e) > CFG.aggro.staggerAt) return;
+  e.staggered = true; // one roll per enemy, and only one staggered at a time
+  if (Math.random() > CFG.aggro.staggerChance || enemies.some((o) => o !== e && o.stagger > gt)) return; e.stagger = gt + CFG.aggro.staggerT; e.windT = 0; sfx.epain(); }
+function tryGlory() { // melee finisher on the nearest staggered enemy in front of you
+  if (state !== 'play' || player.dead) return false; const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw); let best = null, bd = CFG.aggro.gloryRange;
+  for (const e of enemies) { if (e.dead || !(e.stagger > gt)) continue; const dx = e.root.position.x - player.pos.x, dz = e.root.position.z - player.pos.z, d = Math.hypot(dx, dz);
+    if (d < bd + 0.6 * e.scale && (dx * fx + dz * fz) / (d || 1) > 0.3) { best = e; bd = d; } }
+  if (!best) return false;
+  slowEnd = performance.now() + CFG.aggro.slowMs; fovPunch = 1; shake = Math.max(shake, 0.6); sfx.punch(); sfx.splat(); sfx.roar2(); crowdHype(1);
+  const dir = new T.Vector3(best.root.position.x - player.pos.x, 0.3, best.root.position.z - player.pos.z).normalize(); player.pos.addScaledVector(_v.set(dir.x, 0, dir.z), Math.max(0, bd - 1.4)); // lunge in
+  killEnemy(best, dir, 12, 'boom'); addScore(300, 'GLORY KILL!'); announce('GLORY KILL!'); healP(CFG.aggro.gloryHeal, 'GLORY');
+  const w = CFG.weapons[player.w]; if (w.pickN && player.ammo[player.w] !== Infinity) player.ammo[player.w] += w.pickN * CFG.aggro.gloryAmmo;
+  return true;
+}
+function updateAggro(dt) {
+  if (state !== 'play') { if (frenzyOn) { frenzyOn = false; cv.style.filter = ''; } $('glory').hidden = true; return; }
+  const A = CFG.aggro, fighting = active && !bonus && !player.dead && !(PU.rampage > 0) && enemies.some((e) => !e.dead && !(e.wait > 0));
+  if (fighting && player.hp > A.floor) player.hp = Math.max(A.floor, player.hp - A.drain * dt); // the show wants action: standing back costs health
+  const f = frenzy(); if (f !== frenzyOn) { frenzyOn = f; cv.style.filter = f ? 'saturate(1.8) contrast(1.12)' : ''; if (f) { announce('FRENZY!'); sfx.roar2(); crowdHype(0.6); } }
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), can = enemies.some((e) => { if (e.dead || !(e.stagger > gt)) return false; const dx = e.root.position.x - player.pos.x, dz = e.root.position.z - player.pos.z, d = Math.hypot(dx, dz); return d < A.gloryRange + 0.6 * e.scale && (dx * fx + dz * fz) / (d || 1) > 0.3; });
+  const ge = $('glory'); if (ge.hidden === can) ge.hidden = !can; // prompt when a finisher is in reach
+  fovPunch = Math.max(0, fovPunch - dt * 3); const fov = 75 - fovPunch * 9 + (f ? 4 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
+}
 const flash = { visible: false, rotation: {} }; // muzzle state only; the flash is drawn into the weapon sprite
 const flashLight = new T.PointLight(0xffaa44, 0, 12, 1); camera.add(flashLight);
 const boomLight = new T.PointLight(0xff6020, 0, 18, 1); scene.add(boomLight);
@@ -55,7 +85,7 @@ function updateBoss(dt) {
 }
 // combo meter under the crosshair: multiplier and the time left to keep it
 let comboBump = 0;
-function updateHitDir(dt) { for (const k in hitDir) { hitDir[k] = Math.max(0, hitDir[k] - dt * 1.4); const el = $('hit' + k); if (el) el.style.opacity = hitDir[k].toFixed(2); } }
+function updateHitDir(dt) { updateAggro(dt); for (const k in hitDir) { hitDir[k] = Math.max(0, hitDir[k] - dt * 1.4); const el = $('hit' + k); if (el) el.style.opacity = hitDir[k].toFixed(2); } }
 function updateCombo() { const el = $('combo'), on = combo > 1 && comboT > 0 && state === 'play'; el.style.opacity = on ? 1 : 0;
   if (on) { if (el.dataset.c != combo) { el.dataset.c = combo; el.innerHTML = 'x' + combo + '<small>COMBO</small><i><u style="display:block;height:100%;background:#ffb000"></u></i>'; } el.querySelector('u').style.width = (comboT / CFG.comboWindow * 100).toFixed(0) + '%'; el.style.transform = `translateX(-50%) scale(${1 + comboBump * 0.35})`; el.style.color = combo >= 6 ? '#ff4030' : combo >= 4 ? '#ffd040' : '#ffb000'; }
   comboBump = Math.max(0, comboBump - 0.08);
@@ -102,7 +132,7 @@ function hitscan(origin, dir, w, tg) {
   if (part) part.body.painT = gt + 0.22;
   if (part && tick(part.body, 'pain', 0.35)) sfx.epain();
   if (part && w.pellets > 1 && h.distance < CFG.deaths.gibRange) part.body.gibT = gt; // point-blank shotgun: this kill gibs
-  if (part) damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1), w.melee ? dir.clone().negate() : dir, w.force, false);
+  if (part) damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), w.melee ? dir.clone().negate() : dir, w.force, false);
   else { _v.copy(h.point).addScaledVector(dir, -0.05); sparks(_v, 3, 0xffcc66); }
   return !!part;
 }
@@ -157,7 +187,7 @@ function updateNails(dt) {
     nails.splice(i, 1); const sh = h.object.userData.shieldOf, part = h.object.userData.part;
     if (sh) { if (sh.shield) hitShield(sh, h.point); stickNail(n.m, h.object, h.point, n.d); sfx.nailhit(near(h.point.x, h.point.z)); continue; }
     if (part) { part.body.painT = gt + 0.22; if (tick(part.body, 'pain', 0.35)) sfx.epain(); if (STATS) STATS.hits++;
-      damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1), n.d, w.force, false);
+      damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), n.d, w.force, false);
       if (!part.body.dead && part.alive) stickNail(n.m, part.im || h.object, h.point, n.d); else scene.remove(n.m);
       if (part.body.chunk) pinChunk(part.body.c, n.d); // a severed limb (or one the nail just took off) is carried to the wall behind it
       continue; }

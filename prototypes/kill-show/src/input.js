@@ -2,10 +2,11 @@
 'use strict';
 // ---------- input ----------
 const cv = renderer.domElement;
-addEventListener('keydown', (e) => { keys[e.code] = true; if (state === 'tally' && (e.code === 'Space' || e.code === 'Enter')) endTally(); if (e.code.startsWith('Digit')) { const i = +e.code.slice(5) - 1; if (CFG.weapons[i] && player.ammo[i] > 0) setWeapon(i); } });
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyF' && !e.repeat) tryGlory(); if (state === 'tally' && (e.code === 'Space' || e.code === 'Enter')) endTally(); if (e.code.startsWith('Digit')) { const i = +e.code.slice(5) - 1; if (CFG.weapons[i] && player.ammo[i] > 0) setWeapon(i); } });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('mousemove', (e) => { if (state !== 'play' || document.pointerLockElement !== cv) return; player.yaw -= e.movementX * 0.0022; player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0022)); });
-addEventListener('mousedown', (e) => { if (state === 'tally') return endTally(); if (e.button === 0 && state === 'play') mouseFire = true; });
+addEventListener('mousedown', (e) => { if (state === 'tally') return endTally(); if (e.button === 0 && state === 'play') mouseFire = true; if (e.button === 2) tryGlory(); });
+addEventListener('contextmenu', (e) => { if (state === 'play') e.preventDefault(); }); // right click is the glory kill
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseFire = false; });
 addEventListener('wheel', (e) => { if (state !== 'play') return; const n = CFG.weapons.length; let i = player.w; for (let k = 0; k < n; k++) { i = (i + (e.deltaY > 0 ? 1 : n - 1)) % n; if (player.ammo[i] > 0) break; } setWeapon(i); });
 let hadLock = false;
@@ -25,7 +26,7 @@ function pollInput(dt) {
     pad.x = dz(gp.axes[0] || 0); pad.y = dz(gp.axes[1] || 0);
     if (state === 'play') {
       player.yaw -= dz(gp.axes[2] || 0) * CFG.input.padLook * dt; player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - dz(gp.axes[3] || 0) * CFG.input.padLook * 0.7 * dt));
-      padFire = btn(7) || btn(6); if (hit(5)) cycleWeapon(1); if (hit(4)) cycleWeapon(-1); if (hit(9)) pauseGame();
+      padFire = btn(7) || btn(6); if (hit(1)) tryGlory(); if (hit(5)) cycleWeapon(1); if (hit(4)) cycleWeapon(-1); if (hit(9)) pauseGame();
     } else if (hit(0) || hit(9)) { initAudio(); confirmUi(); }
     else if (hit(12) || hit(13)) { const bs = [...ov.querySelectorAll('button,select,input')], i = bs.indexOf(document.activeElement); const n = bs[(i + (hit(13) ? 1 : -1) + bs.length) % bs.length]; n && n.focus(); }
     pad.prev = gp.buttons.map((b) => b.pressed);
