@@ -50,7 +50,7 @@ function endGame(win) {
   let last = ''; try { last = localStorage.getItem('killshow-initials') || ''; } catch (e) {}
   const R = RUNSTAT, mins = Math.floor((gt - R.t0) / 60), secs = String(Math.floor((gt - R.t0) % 60)).padStart(2, '0'), cell = (l, v) => `<div><b>${v}</b>${l}</div>`;
   if (win) sayOne('round', true);
-  ov.innerHTML = `<h1>${win ? 'SHOW\'S OVER — YOU WIN' : 'CANCELLED'}</h1><p>${win ? 'Nine sets. Zero survivors. The network renews you.' : 'You were gibbed on live TV.'}</p><p>FINAL RATINGS: <b>${score.toLocaleString()}</b> · SETS: ${clearedN}/9</p>`
+  ov.innerHTML = `<h1>${win ? 'SHOW\'S OVER — YOU WIN' : 'CANCELLED'}</h1><p>${win ? 'The network renews you.' : 'You were gibbed on live TV.'}</p><p>FINAL RATINGS: <b>${score.toLocaleString()}</b> · SETS: ${clearedN}/9</p>`
     + `<div class="sum">${cell('KILLS', R.kills)}${cell('GIBS', R.gibs)}${cell('HEADS', R.decaps)}${cell('LIMBS', R.limbs)}${cell('BEST COMBO', 'x' + R.combo)}${cell('BEST SPREE', R.spree)}${cell('TOP STYLE', RANKS[R.rank || 0][0])}${cell('AIR TIME', mins + ':' + secs)}</div>`
     + (qualifies ? `<div class="hs"><b>${rank === 0 ? 'NEW TOP RATING!' : 'YOU MADE THE TOP 10 — #' + (rank + 1)}</b><br><label for="ini">INITIALS</label> <input id="ini" maxlength="3" value="${esc(last)}" autocomplete="off"> <button id="save" class="sec">SAVE</button></div>` : '')
     + `<div class="hs" id="hsOver">${scoreList(list, 10, -1)}</div><button id="go">ONE MORE SHOW?</button>`;
@@ -207,7 +207,6 @@ function endTally() {
   state = 'play'; if (document.pointerLockElement !== cv) go();
   if (pendingBonus) { const r = pendingBonus; pendingBonus = null; startBonus(r); return; }
   if (pendingVote) { const r = pendingVote; pendingVote = null; startVote(r); return; }
-  announce('THE NEXT SET IS OPEN');
 }
 // ---------- bonus round: cash rains into the set you just cleared; grab what you can before the clock runs out ----------
 let pendingBonus = null, pendingVote = null, bonus = null;
@@ -237,6 +236,5 @@ function updateBonus(dt) {
   if (b.t <= 0) { // time is up: clear the floor, bank it, open the way on
     for (const it of b.items) scene.remove(it.m); $('bonusHud').hidden = true;
     announce('TIME\'S UP! $' + b.got.toLocaleString() + ' BANKED'); say(BONUS_END, true); sfx.cheer(); const vr = b.r; bonus = null; setTimeout(() => startVote(vr), 1500); // after the bonus, the audience votes
-    setTimeout(() => { if (state === 'play') announce('THE NEXT SET IS OPEN'); }, 2200);
   }
 }

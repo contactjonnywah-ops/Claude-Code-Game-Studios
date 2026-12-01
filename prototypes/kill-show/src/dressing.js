@@ -4,7 +4,7 @@
 // and painted floors (the show's logo ring, lane and track lines, the Colosseum's sand, old blood stains) ----------
 const D = CFG.dress, TL0 = new T.TextureLoader(), stands = [];
 const crowdTex = window.AI_CROWD ? TL0.load(window.AI_CROWD) : null;
-if (crowdTex) { crowdTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); crowdTex.colorSpace = T.SRGBColorSpace; crowdTex.wrapS = T.RepeatWrapping; crowdTex.magFilter = T.NearestFilter; }
+if (crowdTex) { crowdTex.anisotropy = renderer.capabilities.getMaxAnisotropy(); crowdTex.colorSpace = T.SRGBColorSpace; crowdTex.wrapS = T.RepeatWrapping; crowdTex.magFilter = T.NearestFilter; }
 const ROWS = [[0, 0.36], [0.36, 0.64], [0.64, 1]]; // the three seat rows in the crowd art, as v ranges (bottom row first)
 
 // canvas textures
@@ -142,9 +142,16 @@ for (const r of rooms) { r.barriers = [];
     const mesh = new T.Mesh(new T.BoxGeometry(w, D.barH, d), barMat); mesh.position.set(x, -D.barH / 2 - 0.05, z); scene.add(mesh);
     r.barriers.push({ mesh, box: { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }, up: false, k: 0, solid: false }); break;
   } }
-function barriersShuffle(r) { // a new mix each wave: at least one rises
-  if (!r.barriers.length) return; for (const b of r.barriers) b.up = Math.random() < 0.5;
-  if (!r.barriers.some((b) => b.up)) r.barriers[Math.random() * r.barriers.length | 0].up = true; sfx.hzcrush(0.5); shake = Math.max(shake, 0.08);
+const _bb = new T.Box3();
+function inTrapPath(r, b) { // moving traps need their paths clear: the sweeper's circle, saw lanes, press heads, flame jets (the Live Wire floor is fine)
+  const k = r.hzKind; if (!k || k === 'shock') return false;
+  const x = (b.box.x0 + b.box.x1) / 2, z = (b.box.z0 + b.box.z1) / 2;
+  if (k === 'sweeper') return Math.hypot(x - r.cx, z - r.cz) < Math.min(r.ihx, r.ihz) * 0.55 + D.barL / 2 + 1;
+  return (r.hzObjs || []).some((o) => { _bb.setFromObject(o); return _bb.min.x < b.box.x1 + 0.6 && _bb.max.x > b.box.x0 - 0.6 && _bb.min.z < b.box.z1 + 0.6 && _bb.max.z > b.box.z0 - 0.6; });
+}
+function barriersShuffle(r) { // a new mix each wave: at least one rises (if any is clear of the trap)
+  const ok = r.barriers.filter((b) => !inTrapPath(r, b)); for (const b of r.barriers) b.up = ok.includes(b) && Math.random() < 0.5;
+  if (!ok.length) return; if (!ok.some((b) => b.up)) ok[Math.random() * ok.length | 0].up = true; sfx.hzcrush(0.5); shake = Math.max(shake, 0.08);
 }
 function barriersDown(r) { for (const b of r.barriers || []) b.up = false; }
 function updateBarriers(dt) {

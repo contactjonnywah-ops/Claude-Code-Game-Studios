@@ -52,9 +52,20 @@ function audienceKill(how, e) {
   if (e && onCamera(e)) { g *= 2; pop('ON CAMERA!', '#ff4040'); crowdHype(0.4); }
   audience = Math.min(100, audience + g);
 }
+// The meter holds while you are landing hits with decent aim. It drains when you are not: faster standing still, running
+// around without shooting, or spraying and missing. Between waves, with nothing to fight, it holds.
+let audHitT = -99, audShotT = -99; const audShots = [];
+function audHit() { audHitT = gt; }
+function audShot(hit) { audShotT = gt; audShots.push(hit ? 1 : 0); if (audShots.length > CFG.audience.accN) audShots.shift(); if (hit) audHit(); }
+const audAcc = () => (audShots.length < 6 ? 1 : audShots.reduce((a, b) => a + b, 0) / audShots.length);
+function audDrain() { // meter loss per second right now
+  const A = CFG.audience; if (!enemies.some((e) => !e.dead && !(e.wait > 0))) return 0;
+  const acc = audAcc(); if (gt - audHitT < A.engageT && acc >= A.minAcc) return 0; // in the fight: no drain
+  return A.decay + (player.vel.length() < 1 ? A.camp : gt - audShotT > A.engageT ? A.roam : 0) + (acc < A.minAcc ? A.miss : 0);
+}
 function updateAudience(dt) {
   if (state !== 'play' || !active || bonus) return; const A = CFG.audience;
-  audience = Math.max(0, audience - (A.decay + (player.vel.length() < 1 ? A.camp : 0)) * dt); // standing still is boring TV
+  audience = Math.max(0, audience - audDrain() * dt);
   const el = $('aud'); if (el) { el.style.width = audience.toFixed(0) + '%'; el.style.background = audience < A.low ? '#ff3020' : audience > A.high ? '#40ff60' : '#ffc040'; }
 }
 function audienceVerdict(r) { // at each set start the network reacts to the audience

@@ -192,7 +192,7 @@ function startRoom(r) {
   STATS = { room: r, kills: 0, decaps: 0, limbs: 0, shots: 0, hits: 0, best: 0, prizes: 0, t0: gt, score0: score };
   const fin = clearedN === CFG.grid * CFG.grid - 1;
   const hz = r.hzKind && HZ[r.hzKind];
-  announce(fin ? `FINAL SET — ${r.lay.name} — MEET THE MASCOT!` : `SET ${clearedN + 1}: ${r.lay.name}${hz ? ' · ' + hz : ''}`); say(fin ? 'Final set. Meet the mascot!' : hz ? `Welcome to ${hz.toLowerCase()}. Fight!` : 'Fight!', true); if (hz) pop('HAZARD: ' + hz, '#ff8a40');
+  announce(fin ? `FINAL SET — ${r.lay.name} — MEET THE MASCOT!` : `SET ${clearedN + 1}: ${r.lay.name}${hz ? ' · ' + hz : ''}`); say(fin ? 'Final set. Meet the mascot!' : hz ? `Welcome to ${hz.toLowerCase()}. Fight!` : 'Fight!', true);
 }
 function startWave(r) {
   r.wave++; if (r.wave === 1 && clearedN > 0) r.powerT = gt + CFG.power.dropMin + Math.random() * CFG.power.dropRand;

@@ -361,7 +361,7 @@ function drawAnimatedGun(dt) {
 function drawGun() {
   if (AIW[player.w]) { drawAnimatedGun(Math.min(0.05, clock.getDelta ? lastDt : 0.016)); gunKey = '';
     const muz = innerHeight - 104 - (SPR.H - AIW[player.w].my) * gunK, drop = Math.max(0, innerHeight / 2 + 40 - muz); // keep the muzzle under the crosshair
-    gunc.style.transform = `translate(calc(-50% + ${((gun.position.x - 0.32) * 400).toFixed(1)}px), ${((-0.3 - gun.position.y) * 500 + drop).toFixed(1)}px)`; gunc.style.visibility = player.dead ? 'hidden' : 'visible'; return; }
+    gunc.style.transform = `translate(calc(-50% + ${((gun.position.x - 0.32) * 400).toFixed(1)}px), ${((-0.3 - gun.position.y) * 500 + drop + gunDip()).toFixed(1)}px)`; gunc.style.visibility = player.dead ? 'hidden' : 'visible'; return; }
   const w = CFG.weapons[player.w], S = SPRITES[player.w], t = performance.now(), sawing = w.melee && firing && !player.dead;
   let fr;
   if (w.melee) fr = sawing ? (t % 90 < 45 ? 'fire' : 'fire2') : (t % 220 < 110 ? 'idle' : 'idle2');
@@ -371,7 +371,7 @@ function drawGun() {
   if (key !== gunKey) { gunKey = key; gctx.clearRect(0, 0, SPR.W, SPR.H); gctx.drawImage(S[fr], 0, 0); }
   // reuse the old viewmodel's spring values (kick / raise / bob) as sprite offsets; the saw judders while cutting
   const j = sawing ? (Math.random() - 0.5) * 6 : 0;
-  gunc.style.transform = `translate(calc(-50% + ${((gun.position.x - 0.32) * 400 + j).toFixed(1)}px), ${((gun.position.z + 0.55) * 300 + (-0.3 - gun.position.y) * 500 + j).toFixed(1)}px)`;
+  gunc.style.transform = `translate(calc(-50% + ${((gun.position.x - 0.32) * 400 + j).toFixed(1)}px), ${((gun.position.z + 0.55) * 300 + (-0.3 - gun.position.y) * 500 + j + gunDip()).toFixed(1)}px)`;
   gunc.style.visibility = player.dead ? 'hidden' : 'visible';
 }
 

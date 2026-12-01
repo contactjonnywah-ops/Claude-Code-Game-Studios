@@ -70,9 +70,9 @@ function showOptions() {
   const back = state === 'pause' ? showPause : showTitle;
   ov.innerHTML = `<h1>OPTIONS</h1><form class="opts" id="opts">
     ${sel('difficulty', 'Difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['nightmare', 'Nightmare']])}
-    <label for="o-volume">Sound volume</label><input id="o-volume" type="range" name="volume" min="0" max="100" step="5" value="${OPT.volume}" aria-valuetext="${OPT.volume}%">
-    ${sel('gore', 'Gore', [['off', 'Off (no blood)'], ['low', 'Low'], ['normal', 'Normal'], ['extreme', 'Extreme']])}
-    ${sel('pixel', 'Graphics: pixel size', [['chunky', 'Chunky (retro)'], ['medium', 'Medium'], ['sharp', 'Sharp (slowest)']])}
+    <label for="o-volume">Volume</label><input id="o-volume" type="range" name="volume" min="0" max="100" step="5" value="${OPT.volume}" aria-valuetext="${OPT.volume}%">
+    ${sel('gore', 'Gore', [['off', 'Off'], ['low', 'Low'], ['normal', 'Normal'], ['extreme', 'Extreme']])}
+    ${sel('pixel', 'Pixel size', [['chunky', 'Chunky'], ['medium', 'Medium'], ['sharp', 'Sharp']])}
     <label for="o-shake">Screen shake</label><input id="o-shake" type="checkbox" name="shake"${OPT.shake ? ' checked' : ''}>
   </form><div><button id="back">BACK</button></div>`;
   const f = $('opts');

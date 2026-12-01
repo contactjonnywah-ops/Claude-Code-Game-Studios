@@ -153,6 +153,7 @@ function fire() {
     hit = hitscan(origin, d, w, tg) || hit;
   }
   if (!w.melee && STATS) { STATS.shots++; if (hit) STATS.hits++; }
+  if (w.melee) { if (hit) audHit(); } else audShot(hit); // the audience watches your aim
   pitchKick += w.kick * 0.12;
 }
 let flashT = 0, pitchKick = 0, tvT = 0, lastDt = 0.016;
@@ -186,7 +187,7 @@ function updateNails(dt) {
     if (!h) { n.m.position.addScaledVector(n.d, step); if (n.life <= 0) { scene.remove(n.m); nails.splice(i, 1); } continue; }
     nails.splice(i, 1); const sh = h.object.userData.shieldOf, part = h.object.userData.part;
     if (sh) { if (sh.shield) hitShield(sh, h.point); stickNail(n.m, h.object, h.point, n.d); sfx.nailhit(near(h.point.x, h.point.z)); continue; }
-    if (part) { part.body.painT = gt + 0.22; if (tick(part.body, 'pain', 0.35)) sfx.epain(); if (STATS) STATS.hits++;
+    if (part) { part.body.painT = gt + 0.22; if (tick(part.body, 'pain', 0.35)) sfx.epain(); { audHit(); if (STATS) STATS.hits++; };
       damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), n.d, w.force, false);
       if (!part.body.dead && part.alive) stickNail(n.m, part.im || h.object, h.point, n.d); else scene.remove(n.m);
       if (part.body.chunk) pinChunk(part.body.c, n.d); // a severed limb (or one the nail just took off) is carried to the wall behind it
@@ -216,17 +217,17 @@ function fireBeam(w) {
       arc(muzzle, h.point); hits++; e.painT = gt + 0.15; e.zapT = gt; damageBody(e, h.point, 0.13, dir, 2, false); if (Math.random() < 0.5) char(e, 1); sparks(h.point, 4, 0x9fe6ff);
       if (tick(e, 'zapP', 0.4)) sfx.epain(); }
     if (!hits) arc(muzzle, muzzle.clone().addScaledVector(_v2, 3 + Math.random() * 2).add(_v.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)))); // fizzles in the air
-    else if (STATS) STATS.hits++;
+    else { audHit(); if (STATS) STATS.hits++; };
   } else if (w.power === 'flame') {
     for (let k = 0; k < 4; k++) { const sp = 2.2; emit(FLAMES, muzzle.x, muzzle.y, muzzle.z, _v2.x * 14 + (Math.random() - 0.5) * sp, _v2.y * 14 + (Math.random() - 0.5) * sp + 0.5, _v2.z * 14 + (Math.random() - 0.5) * sp, 0.18 + Math.random() * 0.2, _c.setHSL(0.05 + Math.random() * 0.07, 1, 0.55), -0.55); }
-    for (const e of alive()) if (inCone(e, w, 0.8)) { e.onFire = CFG.fire.afterburn; e.painT = gt + 0.1; if (tick(e, 'flm', 0.3)) { damageBody(e, chest(e).clone(), 0.1, _v2, 1, false); if (STATS) STATS.hits++; } }
+    for (const e of alive()) if (inCone(e, w, 0.8)) { e.onFire = CFG.fire.afterburn; e.painT = gt + 0.1; if (tick(e, 'flm', 0.3)) { damageBody(e, chest(e).clone(), 0.1, _v2, 1, false); { audHit(); if (STATS) STATS.hits++; }; } }
     if (Math.random() < 0.15) { const d = 3 + Math.random() * (w.range - 3), x = _s.x + _v2.x * d, z = _s.z + _v2.z * d; splat(x, 0, z, 0, 0, 0.8, _c.setRGB(0.05, 0.04, 0.03), true); } // scorched floor
   } else if (w.power === 'micro') {
     microT = 0.12; const P = CFG.power;
     for (const e of alive()) { if (!inCone(e, w, w.cone)) continue;
       e.cook = (e.cook || 0) + w.rate; e.painT = gt + 0.12; e.onFire = CFG.fire.afterburn; if (Math.random() < 0.35) char(e, 1); // it catches fire...
       if (Math.random() < 0.45) { const c = chest(e).clone().add(_v.set((Math.random() - 0.5) * 0.5 * e.scale, (Math.random() - 0.5) * 0.8 * e.scale, (Math.random() - 0.5) * 0.4)); blood(c, _v.set((Math.random() - 0.5) * 2, 1.5, (Math.random() - 0.5) * 2).normalize(), 6, 4); } // ...spurts blood...
-      if (e.cook > w.cook) { sfx.splat(); killEnemy(e, _v2.clone(), 4, 'ash'); if (STATS) STATS.hits++; } } // ...and turns to ash
+      if (e.cook > w.cook) { sfx.splat(); killEnemy(e, _v2.clone(), 4, 'ash'); { audHit(); if (STATS) STATS.hits++; }; } } // ...and turns to ash
   }
 }
 function updatePower(dt) {
@@ -247,7 +248,7 @@ function explode(p, k = 1) { // k scales the blast (exploding enemies use a smal
   for (let k = 0; k < 30; k++) emit(GIBS, p.x, Math.max(0.2, p.y), p.z, (Math.random() - 0.5) * 14, 3 + Math.random() * 8, (Math.random() - 0.5) * 14, 0.05 + Math.random() * 0.06, _c.setRGB(0.12, 0.1, 0.09), 0);
   for (const e of enemies.slice()) {
     const d = _v.copy(e.root.position).setY(p.y).distanceTo(p);
-    if (d < R + 0.6 * e.scale) damageBody(e, p, R, _v2.copy(e.root.position).sub(p).setY(0.5).normalize(), 16, true);
+    if (d < R + 0.6 * e.scale) { damageBody(e, p, R, _v2.copy(e.root.position).sub(p).setY(0.5).normalize(), 16, true); audHit(); }
   }
   for (const c of chunks.slice()) if (c.part.pivot.position.distanceTo(p) < R + 0.6) damageBody(c.body, p, R, _v2.copy(c.part.pivot.position).sub(p).normalize(), 12, true);
   const pd = _v.set(player.pos.x, player.pos.y + 1, player.pos.z).distanceTo(p); if (pd < R) hurt((R - pd) * 14 * k, p);

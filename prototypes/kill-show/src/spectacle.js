@@ -1,7 +1,6 @@
 /* PROTOTYPE - NOT FOR PRODUCTION */
 'use strict';
 // ---------- spectacle: the crowd throws things, champion mini-bosses, mid-set twists (CFG.spectacle) ----------
-const SPX_LINES = { sudden: 'Sudden death! Clear the set before the clock runs out!', lights: 'Lights out...', champ: 'Ladies and gentlemen... here comes the champion!', love: 'The crowd loves you!', hate: 'Uh oh... the crowd is turning on you!' };
 
 // --- the crowd throws things: gifts when the audience is happy, bottles when it is not ---
 const thrown = []; let throwT = 6, saidLove = -99, saidHate = -99;
