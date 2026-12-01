@@ -14,7 +14,7 @@ time, names defined in files above it. Calls inside functions can reach any file
 | 5 | `enemies.js` | spawning, limb loss, kills and death types (fall, gib, zap, burn, ash), damage | `spawnEnemy`, `detach`, `killEnemy`, `updateDying`, `damageBody` |
 | 6 | `combat.js` | aggression loop (health drain, frenzy, stagger, glory kills), boss fight, gunner tracers, combo meter, hit-direction glow, firing (hitscan, nails, rockets), power guns, explosions, pickups and gun drops | `updateBoss`, `fire`, `hitscan`, `fireBeam`, `explode`, `dropGun`, `zoneGuns` |
 | 7 | `sets.js` | riot shields, bloater acid, wave mix, hazards (saw, flame, press, sweeper, Live Wire), rooms, doors, waves (each from 1–2 walls, siren-warned, spawned in bursts with lulls; `CFG.burst`) | `WAVE_MIX`, `HAZ`, `startRoom`, `startWave`, `openNext` |
-| 7b | `dressing.js` | set dressing: the studio audience in stands above every wall (bobbing, jumping with the crowd noise), lighting trusses and the ON AIR sign under the high ceiling, painted floors (logo ring, lane and track lines, Colosseum sand, old stains), blob shadows, the jumbotron with the drone's live feed, confetti and pyro jets | `stands`, `updateDressing`, `renderFeeds`, `confettiBurst`, `pyro`; tuning in `CFG.dress` |
+| 7b | `dressing.js` | set dressing: the studio audience in stands above every wall (bobbing, jumping with the crowd noise), lighting trusses and the ON AIR sign under the high ceiling, painted floors (logo ring, lane and track lines, Colosseum sand, old stains), blob shadows, the jumbotron with the drone's live feed, confetti and pyro jets, moving barriers (reshuffled each wave), haze | `stands`, `updateDressing`, `renderFeeds`, `confettiBurst`, `pyro`, `barriersShuffle`; tuning in `CFG.dress` |
 | 8 | `viewmodel.js` | first-person gun art and animation (recoil, smoke, microwave turn), molotov fire | `VMCFG`, `drawAnimatedGun`, `vmFired`, `updateFires` |
 | 9 | `update.js` | player damage and movement, enemy AI and animation, enemy projectiles | `hurt`, `updatePlayer`, `updateEnemies`, `updateProjectiles` |
 | 10 | `show.js` | HUD text, pop-ups, high scores, game over, prizes and power-ups, Rampage, kill callouts, announcer lines, set tally, bonus round | `pop`, `announce`, `endGame`, `PRIZES`, `claimPrize`, `onKill`, `LINES`, `VO_KEY`, `say`, `startBonus` |
@@ -24,7 +24,7 @@ time, names defined in files above it. Calls inside functions can reach any file
 | 10d | `spectacle.js` | crowd throws (gifts, bottles), champion mini-bosses, mid-set twists (sudden death, lights out) | `crowdTurn`, `spawnChampion`, `planTwist`, `startTwist` |
 | 11 | `audio.js` | music, sample playback, crowd bed, audio init (announcer TV filter + reverb), synth fallbacks, sound volumes | `setMusic`, `play`, `updateCrowd`, `initAudio`, `SYN`, `SFX_GAIN`, `LOOPED` |
 | 12 | `input.js` | keyboard, mouse, gamepad, touch, title / pause / options menus | `pollInput`, `go`, `showTitle`, `showOptions` |
-| 12b | `post.js` | bloom: renders the scene to a half-float target, blurs what is over the threshold, adds it back and tone-maps | `renderFrame`; tuning in `CFG.bloom` |
+| 12b | `post.js` | bloom: copies the finished frame, blurs what is over the threshold and adds it back over the screen | `renderFrame`; tuning in `CFG.bloom` |
 | 13 | `main.js` | the frame loop, enemy-art warm-up, self-test | `frame`, `selfTest` |
 
 ## Where to change things

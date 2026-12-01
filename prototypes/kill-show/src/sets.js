@@ -202,7 +202,7 @@ function startWave(r) {
   if ((clearedN + 1) % 3 === 0 && clearedN < rooms.length - 1 && r.wave === r.waves) r.q.splice(2, 0, 'champ');
   if (r.twist && r.wave === Math.min(2, r.waves)) startTwist(r);
   const sides = [[0, 1], [0, -1], [1, 0], [-1, 0]].sort(() => Math.random() - 0.5).slice(0, clearedN >= CFG.burst.twoSidesFrom ? 2 : 1); // this wave comes through 1 or 2 walls
-  r.waveSides = sides.map(([a, b]) => a + ',' + b); r.spawnT = CFG.burst.warn; r.burstN = 0; sfx.siren(); pyro(r, 0.7);
+  r.waveSides = sides.map(([a, b]) => a + ',' + b); r.spawnT = CFG.burst.warn; r.burstN = 0; sfx.siren(); pyro(r, 0.7); barriersShuffle(r);
   for (const h of r.hatches) h.lamp.visible = r.waveSides.includes(h.nx + ',' + h.nz);
   for (const [nx, nz] of sides) { const dx = r.cx - nx * r.hx - player.pos.x, dz = r.cz - nz * r.hz - player.pos.z, L = Math.hypot(dx, dz) || 1, fw = (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / L, rt = (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / L;
     hitDir.t = Math.max(hitDir.t, fw * 0.6); hitDir.b = Math.max(hitDir.b, -fw * 0.6); hitDir.r = Math.max(hitDir.r, rt * 0.6); hitDir.l = Math.max(hitDir.l, -rt * 0.6); } // the screen edge glows toward the incoming side
@@ -232,7 +232,7 @@ function updateRooms(dt) {
     else if (!enemies.length) {
       if (r.wave < r.waves) { r.waveT -= dt; if (r.waveT <= 0) { startWave(r); r.waveT = 1.6; } }
       else {
-        r.cleared = true; active = null; for (const h of r.hatches) h.lamp.visible = false; confettiBurst(); pyro(r); clearedN++; killCam(); modEnd(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else pendingVote = r; sfx.door(); sfx.cheer(); sfx.applause(); // the door waits for the audience vote; set cleared: the crowd goes wild
+        r.cleared = true; active = null; for (const h of r.hatches) h.lamp.visible = false; confettiBurst(); pyro(r); barriersDown(r); clearedN++; killCam(); modEnd(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else pendingVote = r; sfx.door(); sfx.cheer(); sfx.applause(); // the door waits for the audience vote; set cleared: the crowd goes wild
         dropPickup(r.cx - 1.5, r.cz); dropPickup(r.cx + 1.5, r.cz);
         announce('SET CLEARED!'); sayOne('round', true); crowdHype(1); setTimeout(queueTally, 1500);
       }

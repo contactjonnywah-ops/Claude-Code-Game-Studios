@@ -66,7 +66,7 @@ for (const r of rooms) {
   if (GORE_T.pool.length) for (let i = 0; i < D.stains; i++) { const s = 2 + Math.random() * 3; decal(r, GORE_T.pool[i % GORE_T.pool.length], (Math.random() * 2 - 1) * r.hx * 0.85, (Math.random() * 2 - 1) * r.hz * 0.85, s, s * (0.6 + Math.random() * 0.6), 0.5, 0x6a3a30, Math.random() * 6.283); }
 }
 let waveT = -99, lastLvl = 0;
-function updateDressing() { updateShadows(); updateFx2(Math.min(0.05, lastDt || 0.016)); updateCrowdRows(); }
+function updateDressing() { updateBarriers(Math.min(0.05, lastDt || 0.016)); updateHaze(); updateShadows(); updateFx2(Math.min(0.05, lastDt || 0.016)); updateCrowdRows(); }
 function updateCrowdRows() { // knots of people bounce to their own beat, sway and jump harder as the crowd gets louder; a big cheer sends a Mexican wave round the set
   if (crowdLvl > 0.9 && lastLvl <= 0.9 && gt - waveT > D.waveGap) waveT = gt; lastLvl = crowdLvl;
   const wa = (gt - waveT) * D.waveSpeed, waving = wa < 6.6;
@@ -128,4 +128,40 @@ function updateFx2(dt) {
   CONF.count = n; if (n) { CONF.instanceMatrix.needsUpdate = true; CONF.instanceColor.needsUpdate = true; }
   for (let i = pyros.length - 1; i >= 0; i--) { const p = pyros[i]; p.t -= dt; if (p.t <= 0) { pyros.splice(i, 1); continue; }
     for (let k = 0; k < 3; k++) emit(FLAMES, p.x + (Math.random() - 0.5) * 0.4, 0.2, p.z + (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.8, 7 + Math.random() * 4, (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.4, _c.setHSL(0.05 + Math.random() * 0.07, 1, 0.55), 0.6); }
+}
+
+// ---------- moving set pieces: barriers rise out of the floor and sink again, reshuffled every wave ----------
+// Four slabs per set sit on open floor in the diagonal quarters (clear of doors, walls, pillars and platforms). Risen, a slab is
+// cover and blocks movement (its box joins `walls`); sunk, it is gone. Each wave raises a new random mix; a cleared set sinks them all.
+const barMat = new T.MeshLambertMaterial({ map: (() => { const t = doorTex.clone(); t.needsUpdate = true; t.repeat.set(2, 0.6); return t; })() });
+for (const r of rooms) { r.barriers = [];
+  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (const at of D.barAt) { // the first spot in this quarter that is open floor
+    const horiz = sx * sz > 0, w = horiz ? D.barL : 0.8, d = horiz ? 0.8 : D.barL, x = r.cx + sx * r.ihx * at, z = r.cz + sz * r.ihz * at, m = 1.5;
+    const hit = (b) => b.x0 < x + w / 2 + m && b.x1 > x - w / 2 - m && b.z0 < z + d / 2 + m && b.z1 > z - d / 2 - m;
+    if (walls.some(hit) || r.plats.some(hit) || floorIn(r, x, z) > 0.01) continue;
+    const mesh = new T.Mesh(new T.BoxGeometry(w, D.barH, d), barMat); mesh.position.set(x, -D.barH / 2 - 0.05, z); scene.add(mesh);
+    r.barriers.push({ mesh, box: { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }, up: false, k: 0, solid: false }); break;
+  } }
+function barriersShuffle(r) { // a new mix each wave: at least one rises
+  if (!r.barriers.length) return; for (const b of r.barriers) b.up = Math.random() < 0.5;
+  if (!r.barriers.some((b) => b.up)) r.barriers[Math.random() * r.barriers.length | 0].up = true; sfx.hzcrush(0.5); shake = Math.max(shake, 0.08);
+}
+function barriersDown(r) { for (const b of r.barriers || []) b.up = false; }
+function updateBarriers(dt) {
+  for (const r of rooms) for (const b of r.barriers) { const k0 = b.k; b.k = Math.max(0, Math.min(1, b.k + (b.up ? 1 : -1) * dt / D.barT)); if (b.k === k0) continue;
+    b.mesh.position.y = -D.barH / 2 - 0.05 + b.k * D.barH;
+    if (b.up && b.k > 0.15 && Math.random() < 0.4) sparks(_v.set(b.mesh.position.x, 0.1, b.mesh.position.z), 2, 0xffc040); // grinding up out of the floor
+    const solid = b.k > 0.5; if (solid !== b.solid) { b.solid = solid; if (solid) walls.push(b.box); else walls.splice(walls.indexOf(b.box), 1); } }
+}
+
+// ---------- haze: big soft drifting clouds in the set you are in, tinted by its light ----------
+const hazeTex = canvasTex(64, 64, (g) => { for (let i = 0; i < 9; i++) { const x = 16 + Math.random() * 32, y = 16 + Math.random() * 32, r = 10 + Math.random() * 14, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); } });
+hazeTex.magFilter = T.LinearFilter;
+const hazes = Array.from({ length: D.haze }, () => { const s = new T.Sprite(new T.SpriteMaterial({ map: hazeTex, transparent: true, opacity: D.hazeA, depthWrite: false, blending: T.AdditiveBlending, fog: true }));
+  s.visible = false; scene.add(s); return { s, ox: 0, oz: 0, y: 0, sp: 0.2 + Math.random() * 0.4, ph: Math.random() * 6.283 }; });
+let hazeRoom = null;
+function updateHaze() {
+  const r = active; if (r !== hazeRoom) { hazeRoom = r; for (const h of hazes) { h.s.visible = !!r; if (!r) continue; h.ox = (Math.random() * 2 - 1) * r.hx * 0.85; h.oz = (Math.random() * 2 - 1) * r.hz * 0.85; h.y = 4 + Math.random() * 5; // above head height, so you never stand inside a cloud
+    const sc = 9 + Math.random() * 9; h.s.scale.set(sc, sc * 0.6, 1); h.s.material.color.copy(r.light.color).lerp(_c.setRGB(1, 1, 1), 0.5); } }
+  if (!r) return; for (const h of hazes) h.s.position.set(r.cx + h.ox + Math.sin(gt * 0.05 * h.sp + h.ph) * 6, h.y + Math.sin(gt * 0.3 + h.ph) * 0.3, r.cz + h.oz + Math.cos(gt * 0.04 * h.sp + h.ph) * 6);
 }

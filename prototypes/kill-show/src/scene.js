@@ -156,8 +156,8 @@ function spiral(r, lx, lz, r1, r2, H, a0, sweep) { // a ramp winding round a col
 }
 const crate = (r, x, z, w = 2.6, h = 1.3) => plat(r, x - w / 2, x + w / 2, z - w / 2, z + w / 2, h); // a cover island you can also hop onto
 const LAYOUTS = [ // sets are big enough to kite: an outer loop to run, cover in the outer band, raised walkways reached by stairs or jump pads
-  { name: 'STUDIO A', col: 0xff3355, hx: 34, hz: 34, build(r) { for (const s of [-1, 1]) for (const t of [-1, 1]) { crate(r, s * 26, t * 14); crate(r, s * 14, t * 26); pillar(r, s * 24, t * 24, 2); } } },
-  { name: 'THE LONG HALL', col: 0x3388ff, hx: 22, hz: 52, build(r) { // two pillar rows split the hall into three running lanes
+  { name: 'STUDIO A', tex: 'foam', col: 0xff3355, hx: 34, hz: 34, build(r) { for (const s of [-1, 1]) for (const t of [-1, 1]) { crate(r, s * 26, t * 14); crate(r, s * 14, t * 26); pillar(r, s * 24, t * 24, 2); } } },
+  { name: 'THE LONG HALL', tex: 'marble', col: 0x3388ff, hx: 22, hz: 52, build(r) { // two pillar rows split the hall into three running lanes
     for (const x of [-14, 14]) for (let z = -45; z <= 45; z += 10) if (Math.abs(z) > 5) pillar(r, x, z, 1.8);
     for (const xs of [-1, 1]) for (const zs of [-1, 1]) plat(r, xs > 0 ? 8 : -22, xs > 0 ? 22 : -8, zs > 0 ? 44 : -52, zs > 0 ? 52 : -44, 2.2); } },
   { name: 'THE COLOSSEUM', col: 0xffaa22, hx: 46, hz: 46, inner: 26, tex: 'stone', build(r) { // inner: traps fit inside the arcade // a round arena inside an arcade of curved walls; spiral ramps in two corners climb to balconies over it
@@ -167,7 +167,7 @@ const LAYOUTS = [ // sets are big enough to kite: an outer loop to run, cover in
     for (const s of [-1, 1]) { const A = (a, b) => (s > 0 ? [a, b] : [-b, -a]); // corners (+,+) and (-,-)
       spiral(r, s * 36, s * 36, 1.2, 4.2, 3, (s > 0 ? 70 : 250) * deg, 310 * deg);
       plat(r, ...A(31, 46), ...A(41, 46), 3); plat(r, ...A(41, 46), ...A(31, 46), 3); plat(r, ...A(38, 41.5), ...A(38, 41.5), 3); } } }, // the L-shaped balcony and the bridge from the ramp's landing
-  { name: 'THE RING', col: 0x22ffaa, hx: 36, hz: 36, build(r) { // a raised walkway round the walls, broken at the doors, over a running track
+  { name: 'THE RING', tex: 'cage', col: 0x22ffaa, hx: 36, hz: 36, build(r) { // a raised walkway round the walls, broken at the doors, over a running track
     for (const zs of [-1, 1]) for (const xs of [-1, 1]) {
       plat(r, xs > 0 ? 7.5 : -36, xs > 0 ? 36 : -7.5, zs > 0 ? 30 : -36, zs > 0 ? 36 : -30, 1.6); stairs(r, xs > 0 ? 4 : -7.5, xs > 0 ? 7.5 : -4, zs > 0 ? 30 : -36, zs > 0 ? 36 : -30, 1.6, 'x', xs);
       plat(r, xs > 0 ? 30 : -36, xs > 0 ? 36 : -30, zs > 0 ? 7.5 : -30, zs > 0 ? 30 : -7.5, 1.6); stairs(r, xs > 0 ? 30 : -36, xs > 0 ? 36 : -30, zs > 0 ? 4 : -7.5, zs > 0 ? 7.5 : -4, 1.6, 'z', zs);
@@ -179,14 +179,14 @@ const LAYOUTS = [ // sets are big enough to kite: an outer loop to run, cover in
   { name: 'THE CATWALKS', col: 0x44ddff, hx: 46, hz: 28, tex: 'metal', build(r) { // high walkways along both long walls
     for (const zs of [-1, 1]) for (const xs of [-1, 1]) { const x0 = xs > 0 ? 7 : -40, x1 = xs > 0 ? 40 : -7, z0 = zs > 0 ? 21 : -28, z1 = zs > 0 ? 28 : -21;
       plat(r, x0, x1, z0, z1, 2.2); stairs(r, xs > 0 ? 3 : -7, xs > 0 ? 7 : -3, z0, z1, 2.2, 'x', xs); crate(r, xs * 40, zs * 12); } } },
-  { name: 'THE BLEACHERS', col: 0xff7722, hx: 50, hz: 26, build(r) { // tiered seating along one wall, crates along the other
+  { name: 'THE BLEACHERS', tex: 'concrete', col: 0xff7722, hx: 50, hz: 26, build(r) { // tiered seating along one wall, crates along the other
     for (const xs of [-1, 1]) { const x0 = xs > 0 ? 7 : -45, x1 = xs > 0 ? 45 : -7;
       plat(r, x0, x1, -26, -23, 1.5); plat(r, x0, x1, -23, -20, 1.0, stairMat); plat(r, x0, x1, -20, -17, 0.5, stairMat); }
     for (const x of [-38, -22, 22, 38]) crate(r, x, 18, 3, 1.3); } },
-  { name: 'THE PILLAR FOREST', col: 0x66ff44, hx: 38, hz: 38, build(r) {
+  { name: 'THE PILLAR FOREST', tex: 'jungle', col: 0x66ff44, hx: 38, hz: 38, build(r) {
     for (let x = -33; x <= 33; x += 6) for (let z = -33; z <= 33; z += 6) { const m = Math.max(Math.abs(x), Math.abs(z));
       if (m < 24 || (Math.abs(x) < 5 && Math.abs(z) > 23) || (Math.abs(z) < 5 && Math.abs(x) > 23)) continue; pillar(r, x, z, 1.4); } } },
-  { name: 'THE MAIN STAGE', col: 0xff0033, hx: 44, hz: 44, build(r) { // four corner risers for the finale, cover between them
+  { name: 'THE MAIN STAGE', tex: 'velvet', col: 0xff0033, hx: 44, hz: 44, build(r) { // four corner risers for the finale, cover between them
     for (const xs of [-1, 1]) for (const zs of [-1, 1]) { const x0 = xs > 0 ? 28 : -44, x1 = xs > 0 ? 44 : -28, z0 = zs > 0 ? 28 : -44, z1 = zs > 0 ? 44 : -28;
       plat(r, x0, x1, z0, z1, 1.4); stairs(r, x0, x1, zs > 0 ? 24 : -28, zs > 0 ? 28 : -24, 1.4, 'z', zs); crate(r, xs * 34, zs * 14); crate(r, xs * 14, zs * 34); } } },
 ];
