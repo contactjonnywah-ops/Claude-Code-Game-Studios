@@ -10,6 +10,7 @@ const CFG = {
   vo: { gibWindow: 1.5, gibGroup: 3, gibGap: 8, callChance: 0.12, callGap: 9, reverb: 0.32 }, // announcer: gib-group trigger, random callouts, reverb wet level
   crowd: { base: 0.12, max: 0.6, decay: 0.12 }, // crowd bed: idle level, peak level, fall per second
   bonus: { after: [3, 6], time: 20, every: 0.3, life: 6, value: { cash: 100, bag: 250, gold: 500, gem: 1000 }, weight: { cash: 5, bag: 3, gold: 2, gem: 0.6 } }, // bonus cash-grab rounds after these sets
+  light: { spots: 3, spot: 2.2, spotRange: 14, muzzle: 4.5, muzzleT: 0.06, kill: 3.5, gib: 7, killT: 0.35, ambient: 0.8, hemi: 0.65, room: 2.3, roomTint: 0.38, fogNear: 24, fogFar: 95, exposure: 1.25 }, // fill light, set light strength and how much of the set colour it carries, fog range, tone-map exposure
   theme: { wall: 0.3, floor: 0.22 }, // how strongly each set's colour tints its walls and floor
   vm: { miniR: 16, miniH: 46 }, // viewmodel: half-width and height (px) of the minigun barrel cluster that shows the spin
   shock: { cycle: 4.2, warn: 1.6, live: 1.4, share: 0.3, dmg: 6 }, // Live Wire floor: s per cycle, warning flash, live time; share of tiles picked each cycle; damage per 0.2 s
@@ -42,7 +43,7 @@ const CFG = {
     grunt:  { scale: 1.1, speed: [2.8, 3.8], melee: 10, hp: 40, score: 100 },
     gunner: { scale: 1.08, speed: [2.4, 3.2], melee: 8, hp: 36, holdArms: true, fire: 2.1, burst: 3, burstGap: 0.1, spread: 0.035, shotSpeed: 30, shotDmg: 5, score: 150 },
     crawler: { scale: 1.35, speed: [3.3, 3.9], melee: 6, hp: 12, reach: 1.2, strafe: 1.2, score: 80, cadence: 3.6 }, // cadence: steps/s, scuttles faster than walkers
-    bloater: { scale: 1.2, speed: [1.6, 2], melee: 15, hp: 70, score: 250 },
+    bloater: { scale: 2.2, speed: [1.6, 2], melee: 15, hp: 90, score: 250 }, // a lumbering hulk, half again the grunts' size
     riot:   { scale: 1.08, speed: [2.4, 2.8], melee: 14, hp: 40, shield: 40, turn: 1.4, holdArms: true, score: 300 }, // shield: hits it takes
     boss:   { scale: 2.6, speed: [2.6, 2.6], melee: 30, hp: 380, fire: 1.4, shotSpeed: 16, shotDmg: 15, score: 5000 },
   },

@@ -32,7 +32,7 @@ function killEnemy(e, dir, force, how) {
   if (how !== 'boom' && e.zapT && gt - e.zapT < 0.35) how = 'zap'; // the tesla had it last: electrocution
   if (how !== 'boom' && e.gibT === gt) how = 'boom';
   const throes = (how === 'zap' || how === 'burn' || how === 'ash') && e.type !== 'boss';
-  _v.copy(e.root.position); _v.y = e.root.position.y + 1.2 * e.scale;
+  _v.copy(e.root.position); _v.y = e.root.position.y + 1.2 * e.scale; killFlash(e.root.position, how === 'boom');
   if (throes) startDeath(e, how, dir);
   else if (how !== 'boom' && e.type !== 'boss') { // ordinary kill: the body topples over whole, so a gib stays special
     blood(_v, _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (e.parts.head.attached && how === 'head') detach(e, e.parts.head, dir, force);

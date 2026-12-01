@@ -3,17 +3,18 @@
 // ---------- renderer / scene ----------
 const renderer = new T.WebGLRenderer({ antialias: false });
 renderer.useLegacyLights = true;
+renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = CFG.light.exposure; // filmic curve: brighter mids, contrast kept, highlights roll off instead of clipping
 document.body.prepend(renderer.domElement);
 const scene = new T.Scene();
 scene.background = new T.Color(0x070303);
-scene.fog = new T.Fog(0x070303, 16, 75);
+scene.fog = new T.Fog(0x070303, CFG.light.fogNear, CFG.light.fogFar);
 const camera = new T.PerspectiveCamera(75, 1, 0.05, 120);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 function resize() { renderer.setPixelRatio(PIXEL[OPT.pixel]); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
-scene.add(new T.AmbientLight(0x6a5a5a, 0.55));
-scene.add(new T.HemisphereLight(0x553333, 0x110505, 0.5));
+scene.add(new T.AmbientLight(0x9a9290, CFG.light.ambient)); // neutral fill, so colours read true in the shadows
+scene.add(new T.HemisphereLight(0x9a8a80, 0x2a1210, CFG.light.hemi)); // light from above, dark bounce from the floor: gives shapes a top and a bottom
 
 function canvasTex(w, h, draw, rx = 1, ry = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -172,7 +173,13 @@ const HATCH = { w: 2.2, h: 3 };
 const hatchHoleGeo = new T.PlaneGeometry(HATCH.w, HATCH.h), hatchHoleMat = new T.MeshBasicMaterial({ color: 0x050202 });
 const hatchFrameGeo = new T.BoxGeometry(HATCH.w + 0.4, 0.24, 0.06), hatchFrameMat = new T.MeshBasicMaterial({ color: 0xff2a2a });
 const hatchPanelGeo = new T.BoxGeometry(HATCH.w, HATCH.h, 0.18);
-const doorGeo = new T.BoxGeometry(CFG.doorW, CFG.wallH, 0.8), doorMat = new T.MeshLambertMaterial({ map: doorTex, emissive: 0x221800 });
+const hatchMat = (() => { const uri = (window.AI_TEX || {}).hatch; if (!uri) return doorMat; const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; // AI-painted monster-pen gate
+  const face = new T.MeshLambertMaterial({ map: t, emissive: 0x2e2218 }), edge = new T.MeshLambertMaterial({ color: 0x3a2a22 }); return [edge, edge, edge, edge, face, face]; })();
+const doorGeo = new T.BoxGeometry(CFG.doorW, CFG.wallH, 0.8), doorMat = new T.MeshLambertMaterial({ map: doorTex, emissive: 0x221800 }); // doorMat: the enemy hatch panels
+// set doors: an AI-painted blast door (assets/textures.js) on both faces, gunmetal edges, framed by posts with a red warning strip
+const blastMat = (() => { const uri = (window.AI_TEX || {}).door; if (!uri) return doorMat; const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter;
+  const face = new T.MeshLambertMaterial({ map: t, emissive: 0x1a0a06 }), edge = new T.MeshLambertMaterial({ color: 0x2a2d33 }); return [edge, edge, edge, edge, face, face]; })();
+const postGeo = new T.BoxGeometry(0.55, CFG.wallH, 1.3), postMat = new T.MeshLambertMaterial({ color: 0x34373e, emissive: 0x08080a }), stripGeo = new T.BoxGeometry(0.12, CFG.wallH - 0.6, 1.34), stripMat = new T.MeshBasicMaterial({ color: 0xff2a20 });
 for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
   const wm0 = wallMeshes.length, id = rooms.length, lay = LAY[id], cx = gx * CFG.gap, cz = gz * CFG.gap, r = { id, gx, gz, cx, cz, hx: lay.hx, hz: lay.hz, lay, plats: [], cleared: false, doors: [], wave: 0, waves: 0, q: [], spawnT: 0, waveT: 0 };
   // sides: [dx,dz] = direction of neighbour
@@ -181,7 +188,10 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     const horiz = dz !== 0, L = (horiz ? r.hx : r.hz) * 2 + 1, seg = (L - CFG.doorW) / 2, so = CFG.doorW / 2 + seg / 2, wx = cx + dx * (r.hx + 0.5), wz = cz + dz * (r.hz + 0.5);
     if (!open) { horiz ? addWall(wx, wz, L, 1) : addWall(wx, wz, 1, L); continue; }
     if (horiz) { addWall(wx - so, wz, seg, 1); addWall(wx + so, wz, seg, 1); } else { addWall(wx, wz - so, 1, seg); addWall(wx, wz + so, 1, seg); }
-    const d = new T.Mesh(doorGeo, doorMat); d.position.set(wx, -CFG.wallH, wz); if (!horiz) d.rotation.y = Math.PI / 2; scene.add(d);
+    const d = new T.Mesh(doorGeo, blastMat); d.position.set(wx, -CFG.wallH, wz); if (!horiz) d.rotation.y = Math.PI / 2; scene.add(d);
+    for (const sd of [-1, 1]) { const fx = horiz ? wx + sd * (CFG.doorW / 2 + 0.27) : wx, fz = horiz ? wz : wz + sd * (CFG.doorW / 2 + 0.27); // door frame posts with a lit strip on the inner edge
+      const post = new T.Mesh(postGeo, postMat); post.position.set(fx, CFG.wallH / 2, fz); if (!horiz) post.rotation.y = Math.PI / 2; scene.add(post);
+      const st = new T.Mesh(stripGeo, stripMat); st.position.set(horiz ? fx - sd * 0.22 : fx, CFG.wallH / 2, horiz ? fz : fz - sd * 0.22); if (!horiz) st.rotation.y = Math.PI / 2; scene.add(st); }
     const hw = CFG.doorW / 2, ht = 0.5;
     const sign = new T.Mesh(new T.PlaneGeometry(4, 1), new T.MeshBasicMaterial({ map: signTex('NEXT SET', '#60ff60', '#020'), fog: false })); // lit only on the way onward
     sign.position.set(wx - dx * 0.62, CFG.wallH - 0.9, wz - dz * 0.62); sign.rotation.y = Math.atan2(-dx, -dz); sign.visible = false; scene.add(sign);
@@ -205,7 +215,7 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
   rim.rotation.x = Math.PI / 2; rim.position.set(cx, 0.13, cz); scene.add(rim);
   for (const [lx, lz] of [-0.5, 0, 0.5].flatMap((a) => [-0.5, 0.5].map((b) => [a * r.hx, b * r.hz]))) {
     const rig = new T.Mesh(new T.BoxGeometry(2, 0.3, 0.6), new T.MeshBasicMaterial({ color: 0xfff0d0 })); rig.position.set(cx + lx, CFG.wallH - 0.3, cz + lz); scene.add(rig);
-    const cone = new T.Mesh(coneGeo, coneMat(lay.col)); cone.position.set(cx + lx, (CFG.wallH - 0.45) / 2, cz + lz); scene.add(cone);
+    const cone = new T.Mesh(coneGeo, coneMat(lay.col)); cone.position.set(cx + lx, (CFG.wallH - 0.45) / 2, cz + lz); scene.add(cone); (r.cones = r.cones || []).push(cone.position);
   }
   studioProps(r);
   const tint = new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.wall); // this set's walls, pillars and platforms take its colour
@@ -219,9 +229,9 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     const x = cx - nx * r.hx + (nz ? k * r.hx : 0), z = cz - nz * r.hz + (nx ? k * r.hz : 0), ry = Math.atan2(nx, nz);
     const hole = new T.Mesh(hatchHoleGeo, hatchHoleMat); hole.position.set(x + nx * 0.02, HATCH.h / 2, z + nz * 0.02); hole.rotation.y = ry; scene.add(hole);
     const frame = new T.Mesh(hatchFrameGeo, hatchFrameMat); frame.position.set(x + nx * 0.03, HATCH.h + 0.12, z + nz * 0.03); frame.rotation.y = ry; scene.add(frame);
-    const panel = new T.Mesh(hatchPanelGeo, doorMat); panel.position.set(x + nx * 0.1, HATCH.h / 2, z + nz * 0.1); panel.rotation.y = ry; scene.add(panel);
+    const panel = new T.Mesh(hatchPanelGeo, hatchMat); panel.position.set(x + nx * 0.1, HATCH.h / 2, z + nz * 0.1); panel.rotation.y = ry; scene.add(panel);
     r.hatches.push({ x, z, nx, nz, panel, openT: 0 });
   }
-  r.light = { color: new T.Color(lay.col), intensity: 1.9, distance: Math.max(56, Math.max(r.hx, r.hz) * 2.4), position: new T.Vector3(cx, 5, cz) }; // lit by the shared ROOM_LIGHTS pool
+  r.light = { color: new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.light.roomTint), intensity: CFG.light.room, distance: Math.max(56, Math.max(r.hx, r.hz) * 2.4), position: new T.Vector3(cx, 5, cz) }; // lit by the shared ROOM_LIGHTS pool
   rooms.push(r);
 }

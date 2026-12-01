@@ -112,7 +112,7 @@ function fire() {
   player.cd = w.rate * (PU.rapid > 0 ? 0.45 : 1); player.ammo[player.w]--; shake = Math.max(shake, w.shake); gun.position.z = -0.55 + w.kick;
   camera.getWorldPosition(_s); camera.getWorldDirection(_v2); sfx[w.sfx](); if (w.sfx === 'shotgun') setTimeout(sfx.sgreload, 260); if (w.rocket) setTimeout(sfx.rlreload, 320);
   if (w.throw) { VM.t0 = performance.now() / 1000; return throwMolotov(w); }
-  if (!w.melee) { flash.visible = true; flashLight.intensity = 3; flashT = 0.05; }
+  if (!w.melee) { flash.visible = true; flashLight.color.setHex(w.color || 0xffaa44); flashLight.intensity = CFG.light.muzzle * (w.pellets > 1 || w.rocket ? 1.6 : 1); flashT = CFG.light.muzzleT * (w.pellets > 1 || w.rocket ? 1.6 : 1); } // muzzle flash lights the room; heavier guns flash harder
   if (!w.melee) vmFired(w);
   if (w.beam) { fireBeam(w); return; }
   if (w.nail) { fireNail(w); if (STATS) STATS.shots++; pitchKick += w.kick * 0.12; return; }

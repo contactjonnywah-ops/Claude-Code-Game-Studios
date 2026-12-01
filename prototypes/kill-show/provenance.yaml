@@ -11,7 +11,7 @@ assets/weapons.js:
   license: generated for this project under the user's ElevenLabs account terms
 assets/textures.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; made tileable (offset cross-fade), downscaled and palette-reduced
-  contents: wall, floor, ceiling textures as PNG data URIs
+  contents: wall, floor, ceiling textures the set blast door and the enemy hatch gate (seedream-5.5, cropped to fit, 48-64 colours) as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/ui.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; cropped, downscaled and palette-reduced

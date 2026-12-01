@@ -30,7 +30,7 @@ function hitShield(e, p) {
 }
 // bloater death: a burst of acid that hurts anything close, including you and other enemies
 function acidBurst(p, sc) {
-  const R = CFG.acid.radius * sc; sfx.burst(); shake = Math.max(shake, 0.4);
+  const R = CFG.acid.radius * Math.min(sc, 1.3); sfx.burst(); // burst size stays as tuned, however big the bloater is drawn shake = Math.max(shake, 0.4);
   for (let k = 0; k < 70; k++) emit(FLAMES, p.x + (Math.random() - 0.5) * R, 0.3 + Math.random() * 1.8 * sc, p.z + (Math.random() - 0.5) * R, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.2 + Math.random() * 0.3, _c.setRGB(0.4, 1, 0.1), -(0.5 + Math.random() * 0.6));
   for (let k = 0; k < 10; k++) splat(p.x + (Math.random() - 0.5) * R * 1.4, 0, p.z + (Math.random() - 0.5) * R * 1.4, 0, 0, 0.6 + Math.random() * 0.8, _c.setRGB(0.3, 0.6, 0.05));
   const pd = Math.hypot(player.pos.x - p.x, player.pos.z - p.z); if (pd < R) hurt(CFG.acid.damage * (1 - pd / R), p);
@@ -171,9 +171,17 @@ function openNext(r) { // only the door to the next set on this run's path opens
 // Every lit surface pays for every light, so only the set you are in and the nearest other set get a light (a fixed pair:
 // a constant light count also avoids shader recompiles); the rest of the level is far, fogged and walled off anyway.
 const ROOM_LIGHTS = [0, 1].map(() => { const l = new T.PointLight(0xffffff, 0, 56, 1.0); scene.add(l); return l; });
+// the studio rig's cones really light the floor: a small pool of spotlights follows the cones nearest the player (fixed count: no shader recompiles)
+const CONE_LIGHTS = Array.from({ length: CFG.light.spots }, () => { const l = new T.SpotLight(0xfff0d8, 0, CFG.light.spotRange, 0.5, 0.65, 1); scene.add(l, l.target); return l; });
+// a kill flashes the set for a moment: red for a kill, a bigger orange burst for a gib
+const killLight = new T.PointLight(0xff3018, 0, 10, 1); scene.add(killLight); let killT = -9, killPeak = 0;
+function killFlash(p, gib) { killLight.position.set(p.x, p.y + 1, p.z); killLight.color.setHex(gib ? 0xff7a20 : 0xff3018); killLight.distance = gib ? 14 : 9; killPeak = gib ? CFG.light.gib : CFG.light.kill; killT = gt; }
 function updateRoomLights() {
   const near = rooms.slice().sort((a, b) => a.cx === b.cx && a.cz === b.cz ? 0 : Math.hypot(a.cx - player.pos.x, a.cz - player.pos.z) - Math.hypot(b.cx - player.pos.x, b.cz - player.pos.z));
   ROOM_LIGHTS.forEach((l, i) => { const L = near[i].light; l.position.copy(L.position); l.color.copy(L.color); l.intensity = L.intensity; l.distance = L.distance; });
+  const cones = (near[0].cones || []).slice().sort((a, b) => a.distanceToSquared(player.pos) - b.distanceToSquared(player.pos));
+  CONE_LIGHTS.forEach((l, i) => { const c = cones[i]; if (!c) { l.intensity = 0; return; } l.position.set(c.x, CFG.wallH - 0.4, c.z); l.target.position.set(c.x, 0, c.z); l.target.updateMatrixWorld(); l.intensity = CFG.light.spot; });
+  killLight.intensity = killPeak * Math.max(0, 1 - (gt - killT) / CFG.light.killT);
 }
 function updateHazards(dt) { for (const r of rooms) r.hazard.update(dt, r === active); }
 function startRoom(r) {

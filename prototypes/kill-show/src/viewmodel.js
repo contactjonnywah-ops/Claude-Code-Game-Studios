@@ -278,7 +278,7 @@ function vmFired(w) { // called from fire(): stamp the shot and spawn casings an
   const k = AI_WEAPON_ORDER[player.w], A = AIW[player.w], C = VMCFG[k]; VM.t0 = performance.now() / 1000; VM.shot++;
   if (!A || !C) return;
   if (C.brass) for (let n = 0; n < (k === 'sg' ? 0 : 1); n++) VM.brass.push({ x: A.mx + 30, y: A.my + 50, vx: 90 + Math.random() * 60, vy: -120 - Math.random() * 60, r: 0, vr: 18, life: 0.8, col: C.brass, w: 4, h: 2 });
-  for (let n = 0; n < C.smoke; n++) VM.smoke.push({ x: A.mx + (Math.random() - 0.5) * 8, y: A.my, vx: (Math.random() - 0.5) * 20, vy: -25 - Math.random() * 25, r: 4 + Math.random() * 5, life: 0.9 + Math.random() * 0.6, max: 1.5 });
+  VM.puff = (VM.puff || 0) + C.smoke; // spawned on the next drawn frame, at the muzzle where the kicked gun actually is
   if (k === 'rl') for (let n = 0; n < 10; n++) VM.smoke.push({ x: 300 + Math.random() * 30, y: 175, vx: 40 + Math.random() * 60, vy: -40 - Math.random() * 40, r: 10 + Math.random() * 12, life: 0.8 + Math.random() * 0.5, max: 1.3 }); // backblast
 }
 function flashBurst(g, x, y, r, seed) { // layered muzzle flash: glare, ragged star, hot core
@@ -343,6 +343,7 @@ function drawAnimatedGun(dt) {
   // the muzzle after the same transform, so flashes and sparks stay on the barrel
   const c = Math.cos(rot), s = Math.sin(rot), mx0 = A.mx - SPR.W / 2, my0 = A.my - SPR.H, mx = SPR.W / 2 + dx + (mx0 * c - my0 * s) * scale, my = SPR.H + dy + (mx0 * s + my0 * c) * scale;
   if (k === 'mol' && alpha > 0.05) { const wx = C.wick[0], wy = C.wick[1]; drawMolFlame(g, mx + (wx * c - wy * s) * scale, my + (wx * s + wy * c) * scale, scale, rot + lean, now, alpha); }
+  for (; VM.puff > 0; VM.puff--) VM.smoke.push({ x: mx + (Math.random() - 0.5) * 6, y: my, vx: (Math.random() - 0.5) * 20, vy: -25 - Math.random() * 25, r: 4 + Math.random() * 5, life: 0.9 + Math.random() * 0.6, max: 1.5 });
   if (C.flash && t < (k === 'smg' || k === 'mini' ? 0.045 : 0.08)) flashBurst(g, mx, my, C.flash * (1 - t * 6), VM.shot);
   const live = firing && !player.dead && t < 0.15;
   if (k === 'tesla') { g.save(); g.strokeStyle = live ? '#c8f4ff' : 'rgba(120,200,255,0.6)'; g.lineWidth = live ? 2 : 1; g.globalCompositeOperation = 'lighter'; // crackle on the electrode
