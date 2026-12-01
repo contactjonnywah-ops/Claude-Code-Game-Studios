@@ -15,7 +15,7 @@ const CFG = {
     staggerAt: 0.18, staggerChance: 0.4, staggerT: 2.6, gloryRange: 3.2, gloryHeal: 25, gloryAmmo: 1, slow: 0.25, slowMs: 380 },
   spectacle: { throwEvery: 11, flight: 1.1, giftAt: 60, bottleAt: 40, bottles: 3, bottleR: 1.4, bottleDmg: 9, champScale: 1.9, champHp: 4, twistChance: 0.5, suddenT: 25, suddenKill: 1.5, suddenExtra: 6, lightsT: 15 }, // crowd throws, champions, mid-set twists
   vote: { rise: 1.6, stagger: 0.55, hold: 1.4, lowGrav: 7, dark: 0.06, popK: 0.6 }, // audience vote: bar rise seconds, stagger between polls, hold on the result; low gravity; blackout darkness; exploding-enemy blast size
-  move: { dashSpeed: 24, dashTime: 0.16, dashCd: 1.1, dashIframes: 0.28, comboSpeed: 0.025, padsPerSet: 3, padPush: 7 }, // dash, combo speed bonus per step, jump pads
+  move: { slideSpeed: 14, slideTime: 0.7, slideCd: 0.9, slideEye: 0.75, slideDrop: 0.12, slideFlat: 0.45, dashSpeed: 24, dashTime: 0.16, dashCd: 1.1, dashIframes: 0.28, comboSpeed: 0.025, padsPerSet: 3, padPush: 7 }, // dash, combo speed bonus per step, jump pads
   juice: { killCamMs: 1100, stopHead: 50, stopGib: 70, stopMulti: 90, droneDist: 7, droneOrbit: 0.25, droneRange: 22, droneFov: 0.42 }, // hit-stop ms, kill-cam, camera drone (fov: half-angle, radians)
   audience: { start: 50, kill: 3, head: 3, gib: 4, glory: 10, samePenalty: 0.4, decay: 1.2, camp: 2.5, low: 25, high: 75, hotMul: 1.5 }, // the audience meter, 0-100
   light: { spots: 3, spot: 2.2, spotRange: 14, muzzle: 4.5, muzzleT: 0.06, kill: 3.5, gib: 7, killT: 0.35, ambient: 0.8, hemi: 0.65, room: 2.3, roomTint: 0.38, fogNear: 24, fogFar: 95, exposure: 1.25 }, // fill light, set light strength and how much of the set colour it carries, fog range, tone-map exposure

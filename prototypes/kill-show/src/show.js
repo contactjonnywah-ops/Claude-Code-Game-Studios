@@ -28,14 +28,29 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 function scoreList(a, n, mark) { return a.length ? '<b>TOP RATINGS</b><br>' + a.slice(0, n).map((x, i) => `${i === mark ? '<b>' : ''}${i + 1}. ${esc(x.i)} — ${x.s} · ${x.sets}/9 · ${esc(x.d)}${i === mark ? '</b>' : ''}`).join('<br>') : ''; }
 function renderTitleScores() { const el = $('hsTitle'); if (el) el.innerHTML = scoreList(loadScores(), 5, -1); }
 renderTitleScores();
+// death: blood pours down the screen from the top, in drips that thicken and merge, until it covers the view
+function bloodPour() {
+  const c = document.createElement('canvas'), W = c.width = Math.ceil(innerWidth / 4), H = c.height = Math.ceil(innerHeight / 4), g = c.getContext('2d');
+  c.id = 'bloodpour'; document.body.appendChild(c); if (RM) { g.fillStyle = 'rgba(110,0,0,0.75)'; g.fillRect(0, 0, W, H); c.style.opacity = 1; return; }
+  const drips = Array.from({ length: Math.ceil(W / 3) }, (_, i) => ({ x: i * 3 + Math.random() * 3, y: -Math.random() * 30, v: 18 + Math.random() * 60, w: 2 + Math.random() * 5, d: Math.random() * 0.6 }));
+  const t0 = performance.now(); let last = t0;
+  const step = (now) => { const dt = Math.min(0.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
+    for (const d of drips) { if (t < d.d) continue; d.y = Math.min(H + 10, d.y + d.v * dt); d.v += 14 * dt;
+      g.fillStyle = `rgb(${120 + Math.random() * 30 | 0},0,${Math.random() * 8 | 0})`; g.fillRect(d.x - d.w / 2, 0, d.w, d.y);
+      g.beginPath(); g.arc(d.x, d.y, d.w * 0.75, 0, 7); g.fill(); }
+    c.style.opacity = Math.min(0.92, 0.35 + t * 0.5).toFixed(2);
+    if (t < 3.5 && c.isConnected) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
 function endGame(win) {
+  const bp = $('bloodpour'); if (bp) bp.classList.add('dim'); // the blood stays, faded, behind the results
   state = 'over'; document.exitPointerLock && document.exitPointerLock(); if (!win) sfx.boo(1.3);
   const list = loadScores(), rank = list.filter((x) => x.s >= score).length, qualifies = score > 0 && rank < 10;
   let last = ''; try { last = localStorage.getItem('killshow-initials') || ''; } catch (e) {}
   const R = RUNSTAT, mins = Math.floor((gt - R.t0) / 60), secs = String(Math.floor((gt - R.t0) % 60)).padStart(2, '0'), cell = (l, v) => `<div><b>${v}</b>${l}</div>`;
   if (win) sayOne('round', true);
   ov.innerHTML = `<h1>${win ? 'SHOW\'S OVER — YOU WIN' : 'CANCELLED'}</h1><p>${win ? 'Nine sets. Zero survivors. The network renews you.' : 'You were gibbed on live TV.'}</p><p>FINAL RATINGS: <b>${score.toLocaleString()}</b> · SETS: ${clearedN}/9</p>`
-    + `<div class="sum">${cell('KILLS', R.kills)}${cell('GIBS', R.gibs)}${cell('HEADS', R.decaps)}${cell('LIMBS', R.limbs)}${cell('BEST COMBO', 'x' + R.combo)}${cell('BEST SPREE', R.spree)}${cell('GUNS FOUND', (owned.size - 1) + '/4')}${cell('AIR TIME', mins + ':' + secs)}</div>`
+    + `<div class="sum">${cell('KILLS', R.kills)}${cell('GIBS', R.gibs)}${cell('HEADS', R.decaps)}${cell('LIMBS', R.limbs)}${cell('BEST COMBO', 'x' + R.combo)}${cell('BEST SPREE', R.spree)}${cell('AIR TIME', mins + ':' + secs)}</div>`
     + (qualifies ? `<div class="hs"><b>${rank === 0 ? 'NEW TOP RATING!' : 'YOU MADE THE TOP 10 — #' + (rank + 1)}</b><br><label for="ini">INITIALS</label> <input id="ini" maxlength="3" value="${esc(last)}" autocomplete="off"> <button id="save" class="sec">SAVE</button></div>` : '')
     + `<div class="hs" id="hsOver">${scoreList(list, 10, -1)}</div><button id="go">ONE MORE SHOW?</button>`;
   ov.style.display = 'flex'; $('go').onclick = () => location.reload();

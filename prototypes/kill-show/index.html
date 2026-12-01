@@ -16,6 +16,7 @@ canvas{display:block;image-rendering:pixelated}
 .val{font:400 38px/1 Impact,Haettenschweiler,'Arial Narrow Bold','Arial Black',sans-serif;letter-spacing:1px;white-space:nowrap;font-variant-numeric:tabular-nums;
   color:#ff3018;background:linear-gradient(#ffb090 0%,#ff3018 38%,#a00800 70%,#ff5030 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(2px 2px 0 #000)}
 .val.small{font-size:16px;font-family:'Arial Black',Impact,sans-serif;letter-spacing:1px;background:linear-gradient(#ffe8a0,#ffb000 60%,#a06000);-webkit-background-clip:text;background-clip:text}
+#legs{position:fixed;left:50%;bottom:var(--hud-h);transform:translateX(-50%);image-rendering:pixelated;pointer-events:none;z-index:5;visibility:hidden}
 #gunc{position:fixed;left:50%;bottom:var(--hud-h);transform:translateX(-50%);image-rendering:pixelated;pointer-events:none;z-index:6}
 #cross{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;pointer-events:none;z-index:10}
 #cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px #000}
@@ -86,6 +87,8 @@ canvas{display:block;image-rendering:pixelated}
 #bossbar:not([hidden]) ~ #kc{top:58px}
 #sudden{position:fixed;left:50%;top:96px;transform:translateX(-50%);font:30px Impact,sans-serif;letter-spacing:3px;color:#ff3020;text-shadow:0 0 12px #f00,2px 2px 0 #000;pointer-events:none;z-index:9;animation:blink .5s steps(2) infinite}
 #sudden[hidden]{display:none}
+#bloodpour{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;z-index:21;opacity:0;transition:opacity .6s}
+#bloodpour.dim{opacity:.28!important}
 #modtag{position:fixed;left:16px;top:16px;font:22px Impact,sans-serif;letter-spacing:3px;text-shadow:2px 2px 0 #000;pointer-events:none;z-index:9;padding:2px 10px;border:2px solid currentColor;background:rgba(0,0,0,.55)}
 #modtag[hidden]{display:none}
 #kc{position:fixed;left:50%;top:14px;transform:translateX(-50%);font:22px Impact,sans-serif;letter-spacing:2px;color:#fff;text-shadow:2px 2px 0 #000;pointer-events:none;z-index:9;padding:2px 14px;background:linear-gradient(90deg,transparent,rgba(120,0,0,.75),transparent)}
@@ -173,7 +176,7 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
   <p class="warn">18+ — EXTREME GRAPHIC VIOLENCE AND GORE</p>
   <p class="tag" id="tag">Nine sets. One contestant. Zero survivors.</p>
   <p>Tonight's contestant: <b>YOU</b>. Nine sets. Doors lock. Waves pour in. Leave nothing intact.</p>
-  <p><kbd>WASD</kbd> move · <kbd>MOUSE</kbd> aim · <kbd>CLICK</kbd> fire · <kbd>1</kbd>–<kbd>6</kbd>/<kbd>WHEEL</kbd> weapons · <kbd>ESC</kbd> pause · <kbd>SHIFT</kbd> dash · <kbd>F</kbd>/<kbd>RMB</kbd> glory kill<br>Gamepad and touch supported</p>
+  <p><kbd>WASD</kbd> move · <kbd>MOUSE</kbd> aim · <kbd>CLICK</kbd> fire · <kbd>1</kbd>–<kbd>6</kbd>/<kbd>WHEEL</kbd> weapons · <kbd>ESC</kbd> pause · <kbd>SHIFT</kbd> dash · <kbd>CTRL</kbd>/<kbd>C</kbd> slide · <kbd>F</kbd>/<kbd>RMB</kbd> glory kill<br>Gamepad and touch supported</p>
   <div><button id="go">GO LIVE</button><button id="optb" class="sec">OPTIONS</button></div>
   <div class="hs" id="hsTitle"></div>
 </div>
@@ -181,9 +184,9 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 <script>
 // Loader: every asset file loads in parallel and fills the bar by its size; the game script (kept inert below as
 // text/plain) runs once all of them are in. Plain <script> tags work from file://, which fetch would not.
-(() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/props.js', 325],['assets/frames.js', 925],['assets/gore.js', 74],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
+(() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/props.js', 325],['assets/legs.js', 190],['assets/frames.js', 925],['assets/gore.js', 74],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
   const bar = document.getElementById('lbar'), txt = document.getElementById('ltxt');
-  const SRC = ["config", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "viewmodel", "update", "show", "juice", "vote", "spectacle", "audio", "input", "main"]; // the game, one file per system (see src/MAP.md), run in this order
+  const SRC = ["config", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "viewmodel", "update", "show", "juice", "body", "vote", "spectacle", "audio", "input", "main"]; // the game, one file per system (see src/MAP.md), run in this order
   const start = (i = 0) => { if (i === SRC.length) { document.getElementById('load').remove(); return; } const g = document.createElement('script'); g.src = 'src/' + SRC[i] + '.js'; g.onload = () => start(i + 1); g.onerror = () => { txt.textContent = 'FAILED TO LOAD src/' + SRC[i] + '.js'; }; document.body.appendChild(g); };
   for (const [src, kb] of F) { const el = document.createElement('script'); el.src = src; el.async = false;
     el.onload = el.onerror = () => { done += kb; const pc = Math.round(done / total * 100); bar.style.width = pc + '%'; txt.textContent = 'LOADING ' + pc + '%'; if (!--left) setTimeout(start, 30); };
