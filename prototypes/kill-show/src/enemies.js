@@ -31,6 +31,9 @@ function killEnemy(e, dir, force, how) {
   e.dead = true; enemies.splice(enemies.indexOf(e), 1);
   if (how !== 'boom' && e.zapT && gt - e.zapT < 0.35) how = 'zap'; // the tesla had it last: electrocution
   if (how !== 'boom' && e.gibT === gt) how = 'boom';
+  if (MOD && e.type !== 'boss' && how !== 'zap' && how !== 'burn' && how !== 'ash' && (MOD === 'boom' || MOD === 'gore')) how = 'boom'; // voted bonus: every kill bursts
+  if (MOD === 'boom' && e.type !== 'boss') { const bp = e.root.position.clone().setY(1); setTimeout(() => { if (state === 'play') explode(bp, CFG.vote.popK); }, 140); } // ...and blows up, chaining into its neighbours
+  if (MOD === 'gore') { blood(e.root.position.clone().setY(1.2), new T.Vector3(0, 1, 0), 80, 9); flingMeat(e.root.position.clone().setY(1.2), 10, 10); }
   const throes = (how === 'zap' || how === 'burn' || how === 'ash') && e.type !== 'boss';
   _v.copy(e.root.position); _v.y = e.root.position.y + 1.2 * e.scale; killFlash(e.root.position, how === 'boom');
   if (throes) startDeath(e, how, dir);

@@ -23,7 +23,7 @@ assets/sfx.js:
   license: generated for this project under the user's ElevenLabs account terms
 assets/vo.js:
   source: AI-generated with ElevenLabs text-to-speech (model eleven_v3, library voice "David - Sports Arena Announcer", id DduhIyyKkOosbP8VefhP), lines written for this project and by the user; one take per line, two swear words bleeped with a 1 kHz tone at word timestamps from ElevenLabs speech-to-text; trimmed, loudness-normalised mono 40 kbps MP3
-  contents: 64 announcer lines (set intros, waves, kill streaks, prizes, boss, bonus round, gun pickups, Rampage / flamethrower / microwave / minigun calls, round-over, gib-group and random kill callouts) as data URIs
+  contents: 66 announcer lines (two audience-vote calls, set intros, waves, kill streaks, prizes, boss, bonus round, gun pickups, Rampage / flamethrower / microwave / minigun calls, round-over, gib-group and random kill callouts) as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/props.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; sliced from three sheets, background keyed, downscaled and palette-reduced

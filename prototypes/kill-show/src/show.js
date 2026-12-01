@@ -142,7 +142,7 @@ const LINES = {
   call: ["Who's your daddy?!", 'Boom-shack-alacka!', "I'd buy that for a dollar!"],
 }, lineAt = {};
 function sayOne(g, important) { const L = LINES[g], i = lineAt[g] = ((lineAt[g] ?? Math.random() * L.length | 0) + 1) % L.length; say(L[i], important); }
-const VO_KEY = { "it's a massacre!": 'rampage2', "he's gone (bleep)ing crazy!": 'rampage3', "it's about to get toasty!": 'flame1', 'anyone for some smores?': 'flame2', "it's barbecue season!": 'flame3',
+const VO_KEY = { "it's time to vote! audience, you decide what happens next!": 'vote_start', 'the audience has spoken!': 'vote_end', "it's a massacre!": 'rampage2', "he's gone (bleep)ing crazy!": 'rampage3', "it's about to get toasty!": 'flame1', 'anyone for some smores?': 'flame2', "it's barbecue season!": 'flame3',
   'who ordered their gibs well done?': 'micro1', "that's what i call fast food!": 'micro2', "he's gone nuclear!": 'micro3', "holy (bleep)! he's got a mini-gun!": 'mini1', 'hasta la vista, baby!': 'mini2',
   'cash money!': 'round1', 'big kills! bigger prizes!': 'round2', 'winner winner chicken dinner!': 'round3', 'clean up on aisle everywhere!': 'gib1', "that's disgusting!": 'gib2',
   "i think i'm gonna be sick!": 'gib3', "he's gone postal!": 'gib4', "who's your daddy?!": 'call1', 'boom-shack-alacka!': 'call2', "i'd buy that for a dollar!": 'call3', 'boomstick!': 'gun_sg', "molotovs! light 'em up!": 'gun_mol', "the nailer! nail 'em to the wall!": 'gun_nail', 'meat rocket!': 'gun_rl', 'rampage!': 'rampage', 'fight!': 'fight', 'final set. meet the mascot!': 'final', 'welcome to buzzsaw alley. fight!': 'hz_saw', 'welcome to the barbecue. fight!': 'hz_flame',
@@ -184,10 +184,11 @@ function endTally() {
   if (clearedN === rooms.length) return endGame(true);
   state = 'play'; if (document.pointerLockElement !== cv) go();
   if (pendingBonus) { const r = pendingBonus; pendingBonus = null; startBonus(r); return; }
+  if (pendingVote) { const r = pendingVote; pendingVote = null; startVote(r); return; }
   announce('THE NEXT SET IS OPEN');
 }
 // ---------- bonus round: cash rains into the set you just cleared; grab what you can before the clock runs out ----------
-let pendingBonus = null, bonus = null;
+let pendingBonus = null, pendingVote = null, bonus = null;
 const BONUS_START = "It's the bonus round! Grab that cash!", BONUS_END = "Time's up!";
 function startBonus(r) {
   bonus = { r, t: CFG.bonus.time, got: 0, spawnT: 0.5, items: [] }; $('bonusHud').hidden = false;
@@ -213,7 +214,7 @@ function updateBonus(dt) {
   $('bonusHud').textContent = 'BONUS ROUND  0:' + String(Math.max(0, Math.ceil(b.t))).padStart(2, '0') + '  \u00b7  $' + b.got.toLocaleString();
   if (b.t <= 0) { // time is up: clear the floor, bank it, open the way on
     for (const it of b.items) scene.remove(it.m); $('bonusHud').hidden = true;
-    announce('TIME\'S UP! $' + b.got.toLocaleString() + ' BANKED'); say(BONUS_END, true); sfx.cheer(); openNext(b.r); sfx.door(); bonus = null;
+    announce('TIME\'S UP! $' + b.got.toLocaleString() + ' BANKED'); say(BONUS_END, true); sfx.cheer(); const vr = b.r; bonus = null; setTimeout(() => startVote(vr), 1500); // after the bonus, the audience votes
     setTimeout(() => { if (state === 'play') announce('THE NEXT SET IS OPEN'); }, 2200);
   }
 }

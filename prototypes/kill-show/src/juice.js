@@ -31,7 +31,7 @@ function updateMove(dt) {
   const onFloor = player.pos.y - floorAt(player.pos.x, player.pos.z) < 0.05;
   for (const p of jumpPads) { p.cd = Math.max(0, p.cd - dt); const pu = 1 + Math.sin(gt * 6) * 0.15; p.ring.scale.set(pu, pu, 1);
     if (onFloor && p.cd <= 0 && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 1 && !player.dead) { // launch: enough to clear the ledge, carried over its edge
-      p.cd = 0.6; player.pos.y += 0.06; player.vy = Math.sqrt(2 * 22 * (p.h + 1.3)); const dx = p.tx - p.x, dz = p.tz - p.z, L = Math.hypot(dx, dz) || 1;
+      p.cd = 0.6; player.pos.y += 0.06; player.vy = Math.sqrt(2 * gravity() * (p.h + 1.3)); const dx = p.tx - p.x, dz = p.tz - p.z, L = Math.hypot(dx, dz) || 1;
       dashV.set(dx / L, 0, dz / L).multiplyScalar(CFG.move.padPush); dashT = 0.45; sfx.whoosh(); sfx.zap(); } }
   const el = $('dashbar'); if (el) el.style.width = ((1 - dashCd / CFG.move.dashCd) * 100).toFixed(0) + '%';
 }

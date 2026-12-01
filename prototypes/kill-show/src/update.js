@@ -22,7 +22,7 @@ function updatePlayer(dt) {
     if (!tooHigh(nx, oz)) player.pos.x = nx; else if (!tooHigh(ox, nz)) player.pos.z = nz; }
   const fl = floorAt(player.pos.x, player.pos.z);
   if (fl >= player.pos.y - 0.02) { player.pos.y += (fl - player.pos.y) * Math.min(1, dt * 18); player.vy = 0; }
-  else { player.vy = (player.vy || 0) - 22 * dt; player.pos.y = Math.max(fl, player.pos.y + player.vy * dt); }
+  else { player.vy = (player.vy || 0) - gravity() * dt; player.pos.y = Math.max(fl, player.pos.y + player.vy * dt); }
   const spd = player.vel.length(); bob += spd * dt * 1.6;
   if (Math.floor(bob / Math.PI) !== stepN) { stepN = Math.floor(bob / Math.PI); if (spd > 2 && !player.dead) sfx.step(0.45); }
   player.cd -= dt; if (firing && player.cd <= 0 && !player.dead) fire();
@@ -144,7 +144,7 @@ function updateProjectiles(dt) {
       if (Math.abs(N.y) < 0.5) splat(pv.position.x - N.x * 0.1, pv.position.y, pv.position.z - N.z * 0.1, N.x, N.z, 1.1); else splat(pv.position.x, 0, pv.position.z, 0, 0, 0.9); // smear where it hit
       blood(pv.position, N, 12, 3); continue; }
     const pv = c.part.pivot, fl = c.part.minHalf * c.body.scale;
-    c.vel.y -= 22 * dt; pv.position.addScaledVector(c.vel, dt);
+    c.vel.y -= gravity() * dt; pv.position.addScaledVector(c.vel, dt);
     pv.rotation.x += c.ang.x * dt; pv.rotation.y += c.ang.y * dt; pv.rotation.z += c.ang.z * dt;
     if (c.part.sprite) c.part.sprite.material.rotation += c.ang.z * dt;
     roomClamp(pv.position, c.vel, 0.3, null);

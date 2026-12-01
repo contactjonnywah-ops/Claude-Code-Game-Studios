@@ -13,6 +13,7 @@ const CFG = {
   // aggression loop: health drains in a fight and kills buy it back; a long combo sends you into FRENZY; a badly hurt enemy staggers and can be finished with a glory kill
   aggro: { drain: 1.6, floor: 25, heal: { body: 4, head: 8, boom: 10, burn: 6, zap: 6, ash: 6 }, frenzyAt: 5, frenzyDmg: 1.35, frenzySpeed: 1.18,
     staggerAt: 0.18, staggerChance: 0.4, staggerT: 2.6, gloryRange: 3.2, gloryHeal: 25, gloryAmmo: 1, slow: 0.25, slowMs: 380 },
+  vote: { rise: 1.6, stagger: 0.55, hold: 1.4, lowGrav: 7, dark: 0.06, popK: 0.6 }, // audience vote: bar rise seconds, stagger between polls, hold on the result; low gravity; blackout darkness; exploding-enemy blast size
   move: { dashSpeed: 24, dashTime: 0.16, dashCd: 1.1, dashIframes: 0.28, comboSpeed: 0.025, padsPerSet: 3, padPush: 7 }, // dash, combo speed bonus per step, jump pads
   juice: { killCamMs: 1100, stopHead: 50, stopGib: 70, stopMulti: 90, droneDist: 7, droneOrbit: 0.25, droneRange: 22, droneFov: 0.42 }, // hit-stop ms, kill-cam, camera drone (fov: half-angle, radians)
   audience: { start: 50, kill: 3, head: 3, gib: 4, glory: 10, samePenalty: 0.4, decay: 1.2, camp: 2.5, low: 25, high: 75, hotMul: 1.5 }, // the audience meter, 0-100

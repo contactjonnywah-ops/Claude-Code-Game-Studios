@@ -41,7 +41,8 @@ function acidBurst(p, sc) {
 }
 const WAVE_MIX = (c) => ({ grunt: 1, gunner: 0.18 + c * 0.035, crawler: c >= 1 ? Math.min(0.3, 0.12 + (c - 1) * 0.05) : 0, bloater: c >= 2 ? 0.16 : 0, riot: c >= 3 ? 0.16 : 0 });
 function pickEnemy() {
-  const w = WAVE_MIX(clearedN); let x = Math.random() * Object.values(w).reduce((a, b) => a + b, 0);
+  const w = WAVE_MIX(clearedN), vm = active && active.voteMix; if (vm) w[vm] = Math.max(w[vm] || 0, 0.5) * 4; // the audience's line-up dominates
+  let x = Math.random() * Object.values(w).reduce((a, b) => a + b, 0);
   for (const k in w) if ((x -= w[k]) < 0) return k; return 'grunt';
 }
 // ---------- set hazards: one per set, running only while that set's fight is on; they hurt enemies too ----------
@@ -161,7 +162,8 @@ const HAZ = {
   },
 };
 const HZ_RUN = HZ_ORDER.slice(); for (let i = HZ_RUN.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [HZ_RUN[i], HZ_RUN[j]] = [HZ_RUN[j], HZ_RUN[i]]; } // each run deals the hazards in a new order
-for (const r of rooms) { const k = RUN.indexOf(r.id); r.hzKind = k === 0 ? null : HZ_RUN[(k - 1) % HZ_RUN.length]; r.hazard = r.hzKind ? HAZ[r.hzKind](r) : { update() {} }; } // the first set is a trap-free warm-up
+for (const r of rooms) { const k = RUN.indexOf(r.id); r.hzKind = k === 0 ? null : HZ_RUN[(k - 1) % HZ_RUN.length]; r.hzObjs = []; const add0 = scene.add; scene.add = function (...o) { r.hzObjs.push(...o); return add0.apply(scene, o); }; // remember the trap's meshes so a vote can swap it
+  try { r.hazard = r.hzKind ? HAZ[r.hzKind](r) : { update() {} }; } finally { scene.add = add0; } } // the first set is a trap-free warm-up
 zoneGuns();
 function openNext(r) { // only the door to the next set on this run's path opens, with its NEXT SET sign lit
   const nxt = RUN[clearedN]; if (nxt === undefined) return;
@@ -185,7 +187,7 @@ function updateRoomLights() {
 }
 function updateHazards(dt) { for (const r of rooms) r.hazard.update(dt, r === active); }
 function startRoom(r) {
-  active = r; r.wave = 0; r.waves = 2 + Math.floor(clearedN / 3); r.waveT = 1.5; r.q = []; audienceVerdict(r);
+  active = r; r.wave = 0; r.waves = 2 + Math.floor(clearedN / 3); r.waveT = 1.5; r.q = []; audienceVerdict(r); modStart(r);
   for (const rr of rooms) for (const d of rr.doors) { d.open = false; d.sign.visible = false; } sfx.door();
   STATS = { room: r, kills: 0, decaps: 0, limbs: 0, shots: 0, hits: 0, best: 0, prizes: 0, t0: gt, score0: score };
   const fin = clearedN === CFG.grid * CFG.grid - 1;
@@ -221,7 +223,7 @@ function updateRooms(dt) {
     else if (!enemies.length) {
       if (r.wave < r.waves) { r.waveT -= dt; if (r.waveT <= 0) { startWave(r); r.waveT = 1.6; } }
       else {
-        r.cleared = true; active = null; clearedN++; killCam(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else openNext(r); sfx.door(); sfx.cheer(); sfx.applause(); // set cleared: the crowd goes wild
+        r.cleared = true; active = null; clearedN++; killCam(); modEnd(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else pendingVote = r; // the door waits for the audience vote sfx.door(); sfx.cheer(); sfx.applause(); // set cleared: the crowd goes wild
         dropPickup(r.cx - 1.5, r.cz); dropPickup(r.cx + 1.5, r.cz);
         announce('SET CLEARED!'); sayOne('round', true); crowdHype(1); setTimeout(queueTally, 1500);
       }

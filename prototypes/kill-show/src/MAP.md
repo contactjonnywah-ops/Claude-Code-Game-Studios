@@ -18,6 +18,7 @@ time, names defined in files above it. Calls inside functions can reach any file
 | 9 | `update.js` | player damage and movement, enemy AI and animation, enemy projectiles | `hurt`, `updatePlayer`, `updateEnemies`, `updateProjectiles` |
 | 10 | `show.js` | HUD text, pop-ups, high scores, game over, prizes and power-ups, Rampage, kill callouts, announcer lines, set tally, bonus round | `pop`, `announce`, `endGame`, `PRIZES`, `claimPrize`, `onKill`, `LINES`, `VO_KEY`, `say`, `startBonus` |
 | 10b | `juice.js` | dash, jump pads, combo speed, hit-stop, kill-cam, audience meter, camera drone | `tryDash`, `jumpPads`, `hitStop`, `killCam`, `audience`, `audienceVerdict`, `drone` |
+| 10c | `vote.js` | audience vote between sets (arena, enemies, trap, bonus feature), route re-planning, trap swapping, bonus features (exploding, gore, low gravity, blackout) | `startVote`, `applyVote`, `swapHazard`, `MOD`, `modStart`, `updateMods` |
 | 11 | `audio.js` | music, sample playback, crowd bed, audio init (announcer TV filter + reverb), synth fallbacks, sound volumes | `setMusic`, `play`, `updateCrowd`, `initAudio`, `SYN`, `SFX_GAIN`, `LOOPED` |
 | 12 | `input.js` | keyboard, mouse, gamepad, touch, title / pause / options menus | `pollInput`, `go`, `showTitle`, `showOptions` |
 | 13 | `main.js` | the frame loop, enemy-art warm-up, self-test | `frame`, `selfTest` |

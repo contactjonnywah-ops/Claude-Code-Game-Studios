@@ -4,7 +4,7 @@
 const clock = new T.Clock();
 function frame() {
   requestAnimationFrame(frame);
-  updateRoomLights();
+  updateRoomLights(); updateMods(Math.min(0.05, lastDt || 0.016)); // voted bonus features (blackout) adjust the lights
   pollInput(Math.min(0.05, lastDt || 0.016));
   if (AC) { const [m, lv] = musicFor(); setMusic(m, lv); updateCrowd(Math.min(0.05, lastDt || 0.016)); }
   const dt = Math.min(0.05, clock.getDelta()) * timeScale(); // hit-stop, glory kills and the kill-cam bend time

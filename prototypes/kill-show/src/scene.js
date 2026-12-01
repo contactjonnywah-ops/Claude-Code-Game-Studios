@@ -13,8 +13,8 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 function resize() { renderer.setPixelRatio(PIXEL[OPT.pixel]); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
-scene.add(new T.AmbientLight(0x9a9290, CFG.light.ambient)); // neutral fill, so colours read true in the shadows
-scene.add(new T.HemisphereLight(0x9a8a80, 0x2a1210, CFG.light.hemi)); // light from above, dark bounce from the floor: gives shapes a top and a bottom
+const AMB = new T.AmbientLight(0x9a9290, CFG.light.ambient); scene.add(AMB); // neutral fill, so colours read true in the shadows
+const HEMI = new T.HemisphereLight(0x9a8a80, 0x2a1210, CFG.light.hemi); scene.add(HEMI); // light from above, dark bounce from the floor: gives shapes a top and a bottom
 
 function canvasTex(w, h, draw, rx = 1, ry = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
