@@ -4,7 +4,7 @@
 // and painted floors (the show's logo ring, lane and track lines, the Colosseum's sand, old blood stains) ----------
 const D = CFG.dress, TL0 = new T.TextureLoader(), stands = [];
 const crowdTex = window.AI_CROWD ? TL0.load(window.AI_CROWD) : null;
-if (crowdTex) { crowdTex.colorSpace = T.SRGBColorSpace; crowdTex.wrapS = T.RepeatWrapping; crowdTex.magFilter = T.NearestFilter; }
+if (crowdTex) { crowdTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); crowdTex.colorSpace = T.SRGBColorSpace; crowdTex.wrapS = T.RepeatWrapping; crowdTex.magFilter = T.NearestFilter; }
 const ROWS = [[0, 0.36], [0.36, 0.64], [0.64, 1]]; // the three seat rows in the crowd art, as v ranges (bottom row first)
 
 // canvas textures
@@ -66,7 +66,8 @@ for (const r of rooms) {
   if (GORE_T.pool.length) for (let i = 0; i < D.stains; i++) { const s = 2 + Math.random() * 3; decal(r, GORE_T.pool[i % GORE_T.pool.length], (Math.random() * 2 - 1) * r.hx * 0.85, (Math.random() * 2 - 1) * r.hz * 0.85, s, s * (0.6 + Math.random() * 0.6), 0.5, 0x6a3a30, Math.random() * 6.283); }
 }
 let waveT = -99, lastLvl = 0;
-function updateDressing() { // knots of people bounce to their own beat, sway and jump harder as the crowd gets louder; a big cheer sends a Mexican wave round the set
+function updateDressing() { updateShadows(); updateFx2(Math.min(0.05, lastDt || 0.016)); updateCrowdRows(); }
+function updateCrowdRows() { // knots of people bounce to their own beat, sway and jump harder as the crowd gets louder; a big cheer sends a Mexican wave round the set
   if (crowdLvl > 0.9 && lastLvl <= 0.9 && gt - waveT > D.waveGap) waveT = gt; lastLvl = crowdLvl;
   const wa = (gt - waveT) * D.waveSpeed, waving = wa < 6.6;
   for (const s of stands) { if (s.r !== active && Math.hypot(s.r.cx - player.pos.x, s.r.cz - player.pos.z) > 90) continue;
@@ -76,4 +77,55 @@ function updateDressing() { // knots of people bounce to their own beat, sway an
       if (waving) { let d = ((s.ang[i] - wa + Math.PI) % 6.283 + 6.283) % 6.283 - Math.PI; up += D.wave * Math.exp(-d * d * 18); } // the wave's crest passes each knot in turn
       for (let v = i * 4; v < i * 4 + 4; v++) { A[v * 3] = B[v * 3] + side; A[v * 3 + 1] = B[v * 3 + 1] + up; } }
     pa.needsUpdate = true; }
+}
+
+// ---------- blob shadows: a soft dark disc under every enemy and pickup (one instanced draw) ----------
+const shadowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
+shadowTex.magFilter = T.LinearFilter;
+const SHADOWS = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 160);
+SHADOWS.frustumCulled = false; SHADOWS.count = 0; scene.add(SHADOWS);
+function updateShadows() {
+  let n = 0; const put = (x, z, s) => { if (n >= 160) return; SHADOWS.setMatrixAt(n++, _m.compose(_v.set(x, floorAt(x, z) + 0.03, z), _q.identity(), _s.set(s, 1, s))); };
+  for (const e of enemies) if (!e.dead && e.root.visible && e.root.position.y > -1) put(e.root.position.x, e.root.position.z, D.shadow * e.scale);
+  for (const p of pickups) put(p.m.position.x, p.m.position.z, 0.9);
+  SHADOWS.count = n; SHADOWS.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- jumbotron: a four-sided screen over the stage shows the camera drone's live feed ----------
+const feedRT = new T.WebGLRenderTarget(D.feedW, D.feedH, { magFilter: T.NearestFilter, minFilter: T.NearestFilter });
+const feedCam = new T.PerspectiveCamera(55, D.feedW / D.feedH, 0.1, 120);
+const jumbo = new T.Group(); {
+  const S = D.jumboW, H = S * D.feedH / D.feedW, scr = new T.MeshBasicMaterial({ map: feedRT.texture, fog: false }), frame = new T.MeshLambertMaterial({ color: 0x18161a });
+  jumbo.add(new T.Mesh(new T.BoxGeometry(S + 0.4, H + 0.4, S + 0.4), frame));
+  for (let k = 0; k < 4; k++) { const f = new T.Mesh(new T.PlaneGeometry(S, H), scr), a = k * Math.PI / 2; f.position.set(Math.sin(a) * (S / 2 + 0.21), 0, Math.cos(a) * (S / 2 + 0.21)); f.rotation.y = a; jumbo.add(f); }
+  const live = new T.Mesh(new T.SphereGeometry(0.18, 8, 6), new T.MeshBasicMaterial({ color: 0xff2020 })); live.position.set(0, H / 2 + 0.35, 0); jumbo.add(live); jumbo.live = live;
+  const cab = new T.Mesh(new T.BoxGeometry(0.08, D.trussY - D.jumboY, 0.08), new T.MeshBasicMaterial({ color: 0x202020 })); cab.position.y = (D.trussY - D.jumboY) / 2; jumbo.add(cab);
+  jumbo.visible = false; scene.add(jumbo);
+}
+let feedN = 0;
+function renderFeeds() { // every other frame, re-shoot the drone's view into the jumbotron (the jumbotron itself hidden for the shot)
+  const r = active; jumbo.visible = !!r && state === 'play'; if (!jumbo.visible) return;
+  jumbo.position.set(r.cx, D.jumboY, r.cz); jumbo.rotation.y += 0.004; jumbo.live.visible = Math.sin(gt * 6) > 0; // it turns slowly so every side of the set sees it
+  if (++feedN % 2 || !drone.visible) return;
+  feedCam.position.copy(drone.position).addScaledVector(droneFwd, 0.9); // just ahead of the lens feedCam.lookAt(player.pos.x, player.pos.y + 1.1, player.pos.z);
+  jumbo.visible = false; renderer.setRenderTarget(feedRT); renderer.render(scene, feedCam); renderer.setRenderTarget(null); jumbo.visible = true;
+}
+
+// ---------- confetti (set clears, champion kills) and pyro jets (wave starts) ----------
+const CONF = new T.InstancedMesh(new T.PlaneGeometry(0.16, 0.1), new T.MeshBasicMaterial({ side: T.DoubleSide }), D.confetti); CONF.count = 0; CONF.frustumCulled = false; scene.add(CONF);
+const confetti = []; const CONF_COLS = [0xff3355, 0xffd000, 0x40e0ff, 0x60ff60, 0xff60ff, 0xffffff].map((c) => new T.Color(c));
+function confettiBurst() { // a drop from the rigging over the player
+  for (let i = 0; i < D.confetti; i++) { const a = Math.random() * 6.283, d = Math.random() * 16;
+    confetti[i] = { x: player.pos.x + Math.cos(a) * d, y: D.trussY - Math.random() * 2, z: player.pos.z + Math.sin(a) * d, vy: -1 - Math.random(), ph: Math.random() * 6, spin: 2 + Math.random() * 6, t: 0, c: CONF_COLS[i % CONF_COLS.length] }; }
+  sfx.applause(); }
+const pyros = [];
+function pyro(r, dur = D.pyroT) { for (const sx of [-1, 1]) for (const sz of [-1, 1]) pyros.push({ x: r.cx + sx * (r.hx - 3), z: r.cz + sz * (r.hz - 3), t: dur }); sfx.whoosh(); }
+function updateFx2(dt) {
+  let n = 0;
+  for (const c of confetti) { if (!c || c.t > 7) continue; c.t += dt; c.y = Math.max(floorAt(c.x, c.z) + 0.02, c.y + c.vy * dt); const fl = c.y > 0.05;
+    c.x += Math.sin(gt * 2 + c.ph) * 0.6 * dt * fl; c.z += Math.cos(gt * 1.7 + c.ph) * 0.6 * dt * fl;
+    _e.set(fl ? gt * c.spin : -Math.PI / 2, fl ? gt * c.spin * 0.7 : 0, c.ph); CONF.setMatrixAt(n, _m.compose(_v.set(c.x, c.y, c.z), _q.setFromEuler(_e), _s.set(1, 1, 1))); CONF.setColorAt(n++, c.c); }
+  CONF.count = n; if (n) { CONF.instanceMatrix.needsUpdate = true; CONF.instanceColor.needsUpdate = true; }
+  for (let i = pyros.length - 1; i >= 0; i--) { const p = pyros[i]; p.t -= dt; if (p.t <= 0) { pyros.splice(i, 1); continue; }
+    for (let k = 0; k < 3; k++) emit(FLAMES, p.x + (Math.random() - 0.5) * 0.4, 0.2, p.z + (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.8, 7 + Math.random() * 4, (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.4, _c.setHSL(0.05 + Math.random() * 0.07, 1, 0.55), 0.6); }
 }

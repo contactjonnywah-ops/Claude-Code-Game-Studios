@@ -36,12 +36,12 @@ function pollInput(dt) {
 }
 // Touch: left side is a floating move stick, the right side drags to look, plus fire / swap / pause buttons
 const touchEl = document.createElement('div'); touchEl.id = 'touch';
-touchEl.innerHTML = '<div id="stick"></div><div id="knob"></div><button id="tFire" aria-label="Fire">FIRE</button><button id="tSwap" aria-label="Next weapon">SWAP</button><button id="tPause" aria-label="Pause">II</button>';
+touchEl.innerHTML = '<div id="stick"></div><div id="knob"></div><button id="tFire" aria-label="Fire">FIRE</button><button id="tSwap" aria-label="Next weapon">SWAP</button><button id="tDash" aria-label="Dash">DASH</button><button id="tSlide" aria-label="Slide">SLIDE</button><button id="tGlory" aria-label="Glory kill">GLORY</button><button id="tPause" aria-label="Pause">II</button>';
 document.body.appendChild(touchEl);
 const tIds = { move: null, look: null }, tOrg = { x: 0, y: 0 }, tLast = { x: 0, y: 0 };
 const btnHold = (id, on, off) => { const b = $(id); b.addEventListener('touchstart', (e) => { e.preventDefault(); on(); }, { passive: false }); b.addEventListener('touchend', (e) => { e.preventDefault(); off && off(); }, { passive: false }); };
 btnHold('tFire', () => { tch.fire = true; }, () => { tch.fire = false; });
-btnHold('tSwap', () => cycleWeapon(1)); btnHold('tPause', pauseGame);
+btnHold('tSwap', () => cycleWeapon(1)); btnHold('tPause', pauseGame); btnHold('tDash', tryDash); btnHold('tSlide', trySlide); btnHold('tGlory', tryGlory); // dash and slide go the way the stick points
 addEventListener('touchstart', (e) => {
   touchEl.classList.add('on'); if (state !== 'play' || e.target.closest('#touch button')) return; e.preventDefault();
   for (const t of e.changedTouches) {

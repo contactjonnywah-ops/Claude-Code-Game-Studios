@@ -14,7 +14,7 @@ const CFG = {
   aggro: { drain: 1.6, floor: 25, heal: { body: 4, head: 8, boom: 10, burn: 6, zap: 6, ash: 6 }, frenzyAt: 5, frenzyDmg: 1.35, frenzySpeed: 1.18,
     staggerAt: 0.18, staggerChance: 0.4, staggerT: 2.6, gloryRange: 3.2, gloryHeal: 25, gloryAmmo: 1, slow: 0.25, slowMs: 380 },
   spectacle: { throwEvery: 11, flight: 1.1, giftAt: 60, bottleAt: 40, bottles: 3, bottleR: 1.4, bottleDmg: 9, champScale: 1.9, champHp: 4, twistChance: 0.5, suddenT: 25, suddenKill: 1.5, suddenExtra: 6, lightsT: 15 }, // crowd throws, champions, mid-set twists
-  vote: { rise: 1.6, stagger: 0.55, hold: 1.4, lowGrav: 7, dark: 0.06, popK: 0.6 }, // audience vote: bar rise seconds, stagger between polls, hold on the result; low gravity; blackout darkness; exploding-enemy blast size
+  vote: { rise: 1.6, stagger: 0.55, hold: 1.4, lowGrav: 7, dark: 0.11, popK: 0.6 }, // audience vote: bar rise seconds, stagger between polls, hold on the result; low gravity; blackout darkness; exploding-enemy blast size
   move: { slideSpeed: 14, slideTime: 0.7, slideCd: 0.9, slideEye: 0.75, slideDrop: 0.12, slideFlat: 0.45, dashSpeed: 24, dashTime: 0.16, dashCd: 1.1, dashIframes: 0.28, comboSpeed: 0.025, padsPerSet: 4, padPush: 7 }, // dash, combo speed bonus per step, jump pads
   juice: { killCamMs: 1100, stopHead: 50, stopGib: 70, stopMulti: 90, droneDist: 7, droneOrbit: 0.25, droneRange: 22, droneFov: 0.42 }, // hit-stop ms, kill-cam, camera drone (fov: half-angle, radians)
   audience: { start: 50, kill: 3, head: 3, gib: 4, glory: 10, samePenalty: 0.4, decay: 1.2, camp: 2.5, low: 25, high: 75, hotMul: 1.5 }, // the audience meter, 0-100
@@ -37,7 +37,8 @@ const CFG = {
     at: [0, 40, 100, 180, 280, 400, 550], mul: [1, 1.1, 1.25, 1.5, 2, 2.5, 3], kill: 12, decay: 6, decayPerRank: 2.5, hurt: 3, repeat: 0.5, memory: 8, // rank thresholds, multipliers, base per kill, drain per s (+ per rank), loss per hp of damage, repeat falloff over the last memory tags
     tag: { air: 30, slide: 25, dash: 18, long: 15, close: 10, head: 15, gib: 12, glory: 35, burn: 8, swap: 10 }, airH: 0.4, dashWin: 0.6, longR: 22, closeR: 2.5,
     name: { air: 'AIR KILL', slide: 'SLIDE KILL', dash: 'DASH KILL', long: 'LONG SHOT', close: 'POINT BLANK', head: 'HEADSHOT', gib: 'GIBBED', glory: 'GLORY', burn: 'TORCHED', swap: 'GUN SWAP' } },
-  dress: { standDepth: 4, standRise: 7.5, crowdTile: 14, crowdShade: 0.8, trussY: 10.5, bob: 0.06, jump: 0.35, sway: 0.12, chunk: 2.4, wave: 0.9, waveSpeed: 2.6, waveGap: 8, stains: 7 }, // audience stands above the walls (m back, m up, m per crowd-art repeat, brightness), truss height; the crowd: idle bob, hype jump and sway (m), width of each knot of people that moves together (m), Mexican wave height (m), speed (rad/s) and min gap (s); old stains per set
+  bloom: { on: true, threshold: 1.2, strength: 0.32, radius: 1.6, passes: 2 }, // glow on bright things: brightness where it starts, how strong, blur spread (quarter-res texels) and passes
+  dress: { standDepth: 4, standRise: 7.5, crowdTile: 14, crowdShade: 0.8, trussY: 10.5, bob: 0.06, jump: 0.35, sway: 0.12, chunk: 2.4, wave: 0.9, waveSpeed: 2.6, waveGap: 8, stains: 7, shadow: 1.3, feedW: 192, feedH: 108, jumboW: 4.2, jumboY: 8.6, confetti: 360, pyroT: 1.2 }, // audience stands above the walls (m back, m up, m per crowd-art repeat, brightness), truss height; the crowd: idle bob, hype jump and sway (m), width of each knot of people that moves together (m), Mexican wave height (m), speed (rad/s) and min gap (s); old stains per set; blob shadow size per enemy scale (m); jumbotron feed resolution, screen width (m) and height it hangs at; confetti pieces per drop; pyro jet seconds
   player: { step: 0.55, speed: 9.5, accel: 70, hp: 100, radius: 0.4, eye: 1.6 },
   weapons: [
     { name: 'RIPPER', melee: true, rate: 0.06, range: 2.4, pellets: 1, spread: 0.04, radius: 0.16, force: 4, ammo: 0, shake: 0.05, kick: 0.01, sfx: 'saw' }, // Rampage only
@@ -63,7 +64,7 @@ const CFG = {
   // Death rule: an enemy dies when weighted voxel damage reaches its hp, or it loses 65% of its torso (the skeleton shows first) or 40% of its head,
   // or its head or both legs come off. Weights = damage per voxel destroyed in that part.
   dmgWeight: { head: 3, torso: 1.5, arm: 0.5, leg: 0.7 }, lethal: { torso: 0.65, head: 0.4 },
-  limbBreak: 0.5, spawnGap: 0.9, aliveCap: 5, burst: { n: 3, gap: 0.35, lull: 3.5, warn: 1.1, hold: 1.0, twoSidesFrom: 3 }, meleeWindup: 0.35, lunge: { range: 2.4, boost: 1.6 }, // aliveCap: + half the set number; burst: spawns come n at a time, gap s apart, then a lull; warn: s of siren and lit hatches before a wave; hold: s a new enemy waits at its hatch; a wave comes from 1 side, 2 from set twoSidesFrom+1; windup: s before a melee hit lands
+  limbBreak: 0.5, spawnGap: 0.9, aliveCap: 5, burst: { n: 3, gap: 0.35, lull: 3.5, lullDrop: 0.06, lullMin: 0.5, warn: 1.1, hold: 1.0, twoSidesFrom: 3 }, meleeWindup: 0.35, lunge: { range: 2.4, boost: 1.6 }, // aliveCap: + half the set number; burst: spawns come n at a time, gap s apart, then a lull (shorter by lullDrop per set cleared, down to lullMin of it); warn: s of siren and lit hatches before a wave; hold: s a new enemy waits at its hatch; a wave comes from 1 side, 2 from set twoSidesFrom+1; windup: s before a melee hit lands
    comboWindow: 2.5,
   // prizes drop on every 5-kill spree and on 3+ kills inside multiWindow seconds
   acid: { radius: 3, damage: 30, enemyDmg: 25 },

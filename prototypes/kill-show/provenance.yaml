@@ -49,3 +49,7 @@ assets/crowd.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompt written for this project; scaled to 768x432, right edge crossfaded into the left so it tiles, JPEG
   contents: the studio audience - three tiers of cheering spectators - as a JPEG data URI, shown in the stands above every set wall
   license: generated for this project under the user's ElevenLabs account terms
+assets/settex.js:
+  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), three prompts written for this project; centre square crop, scaled to 128x128, edges crossfaded so they tile
+  contents: wall textures for individual sets - sandstone blocks (The Colosseum), riveted steel panels (The Catwalks), padded cell (The Maze) - as PNG data URIs
+  license: generated for this project under the user's ElevenLabs account terms

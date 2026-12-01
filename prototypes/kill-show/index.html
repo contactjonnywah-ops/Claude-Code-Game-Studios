@@ -139,9 +139,17 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 #touch{position:fixed;inset:0;z-index:8;pointer-events:none;display:none}
 #touch.on{display:block}
 #touch button{pointer-events:auto;position:absolute;border-radius:50%;border:3px solid #000;box-shadow:0 0 0 3px #4a4e56;background:rgba(40,20,16,.55);color:#e8d8c0;font:18px Impact,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
-#tFire{right:22px;bottom:calc(var(--hud-h) + 24px);width:96px;height:96px;background:rgba(160,20,16,.6)!important}
-#tSwap{right:134px;bottom:calc(var(--hud-h) + 30px);width:64px;height:64px}
+#tFire{right:20px;bottom:calc(var(--hud-h) + 14px);width:92px;height:92px;background:rgba(160,20,16,.6)!important}
+#tSwap,#tDash,#tSlide,#tGlory{width:56px;height:56px;font-size:13px!important}
+#tSwap{right:122px;bottom:calc(var(--hud-h) + 14px)}
+#tGlory{right:188px;bottom:calc(var(--hud-h) + 14px);opacity:.35}
+#tDash{right:122px;bottom:calc(var(--hud-h) + 80px)}
+#tSlide{right:38px;bottom:calc(var(--hud-h) + 116px)}
 #tPause{right:14px;top:14px;width:52px;height:52px}
+#tGlory.ready{opacity:1;background:rgba(255,190,0,.7)!important;color:#200;animation:gpulse .5s infinite alternate}
+@keyframes gpulse{to{transform:scale(1.12)}}
+body:has(#touch.on) #audm{right:auto;left:14px;top:84px;bottom:auto}
+body:has(#touch.on) #style{right:auto!important;left:14px;top:140px!important;text-align:left!important;font-size:44px!important} /* touch: meters move left, clear of the buttons */
 #stick,#knob{position:absolute;border-radius:50%;pointer-events:none;display:none}
 #stick{width:120px;height:120px;margin:-60px 0 0 -60px;border:3px solid rgba(232,216,192,.5);background:rgba(0,0,0,.25)}
 #knob{width:52px;height:52px;margin:-26px 0 0 -26px;background:rgba(232,216,192,.6)}
@@ -185,9 +193,9 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 <script>
 // Loader: every asset file loads in parallel and fills the bar by its size; the game script (kept inert below as
 // text/plain) runs once all of them are in. Plain <script> tags work from file://, which fetch would not.
-(() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/props.js', 325],['assets/legs.js', 190],['assets/frames.js', 925],['assets/gore.js', 74],['assets/crowd.js', 79],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
+(() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/props.js', 325],['assets/legs.js', 190],['assets/frames.js', 925],['assets/gore.js', 74],['assets/crowd.js', 79],['assets/settex.js', 97],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
   const bar = document.getElementById('lbar'), txt = document.getElementById('ltxt');
-  const SRC = ["config", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "dressing", "viewmodel", "update", "show", "juice", "body", "vote", "spectacle", "audio", "input", "main"]; // the game, one file per system (see src/MAP.md), run in this order
+  const SRC = ["config", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "dressing", "viewmodel", "update", "show", "juice", "body", "vote", "spectacle", "audio", "input", "post", "main"]; // the game, one file per system (see src/MAP.md), run in this order
   const start = (i = 0) => { if (i === SRC.length) { document.getElementById('load').remove(); return; } const g = document.createElement('script'); g.src = 'src/' + SRC[i] + '.js'; g.onload = () => start(i + 1); g.onerror = () => { txt.textContent = 'FAILED TO LOAD src/' + SRC[i] + '.js'; }; document.body.appendChild(g); };
   for (const [src, kb] of F) { const el = document.createElement('script'); el.src = src; el.async = false;
     el.onload = el.onerror = () => { done += kb; const pc = Math.round(done / total * 100); bar.style.width = pc + '%'; txt.textContent = 'LOADING ' + pc + '%'; if (!--left) setTimeout(start, 30); };

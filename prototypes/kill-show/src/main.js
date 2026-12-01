@@ -15,7 +15,7 @@ function frame() {
   }
   if ((tvT = (tvT || 0) - dt) <= 0) { tvT = 0.1; drawTV(); }
   if (state === 'tally' && (tallyT -= dt) <= 0) endTally();
-  renderer.render(scene, camera);
+  renderFeeds(); renderFrame(); // jumbotron feed, then the scene with bloom (post.js)
 }
 camera.position.set(0, 1.6, 4);
 frame();

@@ -127,6 +127,9 @@ function stairs(r, x0, x1, z0, z1, h, axis, dir) { // rises toward +axis (dir 1)
     if (axis === 'x') { const a = dir > 0 ? x0 + (x1 - x0) * f0 : x1 - (x1 - x0) * f1, b = dir > 0 ? x0 + (x1 - x0) * f1 : x1 - (x1 - x0) * f0; plat(r, a, b, z0, z1, hh, stairMat); }
     else { const a = dir > 0 ? z0 + (z1 - z0) * f0 : z1 - (z1 - z0) * f1, b = dir > 0 ? z0 + (z1 - z0) * f1 : z1 - (z1 - z0) * f0; plat(r, x0, x1, a, b, hh, stairMat); } }
 }
+const SETTEX = {}; // AI wall art for individual sets (assets/settex.js), loaded once per key
+function setTex(k) { const uri = k && (window.AI_SETTEX || {})[k]; if (!uri) return null;
+  if (!SETTEX[k]) { const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; t.wrapS = t.wrapT = T.RepeatWrapping; SETTEX[k] = t; } return SETTEX[k]; }
 const pillar = (r, x, z, w = 1.4, h = CFG.wallH) => addWall(r.cx + x, r.cz + z, w, w, h);
 // curved pieces: drawn as true curves; they collide as a chain of small boxes along the curve, and ramps set the floor height through r.floorFns
 // Angles are in radians in the floor plane: 0 points along +x, and they turn toward +z.
@@ -157,7 +160,7 @@ const LAYOUTS = [ // sets are big enough to kite: an outer loop to run, cover in
   { name: 'THE LONG HALL', col: 0x3388ff, hx: 22, hz: 52, build(r) { // two pillar rows split the hall into three running lanes
     for (const x of [-14, 14]) for (let z = -45; z <= 45; z += 10) if (Math.abs(z) > 5) pillar(r, x, z, 1.8);
     for (const xs of [-1, 1]) for (const zs of [-1, 1]) plat(r, xs > 0 ? 8 : -22, xs > 0 ? 22 : -8, zs > 0 ? 44 : -52, zs > 0 ? 52 : -44, 2.2); } },
-  { name: 'THE COLOSSEUM', col: 0xffaa22, hx: 46, hz: 46, build(r) { // a round arena inside an arcade of curved walls; spiral ramps in two corners climb to balconies over it
+  { name: 'THE COLOSSEUM', col: 0xffaa22, hx: 46, hz: 46, inner: 26, tex: 'stone', build(r) { // inner: traps fit inside the arcade // a round arena inside an arcade of curved walls; spiral ramps in two corners climb to balconies over it
     const R = 36, deg = Math.PI / 180, gw = 3.2 / R, open = [0, 16.7, 31.8, 58.2, 73.3, 90]; // openings face the doors and every hatch, so enemies walk straight in
     for (let q = 0; q < 4; q++) for (let i = 0; i < open.length - 1; i++) arcWall(r, R, (q * 90 + open[i]) * deg + gw, (q * 90 + open[i + 1]) * deg - gw);
     const band = new T.Mesh(new T.CylinderGeometry(R, R, 0.5, 120, 1, true), new T.MeshLambertMaterial({ color: 0x8a7060, side: T.DoubleSide })); band.position.set(r.cx, 2.95, r.cz); scene.add(band); // the lintel that turns the gaps into arches
@@ -169,11 +172,11 @@ const LAYOUTS = [ // sets are big enough to kite: an outer loop to run, cover in
       plat(r, xs > 0 ? 7.5 : -36, xs > 0 ? 36 : -7.5, zs > 0 ? 30 : -36, zs > 0 ? 36 : -30, 1.6); stairs(r, xs > 0 ? 4 : -7.5, xs > 0 ? 7.5 : -4, zs > 0 ? 30 : -36, zs > 0 ? 36 : -30, 1.6, 'x', xs);
       plat(r, xs > 0 ? 30 : -36, xs > 0 ? 36 : -30, zs > 0 ? 7.5 : -30, zs > 0 ? 30 : -7.5, 1.6); stairs(r, xs > 0 ? 30 : -36, xs > 0 ? 36 : -30, zs > 0 ? 4 : -7.5, zs > 0 ? 7.5 : -4, 1.6, 'z', zs);
       pillar(r, xs * 22, zs * 22, 2.2); } } },
-  { name: 'THE MAZE', col: 0x9955ff, hx: 38, hz: 38, build(r) { // corridors of set walls round a central killing floor
+  { name: 'THE MAZE', col: 0x9955ff, hx: 38, hz: 38, tex: 'pad', build(r) { // corridors of set walls round a central killing floor
     for (const s of [-1, 1]) for (const o of [-1, 1]) { const a = o > 0 ? 9 : -22, b = o > 0 ? 22 : -9, mid = (a + b) / 2;
       addWall(r.cx + mid, r.cz + s * 25, b - a, 1, 4.5); addWall(r.cx + s * 25, r.cz + mid, 1, b - a, 4.5);
       addWall(r.cx + o * 15.5, r.cz + s * 31, 1, 7, 4.5); addWall(r.cx + s * 31, r.cz + o * 15.5, 7, 1, 4.5); } } },
-  { name: 'THE CATWALKS', col: 0x44ddff, hx: 46, hz: 28, build(r) { // high walkways along both long walls
+  { name: 'THE CATWALKS', col: 0x44ddff, hx: 46, hz: 28, tex: 'metal', build(r) { // high walkways along both long walls
     for (const zs of [-1, 1]) for (const xs of [-1, 1]) { const x0 = xs > 0 ? 7 : -40, x1 = xs > 0 ? 40 : -7, z0 = zs > 0 ? 21 : -28, z1 = zs > 0 ? 28 : -21;
       plat(r, x0, x1, z0, z1, 2.2); stairs(r, xs > 0 ? 3 : -7, xs > 0 ? 7 : -3, z0, z1, 2.2, 'x', xs); crate(r, xs * 40, zs * 12); } } },
   { name: 'THE BLEACHERS', col: 0xff7722, hx: 50, hz: 26, build(r) { // tiered seating along one wall, crates along the other
@@ -213,7 +216,7 @@ const blastMat = (() => { const uri = (window.AI_TEX || {}).door; if (!uri) retu
   const face = new T.MeshLambertMaterial({ map: t, emissive: 0x1a0a06 }), edge = new T.MeshLambertMaterial({ color: 0x2a2d33 }); return [edge, edge, edge, edge, face, face]; })();
 const postGeo = new T.BoxGeometry(0.55, CFG.wallH, 1.3), postMat = new T.MeshLambertMaterial({ color: 0x34373e, emissive: 0x08080a }), stripGeo = new T.BoxGeometry(0.12, CFG.wallH - 0.6, 1.34), stripMat = new T.MeshBasicMaterial({ color: 0xff2a20 });
 for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
-  const wm0 = wallMeshes.length, id = rooms.length, lay = LAY[id], cx = gx * CFG.gap, cz = gz * CFG.gap, r = { id, gx, gz, cx, cz, hx: lay.hx, hz: lay.hz, lay, plats: [], floorFns: [], cleared: false, doors: [], wave: 0, waves: 0, q: [], spawnT: 0, waveT: 0 };
+  const wm0 = wallMeshes.length, id = rooms.length, lay = LAY[id], cx = gx * CFG.gap, cz = gz * CFG.gap, r = { id, gx, gz, cx, cz, hx: lay.hx, hz: lay.hz, ihx: lay.inner || lay.hx, ihz: lay.inner || lay.hz, lay, plats: [], floorFns: [], cleared: false, doors: [], wave: 0, waves: 0, q: [], spawnT: 0, waveT: 0 };
   // sides: [dx,dz] = direction of neighbour
   for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
     const nx = gx + dx, nz = gz + dz, open = nx >= 0 && nz >= 0 && nx < CFG.grid && nz < CFG.grid;
@@ -252,6 +255,8 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
   studioProps(r);
   const tint = new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.wall); // this set's walls, pillars and platforms take its colour
   for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i]; if (m.material !== stairMat && m.material !== platMat) m.material.color.multiply(tint); }
+  const st = setTex(lay.tex); if (st) for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i], old = m.material.map; if (!old || m.material === stairMat || m.material === platMat) continue; // this set's own wall art (square tiles, 4 m)
+    const t = st.clone(); t.needsUpdate = true; t.repeat.set(old.repeat.x, m.geometry.type === 'ExtrudeGeometry' ? 0.25 : old.repeat.y * 1.5); m.material.map = t; }
   const ft = floorTex.clone(); ft.needsUpdate = true; ft.repeat.set(r.hx / 6, r.hz / 6);
   const fl = new T.Mesh(new T.PlaneGeometry(r.hx * 2, r.hz * 2), new T.MeshLambertMaterial({ map: ft, color: new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.floor) }));
   fl.rotation.x = -Math.PI / 2; fl.position.set(cx, 0.004, cz); scene.add(fl);

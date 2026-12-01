@@ -65,10 +65,10 @@ function legHit(e, x, z, r, dmg) { if (!e.dead) damageBody(e, new T.Vector3(e.ro
 const HAZ = {
   saw(r) {
     const blades = [];
-    [[1, -0.45], [0, 0], [1, 0.45]].forEach(([ax, off], k) => { const L = (ax ? r.hx : r.hz) * 1.2;
+    [[1, -0.45], [0, 0], [1, 0.45]].forEach(([ax, off], k) => { const L = (ax ? r.ihx : r.ihz) * 1.2;
       const track = new T.Mesh(new T.PlaneGeometry(ax ? L : 0.4, ax ? 0.4 : L), hzDark); track.rotation.x = -Math.PI / 2;
-      for (const sgn of [-1, 1]) { const edge = new T.Mesh(new T.PlaneGeometry(ax ? L : 0.08, ax ? 0.08 : L), hzGlow); edge.rotation.x = -Math.PI / 2; edge.position.set(r.cx + (ax ? 0 : off * r.hx + sgn * 0.26), 0.014, r.cz + (ax ? off * r.hz + sgn * 0.26 : 0)); scene.add(edge); }
-      const cx = r.cx + (ax ? 0 : off * r.hx), cz = r.cz + (ax ? off * r.hz : 0); track.position.set(cx, 0.012, cz); scene.add(track);
+      for (const sgn of [-1, 1]) { const edge = new T.Mesh(new T.PlaneGeometry(ax ? L : 0.08, ax ? 0.08 : L), hzGlow); edge.rotation.x = -Math.PI / 2; edge.position.set(r.cx + (ax ? 0 : off * r.ihx + sgn * 0.26), 0.014, r.cz + (ax ? off * r.ihz + sgn * 0.26 : 0)); scene.add(edge); }
+      const cx = r.cx + (ax ? 0 : off * r.ihx), cz = r.cz + (ax ? off * r.ihz : 0); track.position.set(cx, 0.012, cz); scene.add(track);
       const grp = new T.Group(), disc = new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 0.07, 16), [hzMetal, hzBlade, hzBlade]), hub = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.12, 10), hzDark);
       grp.add(disc, hub); if (ax) grp.rotation.x = Math.PI / 2; else grp.rotation.z = Math.PI / 2; grp.position.set(cx, 0.45, cz); scene.add(grp);
       blades.push({ grp, disc, hub, ax, cx, cz, L, ph: k * 2.1 });
@@ -85,7 +85,7 @@ const HAZ = {
   },
   flame(r) {
     const vents = [[-0.5, -0.4], [0, -0.55], [0.5, -0.4], [-0.5, 0.4], [0, 0.55], [0.5, 0.4]].map(([a, b], k) => {
-      const x = r.cx + a * r.hx, z = r.cz + b * r.hz, grate = new T.Mesh(new T.BoxGeometry(2.1, 0.06, 2.1), hzDark);
+      const x = r.cx + a * r.ihx, z = r.cz + b * r.ihz, grate = new T.Mesh(new T.BoxGeometry(2.1, 0.06, 2.1), hzDark);
       const glow = new T.Mesh(new T.PlaneGeometry(1.8, 1.8), hzMat('flame', 0x702000)); glow.rotation.x = -Math.PI / 2;
       grate.position.set(x, 0.03, z); glow.position.set(x, 0.065, z); scene.add(grate, glow);
       return { x, z, glow, ph: k * 0.7 };
@@ -105,7 +105,7 @@ const HAZ = {
   crusher(r) {
     const top = CFG.wallH - 0.8, S = 3;
     const cs = [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].map(([a, b], k) => {
-      const x = r.cx + a * r.hx, z = r.cz + b * r.hz, mark = new T.Mesh(new T.PlaneGeometry(S, S), hzStripeMat.clone()); mark.rotation.x = -Math.PI / 2; mark.position.set(x, 0.014, z);
+      const x = r.cx + a * r.ihx, z = r.cz + b * r.ihz, mark = new T.Mesh(new T.PlaneGeometry(S, S), hzStripeMat.clone()); mark.rotation.x = -Math.PI / 2; mark.position.set(x, 0.014, z);
       const block = new T.Mesh(new T.BoxGeometry(S - 0.1, 1.6, S - 0.1), PROPT.hz.crusher ? hzMat('crusher', 0xffffff) : hzStripeMat); block.position.set(x, top, z); scene.add(mark, block);
       return { x, z, mark, block, ph: k * 1.25, hit: false };
     });
@@ -126,7 +126,7 @@ const HAZ = {
     } };
   },
   sweeper(r) {
-    const Lr = Math.min(r.hx, r.hz) * 0.55, grp = new T.Group(), arm = new T.Mesh(new T.BoxGeometry(Lr, 0.5, 0.5), PROPT.hz.beam ? hzMat('beam', 0xffffff) : hzStripeMat), hub = new T.Mesh(new T.CylinderGeometry(0.6, 0.7, 1.2, 12), hzMetal);
+    const Lr = Math.min(r.ihx, r.ihz) * 0.55, grp = new T.Group(), arm = new T.Mesh(new T.BoxGeometry(Lr, 0.5, 0.5), PROPT.hz.beam ? hzMat('beam', 0xffffff) : hzStripeMat), hub = new T.Mesh(new T.CylinderGeometry(0.6, 0.7, 1.2, 12), hzMetal);
     arm.position.set(Lr / 2 + 0.5, 0.6, 0); grp.add(arm, hub); hub.position.y = 0.6; grp.position.set(r.cx, 0, r.cz); scene.add(grp);
     const tip = new T.Mesh(new T.BoxGeometry(0.4, 0.4, 0.4), new T.MeshBasicMaterial({ color: 0xff2020 })); tip.position.set(Lr + 0.6, 0.6, 0); grp.add(tip);
     const hit = (o, a) => { const dx = o.x - r.cx, dz = o.z - r.cz, along = dx * Math.cos(a) - dz * Math.sin(a), perp = dx * Math.sin(a) + dz * Math.cos(a); return along > 0.4 && along < Lr + 0.8 && Math.abs(perp) < 0.55; };
@@ -139,7 +139,7 @@ const HAZ = {
   shock(r) {
     const tiles = [];
     for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
-      const sx = r.hx * 1.6 / 6, sz = r.hz * 1.6 / 6, x = r.cx + (i - 2.5) * sx, z = r.cz + (j - 2.5) * sz, m = new T.Mesh(new T.PlaneGeometry(sx * 0.9, sz * 0.9), hzMat('shock', 0x0a1830));
+      const sx = r.ihx * 1.6 / 6, sz = r.ihz * 1.6 / 6, x = r.cx + (i - 2.5) * sx, z = r.cz + (j - 2.5) * sz, m = new T.Mesh(new T.PlaneGeometry(sx * 0.9, sz * 0.9), hzMat('shock', 0x0a1830));
       m.rotation.x = -Math.PI / 2; m.position.set(x, 0.016, z); scene.add(m); tiles.push({ x, z, m, hw: sx * 0.45, hd: sz * 0.45, pick: false });
     }
     const SH = PROPT.hz.shock ? [0xffffff, 0xd0f0ff, 0xffb040, 0x404c66] : [0x50b0ff, 0xd0f0ff, 0xffa020, 0x12284a]; // tints: live, flicker, warn (amber), idle
@@ -202,7 +202,7 @@ function startWave(r) {
   if ((clearedN + 1) % 3 === 0 && clearedN < rooms.length - 1 && r.wave === r.waves) r.q.splice(2, 0, 'champ');
   if (r.twist && r.wave === Math.min(2, r.waves)) startTwist(r);
   const sides = [[0, 1], [0, -1], [1, 0], [-1, 0]].sort(() => Math.random() - 0.5).slice(0, clearedN >= CFG.burst.twoSidesFrom ? 2 : 1); // this wave comes through 1 or 2 walls
-  r.waveSides = sides.map(([a, b]) => a + ',' + b); r.spawnT = CFG.burst.warn; r.burstN = 0; sfx.siren();
+  r.waveSides = sides.map(([a, b]) => a + ',' + b); r.spawnT = CFG.burst.warn; r.burstN = 0; sfx.siren(); pyro(r, 0.7);
   for (const h of r.hatches) h.lamp.visible = r.waveSides.includes(h.nx + ',' + h.nz);
   for (const [nx, nz] of sides) { const dx = r.cx - nx * r.hx - player.pos.x, dz = r.cz - nz * r.hz - player.pos.z, L = Math.hypot(dx, dz) || 1, fw = (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / L, rt = (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / L;
     hitDir.t = Math.max(hitDir.t, fw * 0.6); hitDir.b = Math.max(hitDir.b, -fw * 0.6); hitDir.r = Math.max(hitDir.r, rt * 0.6); hitDir.l = Math.max(hitDir.l, -rt * 0.6); } // the screen edge glows toward the incoming side
@@ -228,11 +228,11 @@ function updateRooms(dt) {
     for (const r of rooms) if (!r.cleared && Math.abs(player.pos.x - r.cx) < r.hx - 2 && Math.abs(player.pos.z - r.cz) < r.hz - 2) { startRoom(r); break; }
   } else {
     const r = active;
-    if (r.q.length) { r.spawnT -= dt; if (r.spawnT <= 0 && (r.q[0] === 'boss' || alive().length < CFG.aliveCap + (clearedN >> 1))) { spawnFromQueue(r); const B = CFG.burst; r.spawnT = ++r.burstN % B.n ? B.gap : B.lull; } } // they come in bursts with a lull between; the rest wait until the floor thins
+    if (r.q.length) { r.spawnT -= dt; if (r.spawnT <= 0 && (r.q[0] === 'boss' || alive().length < CFG.aliveCap + (clearedN >> 1))) { spawnFromQueue(r); const B = CFG.burst; r.spawnT = ++r.burstN % B.n ? B.gap : B.lull * Math.max(B.lullMin, 1 - B.lullDrop * clearedN); } } // they come in bursts with a lull between; the rest wait until the floor thins
     else if (!enemies.length) {
       if (r.wave < r.waves) { r.waveT -= dt; if (r.waveT <= 0) { startWave(r); r.waveT = 1.6; } }
       else {
-        r.cleared = true; active = null; for (const h of r.hatches) h.lamp.visible = false; clearedN++; killCam(); modEnd(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else pendingVote = r; sfx.door(); sfx.cheer(); sfx.applause(); // the door waits for the audience vote; set cleared: the crowd goes wild
+        r.cleared = true; active = null; for (const h of r.hatches) h.lamp.visible = false; confettiBurst(); pyro(r); clearedN++; killCam(); modEnd(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else pendingVote = r; sfx.door(); sfx.cheer(); sfx.applause(); // the door waits for the audience vote; set cleared: the crowd goes wild
         dropPickup(r.cx - 1.5, r.cz); dropPickup(r.cx + 1.5, r.cz);
         announce('SET CLEARED!'); sayOne('round', true); crowdHype(1); setTimeout(queueTally, 1500);
       }

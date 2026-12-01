@@ -31,7 +31,7 @@ function updateAggro(dt) {
   if (fighting && player.hp > A.floor) player.hp = Math.max(A.floor, player.hp - A.drain * dt); // the show wants action: standing back costs health
   const f = frenzy(); if (f !== frenzyOn) { frenzyOn = f; cv.style.filter = f ? 'saturate(1.8) contrast(1.12)' : ''; if (f) { announce('FRENZY!'); sfx.roar2(); crowdHype(0.6); } }
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), can = enemies.some((e) => { if (e.dead || !(e.stagger > gt)) return false; const dx = e.root.position.x - player.pos.x, dz = e.root.position.z - player.pos.z, d = Math.hypot(dx, dz); return d < A.gloryRange + 0.6 * e.scale && (dx * fx + dz * fz) / (d || 1) > 0.3; });
-  const ge = $('glory'); if (ge.hidden === can) ge.hidden = !can; // prompt when a finisher is in reach
+  const ge = $('glory'); if (ge.hidden === can) { ge.hidden = !can; const tg = $('tGlory'); if (tg) tg.classList.toggle('ready', can); } // prompt when a finisher is in reach
   fovPunch = fovPunch > 0 ? Math.max(0, fovPunch - dt * 3) : Math.min(0, fovPunch + dt * 3); // >0 zooms in (punch), <0 widens (dash) const fov = 75 - fovPunch * 9 + (f ? 4 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
 }
 const flash = { visible: false, rotation: {} }; // muzzle state only; the flash is drawn into the weapon sprite

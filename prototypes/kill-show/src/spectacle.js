@@ -52,7 +52,7 @@ function spawnChampion(r) {
 function updateChampion() {
   if (!champ) return; if (champ.dead) { // down: the crowd erupts and the network pays out
     const p = champ.root.position; announce('THE CHAMPION IS DOWN!'); sfx.roar2(); sfx.cheer(); crowdHype(1); audience = Math.min(100, audience + 15);
-    if (STATS) dropPrize(); dropPickup(p.x, p.z); champ = null; if (!boss.e) $('bossbar').hidden = true; return; }
+    if (STATS) dropPrize(); dropPickup(p.x, p.z); confettiBurst(); champ = null; if (!boss.e) $('bossbar').hidden = true; return; }
   $('bossfill').style.width = (bossHealth(champ) * 100).toFixed(1) + '%';
 }
 
