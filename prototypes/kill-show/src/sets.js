@@ -187,7 +187,7 @@ function updateRoomLights() {
 }
 function updateHazards(dt) { for (const r of rooms) r.hazard.update(dt, r === active); }
 function startRoom(r) {
-  active = r; r.wave = 0; r.waves = 2 + Math.floor(clearedN / 3); r.waveT = 1.5; r.q = []; audienceVerdict(r); modStart(r);
+  active = r; r.wave = 0; r.waves = 2 + Math.floor(clearedN / 3); r.waveT = 1.5; r.q = []; audienceVerdict(r); modStart(r); planTwist(r);
   for (const rr of rooms) for (const d of rr.doors) { d.open = false; d.sign.visible = false; } sfx.door();
   STATS = { room: r, kills: 0, decaps: 0, limbs: 0, shots: 0, hits: 0, best: 0, prizes: 0, t0: gt, score0: score };
   const fin = clearedN === CFG.grid * CFG.grid - 1;
@@ -199,10 +199,13 @@ function startWave(r) {
   const n = Math.round((6 + clearedN * 2 + r.wave * 3) * DIFF[OPT.difficulty].count), gf = 0.18 + clearedN * 0.035;
   for (let i = 0; i < n; i++) { const t = pickEnemy(); r.q.push(t); if (t === 'crawler') r.q.push(t); } // crawlers come in pairs
   if (clearedN === CFG.grid * CFG.grid - 1 && r.wave === r.waves) r.q.splice(3, 0, 'boss');
+  if ((clearedN + 1) % 3 === 0 && clearedN < rooms.length - 1 && r.wave === r.waves) r.q.splice(2, 0, 'champ');
+  if (r.twist && r.wave === Math.min(2, r.waves)) startTwist(r);
   announce(`WAVE ${r.wave}/${r.waves}`); say(r.wave === r.waves ? 'Final wave!' : 'Wave ' + r.wave + '!', true);
 }
 function spawnFromQueue(r) {
   const type = r.q.shift();
+  if (type === 'champ') return spawnChampion(r);
   if (type === 'boss') { // too big for a hatch: rises out of the stage
     const e = spawnEnemy('boss', r.cx, r.cz); e.rise = 1.6; e.root.position.y = -5; sfx.door(); sfx.roar(); bossStart(e, r); _v.set(r.cx, 0.3, r.cz); sparks(_v, 40, 0xffc000); return;
   }

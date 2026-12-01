@@ -68,7 +68,8 @@ function modStart(r) { MOD = r.mod || null; blackoutOn = false; blackoutT = 1.5;
 function modEnd() { MOD = null; $('modtag').hidden = true; }
 const gravity = () => (MOD === 'lowgrav' ? CFG.vote.lowGrav : 22);
 function updateMods(dt) { // blackout: the set lights die; now and then they stutter back for a moment
-  const dark = MOD === 'blackout' && state === 'play' && !!active;
+  if (state === 'play') twistDarkT = Math.max(0, twistDarkT - dt);
+  const dark = (MOD === 'blackout' || twistDarkT > 0) && state === 'play' && !!active;
   if (dark) { blackoutT -= dt; if (blackoutT <= 0) { blackoutOn = !blackoutOn; blackoutT = blackoutOn ? 0.05 + Math.random() * 0.12 : 1.2 + Math.random() * 2.8; if (blackoutOn) sfx.zap(); } }
   const k = dark ? (blackoutOn ? 0.9 : CFG.vote.dark) : 1;
   AMB.intensity = CFG.light.ambient * k; HEMI.intensity = CFG.light.hemi * k;

@@ -90,7 +90,7 @@ function claimPrize(P) {
   else if (P.id === 'ammo') CFG.weapons.forEach((w, i) => { if (w.pickN && owned.has(i)) player.ammo[i] += w.pickN * 2; });
   else if (P.id === 'rampage') { if (!(PU.rampage > 0)) rampPrev = player.w; PU.rampage = CFG.rampage.time; player.ammo[0] = Infinity; gun.userData.set = false; setWeapon(0); }
   else PU[P.id] = CFG.prizes.time;
-  pop('YOU WIN: ' + P.name + '!', hexCss(P.color)); announce('YOU WIN: ' + P.name + '!'); if (P.id === 'rampage') sayOne('rampage', true); else say('You win, ' + P.name.toLowerCase() + '!', true); crowdHype(0.6); sfx.cheer(); sfx.pick();
+  pop('YOU WIN: ' + P.name + '!', hexCss(P.color)); announce('YOU WIN: ' + P.name + '!'); if (P.id === 'rampage') sayOne('rampage', true); else say(PRIZE_VO[P.id] || 'You win, ' + P.name.toLowerCase() + '!', true); crowdHype(0.6); sfx.cheer(); sfx.pick();
 }
 function updatePrizes(dt) {
   for (const z of prizes.slice()) {
@@ -111,7 +111,7 @@ function updatePrizes(dt) {
 const RUNSTAT = { kills: 0, decaps: 0, gibs: 0, limbs: 0, combo: 0, spree: 0, t0: 0 };
 let gibTimes = [], gibSaid = -99, callSaid = -99;
 function onKill(how, e) {
-  const J = CFG.juice; if (how === 'head') hitStop(J.stopHead); else if (how === 'boom') hitStop(J.stopGib); audienceKill(how, e);
+  spectacleKill(); const J = CFG.juice; if (how === 'head') hitStop(J.stopHead); else if (how === 'boom') hitStop(J.stopGib); audienceKill(how, e);
   if (how === 'head' || how === 'boom') sfx.ooh(); // decapitations and gibbings draw a gasp
   RUNSTAT.kills++; if (how === 'head') RUNSTAT.decaps++; healP(CFG.aggro.heal[how] || CFG.aggro.heal.body); crowdHype(how === 'boom' || how === 'head' ? 0.35 : 0.15);
   if (how === 'boom') { RUNSTAT.gibs++; gibTimes = gibTimes.filter((t) => gt - t < CFG.vo.gibWindow); gibTimes.push(gt);
@@ -120,8 +120,8 @@ function onKill(how, e) {
   if (!STATS) return;
   STATS.kills++; if (how === 'head') STATS.decaps++; RUNSTAT.spree = Math.max(RUNSTAT.spree, spree + 1);
   killTimes = killTimes.filter((t) => gt - t < CFG.prizes.multiWindow); killTimes.push(gt); spree++; STATS.best = Math.max(STATS.best, spree);
-  const mk = { 3: 'MULTI KILL!', 5: 'MEGA KILL!', 7: 'MONSTER KILL!' }[killTimes.length];
-  const sp = spree % CFG.prizes.spreeEvery === 0 ? (['KILLING SPREE!', 'RAMPAGE!', 'UNSTOPPABLE!'][spree / CFG.prizes.spreeEvery - 1] || 'GODLIKE!') : null;
+  const mk = { 3: 'HOMICIDE!', 5: "HE'S HEATING UP!", 7: 'SERIAL KILLER!' }[killTimes.length];
+  const sp = spree % CFG.prizes.spreeEvery === 0 ? (["IT'S A KILLING SPREE!", "HE'S HEATING UP!", 'SERIAL KILLER!'][spree / CFG.prizes.spreeEvery - 1] || 'SERIAL KILLER!') : null;
   if (mk) hitStop(CFG.juice.stopMulti);
   if (mk || sp) { announce(mk || sp); say(mk || sp, true); sfx.roar2(); dropPrize(); return; }
   const line = { head: 'Decapitation!', burn: 'Torched!', boom: 'Gibbed!' }[how];
@@ -137,12 +137,18 @@ const LINES = {
   flame: ["It's about to get toasty!", 'Anyone for some smores?', "It's barbecue season!"],
   micro: ['Who ordered their gibs well done?', "That's what I call fast food!", "He's gone nuclear!"],
   mini: ["Holy (bleep)! He's got a mini-gun!", 'Hasta la vista, baby!'],
-  round: ['Set cleared! Big money!', 'Cash money!', 'Big kills! Bigger prizes!', 'Winner winner chicken dinner!'],
+  round: ['Big money!', 'Cash money!', 'Big kills! Bigger prizes!', 'Winner winner chicken dinner!'],
   gib: ['Clean up on aisle everywhere!', "That's disgusting!", "I think I'm gonna be sick!", "He's gone Postal!"],
   call: ["Who's your daddy?!", 'Boom-shack-alacka!', "I'd buy that for a dollar!"],
 }, lineAt = {};
 function sayOne(g, important) { const L = LINES[g], i = lineAt[g] = ((lineAt[g] ?? Math.random() * L.length | 0) + 1) % L.length; say(L[i], important); }
-const VO_KEY = { "it's time to vote! audience, you decide what happens next!": 'vote_start', 'the audience has spoken!': 'vote_end', "it's a massacre!": 'rampage2', "he's gone (bleep)ing crazy!": 'rampage3', "it's about to get toasty!": 'flame1', 'anyone for some smores?': 'flame2', "it's barbecue season!": 'flame3',
+const PRIZE_VO = { health: 'Mega health!', ammo: 'Ammo dump!', double: "He's juiced!", rapid: 'Guns go brrrrr!', shield: 'Shields up!', haste: "Holy (bleep), he's fast!" };
+Object.assign(LINES, { sudden: ['Sudden death!', "It's mano a mano!"], love: ['The crowd loves this guy!', 'Would you listen to that crowd, folks!', 'And the crowd goes wild!'], hate: ["Oh no, the crowd aren't happy with that one.", 'What a snooze-fest!', 'Borrrring! Borrrring!'] });
+const VO_KEY = { 'big money!': 'cleared', 'homicide!': 'st1', "he's heating up!": 'st2', "it's a killing spree!": 'st3', 'serial killer!': 'st4',
+  'mega health!': 'win_health', 'ammo dump!': 'win_ammo', "he's juiced!": 'win_double', 'guns go brrrrr!': 'win_rapid', 'shields up!': 'win_shield', "holy (bleep), he's fast!": 'win_haste',
+  'sudden death!': 'sx_sudden', "it's mano a mano!": 'sx_sudden2', "we're going dark...": 'sx_lights', "let's hear it for our champion!": 'sx_champ',
+  'the crowd loves this guy!': 'love1', 'would you listen to that crowd, folks!': 'love2', 'and the crowd goes wild!': 'love3',
+  "oh no, the crowd aren't happy with that one.": 'hate1', 'what a snooze-fest!': 'hate2', 'borrrring! borrrring!': 'hate3', 'sudden death! clear the set before the clock runs out!': 'sx_sudden', 'lights out...': 'sx_lights', 'ladies and gentlemen... here comes the champion!': 'sx_champ', 'the crowd loves you!': 'sx_love', 'uh oh... the crowd is turning on you!': 'sx_hate', "it's time to vote! audience, you decide what happens next!": 'vote_start', 'the audience has spoken!': 'vote_end', "it's a massacre!": 'rampage2', "he's gone (bleep)ing crazy!": 'rampage3', "it's about to get toasty!": 'flame1', 'anyone for some smores?': 'flame2', "it's barbecue season!": 'flame3',
   'who ordered their gibs well done?': 'micro1', "that's what i call fast food!": 'micro2', "he's gone nuclear!": 'micro3', "holy (bleep)! he's got a mini-gun!": 'mini1', 'hasta la vista, baby!': 'mini2',
   'cash money!': 'round1', 'big kills! bigger prizes!': 'round2', 'winner winner chicken dinner!': 'round3', 'clean up on aisle everywhere!': 'gib1', "that's disgusting!": 'gib2',
   "i think i'm gonna be sick!": 'gib3', "he's gone postal!": 'gib4', "who's your daddy?!": 'call1', 'boom-shack-alacka!': 'call2', "i'd buy that for a dollar!": 'call3', 'boomstick!': 'gun_sg', "molotovs! light 'em up!": 'gun_mol', "the nailer! nail 'em to the wall!": 'gun_nail', 'meat rocket!': 'gun_rl', 'rampage!': 'rampage', 'fight!': 'fight', 'final set. meet the mascot!': 'final', 'welcome to buzzsaw alley. fight!': 'hz_saw', 'welcome to the barbecue. fight!': 'hz_flame',

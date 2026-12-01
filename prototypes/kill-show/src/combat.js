@@ -11,7 +11,7 @@ function healP(n, label) { if (player.dead || n <= 0) return; const before = pla
 function enemyHealth(e) { const t = e.parts.torso, h = e.parts.head, L = CFG.lethal; // 1 = untouched, 0 = dead (same rules as checkEnemy)
   return Math.max(0, 1 - Math.max((e.dmg || 0) / e.def.hp, (1 - t.cols / t.colTotal) / L.torso, h.attached ? (1 - h.cols / h.colTotal) / L.head : 1)); }
 function tryStagger(e) { // a badly hurt enemy freezes and flashes: walk up and finish it
-  if (e.dead || e.staggered || e.type === 'boss' || enemyHealth(e) > CFG.aggro.staggerAt) return;
+  if (e.dead || e.staggered || e.type === 'boss' || e.champ || enemyHealth(e) > CFG.aggro.staggerAt) return;
   e.staggered = true; // one roll per enemy, and only one staggered at a time
   if (Math.random() > CFG.aggro.staggerChance || enemies.some((o) => o !== e && o.stagger > gt)) return; e.stagger = gt + CFG.aggro.staggerT; e.windT = 0; sfx.epain(); }
 function tryGlory() { // melee finisher on the nearest staggered enemy in front of you
