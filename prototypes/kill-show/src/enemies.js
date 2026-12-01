@@ -43,7 +43,7 @@ function killEnemy(e, dir, force, how) {
     e.sy = e.root.scale.y; e.y0 = e.root.position.y; e.root.rotation.order = 'YXZ'; e.root.rotation.z = 0; setFrame(e, 2); dying.push(e); }
   else { blood(_v, _v2.set(0, 1, 0), 40, 7); for (const p of e.list.slice()) detach(e, p, dir, force * (0.6 + Math.random())); scene.remove(e.root); sfx.splat(); sfx.splat(); flingMeat(_v, how === 'boom' ? 8 : 3, how === 'boom' ? 9 : 4); }
   const base = e.def.score + (how === 'head' ? 200 : how === 'burn' || how === 'zap' || how === 'ash' ? 150 : 0);
-  addScore(base, { head: 'DECAPITATED!', boom: 'GIBBED!', burn: 'TORCHED!', zap: 'FRIED!', ash: 'COOKED!' }[how] || 'KILL'); onKill(how === 'ash' ? 'burn' : how);
+  addScore(base, { head: 'DECAPITATED!', boom: 'GIBBED!', burn: 'TORCHED!', zap: 'FRIED!', ash: 'COOKED!' }[how] || 'KILL'); onKill(how === 'ash' ? 'burn' : how, e);
   ({ crawler: sfx.screech, bloater: () => {}, boss: sfx.roar }[e.type] || sfx.edeath)();
   if (e.type === 'boss') { bossEnd(); announce('THE MASCOT IS DOWN!'); say('The mascot is down!', true); }
   if (e.type === 'bloater') acidBurst(e.root.position.clone(), e.scale);

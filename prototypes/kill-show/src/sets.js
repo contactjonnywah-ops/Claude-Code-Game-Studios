@@ -185,7 +185,7 @@ function updateRoomLights() {
 }
 function updateHazards(dt) { for (const r of rooms) r.hazard.update(dt, r === active); }
 function startRoom(r) {
-  active = r; r.wave = 0; r.waves = 2 + Math.floor(clearedN / 3); r.waveT = 1.5; r.q = [];
+  active = r; r.wave = 0; r.waves = 2 + Math.floor(clearedN / 3); r.waveT = 1.5; r.q = []; audienceVerdict(r);
   for (const rr of rooms) for (const d of rr.doors) { d.open = false; d.sign.visible = false; } sfx.door();
   STATS = { room: r, kills: 0, decaps: 0, limbs: 0, shots: 0, hits: 0, best: 0, prizes: 0, t0: gt, score0: score };
   const fin = clearedN === CFG.grid * CFG.grid - 1;
@@ -221,7 +221,7 @@ function updateRooms(dt) {
     else if (!enemies.length) {
       if (r.wave < r.waves) { r.waveT -= dt; if (r.waveT <= 0) { startWave(r); r.waveT = 1.6; } }
       else {
-        r.cleared = true; active = null; clearedN++; if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else openNext(r); sfx.door(); sfx.cheer(); sfx.applause(); // set cleared: the crowd goes wild
+        r.cleared = true; active = null; clearedN++; killCam(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else openNext(r); sfx.door(); sfx.cheer(); sfx.applause(); // set cleared: the crowd goes wild
         dropPickup(r.cx - 1.5, r.cz); dropPickup(r.cx + 1.5, r.cz);
         announce('SET CLEARED!'); sayOne('round', true); crowdHype(1); setTimeout(queueTally, 1500);
       }

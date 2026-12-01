@@ -8,7 +8,7 @@ function pop(t, color = '#f2e6d8') { const d = document.createElement('div'), m 
 const HYPE = ['THE CROWD GOES WILD!', 'RATINGS SPIKE!', 'MEAT PARADE!', 'SPONSORS LOVE IT!'];
 function addScore(base, label) {
   combo = comboT > 0 ? Math.min(8, combo + 1) : 1; comboT = CFG.comboWindow;
-  const pts = base * combo; score += pts; RUNSTAT.combo = Math.max(RUNSTAT.combo, combo); comboBump = 1; pop(`${label} +${pts}${combo > 1 ? ' x' + combo : ''}`, combo > 3 ? '#ffb000' : '#f2e6d8');
+  const pts = Math.round(base * combo * (active && active.hot ? CFG.audience.hotMul : 1)); score += pts; RUNSTAT.combo = Math.max(RUNSTAT.combo, combo); comboBump = 1; pop(`${label} +${pts}${combo > 1 ? ' x' + combo : ''}`, combo > 3 ? '#ffb000' : '#f2e6d8');
   if (combo === 5) announce(HYPE[Math.random() * HYPE.length | 0]);
 }
 const hud = { hp: $('hHp'), w: $('hWep'), a: $('hAmmo'), s: $('hScore'), r: $('hRoom') }, last = {};
@@ -110,7 +110,8 @@ function updatePrizes(dt) {
 // Every kill feeds sprees (kills without a long pause) and multi-kills (several within a second).
 const RUNSTAT = { kills: 0, decaps: 0, gibs: 0, limbs: 0, combo: 0, spree: 0, t0: 0 };
 let gibTimes = [], gibSaid = -99, callSaid = -99;
-function onKill(how) {
+function onKill(how, e) {
+  const J = CFG.juice; if (how === 'head') hitStop(J.stopHead); else if (how === 'boom') hitStop(J.stopGib); audienceKill(how, e);
   if (how === 'head' || how === 'boom') sfx.ooh(); // decapitations and gibbings draw a gasp
   RUNSTAT.kills++; if (how === 'head') RUNSTAT.decaps++; healP(CFG.aggro.heal[how] || CFG.aggro.heal.body); crowdHype(how === 'boom' || how === 'head' ? 0.35 : 0.15);
   if (how === 'boom') { RUNSTAT.gibs++; gibTimes = gibTimes.filter((t) => gt - t < CFG.vo.gibWindow); gibTimes.push(gt);
@@ -121,6 +122,7 @@ function onKill(how) {
   killTimes = killTimes.filter((t) => gt - t < CFG.prizes.multiWindow); killTimes.push(gt); spree++; STATS.best = Math.max(STATS.best, spree);
   const mk = { 3: 'MULTI KILL!', 5: 'MEGA KILL!', 7: 'MONSTER KILL!' }[killTimes.length];
   const sp = spree % CFG.prizes.spreeEvery === 0 ? (['KILLING SPREE!', 'RAMPAGE!', 'UNSTOPPABLE!'][spree / CFG.prizes.spreeEvery - 1] || 'GODLIKE!') : null;
+  if (mk) hitStop(CFG.juice.stopMulti);
   if (mk || sp) { announce(mk || sp); say(mk || sp, true); sfx.roar2(); dropPrize(); return; }
   const line = { head: 'Decapitation!', burn: 'Torched!', boom: 'Gibbed!' }[how];
   if (line && Math.random() < 0.6) say(line); else if (Math.random() < 0.25) say(['Splat!', 'Messy!', 'Ooh!', 'Nice!', 'Big hit!'][Math.random() * 5 | 0]);

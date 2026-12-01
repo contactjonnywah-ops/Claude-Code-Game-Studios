@@ -63,6 +63,11 @@ canvas{display:block;image-rendering:pixelated}
 #hitr{top:0;bottom:0;right:0;width:18%;background:linear-gradient(270deg,rgba(255,0,0,.85),transparent)}
 #glory{position:fixed;left:50%;top:calc(50% + 70px);transform:translateX(-50%);font:22px Impact,sans-serif;letter-spacing:2px;color:#fff;text-shadow:0 0 8px #f00,2px 2px 0 #000;pointer-events:none;z-index:9;animation:blink .35s steps(2) infinite}
 #glory[hidden]{display:none}
+#audm{position:fixed;right:16px;bottom:128px;font:14px Impact,sans-serif;letter-spacing:3px;color:#fff;text-shadow:2px 2px 0 #000;pointer-events:none;z-index:9;text-align:right}
+#audm i{display:block;width:180px;height:10px;margin-top:3px;border:2px solid #000;background:#222;box-shadow:0 0 0 2px #444}
+#audm u{display:block;height:100%;width:50%;background:#ffc040;transition:width .3s,background .3s}
+#dashw{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);width:36px;height:3px;background:rgba(0,0,0,.5);pointer-events:none;z-index:9}
+#dashw u{display:block;height:100%;width:100%;background:#60e0ff}
 #kc{position:fixed;left:50%;top:14px;transform:translateX(-50%);font:22px Impact,sans-serif;letter-spacing:2px;color:#fff;text-shadow:2px 2px 0 #000;pointer-events:none;z-index:9;padding:2px 14px;background:linear-gradient(90deg,transparent,rgba(120,0,0,.75),transparent)}
 #kc b{color:#ff4030}
 @media (prefers-reduced-motion:reduce){#pops div,#msg.hit,#pu .pw.low{animation:none}}
@@ -129,6 +134,7 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 <div id="bossbar" hidden><span>THE MASCOT</span><i id="bossfill"></i></div>
 <div id="combo" aria-hidden="true"></div>
 <div id="kc" aria-hidden="true" hidden></div>
+<div id="audm" aria-hidden="true"><span>AUDIENCE</span><i><u id="aud"></u></i></div><div id="dashw" aria-hidden="true"><u id="dashbar"></u></div>
 <div id="glory" aria-hidden="true" hidden>F / RIGHT-CLICK — GLORY KILL</div>
 <div id="hitt" class="hd" aria-hidden="true"></div><div id="hitb" class="hd" aria-hidden="true"></div><div id="hitl" class="hd" aria-hidden="true"></div><div id="hitr" class="hd" aria-hidden="true"></div>
 <div id="bonusHud" hidden role="status"></div>
@@ -146,7 +152,7 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
   <p class="warn">18+ — EXTREME GRAPHIC VIOLENCE AND GORE</p>
   <p class="tag" id="tag">Nine sets. One contestant. Zero survivors.</p>
   <p>Tonight's contestant: <b>YOU</b>. Nine sets. Doors lock. Waves pour in. Leave nothing intact.</p>
-  <p><kbd>WASD</kbd> move · <kbd>MOUSE</kbd> aim · <kbd>CLICK</kbd> fire · <kbd>1</kbd>–<kbd>6</kbd>/<kbd>WHEEL</kbd> weapons · <kbd>ESC</kbd> pause · <kbd>F</kbd>/<kbd>RMB</kbd> glory kill<br>Gamepad and touch supported</p>
+  <p><kbd>WASD</kbd> move · <kbd>MOUSE</kbd> aim · <kbd>CLICK</kbd> fire · <kbd>1</kbd>–<kbd>6</kbd>/<kbd>WHEEL</kbd> weapons · <kbd>ESC</kbd> pause · <kbd>SHIFT</kbd> dash · <kbd>F</kbd>/<kbd>RMB</kbd> glory kill<br>Gamepad and touch supported</p>
   <div><button id="go">GO LIVE</button><button id="optb" class="sec">OPTIONS</button></div>
   <div class="hs" id="hsTitle"></div>
 </div>
@@ -156,7 +162,7 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 // text/plain) runs once all of them are in. Plain <script> tags work from file://, which fetch would not.
 (() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/props.js', 325],['assets/frames.js', 925],['assets/gore.js', 74],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
   const bar = document.getElementById('lbar'), txt = document.getElementById('ltxt');
-  const SRC = ["config", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "viewmodel", "update", "show", "audio", "input", "main"]; // the game, one file per system (see src/MAP.md), run in this order
+  const SRC = ["config", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "viewmodel", "update", "show", "juice", "audio", "input", "main"]; // the game, one file per system (see src/MAP.md), run in this order
   const start = (i = 0) => { if (i === SRC.length) { document.getElementById('load').remove(); return; } const g = document.createElement('script'); g.src = 'src/' + SRC[i] + '.js'; g.onload = () => start(i + 1); g.onerror = () => { txt.textContent = 'FAILED TO LOAD src/' + SRC[i] + '.js'; }; document.body.appendChild(g); };
   for (const [src, kb] of F) { const el = document.createElement('script'); el.src = src; el.async = false;
     el.onload = el.onerror = () => { done += kb; const pc = Math.round(done / total * 100); bar.style.width = pc + '%'; txt.textContent = 'LOADING ' + pc + '%'; if (!--left) setTimeout(start, 30); };

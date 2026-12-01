@@ -21,7 +21,7 @@ function tryGlory() { // melee finisher on the nearest staggered enemy in front 
   if (!best) return false;
   slowEnd = performance.now() + CFG.aggro.slowMs; fovPunch = 1; shake = Math.max(shake, 0.6); sfx.punch(); sfx.splat(); sfx.roar2(); crowdHype(1);
   const dir = new T.Vector3(best.root.position.x - player.pos.x, 0.3, best.root.position.z - player.pos.z).normalize(); player.pos.addScaledVector(_v.set(dir.x, 0, dir.z), Math.max(0, bd - 1.4)); // lunge in
-  killEnemy(best, dir, 12, 'boom'); addScore(300, 'GLORY KILL!'); announce('GLORY KILL!'); healP(CFG.aggro.gloryHeal, 'GLORY');
+  killEnemy(best, dir, 12, 'boom'); addScore(300, 'GLORY KILL!'); audience = Math.min(100, audience + CFG.audience.glory); announce('GLORY KILL!'); healP(CFG.aggro.gloryHeal, 'GLORY');
   const w = CFG.weapons[player.w]; if (w.pickN && player.ammo[player.w] !== Infinity) player.ammo[player.w] += w.pickN * CFG.aggro.gloryAmmo;
   return true;
 }
@@ -32,7 +32,7 @@ function updateAggro(dt) {
   const f = frenzy(); if (f !== frenzyOn) { frenzyOn = f; cv.style.filter = f ? 'saturate(1.8) contrast(1.12)' : ''; if (f) { announce('FRENZY!'); sfx.roar2(); crowdHype(0.6); } }
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), can = enemies.some((e) => { if (e.dead || !(e.stagger > gt)) return false; const dx = e.root.position.x - player.pos.x, dz = e.root.position.z - player.pos.z, d = Math.hypot(dx, dz); return d < A.gloryRange + 0.6 * e.scale && (dx * fx + dz * fz) / (d || 1) > 0.3; });
   const ge = $('glory'); if (ge.hidden === can) ge.hidden = !can; // prompt when a finisher is in reach
-  fovPunch = Math.max(0, fovPunch - dt * 3); const fov = 75 - fovPunch * 9 + (f ? 4 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
+  fovPunch = fovPunch > 0 ? Math.max(0, fovPunch - dt * 3) : Math.min(0, fovPunch + dt * 3); // >0 zooms in (punch), <0 widens (dash) const fov = 75 - fovPunch * 9 + (f ? 4 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
 }
 const flash = { visible: false, rotation: {} }; // muzzle state only; the flash is drawn into the weapon sprite
 const flashLight = new T.PointLight(0xffaa44, 0, 12, 1); camera.add(flashLight);

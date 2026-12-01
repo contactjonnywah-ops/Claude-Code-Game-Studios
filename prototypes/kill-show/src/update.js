@@ -3,7 +3,7 @@
 // ---------- update ----------
 const hitDir = { t: 0, b: 0, l: 0, r: 0 };
 function hurt(d, from) {
-  if (player.dead || (PU.shield > 0 || PU.rampage > 0)) return;
+  if (player.dead || iframeT > 0 || (PU.shield > 0 || PU.rampage > 0)) return; // a dash dodges through hits
   if (from) { const dx = from.x - player.pos.x, dz = from.z - player.pos.z, L = Math.hypot(dx, dz) || 1, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const fw = (-dx * sy - dz * cy) / L, rt = (dx * cy - dz * sy) / L, k = Math.min(1, 0.45 + d / 20); // facing component and side component of the attack
     hitDir.t = Math.max(hitDir.t, fw * k); hitDir.b = Math.max(hitDir.b, -fw * k); hitDir.r = Math.max(hitDir.r, rt * k); hitDir.l = Math.max(hitDir.l, -rt * k); } d *= DIFF[OPT.difficulty].dmg; player.hp -= d; if (!from) dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15); if (d >= 15) sfx.boo(); // the crowd turns on you when you take a beating
@@ -11,9 +11,9 @@ function hurt(d, from) {
 }
 function updatePlayer(dt) {
   const w = CFG.player, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.y - tch.y, s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.x + tch.x; // keys, stick and touch stick add up
-  _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * (frenzy() ? CFG.aggro.frenzySpeed : 1) * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
+  _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * comboSpeed() * (frenzy() ? CFG.aggro.frenzySpeed : 1) * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
   if (player.dead) _v.set(0, 0, 0);
-  player.vel.lerp(_v, Math.min(1, w.accel * dt / w.speed));
+  player.vel.lerp(_v, Math.min(1, w.accel * dt / w.speed)); if (dashT > 0) player.vel.copy(dashV); // dash or jump-pad push
   const ox = player.pos.x, oz = player.pos.z;
   player.pos.addScaledVector(player.vel, dt); collide(player.pos, w.radius, colliders());
   // ledges: anything higher than a step blocks you (slide along whichever axis is free); drops are fine
