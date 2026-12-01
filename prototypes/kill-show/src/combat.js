@@ -275,7 +275,7 @@ function takePickup(p) {
   const D = CFG.drops;
   if (p.type === 'gun') { const w = CFG.weapons[p.wi], had = owned.has(p.wi); owned.add(p.wi); player.ammo[p.wi] += had ? w.pickN : w.give;
     pop(had ? '+' + w.pick.toUpperCase() : 'YOU GOT THE ' + w.name + '!', '#ffd040'); sfx.gunpick(); if (!had) { announce(w.name + '!'); setWeapon(p.wi); sfx.roar2(); say(GUN_VO[p.wi], true); } }
-  if (p.type === 'health') { player.hp = Math.min(CFG.player.hp, player.hp + D.health); pop('+HEALTH', '#30ff40'); }
+  if (p.type === 'health') { player.hp = Math.min(CFG.player.hp, player.hp + D.health); pop('+HEALTH', '#30ff40'); healEl.style.opacity = 0.9; } // a green flash
   const wi = CFG.weapons.findIndex((w) => w.pick === p.type);
   if (wi >= 0) { player.ammo[wi] += CFG.weapons[wi].pickN; pop('+' + p.type.toUpperCase(), '#' + PICK[p.type].toString(16).padStart(6, '0')); }
   sfx.pick(); scene.remove(p.m); pickups.splice(pickups.indexOf(p), 1);

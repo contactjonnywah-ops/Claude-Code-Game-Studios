@@ -8,12 +8,13 @@ time, names defined in files above it. Calls inside functions can reach any file
 | # | File | Owns | Key names |
 |---|---|---|---|
 | 1 | `config.js` | **every tuning number**, difficulty, saved options | `CFG`, `DIFF`, `OPT` |
-| 2 | `scene.js` | renderer, camera, studio walls, signs, TV screens, the 9 arena layouts and the run path | `LAYOUTS`, `plat`, `stairs`, `addWall`, `RUN`, `roomAt`, `floorAt` |
+| 2 | `scene.js` | renderer, camera, studio walls, signs, TV screens, enemy hatches and their warning lamps, the 9 arena layouts (big sets: loops, lanes, walkways, cover crates) and the run path | `LAYOUTS`, `plat`, `stairs`, `addWall`, `RUN`, `roomAt`, `floorAt` |
 | 3 | `gore.js` | particle pools (gibs, blood, flames), floor splats and pools, flying meat | `emit`, `splat`, `blood`, `sparks`, `flingMeat` |
 | 4 | `enemy-art.js` | enemy drawings, AI art slicing, voxel templates, per-part sprites, poses, wounds | `ART`, `enemyArt`, `template`, `spriteParts`, `attachSprite`, `ownSprite`, `wound`, `setFrame` |
 | 5 | `enemies.js` | spawning, limb loss, kills and death types (fall, gib, zap, burn, ash), damage | `spawnEnemy`, `detach`, `killEnemy`, `updateDying`, `damageBody` |
 | 6 | `combat.js` | aggression loop (health drain, frenzy, stagger, glory kills), boss fight, gunner tracers, combo meter, hit-direction glow, firing (hitscan, nails, rockets), power guns, explosions, pickups and gun drops | `updateBoss`, `fire`, `hitscan`, `fireBeam`, `explode`, `dropGun`, `zoneGuns` |
-| 7 | `sets.js` | riot shields, bloater acid, wave mix, hazards (saw, flame, press, sweeper, Live Wire), rooms, doors, waves | `WAVE_MIX`, `HAZ`, `startRoom`, `startWave`, `openNext` |
+| 7 | `sets.js` | riot shields, bloater acid, wave mix, hazards (saw, flame, press, sweeper, Live Wire), rooms, doors, waves (each from 1–2 walls, siren-warned, spawned in bursts with lulls; `CFG.burst`) | `WAVE_MIX`, `HAZ`, `startRoom`, `startWave`, `openNext` |
+| 7b | `dressing.js` | set dressing: the studio audience in stands above every wall (bobbing, jumping with the crowd noise), lighting trusses and the ON AIR sign under the high ceiling, painted floors (logo ring, lane and track lines, Colosseum sand, old stains) | `stands`, `updateDressing`; tuning in `CFG.dress` |
 | 8 | `viewmodel.js` | first-person gun art and animation (recoil, smoke, microwave turn), molotov fire | `VMCFG`, `drawAnimatedGun`, `vmFired`, `updateFires` |
 | 9 | `update.js` | player damage and movement, enemy AI and animation, enemy projectiles | `hurt`, `updatePlayer`, `updateEnemies`, `updateProjectiles` |
 | 10 | `show.js` | HUD text, pop-ups, high scores, game over, prizes and power-ups, Rampage, kill callouts, announcer lines, set tally, bonus round | `pop`, `announce`, `endGame`, `PRIZES`, `claimPrize`, `onKill`, `LINES`, `VO_KEY`, `say`, `startBonus` |

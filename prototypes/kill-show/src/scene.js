@@ -8,7 +8,7 @@ document.body.prepend(renderer.domElement);
 const scene = new T.Scene();
 scene.background = new T.Color(0x070303);
 scene.fog = new T.Fog(0x070303, CFG.light.fogNear, CFG.light.fogFar);
-const camera = new T.PerspectiveCamera(75, 1, 0.05, 120);
+const camera = new T.PerspectiveCamera(75, 1, 0.05, 170);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 function resize() { renderer.setPixelRatio(PIXEL[OPT.pixel]); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -73,7 +73,7 @@ const ext = CFG.gap * (CFG.grid - 1);
 const floor = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshLambertMaterial({ map: floorTex }));
 floor.rotation.x = -Math.PI / 2; floor.position.set(ext / 2, 0, ext / 2); scene.add(floor);
 const ceil = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshLambertMaterial({ map: ceilTex }));
-ceil.rotation.x = Math.PI / 2; ceil.position.set(ext / 2, CFG.wallH, ext / 2); scene.add(ceil);
+ceil.rotation.x = Math.PI / 2; ceil.position.set(ext / 2, CFG.ceilH, ext / 2); // high above the walls: the audience stands and lighting trusses live up there scene.add(ceil);
 
 function addWall(cx, cz, sx, sz, h = CFG.wallH) {
   const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(Math.max(sx, sz) / 4, h / CFG.wallH);
@@ -86,7 +86,7 @@ const LIGHTS = [0xff3355, 0x3388ff, 0xffaa22, 0xff22cc, 0x22ffaa, 0xff5511, 0x88
 const rooms = [];
 // studio dressing shared by every set
 const coneGeo = new T.CylinderGeometry(0.5, 3.2, CFG.wallH - 0.45, 16, 1, true);
-const coneMat = (c) => (coneMat[c] = coneMat[c] || new T.MeshBasicMaterial({ color: new T.Color(c).lerp(new T.Color(0xfff0d0), 0.6), transparent: true, opacity: 0.07, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+const coneMat = (c) => (coneMat[c] = coneMat[c] || new T.MeshBasicMaterial({ color: new T.Color(c).lerp(new T.Color(0xfff0d0), 0.6), transparent: true, opacity: 0.13, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
 const tvCanvas = document.createElement('canvas'); tvCanvas.width = 48; tvCanvas.height = 36;
 const tvTex = new T.CanvasTexture(tvCanvas); tvTex.magFilter = tvTex.minFilter = T.NearestFilter; tvTex.generateMipmaps = false; tvTex.colorSpace = T.SRGBColorSpace;
 function drawTV() { // static with a LIVE bug and the ratings ticker
@@ -128,33 +128,64 @@ function stairs(r, x0, x1, z0, z1, h, axis, dir) { // rises toward +axis (dir 1)
     else { const a = dir > 0 ? z0 + (z1 - z0) * f0 : z1 - (z1 - z0) * f1, b = dir > 0 ? z0 + (z1 - z0) * f1 : z1 - (z1 - z0) * f0; plat(r, x0, x1, a, b, hh, stairMat); } }
 }
 const pillar = (r, x, z, w = 1.4, h = CFG.wallH) => addWall(r.cx + x, r.cz + z, w, w, h);
-const LAYOUTS = [
-  { name: 'STUDIO A', col: 0xff3355, hx: 22, hz: 22, build() {} },
-  { name: 'THE LONG HALL', col: 0x3388ff, hx: 13, hz: 36, build(r) { for (const x of [-10, 10]) for (let z = -30; z <= 30; z += 10) pillar(r, x, z, 1.6); } },
-  { name: 'THE BIG TOP', col: 0xffaa22, hx: 32, hz: 32, build(r) { // two balconies along the side walls
-    for (const s of [-1, 1]) for (const zs of [-1, 1]) { const x0 = s > 0 ? 24 : -32, x1 = s > 0 ? 32 : -24;
-      plat(r, x0, x1, zs > 0 ? 7 : -22, zs > 0 ? 22 : -7, 1.8); stairs(r, x0, x1, zs > 0 ? 4 : -7, zs > 0 ? 7 : -4, 1.8, 'z', zs); } } },
-  { name: 'THE RING', col: 0x22ffaa, hx: 24, hz: 24, build(r) { // a raised walkway round the walls, broken at the doors
+// curved pieces: drawn as true curves; they collide as a chain of small boxes along the curve, and ramps set the floor height through r.floorFns
+// Angles are in radians in the floor plane: 0 points along +x, and they turn toward +z.
+function arcWall(r, R, a0, a1, h = 3.2, t = 1) { // a wall of thickness t along a circle of radius R round the set centre
+  const sh = new T.Shape(); sh.absarc(0, 0, R + t / 2, -a0, -a1, true); sh.absarc(0, 0, R - t / 2, -a1, -a0, false); // shape y becomes world -z
+  const tex = wallTex.clone(); tex.needsUpdate = true; tex.repeat.set(0.25, 1 / h);
+  const m = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: Math.ceil((a1 - a0) * R / 1.2) }), new T.MeshLambertMaterial({ map: tex }));
+  m.rotation.x = -Math.PI / 2; m.position.set(r.cx, 0, r.cz); scene.add(m); wallMeshes.push(m);
+  for (let a = a0; a <= a1 + 1e-6; a += 0.9 / R) { const x = r.cx + Math.cos(a) * R, z = r.cz + Math.sin(a) * R; walls.push({ x0: x - t * 0.55, x1: x + t * 0.55, z0: z - t * 0.55, z1: z + t * 0.55 }); }
+}
+function spiral(r, lx, lz, r1, r2, H, a0, sweep) { // a ramp winding round a column at (lx, lz) from angle a0, rising H over sweep, then a landing for the rest of the turn
+  const sx = r.cx + lx, sz = r.cz + lz, TAU = Math.PI * 2, hAt = (u) => (u < sweep ? H * u / sweep : H);
+  r.floorFns.push((x, z) => { const dx = x - sx, dz = z - sz, d = Math.hypot(dx, dz); if (d < r1 || d > r2) return 0; return hAt(((Math.atan2(dz, dx) - a0) % TAU + TAU) % TAU); });
+  const N = 64, P = [], UV = [], quad = (a, b, c, d) => { for (const v of [a, b, c, a, c, d]) { P.push(v[0], v[1], v[2]); UV.push(v[3], v[4]); } };
+  const pt = (u, rad, y, top) => [sx + Math.cos(a0 + u) * rad, y, sz + Math.sin(a0 + u) * rad, u * rad / 3, top ? rad / 3 : y / 3]; // uv: metres along the curve, across or up
+  for (let i = 0; i < N; i++) { const u0 = i / N * TAU, u1 = (i + 1) / N * TAU, h0 = hAt(u0), h1 = hAt(u1);
+    quad(pt(u0, r1, h0, 1), pt(u0, r2, h0, 1), pt(u1, r2, h1, 1), pt(u1, r1, h1, 1)); // the walking surface
+    quad(pt(u0, r2, 0), pt(u1, r2, 0), pt(u1, r2, h1), pt(u0, r2, h0)); } // the outer skirt down to the floor
+  quad(pt(TAU, r1, 0), pt(TAU, r2, 0), pt(TAU, r2, H), pt(TAU, r1, H)); // the drop at the end of the landing
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.computeVertexNormals();
+  const rt = wallTex.clone(); rt.needsUpdate = true; scene.add(new T.Mesh(g, new T.MeshLambertMaterial({ map: rt, color: 0x9a8a80, side: T.DoubleSide })));
+  const ct = wallTex.clone(); ct.needsUpdate = true; ct.repeat.set(2, 1); const col = new T.Mesh(new T.CylinderGeometry(r1, r1, CFG.wallH, 20), new T.MeshLambertMaterial({ map: ct })); col.position.set(sx, CFG.wallH / 2, sz); scene.add(col); wallMeshes.push(col);
+  walls.push({ x0: sx - r1 * 0.8, x1: sx + r1 * 0.8, z0: sz - r1 * 0.8, z1: sz + r1 * 0.8 });
+}
+const crate = (r, x, z, w = 2.6, h = 1.3) => plat(r, x - w / 2, x + w / 2, z - w / 2, z + w / 2, h); // a cover island you can also hop onto
+const LAYOUTS = [ // sets are big enough to kite: an outer loop to run, cover in the outer band, raised walkways reached by stairs or jump pads
+  { name: 'STUDIO A', col: 0xff3355, hx: 34, hz: 34, build(r) { for (const s of [-1, 1]) for (const t of [-1, 1]) { crate(r, s * 26, t * 14); crate(r, s * 14, t * 26); pillar(r, s * 24, t * 24, 2); } } },
+  { name: 'THE LONG HALL', col: 0x3388ff, hx: 22, hz: 52, build(r) { // two pillar rows split the hall into three running lanes
+    for (const x of [-14, 14]) for (let z = -45; z <= 45; z += 10) if (Math.abs(z) > 5) pillar(r, x, z, 1.8);
+    for (const xs of [-1, 1]) for (const zs of [-1, 1]) plat(r, xs > 0 ? 8 : -22, xs > 0 ? 22 : -8, zs > 0 ? 44 : -52, zs > 0 ? 52 : -44, 2.2); } },
+  { name: 'THE COLOSSEUM', col: 0xffaa22, hx: 46, hz: 46, build(r) { // a round arena inside an arcade of curved walls; spiral ramps in two corners climb to balconies over it
+    const R = 36, deg = Math.PI / 180, gw = 3.2 / R, open = [0, 16.7, 31.8, 58.2, 73.3, 90]; // openings face the doors and every hatch, so enemies walk straight in
+    for (let q = 0; q < 4; q++) for (let i = 0; i < open.length - 1; i++) arcWall(r, R, (q * 90 + open[i]) * deg + gw, (q * 90 + open[i + 1]) * deg - gw);
+    const band = new T.Mesh(new T.CylinderGeometry(R, R, 0.5, 120, 1, true), new T.MeshLambertMaterial({ color: 0x8a7060, side: T.DoubleSide })); band.position.set(r.cx, 2.95, r.cz); scene.add(band); // the lintel that turns the gaps into arches
+    for (const s of [-1, 1]) { const A = (a, b) => (s > 0 ? [a, b] : [-b, -a]); // corners (+,+) and (-,-)
+      spiral(r, s * 36, s * 36, 1.2, 4.2, 3, (s > 0 ? 70 : 250) * deg, 310 * deg);
+      plat(r, ...A(31, 46), ...A(41, 46), 3); plat(r, ...A(41, 46), ...A(31, 46), 3); plat(r, ...A(38, 41.5), ...A(38, 41.5), 3); } } }, // the L-shaped balcony and the bridge from the ramp's landing
+  { name: 'THE RING', col: 0x22ffaa, hx: 36, hz: 36, build(r) { // a raised walkway round the walls, broken at the doors, over a running track
     for (const zs of [-1, 1]) for (const xs of [-1, 1]) {
-      plat(r, xs > 0 ? 5 : -24, xs > 0 ? 24 : -5, zs > 0 ? 20 : -24, zs > 0 ? 24 : -20, 1.4); stairs(r, xs > 0 ? 2.5 : -5, xs > 0 ? 5 : -2.5, zs > 0 ? 20 : -24, zs > 0 ? 24 : -20, 1.4, 'x', xs);
-      plat(r, xs > 0 ? 20 : -24, xs > 0 ? 24 : -20, zs > 0 ? 5 : -24, zs > 0 ? 24 : -5, 1.4); stairs(r, xs > 0 ? 20 : -24, xs > 0 ? 24 : -20, zs > 0 ? 2.5 : -5, zs > 0 ? 5 : -2.5, 1.4, 'z', zs); } } },
-  { name: 'THE MAZE', col: 0x9955ff, hx: 26, hz: 26, build(r) { // corridors of set walls round a central killing floor
-    for (const s of [-1, 1]) for (const o of [-1, 1]) { const a = o > 0 ? 6 : -15, b = o > 0 ? 15 : -6, mid = (a + b) / 2;
-      addWall(r.cx + mid, r.cz + s * 17, b - a, 1, 4.5); addWall(r.cx + s * 17, r.cz + mid, 1, b - a, 4.5);
-      addWall(r.cx + o * 10.5, r.cz + s * 21, 1, 5, 4.5); addWall(r.cx + s * 21, r.cz + o * 10.5, 5, 1, 4.5); } } },
-  { name: 'THE CATWALKS', col: 0x44ddff, hx: 30, hz: 18, build(r) { // high walkways along both long walls
-    for (const zs of [-1, 1]) for (const xs of [-1, 1]) { const x0 = xs > 0 ? 5 : -26, x1 = xs > 0 ? 26 : -5, z0 = zs > 0 ? 13 : -18, z1 = zs > 0 ? 18 : -13;
-      plat(r, x0, x1, z0, z1, 2); stairs(r, xs > 0 ? 1.5 : -5, xs > 0 ? 5 : -1.5, z0, z1, 2, 'x', xs); } } },
-  { name: 'THE BLEACHERS', col: 0xff7722, hx: 34, hz: 16, build(r) { // tiered seating along one wall, crates along the other
-    for (const xs of [-1, 1]) { const x0 = xs > 0 ? 5 : -30, x1 = xs > 0 ? 30 : -5;
-      plat(r, x0, x1, -16, -14, 1.5); plat(r, x0, x1, -14, -12, 1.0, stairMat); plat(r, x0, x1, -12, -10, 0.5, stairMat); }
-    for (const x of [-24, -14, 14, 24]) plat(r, x - 1.2, x + 1.2, 11, 13.4, 1.2); } },
-  { name: 'THE PILLAR FOREST', col: 0x66ff44, hx: 26, hz: 26, build(r) {
-    for (let x = -22; x <= 22; x += 5.5) for (let z = -22; z <= 22; z += 5.5) { const m = Math.max(Math.abs(x), Math.abs(z));
-      if (m < 16.5 || (Math.abs(x) < 4.5 && Math.abs(z) > 16) || (Math.abs(z) < 4.5 && Math.abs(x) > 16)) continue; pillar(r, x, z, 1.4); } } },
-  { name: 'THE MAIN STAGE', col: 0xff0033, hx: 30, hz: 30, build(r) { // four corner risers for the finale
-    for (const xs of [-1, 1]) for (const zs of [-1, 1]) { const x0 = xs > 0 ? 19 : -30, x1 = xs > 0 ? 30 : -19, z0 = zs > 0 ? 19 : -30, z1 = zs > 0 ? 30 : -19;
-      plat(r, x0, x1, z0, z1, 1.2); stairs(r, x0, x1, zs > 0 ? 16 : -19, zs > 0 ? 19 : -16, 1.2, 'z', zs); } } },
+      plat(r, xs > 0 ? 7.5 : -36, xs > 0 ? 36 : -7.5, zs > 0 ? 30 : -36, zs > 0 ? 36 : -30, 1.6); stairs(r, xs > 0 ? 4 : -7.5, xs > 0 ? 7.5 : -4, zs > 0 ? 30 : -36, zs > 0 ? 36 : -30, 1.6, 'x', xs);
+      plat(r, xs > 0 ? 30 : -36, xs > 0 ? 36 : -30, zs > 0 ? 7.5 : -30, zs > 0 ? 30 : -7.5, 1.6); stairs(r, xs > 0 ? 30 : -36, xs > 0 ? 36 : -30, zs > 0 ? 4 : -7.5, zs > 0 ? 7.5 : -4, 1.6, 'z', zs);
+      pillar(r, xs * 22, zs * 22, 2.2); } } },
+  { name: 'THE MAZE', col: 0x9955ff, hx: 38, hz: 38, build(r) { // corridors of set walls round a central killing floor
+    for (const s of [-1, 1]) for (const o of [-1, 1]) { const a = o > 0 ? 9 : -22, b = o > 0 ? 22 : -9, mid = (a + b) / 2;
+      addWall(r.cx + mid, r.cz + s * 25, b - a, 1, 4.5); addWall(r.cx + s * 25, r.cz + mid, 1, b - a, 4.5);
+      addWall(r.cx + o * 15.5, r.cz + s * 31, 1, 7, 4.5); addWall(r.cx + s * 31, r.cz + o * 15.5, 7, 1, 4.5); } } },
+  { name: 'THE CATWALKS', col: 0x44ddff, hx: 46, hz: 28, build(r) { // high walkways along both long walls
+    for (const zs of [-1, 1]) for (const xs of [-1, 1]) { const x0 = xs > 0 ? 7 : -40, x1 = xs > 0 ? 40 : -7, z0 = zs > 0 ? 21 : -28, z1 = zs > 0 ? 28 : -21;
+      plat(r, x0, x1, z0, z1, 2.2); stairs(r, xs > 0 ? 3 : -7, xs > 0 ? 7 : -3, z0, z1, 2.2, 'x', xs); crate(r, xs * 40, zs * 12); } } },
+  { name: 'THE BLEACHERS', col: 0xff7722, hx: 50, hz: 26, build(r) { // tiered seating along one wall, crates along the other
+    for (const xs of [-1, 1]) { const x0 = xs > 0 ? 7 : -45, x1 = xs > 0 ? 45 : -7;
+      plat(r, x0, x1, -26, -23, 1.5); plat(r, x0, x1, -23, -20, 1.0, stairMat); plat(r, x0, x1, -20, -17, 0.5, stairMat); }
+    for (const x of [-38, -22, 22, 38]) crate(r, x, 18, 3, 1.3); } },
+  { name: 'THE PILLAR FOREST', col: 0x66ff44, hx: 38, hz: 38, build(r) {
+    for (let x = -33; x <= 33; x += 6) for (let z = -33; z <= 33; z += 6) { const m = Math.max(Math.abs(x), Math.abs(z));
+      if (m < 24 || (Math.abs(x) < 5 && Math.abs(z) > 23) || (Math.abs(z) < 5 && Math.abs(x) > 23)) continue; pillar(r, x, z, 1.4); } } },
+  { name: 'THE MAIN STAGE', col: 0xff0033, hx: 44, hz: 44, build(r) { // four corner risers for the finale, cover between them
+    for (const xs of [-1, 1]) for (const zs of [-1, 1]) { const x0 = xs > 0 ? 28 : -44, x1 = xs > 0 ? 44 : -28, z0 = zs > 0 ? 28 : -44, z1 = zs > 0 ? 44 : -28;
+      plat(r, x0, x1, z0, z1, 1.4); stairs(r, x0, x1, zs > 0 ? 24 : -28, zs > 0 ? 28 : -24, 1.4, 'z', zs); crate(r, xs * 34, zs * 14); crate(r, xs * 14, zs * 34); } } },
 ];
 // A random path from set 1 that visits every set once, moving only between neighbours; each set takes the layout for its place in the run
 function runPath() {
@@ -167,10 +198,11 @@ function runPath() {
 }
 const RUN = runPath(), LAY = []; RUN.forEach((id, k) => { LAY[id] = LAYOUTS[k]; });
 function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / CFG.gap); return gx >= 0 && gz >= 0 && gx < CFG.grid && gz < CFG.grid ? rooms[gz * CFG.grid + gx] : null; }
-function floorIn(r, x, z) { let h = 0; if (r) for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; return h; }
+function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); } return h; } // boxes, plus any shaped floors (ramps)
 const floorAt = (x, z) => floorIn(roomAt(x, z), x, z);
 const HATCH = { w: 2.2, h: 3 };
 const hatchHoleGeo = new T.PlaneGeometry(HATCH.w, HATCH.h), hatchHoleMat = new T.MeshBasicMaterial({ color: 0x050202 });
+const hatchLampGeo = new T.SphereGeometry(0.5, 12, 8);
 const hatchFrameGeo = new T.BoxGeometry(HATCH.w + 0.4, 0.24, 0.06), hatchFrameMat = new T.MeshBasicMaterial({ color: 0xff2a2a });
 const hatchPanelGeo = new T.BoxGeometry(HATCH.w, HATCH.h, 0.18);
 const hatchMat = (() => { const uri = (window.AI_TEX || {}).hatch; if (!uri) return doorMat; const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; // AI-painted monster-pen gate
@@ -181,7 +213,7 @@ const blastMat = (() => { const uri = (window.AI_TEX || {}).door; if (!uri) retu
   const face = new T.MeshLambertMaterial({ map: t, emissive: 0x1a0a06 }), edge = new T.MeshLambertMaterial({ color: 0x2a2d33 }); return [edge, edge, edge, edge, face, face]; })();
 const postGeo = new T.BoxGeometry(0.55, CFG.wallH, 1.3), postMat = new T.MeshLambertMaterial({ color: 0x34373e, emissive: 0x08080a }), stripGeo = new T.BoxGeometry(0.12, CFG.wallH - 0.6, 1.34), stripMat = new T.MeshBasicMaterial({ color: 0xff2a20 });
 for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
-  const wm0 = wallMeshes.length, id = rooms.length, lay = LAY[id], cx = gx * CFG.gap, cz = gz * CFG.gap, r = { id, gx, gz, cx, cz, hx: lay.hx, hz: lay.hz, lay, plats: [], cleared: false, doors: [], wave: 0, waves: 0, q: [], spawnT: 0, waveT: 0 };
+  const wm0 = wallMeshes.length, id = rooms.length, lay = LAY[id], cx = gx * CFG.gap, cz = gz * CFG.gap, r = { id, gx, gz, cx, cz, hx: lay.hx, hz: lay.hz, lay, plats: [], floorFns: [], cleared: false, doors: [], wave: 0, waves: 0, q: [], spawnT: 0, waveT: 0 };
   // sides: [dx,dz] = direction of neighbour
   for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
     const nx = gx + dx, nz = gz + dz, open = nx >= 0 && nz >= 0 && nx < CFG.grid && nz < CFG.grid;
@@ -230,7 +262,8 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     const hole = new T.Mesh(hatchHoleGeo, hatchHoleMat); hole.position.set(x + nx * 0.02, HATCH.h / 2, z + nz * 0.02); hole.rotation.y = ry; scene.add(hole);
     const frame = new T.Mesh(hatchFrameGeo, hatchFrameMat); frame.position.set(x + nx * 0.03, HATCH.h + 0.12, z + nz * 0.03); frame.rotation.y = ry; scene.add(frame);
     const panel = new T.Mesh(hatchPanelGeo, hatchMat); panel.position.set(x + nx * 0.1, HATCH.h / 2, z + nz * 0.1); panel.rotation.y = ry; scene.add(panel);
-    r.hatches.push({ x, z, nx, nz, panel, openT: 0 });
+    const lamp = new T.Mesh(hatchLampGeo, new T.MeshBasicMaterial({ color: 0xff2010 })); lamp.position.set(x + nx * 0.12, HATCH.h + 0.8, z + nz * 0.12); lamp.visible = false; scene.add(lamp); // lit before a wave comes through this wall
+    r.hatches.push({ x, z, nx, nz, panel, lamp, openT: 0 });
   }
   r.light = { color: new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.light.roomTint), intensity: CFG.light.room, distance: Math.max(56, Math.max(r.hx, r.hz) * 2.4), position: new T.Vector3(cx, 5, cz) }; // lit by the shared ROOM_LIGHTS pool
   rooms.push(r);

@@ -83,4 +83,4 @@ function updateDrone(dt) {
 }
 function onCamera(e) { if (!drone.visible) return false; _v.copy(e.root.position).setY(e.root.position.y + 1).sub(drone.position); const d = _v.length(); return d < CFG.juice.droneRange && _v.dot(droneFwd) / d > Math.cos(CFG.juice.droneFov); }
 
-function updateJuice(dt) { updateSpectacle(dt); updateMove(dt); updateAudience(dt); updateDrone(dt); }
+function updateJuice(dt) { updateDressing(); updateSpectacle(dt); updateMove(dt); updateAudience(dt); updateDrone(dt); }

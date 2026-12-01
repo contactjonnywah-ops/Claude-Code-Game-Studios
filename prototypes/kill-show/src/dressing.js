@@ -1,0 +1,79 @@
+/* PROTOTYPE - NOT FOR PRODUCTION */
+'use strict';
+// ---------- set dressing: the studio audience in stands above the walls, lighting trusses under the high ceiling,
+// and painted floors (the show's logo ring, lane and track lines, the Colosseum's sand, old blood stains) ----------
+const D = CFG.dress, TL0 = new T.TextureLoader(), stands = [];
+const crowdTex = window.AI_CROWD ? TL0.load(window.AI_CROWD) : null;
+if (crowdTex) { crowdTex.colorSpace = T.SRGBColorSpace; crowdTex.wrapS = T.RepeatWrapping; crowdTex.magFilter = T.NearestFilter; }
+const ROWS = [[0, 0.36], [0.36, 0.64], [0.64, 1]]; // the three seat rows in the crowd art, as v ranges (bottom row first)
+
+// canvas textures
+function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return t; }
+const trussTex = canvasTex(64, 16, (g, w, h) => { g.strokeStyle = '#9aa0a8'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2); g.beginPath(); for (let x = 0; x < w; x += 16) { g.moveTo(x, 1); g.lineTo(x + 8, h - 1); g.lineTo(x + 16, 1); } g.stroke(); });
+trussTex.wrapS = T.RepeatWrapping;
+const ringTex = (col) => canvasTex(256, 256, (g, w) => { // the show's logo, painted round the stage
+  const c = w / 2; g.translate(c, c); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 5;
+  g.beginPath(); g.arc(0, 0, 124, 0, 6.283); g.stroke(); g.beginPath(); g.arc(0, 0, 96, 0, 6.283); g.stroke();
+  g.font = 'bold 19px Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const txt = ' KILL SHOW LIVE ★ KILL SHOW LIVE ★'; for (let i = 0; i < txt.length; i++) { g.save(); g.rotate(i / txt.length * 6.283); g.fillText(txt[i], 0, -110); g.restore(); }
+});
+const decal = (r, map, x, z, sx, sz, opacity = 0.85, color = 0xffffff, rot = 0) => {
+  const m = new T.Mesh(new T.PlaneGeometry(sx, sz), new T.MeshLambertMaterial({ map, color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+  m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(r.cx + x, floorIn(r, r.cx + x, r.cz + z) + 0.035, r.cz + z); scene.add(m); return m;
+};
+const sandTex = canvasTex(64, 64, (g) => { for (let y = 0; y < 64; y += 2) for (let x = 0; x < 64; x += 2) { const v = 150 + Math.random() * 50 | 0; g.fillStyle = `rgb(${v + 30},${v},${v - 60})`; g.fillRect(x, y, 2, 2); } }); // raked arena sand
+sandTex.wrapS = sandTex.wrapT = T.RepeatWrapping; sandTex.repeat.set(14, 14);
+const lineTex = canvasTex(8, 64, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 40); }); lineTex.wrapT = T.RepeatWrapping;
+
+function rowGeo(L, len, n) { // a row of n separate quads side by side, so each knot of people can move on its own
+  const P = [], UV = [], I = [];
+  for (let i = 0; i < n; i++) { const x0 = -L / 2 + L * i / n, x1 = -L / 2 + L * (i + 1) / n, b = i * 4;
+    P.push(x0, -len / 2, 0, x1, -len / 2, 0, x1, len / 2, 0, x0, len / 2, 0); UV.push(i / n, 0, (i + 1) / n, 0, (i + 1) / n, 1, i / n, 1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.setIndex(I); return g;
+}
+for (const r of rooms) {
+  const col = new T.Color(r.lay.col), css = '#' + col.clone().lerp(new T.Color(0xffffff), 0.35).getHexString(), W = CFG.wallH;
+  // 1. stands: three tiers of the audience rise back from the top of each wall
+  if (crowdTex) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const L = (nx ? r.hz : r.hx) * 2 + 1, half = nx ? r.hx : r.hz, ry = Math.atan2(-nx, -nz); // ry turns each stand to face the set
+    for (let k = 0; k < 3; k++) {
+      const [v0, v1] = ROWS[k], d0 = half + 0.5 + D.standDepth * k / 3, d1 = half + 0.5 + D.standDepth * (k + 1) / 3, y0 = W + D.standRise * k / 3, y1 = W + D.standRise * (k + 1) / 3;
+      const tex = crowdTex.clone(); tex.needsUpdate = true; tex.repeat.set(L / D.crowdTile, v1 - v0); tex.offset.set(Math.random(), v0);
+      const len = Math.hypot(d1 - d0, y1 - y0), n = Math.max(2, Math.round(L / D.chunk)), m = new T.Mesh(rowGeo(L, len, n), new T.MeshBasicMaterial({ map: tex, color: new T.Color(D.crowdShade, D.crowdShade, D.crowdShade) }));
+      const g = new T.Group(); g.position.set(r.cx + nx * (d0 + d1) / 2, (y0 + y1) / 2, r.cz + nz * (d0 + d1) / 2); g.rotation.y = ry; g.add(m); m.rotation.x = -(Math.PI / 2 - Math.atan2(y1 - y0, d1 - d0)); scene.add(g); // tilted back, away from the set
+      const c = Math.cos(ry), sn = Math.sin(ry), ang = [], ph = []; // each knot's angle round the set (for the Mexican wave) and its own beat
+      for (let i = 0; i < n; i++) { const xc = -L / 2 + L * (i + 0.5) / n; ang.push(Math.atan2(g.position.z - sn * xc - r.cz, g.position.x + c * xc - r.cx)); ph.push(Math.random() * 6.283); }
+      stands.push({ r, m, base: m.geometry.attributes.position.array.slice(), n, ang, ph, row: k });
+    }
+    const led = new T.Mesh(new T.BoxGeometry(nx ? 0.12 : L, 0.12, nx ? L : 0.12), new T.MeshBasicMaterial({ color: col })); // a light strip along the wall top
+    led.position.set(r.cx + nx * (half + 0.45), W + 0.06, r.cz + nz * (half + 0.45)); scene.add(led);
+  }
+  // 2. lighting trusses under the high ceiling, cables down to the lamp rigs, an ON AIR sign over the stage
+  const ty = D.trussY, tm = new T.MeshLambertMaterial({ map: trussTex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, color: 0xc0c4cc });
+  const beam = (x, z, sx, sz) => { const t = tm.clone(); t.map = trussTex.clone(); t.map.needsUpdate = true; t.map.repeat.set(Math.max(sx, sz) / 2, 1);
+    const b = new T.Mesh(new T.BoxGeometry(sx, 0.6, sz), t); b.position.set(r.cx + x, ty, r.cz + z); scene.add(b); };
+  for (const z of [-0.5, 0.5]) beam(0, z * r.hz, r.hx * 2, 0.6);
+  for (const x of [-0.5, 0, 0.5]) beam(x * r.hx, 0, 0.6, r.hz * 2);
+  for (const p of r.cones || []) { const c = new T.Mesh(new T.BoxGeometry(0.05, ty - W, 0.05), new T.MeshBasicMaterial({ color: 0x202020 })); c.position.set(p.x, (ty + W) / 2 - 0.3, p.z); scene.add(c); }
+  for (const s of [-1, 1]) { const sg = new T.Mesh(new T.PlaneGeometry(5, 1.25), new T.MeshBasicMaterial({ map: signTex('ON AIR', '#ff2a2a', '#200'), fog: false })); sg.position.set(r.cx, ty - 1.4, r.cz + r.hz * 0.5 + s * 0.03); if (s > 0) sg.rotation.y = Math.PI; scene.add(sg); } // back to back, readable from both sides
+  // 3. painted floor: logo ring, set-specific markings, old stains
+  decal(r, ringTex(css), 0, 0, 24, 24, 0.75);
+  const name = r.lay.name;
+  if (name === 'THE LONG HALL') for (const x of [-7, 7]) { const t = lineTex.clone(); t.needsUpdate = true; t.repeat.set(1, r.hz / 3); decal(r, t, x, 0, 0.35, r.hz * 2 - 2, 0.55, 0xffe070); }
+  if (name === 'THE RING') for (const k of [22, 25]) for (const [x, z, sx, sz] of [[0, k, 2 * k, 0.3], [0, -k, 2 * k, 0.3], [k, 0, 0.3, 2 * k], [-k, 0, 0.3, 2 * k]]) decal(r, null, x, z, sx, sz, 0.5, 0xffffff);
+  if (name === 'THE COLOSSEUM') { const sand = new T.Mesh(new T.CircleGeometry(35.4, 72), new T.MeshLambertMaterial({ map: sandTex, color: 0x8a7258, polygonOffset: true, polygonOffsetFactor: -1 }));
+    sand.rotation.x = -Math.PI / 2; sand.position.set(r.cx, 0.02, r.cz); scene.add(sand); }
+  if (GORE_T.pool.length) for (let i = 0; i < D.stains; i++) { const s = 2 + Math.random() * 3; decal(r, GORE_T.pool[i % GORE_T.pool.length], (Math.random() * 2 - 1) * r.hx * 0.85, (Math.random() * 2 - 1) * r.hz * 0.85, s, s * (0.6 + Math.random() * 0.6), 0.5, 0x6a3a30, Math.random() * 6.283); }
+}
+let waveT = -99, lastLvl = 0;
+function updateDressing() { // knots of people bounce to their own beat, sway and jump harder as the crowd gets louder; a big cheer sends a Mexican wave round the set
+  if (crowdLvl > 0.9 && lastLvl <= 0.9 && gt - waveT > D.waveGap) waveT = gt; lastLvl = crowdLvl;
+  const wa = (gt - waveT) * D.waveSpeed, waving = wa < 6.6;
+  for (const s of stands) { if (s.r !== active && Math.hypot(s.r.cx - player.pos.x, s.r.cz - player.pos.z) > 90) continue;
+    const pa = s.m.geometry.attributes.position, A = pa.array, B = s.base;
+    for (let i = 0; i < s.n; i++) { const ph = s.ph[i], beat = Math.abs(Math.sin(gt * (3 + s.row) + ph));
+      let up = D.bob * beat + D.jump * crowdLvl * Math.abs(Math.sin(gt * 8 + ph * 2)), side = D.sway * crowdLvl * Math.sin(gt * 4 + ph);
+      if (waving) { let d = ((s.ang[i] - wa + Math.PI) % 6.283 + 6.283) % 6.283 - Math.PI; up += D.wave * Math.exp(-d * d * 18); } // the wave's crest passes each knot in turn
+      for (let v = i * 4; v < i * 4 + 4; v++) { A[v * 3] = B[v * 3] + side; A[v * 3 + 1] = B[v * 3 + 1] + up; } }
+    pa.needsUpdate = true; }
+}

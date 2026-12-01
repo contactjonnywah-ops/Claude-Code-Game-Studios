@@ -37,7 +37,7 @@ function updatePlayer(dt) {
   flashT -= dt; if (flashT <= 0) { flash.visible = false; flashLight.intensity = 0; }
   drawGun(); drawLegs();
   boomLight.intensity *= Math.exp(-dt * 8);
-  dmgEl.style.opacity = Math.max(0, (+dmgEl.style.opacity || 0) - dt * 1.5);
+  dmgEl.style.opacity = Math.max(0, (+dmgEl.style.opacity || 0) - dt * 1.5); healEl.style.opacity = Math.max(0, (+healEl.style.opacity || 0) - dt * 1.8);
   for (const p of pickups.slice()) { p.m.rotation.y += dt * 3; p.m.position.y = (p.m.userData.fy || 0) + 0.5 + Math.sin(performance.now() / 300) * 0.1; if (p.m.position.distanceTo(_v.set(player.pos.x, player.pos.y + 0.5, player.pos.z)) < 1.2) takePickup(p); }
 }
 // sprites are unlit, so light them by hand: the set's colour, the player's muzzle flash, a white flash when hit

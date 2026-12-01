@@ -1,7 +1,7 @@
 /* PROTOTYPE - NOT FOR PRODUCTION */
 'use strict';
 // ---------- HUD / messaging ----------
-const $ = (id) => document.getElementById(id), puEl = $('pu'), tallyEl = $('tally'), tallyCard = $('tallyCard'), dmgEl = $('dmg'), msgEl = $('msg'), popsEl = $('pops'), ov = $('ov');
+const $ = (id) => document.getElementById(id), puEl = $('pu'), tallyEl = $('tally'), tallyCard = $('tallyCard'), dmgEl = $('dmg'), healEl = $('heal'), msgEl = $('msg'), popsEl = $('pops'), ov = $('ov');
 let msgT = 0;
 function announce(t) { msgEl.textContent = t; msgT = 2.2; msgEl.classList.remove('hit'); void msgEl.offsetWidth; msgEl.classList.add('hit'); } // re-triggers the slam-in
 function pop(t, color = '#f2e6d8') { const d = document.createElement('div'), m = /^(.*?)( \+\d.*)?$/.exec(t); d.textContent = m[1]; if (m[2]) { const b = document.createElement('b'); b.textContent = m[2].trim(); d.append(b); } d.style.color = color; popsEl.prepend(d); setTimeout(() => d.remove(), 1600); while (popsEl.children.length > 5) popsEl.lastChild.remove(); }
@@ -101,7 +101,7 @@ function dropPrize(force) {
 function claimPrize(P) {
   if (STATS) STATS.prizes++;
   if (P.id === 'pw') { const w = CFG.weapons[P.wi]; player.ammo[P.wi] += w.give; setWeapon(P.wi); pop(w.name + '!', hexCss(w.color)); announce(w.name + '!'); sfx.roar2(); sfx.pick(); if (LINES[w.power]) sayOne(w.power, true); crowdHype(0.8); return; }
-  if (P.id === 'health') player.hp = Math.min(CFG.player.hp, player.hp + 60);
+  if (P.id === 'health') { player.hp = Math.min(CFG.player.hp, player.hp + 60); healEl.style.opacity = 1; }
   else if (P.id === 'ammo') CFG.weapons.forEach((w, i) => { if (w.pickN && owned.has(i)) player.ammo[i] += w.pickN * 2; });
   else if (P.id === 'rampage') { if (!(PU.rampage > 0)) rampPrev = player.w; PU.rampage = CFG.rampage.time; player.ammo[0] = Infinity; gun.userData.set = false; setWeapon(0); }
   else PU[P.id] = CFG.prizes.time;

@@ -45,3 +45,7 @@ assets/legs.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompt written for this project; white keyed, the five standing/walk frames flipped vertically into the looking-down view, fitted to the 320x180 viewmodel canvas, 48 colours
   contents: the player's first-person legs and boots - stand, a 4-frame walk cycle, and the slide pose - as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
+assets/crowd.js:
+  source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompt written for this project; scaled to 768x432, right edge crossfaded into the left so it tiles, JPEG
+  contents: the studio audience - three tiers of cheering spectators - as a JPEG data URI, shown in the stands above every set wall
+  license: generated for this project under the user's ElevenLabs account terms

@@ -22,6 +22,7 @@ canvas{display:block;image-rendering:pixelated}
 #cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px #000}
 #cross:before{left:8px;top:0;width:2px;height:18px}#cross:after{top:8px;left:0;height:2px;width:18px}
 #rampTint{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(255,0,20,.38) 30%,rgba(170,0,10,.75));mix-blend-mode:multiply;opacity:0;transition:opacity .25s;z-index:4}
+#heal{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(40,255,80,.75));opacity:0;z-index:5}
 #dmg{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 40%,rgba(200,0,0,.85));opacity:0;z-index:5}
 #msg{position:fixed;left:0;right:0;top:16%;text-align:center;font-family:'Press Start 2P',monospace;font-size:28px;color:var(--amber);text-shadow:4px 4px 0 #400;pointer-events:none;z-index:11;padding:0 16px}
 #bossbar{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(60vw,560px);height:26px;border:3px solid #000;box-shadow:0 0 0 3px #4a4e56;background:#1c1512;z-index:9;pointer-events:none}
@@ -148,7 +149,7 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 </style>
 </head>
 <body>
-<div id="dmg"></div><div id="rampTint"></div>
+<div id="dmg"></div><div id="heal"></div><div id="rampTint"></div>
 <canvas id="gunc" width="320" height="180" aria-hidden="true"></canvas>
 <div id="cross" aria-hidden="true"></div>
 <div id="msg" role="status" aria-live="polite"></div>
@@ -184,9 +185,9 @@ kbd{font-family:inherit;background:#2c221d;border:1px solid var(--edge);padding:
 <script>
 // Loader: every asset file loads in parallel and fills the bar by its size; the game script (kept inert below as
 // text/plain) runs once all of them are in. Plain <script> tags work from file://, which fetch would not.
-(() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/props.js', 325],['assets/legs.js', 190],['assets/frames.js', 925],['assets/gore.js', 74],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
+(() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/props.js', 325],['assets/legs.js', 190],['assets/frames.js', 925],['assets/gore.js', 74],['assets/crowd.js', 79],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
   const bar = document.getElementById('lbar'), txt = document.getElementById('ltxt');
-  const SRC = ["config", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "viewmodel", "update", "show", "juice", "body", "vote", "spectacle", "audio", "input", "main"]; // the game, one file per system (see src/MAP.md), run in this order
+  const SRC = ["config", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "dressing", "viewmodel", "update", "show", "juice", "body", "vote", "spectacle", "audio", "input", "main"]; // the game, one file per system (see src/MAP.md), run in this order
   const start = (i = 0) => { if (i === SRC.length) { document.getElementById('load').remove(); return; } const g = document.createElement('script'); g.src = 'src/' + SRC[i] + '.js'; g.onload = () => start(i + 1); g.onerror = () => { txt.textContent = 'FAILED TO LOAD src/' + SRC[i] + '.js'; }; document.body.appendChild(g); };
   for (const [src, kb] of F) { const el = document.createElement('script'); el.src = src; el.async = false;
     el.onload = el.onerror = () => { done += kb; const pc = Math.round(done / total * 100); bar.style.width = pc + '%'; txt.textContent = 'LOADING ' + pc + '%'; if (!--left) setTimeout(start, 30); };

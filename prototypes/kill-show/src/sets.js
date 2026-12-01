@@ -201,6 +201,11 @@ function startWave(r) {
   if (clearedN === CFG.grid * CFG.grid - 1 && r.wave === r.waves) r.q.splice(3, 0, 'boss');
   if ((clearedN + 1) % 3 === 0 && clearedN < rooms.length - 1 && r.wave === r.waves) r.q.splice(2, 0, 'champ');
   if (r.twist && r.wave === Math.min(2, r.waves)) startTwist(r);
+  const sides = [[0, 1], [0, -1], [1, 0], [-1, 0]].sort(() => Math.random() - 0.5).slice(0, clearedN >= CFG.burst.twoSidesFrom ? 2 : 1); // this wave comes through 1 or 2 walls
+  r.waveSides = sides.map(([a, b]) => a + ',' + b); r.spawnT = CFG.burst.warn; r.burstN = 0; sfx.siren();
+  for (const h of r.hatches) h.lamp.visible = r.waveSides.includes(h.nx + ',' + h.nz);
+  for (const [nx, nz] of sides) { const dx = r.cx - nx * r.hx - player.pos.x, dz = r.cz - nz * r.hz - player.pos.z, L = Math.hypot(dx, dz) || 1, fw = (-dx * Math.sin(player.yaw) - dz * Math.cos(player.yaw)) / L, rt = (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / L;
+    hitDir.t = Math.max(hitDir.t, fw * 0.6); hitDir.b = Math.max(hitDir.b, -fw * 0.6); hitDir.r = Math.max(hitDir.r, rt * 0.6); hitDir.l = Math.max(hitDir.l, -rt * 0.6); } // the screen edge glows toward the incoming side
   announce(`WAVE ${r.wave}/${r.waves}`); say(r.wave === r.waves ? 'Final wave!' : 'Wave ' + r.wave + '!', true);
 }
 function spawnFromQueue(r) {
@@ -211,10 +216,11 @@ function spawnFromQueue(r) {
   }
   // fair spawns: skip hatches close to the player or behind them; if none qualify, use the farthest one
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), SS = CFG.spawnSafe;
-  const fair = r.hatches.filter((h) => { const dx = h.x - player.pos.x, dz = h.z - player.pos.z, d = Math.hypot(dx, dz); return d >= SS.dist && (dx * fx + dz * fz) / d > -SS.behind; });
-  const h = fair.length ? fair[Math.random() * fair.length | 0] : r.hatches.reduce((a, b) => (Math.hypot(b.x - player.pos.x, b.z - player.pos.z) > Math.hypot(a.x - player.pos.x, a.z - player.pos.z) ? b : a));
+  const side = r.hatches.filter((h) => !r.waveSides || r.waveSides.includes(h.nx + ',' + h.nz));
+  const fair = side.filter((h) => { const dx = h.x - player.pos.x, dz = h.z - player.pos.z, d = Math.hypot(dx, dz); return d >= SS.dist && (dx * fx + dz * fz) / d > -SS.behind; });
+  const h = fair.length ? fair[Math.random() * fair.length | 0] : side.reduce((a, b) => (Math.hypot(b.x - player.pos.x, b.z - player.pos.z) > Math.hypot(a.x - player.pos.x, a.z - player.pos.z) ? b : a));
   if (h.openT <= 0) { sfx.hatch(); if (Math.random() < 0.5) sfx.growl(); } h.openT = 1.4;
-  const e = spawnEnemy(type, h.x + h.nx * 0.5, h.z + h.nz * 0.5); e.wait = 0.4;
+  const e = spawnEnemy(type, h.x + h.nx * 0.5, h.z + h.nz * 0.5); e.wait = CFG.burst.hold; // waits at the hatch a beat before it comes for you
   _v.set(h.x + h.nx * 0.3, 1.2, h.z + h.nz * 0.3); sparks(_v, 6, 0xff2a55);
 }
 function updateRooms(dt) {
@@ -222,17 +228,17 @@ function updateRooms(dt) {
     for (const r of rooms) if (!r.cleared && Math.abs(player.pos.x - r.cx) < r.hx - 2 && Math.abs(player.pos.z - r.cz) < r.hz - 2) { startRoom(r); break; }
   } else {
     const r = active;
-    if (r.q.length) { r.spawnT -= dt; if (r.spawnT <= 0 && (r.q[0] === 'boss' || alive().length < CFG.aliveCap + clearedN)) { spawnFromQueue(r); r.spawnT = CFG.spawnGap; } } // the rest wait until the floor thins
+    if (r.q.length) { r.spawnT -= dt; if (r.spawnT <= 0 && (r.q[0] === 'boss' || alive().length < CFG.aliveCap + (clearedN >> 1))) { spawnFromQueue(r); const B = CFG.burst; r.spawnT = ++r.burstN % B.n ? B.gap : B.lull; } } // they come in bursts with a lull between; the rest wait until the floor thins
     else if (!enemies.length) {
       if (r.wave < r.waves) { r.waveT -= dt; if (r.waveT <= 0) { startWave(r); r.waveT = 1.6; } }
       else {
-        r.cleared = true; active = null; clearedN++; killCam(); modEnd(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else pendingVote = r; // the door waits for the audience vote sfx.door(); sfx.cheer(); sfx.applause(); // set cleared: the crowd goes wild
+        r.cleared = true; active = null; for (const h of r.hatches) h.lamp.visible = false; clearedN++; killCam(); modEnd(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else pendingVote = r; sfx.door(); sfx.cheer(); sfx.applause(); // the door waits for the audience vote; set cleared: the crowd goes wild
         dropPickup(r.cx - 1.5, r.cz); dropPickup(r.cx + 1.5, r.cz);
         announce('SET CLEARED!'); sayOne('round', true); crowdHype(1); setTimeout(queueTally, 1500);
       }
     }
   }
-  for (const r of rooms) for (const h of r.hatches) { h.openT -= dt; h.panel.position.y += ((h.openT > 0 ? -1.7 : HATCH.h / 2) - h.panel.position.y) * Math.min(1, dt * 12); }
+  for (const r of rooms) for (const h of r.hatches) { h.openT -= dt; if (h.lamp.visible) h.lamp.material.color.setHex(Math.sin(gt * 12) > 0 ? 0xff2010 : 0x601008); h.panel.position.y += ((h.openT > 0 ? -1.7 : HATCH.h / 2) - h.panel.position.y) * Math.min(1, dt * 12); }
   for (const r of rooms) for (const d of r.doors) { const ty = d.open ? -CFG.wallH : CFG.wallH / 2; d.mesh.position.y += (ty - d.mesh.position.y) * Math.min(1, dt * 6); }
 }
 function colliders() { const c = walls.slice(); for (const r of rooms) for (const d of r.doors) if (!d.open) c.push(d.box); return c; }
