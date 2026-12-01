@@ -21,7 +21,7 @@ function tryGlory() { // melee finisher on the nearest staggered enemy in front 
   if (!best) return false;
   slowEnd = performance.now() + CFG.aggro.slowMs; fovPunch = 1; shake = Math.max(shake, 0.6); sfx.punch(); sfx.splat(); sfx.roar2(); crowdHype(1);
   const dir = new T.Vector3(best.root.position.x - player.pos.x, 0.3, best.root.position.z - player.pos.z).normalize(); player.pos.addScaledVector(_v.set(dir.x, 0, dir.z), Math.max(0, bd - 1.4)); // lunge in
-  killEnemy(best, dir, 12, 'boom'); addScore(300, 'GLORY KILL!'); audience = Math.min(100, audience + CFG.audience.glory); announce('GLORY KILL!'); healP(CFG.aggro.gloryHeal, 'GLORY');
+  styleGlory = true; killEnemy(best, dir, 12, 'boom'); addScore(300, 'GLORY KILL!'); audience = Math.min(100, audience + CFG.audience.glory); announce('GLORY KILL!'); healP(CFG.aggro.gloryHeal, 'GLORY');
   const w = CFG.weapons[player.w]; if (w.pickN && player.ammo[player.w] !== Infinity) player.ammo[player.w] += w.pickN * CFG.aggro.gloryAmmo;
   return true;
 }

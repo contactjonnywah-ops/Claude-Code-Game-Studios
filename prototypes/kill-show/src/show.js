@@ -6,9 +6,10 @@ let msgT = 0;
 function announce(t) { msgEl.textContent = t; msgT = 2.2; msgEl.classList.remove('hit'); void msgEl.offsetWidth; msgEl.classList.add('hit'); } // re-triggers the slam-in
 function pop(t, color = '#f2e6d8') { const d = document.createElement('div'), m = /^(.*?)( \+\d.*)?$/.exec(t); d.textContent = m[1]; if (m[2]) { const b = document.createElement('b'); b.textContent = m[2].trim(); d.append(b); } d.style.color = color; popsEl.prepend(d); setTimeout(() => d.remove(), 1600); while (popsEl.children.length > 5) popsEl.lastChild.remove(); }
 const HYPE = ['THE CROWD GOES WILD!', 'RATINGS SPIKE!', 'MEAT PARADE!', 'SPONSORS LOVE IT!'];
+// the style rank (juice.js) multiplies every kill's score
 function addScore(base, label) {
   combo = comboT > 0 ? Math.min(8, combo + 1) : 1; comboT = CFG.comboWindow;
-  const pts = Math.round(base * combo * (active && active.hot ? CFG.audience.hotMul : 1)); score += pts; RUNSTAT.combo = Math.max(RUNSTAT.combo, combo); comboBump = 1; pop(`${label} +${pts}${combo > 1 ? ' x' + combo : ''}`, combo > 3 ? '#ffb000' : '#f2e6d8');
+  const pts = Math.round(base * combo * styleMul() * (active && active.hot ? CFG.audience.hotMul : 1)); score += pts; RUNSTAT.combo = Math.max(RUNSTAT.combo, combo); comboBump = 1; pop(`${label} +${pts}${combo > 1 ? ' x' + combo : ''}`, combo > 3 ? '#ffb000' : '#f2e6d8');
   if (combo === 5) announce(HYPE[Math.random() * HYPE.length | 0]);
 }
 const hud = { hp: $('hHp'), w: $('hWep'), a: $('hAmmo'), s: $('hScore'), r: $('hRoom') }, last = {};
@@ -50,7 +51,7 @@ function endGame(win) {
   const R = RUNSTAT, mins = Math.floor((gt - R.t0) / 60), secs = String(Math.floor((gt - R.t0) % 60)).padStart(2, '0'), cell = (l, v) => `<div><b>${v}</b>${l}</div>`;
   if (win) sayOne('round', true);
   ov.innerHTML = `<h1>${win ? 'SHOW\'S OVER — YOU WIN' : 'CANCELLED'}</h1><p>${win ? 'Nine sets. Zero survivors. The network renews you.' : 'You were gibbed on live TV.'}</p><p>FINAL RATINGS: <b>${score.toLocaleString()}</b> · SETS: ${clearedN}/9</p>`
-    + `<div class="sum">${cell('KILLS', R.kills)}${cell('GIBS', R.gibs)}${cell('HEADS', R.decaps)}${cell('LIMBS', R.limbs)}${cell('BEST COMBO', 'x' + R.combo)}${cell('BEST SPREE', R.spree)}${cell('AIR TIME', mins + ':' + secs)}</div>`
+    + `<div class="sum">${cell('KILLS', R.kills)}${cell('GIBS', R.gibs)}${cell('HEADS', R.decaps)}${cell('LIMBS', R.limbs)}${cell('BEST COMBO', 'x' + R.combo)}${cell('BEST SPREE', R.spree)}${cell('TOP STYLE', RANKS[R.rank || 0][0])}${cell('AIR TIME', mins + ':' + secs)}</div>`
     + (qualifies ? `<div class="hs"><b>${rank === 0 ? 'NEW TOP RATING!' : 'YOU MADE THE TOP 10 — #' + (rank + 1)}</b><br><label for="ini">INITIALS</label> <input id="ini" maxlength="3" value="${esc(last)}" autocomplete="off"> <button id="save" class="sec">SAVE</button></div>` : '')
     + `<div class="hs" id="hsOver">${scoreList(list, 10, -1)}</div><button id="go">ONE MORE SHOW?</button>`;
   ov.style.display = 'flex'; $('go').onclick = () => location.reload();
@@ -123,10 +124,10 @@ function updatePrizes(dt) {
   if (puEl.innerHTML !== txt) puEl.innerHTML = txt;
 }
 // Every kill feeds sprees (kills without a long pause) and multi-kills (several within a second).
-const RUNSTAT = { kills: 0, decaps: 0, gibs: 0, limbs: 0, combo: 0, spree: 0, t0: 0 };
+const RUNSTAT = { kills: 0, decaps: 0, gibs: 0, limbs: 0, combo: 0, spree: 0, rank: 0, t0: 0 };
 let gibTimes = [], gibSaid = -99, callSaid = -99;
 function onKill(how, e) {
-  spectacleKill(); const J = CFG.juice; if (how === 'head') hitStop(J.stopHead); else if (how === 'boom') hitStop(J.stopGib); audienceKill(how, e);
+  styleKill(how, e); spectacleKill(); const J = CFG.juice; if (how === 'head') hitStop(J.stopHead); else if (how === 'boom') hitStop(J.stopGib); audienceKill(how, e);
   if (how === 'head' || how === 'boom') sfx.ooh(); // decapitations and gibbings draw a gasp
   RUNSTAT.kills++; if (how === 'head') RUNSTAT.decaps++; healP(CFG.aggro.heal[how] || CFG.aggro.heal.body); crowdHype(how === 'boom' || how === 'head' ? 0.35 : 0.15);
   if (how === 'boom') { RUNSTAT.gibs++; gibTimes = gibTimes.filter((t) => gt - t < CFG.vo.gibWindow); gibTimes.push(gt);

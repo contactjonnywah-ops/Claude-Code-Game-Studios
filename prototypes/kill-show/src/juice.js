@@ -7,7 +7,7 @@ function tryDash() {
   if (state !== 'play' || player.dead || dashCd > 0) return; const M = CFG.move;
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.y - tch.y, s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.x + tch.x;
   dashV.set(s, 0, -f); if (dashV.lengthSq() < 0.01) dashV.set(0, 0, -1); dashV.normalize().applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(M.dashSpeed);
-  dashT = M.dashTime; dashCd = M.dashCd; iframeT = M.dashIframes; fovPunch = Math.max(fovPunch, -0.6); sfx.whoosh(); shake = Math.max(shake, 0.05);
+  dashT = M.dashTime; dashCd = M.dashCd; dashAt = gt; iframeT = M.dashIframes; fovPunch = Math.max(fovPunch, -0.6); sfx.whoosh(); shake = Math.max(shake, 0.05);
 }
 const comboSpeed = () => 1 + Math.min(combo, 8) * CFG.move.comboSpeed; // the hotter the streak, the faster you move
 // Jump pads: a glowing plate at the foot of each tall ledge throws you up onto it.
@@ -48,7 +48,7 @@ function audienceKill(how, e) {
   const A = CFG.audience; let g = A.kill + (how === 'head' ? A.head : how === 'boom' ? A.gib : 0) + (how === 'glory' ? A.glory : 0);
   lastGuns.push(player.w); if (lastGuns.length > 4) lastGuns.shift();
   if (lastGuns.length === 4 && lastGuns.every((w) => w === player.w)) { g *= A.samePenalty; if (Math.random() < 0.15) pop('THE AUDIENCE IS BORED', '#a0a0a0'); }
-  if (frenzyOn) g *= 1.5;
+  if (frenzyOn) g *= 1.5; g *= styleMul();
   if (e && onCamera(e)) { g *= 2; pop('ON CAMERA!', '#ff4040'); crowdHype(0.4); }
   audience = Math.min(100, audience + g);
 }
@@ -83,4 +83,41 @@ function updateDrone(dt) {
 }
 function onCamera(e) { if (!drone.visible) return false; _v.copy(e.root.position).setY(e.root.position.y + 1).sub(drone.position); const d = _v.length(); return d < CFG.juice.droneRange && _v.dot(droneFwd) / d > Math.cos(CFG.juice.droneFov); }
 
-function updateJuice(dt) { updateDressing(); updateSpectacle(dt); updateMove(dt); updateAudience(dt); updateDrone(dt); }
+// ---------- style rank: every kill is scored for how you made it ----------
+// Air, slide and dash kills, long shots, point-blank, heads, gibs, glory kills and switching guns all earn style; the same
+// trick twice in a row earns less. Style drains, faster at high rank, and getting hit knocks it down. The rank multiplies score.
+const RANKS = [['D', 'DULL', '#8a8a8a'], ['C', 'CUTE', '#6ad0ff'], ['B', 'BLOODY', '#ff5050'], ['A', 'AWESOME', '#ffb000'], ['S', 'SAVAGE', '#ff40ff'], ['SS', 'SADISTIC', '#ff2020'], ['SSS', 'SICK SICK SICK', '#ffffff']];
+let styleP = 0, styleRank = 0, dashAt = -9, lastKillW = -1, styleGlory = false; const styleRecent = [];
+const styleEl = document.createElement('div'); styleEl.id = 'style'; styleEl.setAttribute('aria-hidden', 'true');
+styleEl.style.cssText = 'position:fixed;right:22px;top:34%;text-align:right;font:900 64px Impact,sans-serif;text-shadow:0 4px 0 #000;pointer-events:none;z-index:9;transition:transform .12s';
+styleEl.innerHTML = '<div id="styleL"></div><div id="styleW" style="font-size:18px;letter-spacing:3px"></div><div style="width:160px;height:6px;background:#0008;margin:6px 0 0 auto"><i id="styleB" style="display:block;height:100%;width:0"></i></div>';
+document.body.appendChild(styleEl);
+const styleMul = () => CFG.style.mul[styleRank];
+function styleKill(how, e) {
+  const S = CFG.style, tags = [], p = e ? e.root.position : player.pos, d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+  if (player.pos.y - floorAt(player.pos.x, player.pos.z) > S.airH) tags.push('air');
+  if (slideT > 0) tags.push('slide'); if (gt - dashAt < S.dashWin) tags.push('dash');
+  if (d > S.longR) tags.push('long'); else if (d < S.closeR && player.w !== 0 && !styleGlory) tags.push('close');
+  if (styleGlory) tags.push('glory'); else if (how === 'head') tags.push('head'); else if (how === 'boom') tags.push('gib'); else if (how === 'burn') tags.push('burn');
+  if (lastKillW >= 0 && player.w !== lastKillW) tags.push('swap'); lastKillW = player.w; styleGlory = false;
+  let g = S.kill; for (const t of tags) g += S.tag[t] * S.repeat ** styleRecent.filter((x) => x === t).length;
+  styleRecent.push(...tags); while (styleRecent.length > S.memory) styleRecent.shift();
+  if (tags.length) pop(tags.map((t) => S.name[t]).join(' + '), RANKS[styleRank][2]);
+  addStyle(g);
+}
+function addStyle(g) {
+  styleP = Math.max(0, styleP + g); let r = 0; CFG.style.at.forEach((v, i) => { if (styleP >= v) r = i; });
+  if (r > styleRank) { announce(RANKS[r][1] + '!'); sfx.cheer(); crowdHype(0.5); styleEl.style.transform = 'scale(1.35)'; setTimeout(() => (styleEl.style.transform = ''), 140); RUNSTAT.rank = Math.max(RUNSTAT.rank || 0, r); }
+  styleRank = r;
+}
+function styleHurt(d) { addStyle(-d * CFG.style.hurt); }
+function updateStyle(dt) {
+  const S = CFG.style, live = state === 'play' && !!active && !bonus;
+  if (live) addStyle(-(S.decay + styleRank * S.decayPerRank) * dt);
+  styleEl.style.visibility = live && styleP > 0.5 ? 'visible' : 'hidden'; if (!live) return;
+  const [L, W, c] = RANKS[styleRank], lo = S.at[styleRank], hi = S.at[styleRank + 1] || lo + 200;
+  $('styleL').textContent = L; $('styleL').style.color = c; $('styleW').textContent = W; $('styleW').style.color = c;
+  $('styleB').style.width = Math.min(100, (styleP - lo) / (hi - lo) * 100).toFixed(0) + '%'; $('styleB').style.background = c;
+}
+
+function updateJuice(dt) { updateStyle(dt); updateDressing(); updateSpectacle(dt); updateMove(dt); updateAudience(dt); updateDrone(dt); }

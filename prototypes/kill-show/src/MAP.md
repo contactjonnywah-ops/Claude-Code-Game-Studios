@@ -18,7 +18,7 @@ time, names defined in files above it. Calls inside functions can reach any file
 | 8 | `viewmodel.js` | first-person gun art and animation (recoil, smoke, microwave turn), molotov fire | `VMCFG`, `drawAnimatedGun`, `vmFired`, `updateFires` |
 | 9 | `update.js` | player damage and movement, enemy AI and animation, enemy projectiles | `hurt`, `updatePlayer`, `updateEnemies`, `updateProjectiles` |
 | 10 | `show.js` | HUD text, pop-ups, high scores, game over, prizes and power-ups, Rampage, kill callouts, announcer lines, set tally, bonus round | `pop`, `announce`, `endGame`, `PRIZES`, `claimPrize`, `onKill`, `LINES`, `VO_KEY`, `say`, `startBonus` |
-| 10b | `juice.js` | dash, jump pads, combo speed, hit-stop, kill-cam, audience meter, camera drone | `tryDash`, `jumpPads`, `hitStop`, `killCam`, `audience`, `audienceVerdict`, `drone` |
+| 10b | `juice.js` | dash, jump pads, combo speed, hit-stop, kill-cam, audience meter, camera drone, style rank | `tryDash`, `jumpPads`, `hitStop`, `killCam`, `audience`, `audienceVerdict`, `drone`, `styleKill`, `RANKS` |
 | 10b2 | `body.js` | the player's visible legs (looking down, walk cycle) and the slide | `trySlide`, `updateSlide`, `drawLegs`, `eyeHeight` |
 | 10c | `vote.js` | audience vote between sets (arena, enemies, trap, bonus feature), route re-planning, trap swapping, bonus features (exploding, gore, low gravity, blackout) | `startVote`, `applyVote`, `swapHazard`, `MOD`, `modStart`, `updateMods` |
 | 10d | `spectacle.js` | crowd throws (gifts, bottles), champion mini-bosses, mid-set twists (sudden death, lights out) | `crowdTurn`, `spawnChampion`, `planTwist`, `startTwist` |

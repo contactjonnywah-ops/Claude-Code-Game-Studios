@@ -33,6 +33,10 @@ const CFG = {
   input: { deadzone: 0.15, padLook: 2.6, touchLook: 0.005 }, // stick dead zone, stick turn speed (rad/s), touch drag (rad/px)
   musicVol: 0.45, // music level relative to the master volume
   vox: 0.075, room: 44, gap: 120, wallH: 6, ceilH: 14, doorW: 6, grid: 3,
+  style: { // style rank: kills earn style for how they were made; style drains over time and when you are hit; the rank multiplies score and audience gain
+    at: [0, 40, 100, 180, 280, 400, 550], mul: [1, 1.1, 1.25, 1.5, 2, 2.5, 3], kill: 12, decay: 6, decayPerRank: 2.5, hurt: 3, repeat: 0.5, memory: 8, // rank thresholds, multipliers, base per kill, drain per s (+ per rank), loss per hp of damage, repeat falloff over the last memory tags
+    tag: { air: 30, slide: 25, dash: 18, long: 15, close: 10, head: 15, gib: 12, glory: 35, burn: 8, swap: 10 }, airH: 0.4, dashWin: 0.6, longR: 22, closeR: 2.5,
+    name: { air: 'AIR KILL', slide: 'SLIDE KILL', dash: 'DASH KILL', long: 'LONG SHOT', close: 'POINT BLANK', head: 'HEADSHOT', gib: 'GIBBED', glory: 'GLORY', burn: 'TORCHED', swap: 'GUN SWAP' } },
   dress: { standDepth: 4, standRise: 7.5, crowdTile: 14, crowdShade: 0.8, trussY: 10.5, bob: 0.06, jump: 0.35, sway: 0.12, chunk: 2.4, wave: 0.9, waveSpeed: 2.6, waveGap: 8, stains: 7 }, // audience stands above the walls (m back, m up, m per crowd-art repeat, brightness), truss height; the crowd: idle bob, hype jump and sway (m), width of each knot of people that moves together (m), Mexican wave height (m), speed (rad/s) and min gap (s); old stains per set
   player: { step: 0.55, speed: 9.5, accel: 70, hp: 100, radius: 0.4, eye: 1.6 },
   weapons: [
