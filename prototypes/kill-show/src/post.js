@@ -16,6 +16,9 @@ const addMat = mat('uniform sampler2D glow; uniform float k; varying vec2 vUv; v
 const _sz = new T.Vector2(), _zero = new T.Vector2();
 function pass(m, target) { postQuad.material = m; renderer.setRenderTarget(target); renderer.render(postScene, postCam); }
 function renderFrame() {
+  const intro = introPose(); renderFrame2(); if (intro) introRestore();
+}
+function renderFrame2() {
   renderer.render(scene, camera); if (!BL.on) return;
   renderer.getDrawingBufferSize(_sz); const w = Math.max(1, _sz.x), h = Math.max(1, _sz.y), qw = Math.max(1, w >> 2), qh = Math.max(1, h >> 2);
   if (!fbTex || fbTex.image.width !== w || fbTex.image.height !== h) { if (fbTex) fbTex.dispose(); fbTex = new T.FramebufferTexture(w, h); rtA.setSize(qw, qh); rtB.setSize(qw, qh); }

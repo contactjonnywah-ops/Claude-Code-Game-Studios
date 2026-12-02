@@ -83,7 +83,7 @@ const giftGeo = new T.BoxGeometry(0.8, 0.8, 0.8), ribA = new T.BoxGeometry(0.84,
 const beamGeo = new T.CylinderGeometry(0.6, 0.6, CFG.wallH, 12, 1, true);
 function dropPower() { // one of the four power guns, falling like a prize
   const list = CFG.weapons.map((w, i) => [w, i]).filter(([w]) => w.power), [w, wi] = list[Math.random() * list.length | 0];
-  dropPrize({ id: 'pw', wi, name: w.name, color: w.color, tex: PROPT.pw[w.power] }); pop('POWER WEAPON INCOMING!', '#ffd040'); sfx.roar2();
+  dropPrize({ id: 'pw', wi, name: w.name, color: w.color, tex: PROPT.pw[w.power] || (w.power === 'chick' ? chickTex[0] : undefined) }); pop('POWER WEAPON INCOMING!', '#ffd040'); sfx.roar2();
 }
 function dropPrize(force) {
   const r = STATS && STATS.room; if (!r) return;
@@ -151,6 +151,7 @@ const GUN_VO = { 2: 'Boomstick!', 3: "Molotovs! Light 'em up!", 4: "The Nailer! 
 const LINES = {
   rampage: ['Rampage!', "It's a massacre!", "He's gone (bleep)ing crazy!"],
   flame: ["It's about to get toasty!", 'Anyone for some smores?', "It's barbecue season!"],
+  chick: ['Boom time, mother cluckers!', 'I feel like chicken tonight!', 'Spicy chicken wings!'],
   micro: ['Who ordered their gibs well done?', "That's what I call fast food!", "He's gone nuclear!"],
   mini: ["Holy (bleep)! He's got a mini-gun!", 'Hasta la vista, baby!'],
   round: ['Big money!', 'Cash money!', 'Big kills! Bigger prizes!', 'Winner winner chicken dinner!'],
@@ -165,6 +166,7 @@ const VO_KEY = { 'big money!': 'cleared', 'homicide!': 'st1', "he's heating up!"
   'sudden death!': 'sx_sudden', "it's mano a mano!": 'sx_sudden2', "we're going dark...": 'sx_lights', "let's hear it for our champion!": 'sx_champ',
   'the crowd loves this guy!': 'love1', 'would you listen to that crowd, folks!': 'love2', 'and the crowd goes wild!': 'love3',
   "oh no, the crowd aren't happy with that one.": 'hate1', 'what a snooze-fest!': 'hate2', 'borrrring! borrrring!': 'hate3', 'sudden death! clear the set before the clock runs out!': 'sx_sudden', 'lights out...': 'sx_lights', 'ladies and gentlemen... here comes the champion!': 'sx_champ', 'the crowd loves you!': 'sx_love', 'uh oh... the crowd is turning on you!': 'sx_hate', "it's time to vote! audience, you decide what happens next!": 'vote_start', 'the audience has spoken!': 'vote_end', "it's a massacre!": 'rampage2', "he's gone (bleep)ing crazy!": 'rampage3', "it's about to get toasty!": 'flame1', 'anyone for some smores?': 'flame2', "it's barbecue season!": 'flame3',
+  'boom time, mother cluckers!': 'chick1', 'i feel like chicken tonight!': 'chick2', 'spicy chicken wings!': 'chick3',
   'who ordered their gibs well done?': 'micro1', "that's what i call fast food!": 'micro2', "he's gone nuclear!": 'micro3', "holy (bleep)! he's got a mini-gun!": 'mini1', 'hasta la vista, baby!': 'mini2',
   'cash money!': 'round1', 'big kills! bigger prizes!': 'round2', 'winner winner chicken dinner!': 'round3', 'clean up on aisle everywhere!': 'gib1', "that's disgusting!": 'gib2',
   "i think i'm gonna be sick!": 'gib3', "he's gone postal!": 'gib4', "who's your daddy?!": 'call1', 'boom-shack-alacka!': 'call2', "i'd buy that for a dollar!": 'call3', 'boomstick!': 'gun_sg', "molotovs! light 'em up!": 'gun_mol', "the nailer! nail 'em to the wall!": 'gun_nail', 'meat rocket!': 'gun_rl', 'rampage!': 'rampage', 'fight!': 'fight', 'final set. meet the mascot!': 'final', 'welcome to buzzsaw alley. fight!': 'hz_saw', 'welcome to the barbecue. fight!': 'hz_flame',

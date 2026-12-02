@@ -11,7 +11,7 @@ function spawnEnemy(type, x, z) {
   template(type).forEach((tp, k) => { const p = makePart(tp, sps[k]); p.body = e; parts[p.name] = p; e.list.push(p); root.add(p.pivot); });
   attachSkeleton(parts.torso, skeletonSprite(type));
   if (def.shield) attachShield(e);
-  scene.add(root); enemies.push(e); return e;
+  addGlow(e); scene.add(root); enemies.push(e); return e;
 }
 function detach(e, part, dir, force) {
   part.attached = false; e.list.splice(e.list.indexOf(part), 1);
@@ -28,6 +28,7 @@ function detach(e, part, dir, force) {
   if (chunks.length > 160) { const old = chunks.shift(); scene.remove(old.part.pivot); old.part.im.dispose(); if (!old.part.spr.shared) old.part.spr.tex.dispose(); }
 }
 function killEnemy(e, dir, force, how) {
+  glowsOff(e);
   e.dead = true; enemies.splice(enemies.indexOf(e), 1);
   if (how !== 'boom' && e.zapT && gt - e.zapT < 0.35) how = 'zap'; // the tesla had it last: electrocution
   if (how !== 'boom' && e.gibT === gt) how = 'boom';

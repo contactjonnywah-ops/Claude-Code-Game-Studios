@@ -59,7 +59,8 @@ addEventListener('touchmove', (e) => {
 }, { passive: false });
 const tEnd = (e) => { for (const t of e.changedTouches) { if (t.identifier === tIds.move) { tIds.move = null; tch.x = tch.y = 0; $('stick').style.display = $('knob').style.display = 'none'; } if (t.identifier === tIds.look) tIds.look = null; } };
 addEventListener('touchend', tEnd); addEventListener('touchcancel', tEnd);
-function go() { initAudio(); ov.style.display = 'none'; if (state === 'menu') RUNSTAT.t0 = gt; state = 'play'; try { const r = cv.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (e) {} }
+// going live from the title opens the show on the sweep round set 1
+function go() { initAudio(); ov.style.display = 'none'; if (state === 'menu') { RUNSTAT.t0 = gt; if (active) introStart(active); } state = 'play'; try { const r = cv.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (e) {} }
 // ---------- menus & options ----------
 const TITLE_HTML = ov.innerHTML;
 function showTitle() { ov.innerHTML = TITLE_HTML; bindMenu(); renderTitleScores(); }
@@ -73,6 +74,7 @@ function showOptions() {
     <label for="o-volume">Volume</label><input id="o-volume" type="range" name="volume" min="0" max="100" step="5" value="${OPT.volume}" aria-valuetext="${OPT.volume}%">
     ${sel('gore', 'Gore', [['off', 'Off'], ['low', 'Low'], ['normal', 'Normal'], ['extreme', 'Extreme']])}
     ${sel('pixel', 'Pixel size', [['chunky', 'Chunky'], ['medium', 'Medium'], ['sharp', 'Sharp']])}
+    <label for="o-crt">TV scanlines</label><input id="o-crt" type="checkbox" name="crt"${OPT.crt ? ' checked' : ''}>
     <label for="o-shake">Screen shake</label><input id="o-shake" type="checkbox" name="shake"${OPT.shake ? ' checked' : ''}>
   </form><div><button id="back">BACK</button></div>`;
   const f = $('opts');

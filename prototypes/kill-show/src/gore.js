@@ -38,8 +38,8 @@ function flingMeat(p, n, spd = 5) { // sprite chunks with simple physics; they c
 function updateMeat(dt) {
   for (let i = meat.length - 1; i >= 0; i--) { const m = meat[i], p = m.s.position; m.t -= dt;
     if (m.t <= 0) { scene.remove(m.s); meat.splice(i, 1); continue; }
-    if (p.y > floorAt(p.x, p.z) + m.sz / 2 || m.v.y > 0) { m.v.y -= 22 * dt; p.addScaledVector(m.v, dt); m.s.material.rotation += dt * 8 * Math.sign(m.v.x || 1); roomClamp(p, m.v, 0.1, null);
-      const mf = floorAt(p.x, p.z) + m.sz / 2; if (p.y < mf) { p.y = mf; if (Math.abs(m.v.y) > 3) { m.v.y *= -0.3; m.v.x *= 0.5; m.v.z *= 0.5; } else { m.v.set(0, 0, 0); splat(p.x, 0, p.z, 0, 0, 0.5 + Math.random() * 0.4); } } }
+    if (p.y > floorAt(p.x, p.z) + m.sz / 2 || m.v.y > 0) { m.v.y -= 22 * dt; p.addScaledVector(m.v, dt); m.s.material.rotation += dt * 8 * Math.sign(m.v.x || 1); roomClamp(p, m.v, 0.1, (nx, nz) => { if (m.v.lengthSq() > 1) splat(p.x, p.y, p.z, nx, nz, 0.4 + Math.random() * 0.4); }); // a wet smear where it hits the wall
+      const mf = floorAt(p.x, p.z) + m.sz / 2; if (p.y < mf) { p.y = mf; if (Math.abs(m.v.y) > 3) { sfx.splat(0.35); m.v.y *= -0.3; m.v.x *= 0.5; m.v.z *= 0.5; } else { m.v.set(0, 0, 0); splat(p.x, 0, p.z, 0, 0, 0.5 + Math.random() * 0.4); } } }
   }
 }
 function emit(P, x, y, z, vx, vy, vz, size, col, life) {

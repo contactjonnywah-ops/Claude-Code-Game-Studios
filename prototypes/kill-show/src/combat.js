@@ -21,18 +21,19 @@ function tryGlory() { // melee finisher on the nearest staggered enemy in front 
   if (!best) return false;
   slowEnd = performance.now() + CFG.aggro.slowMs; fovPunch = 1; shake = Math.max(shake, 0.6); sfx.punch(); sfx.splat(); sfx.roar2(); crowdHype(1);
   const dir = new T.Vector3(best.root.position.x - player.pos.x, 0.3, best.root.position.z - player.pos.z).normalize(); player.pos.addScaledVector(_v.set(dir.x, 0, dir.z), Math.max(0, bd - 1.4)); // lunge in
-  styleGlory = true; killEnemy(best, dir, 12, 'boom'); addScore(300, 'GLORY KILL!'); audience = Math.min(100, audience + CFG.audience.glory); announce('GLORY KILL!'); healP(CFG.aggro.gloryHeal, 'GLORY');
+  styleGlory = true; aberrate(0.7); killEnemy(best, dir, 12, 'boom'); addScore(300, 'GLORY KILL!'); audience = Math.min(100, audience + CFG.audience.glory); announce('GLORY KILL!'); healP(CFG.aggro.gloryHeal, 'GLORY');
   const w = CFG.weapons[player.w]; if (w.pickN && player.ammo[player.w] !== Infinity) player.ammo[player.w] += w.pickN * CFG.aggro.gloryAmmo;
   return true;
 }
 function updateAggro(dt) {
-  if (state !== 'play') { if (frenzyOn) { frenzyOn = false; cv.style.filter = ''; } $('glory').hidden = true; return; }
+  if (state !== 'play') { if (frenzyOn) frenzyOn = false; $('glory').hidden = true; return; }
   const A = CFG.aggro, fighting = active && !bonus && !player.dead && !(PU.rampage > 0) && enemies.some((e) => !e.dead && !(e.wait > 0));
   if (fighting && player.hp > A.floor) player.hp = Math.max(A.floor, player.hp - A.drain * dt); // the show wants action: standing back costs health
-  const f = frenzy(); if (f !== frenzyOn) { frenzyOn = f; cv.style.filter = f ? 'saturate(1.8) contrast(1.12)' : ''; if (f) { announce('FRENZY!'); sfx.roar2(); crowdHype(0.6); } }
+  const f = frenzy(); if (f !== frenzyOn) { frenzyOn = f; if (f) { announce('FRENZY!'); sfx.roar2(); crowdHype(0.6); } }
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), can = enemies.some((e) => { if (e.dead || !(e.stagger > gt)) return false; const dx = e.root.position.x - player.pos.x, dz = e.root.position.z - player.pos.z, d = Math.hypot(dx, dz); return d < A.gloryRange + 0.6 * e.scale && (dx * fx + dz * fz) / (d || 1) > 0.3; });
   const ge = $('glory'); if (ge.hidden === can) { ge.hidden = !can; const tg = $('tGlory'); if (tg) tg.classList.toggle('ready', can); } // prompt when a finisher is in reach
-  fovPunch = fovPunch > 0 ? Math.max(0, fovPunch - dt * 3) : Math.min(0, fovPunch + dt * 3); // >0 zooms in (punch), <0 widens (dash) const fov = 75 - fovPunch * 9 + (f ? 4 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
+  fovPunch = fovPunch > 0 ? Math.max(0, fovPunch - dt * 3) : Math.min(0, fovPunch + dt * 3); // >0 zooms in (punch), <0 widens (dash)
+  const fov = 75 - fovPunch * 9 + (f ? 4 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
 }
 const flash = { visible: false, rotation: {} }; // muzzle state only; the flash is drawn into the weapon sprite
 const flashLight = new T.PointLight(0xffaa44, 0, 12, 1); camera.add(flashLight);
@@ -119,13 +120,16 @@ function targets() {
   for (const r of rooms) for (const d of r.doors) if (!d.open) t.push(d.mesh);
   return t.concat(wallMeshes);
 }
+const _v3 = new T.Vector3(), _v4 = new T.Vector3();
 function castFirst(origin, dir, far, tg) {
   ray.set(origin, dir); ray.far = far;
   for (const h of ray.intersectObjects(tg, false)) { const part = h.object.userData.part; if (part && !part.alive[h.instanceId]) continue; return h; }
   return null;
 }
 function hitscan(origin, dir, w, tg) {
-  const h = castFirst(origin, dir, w.range || 90, tg); if (!h) return;
+  const h = castFirst(origin, dir, w.range || 90, tg);
+  if (!w.melee) tracer(camera.localToWorld(_v3.set(0.08, -0.22, -0.7)), h ? h.point : _v4.copy(origin).addScaledVector(dir, w.range || 90), w.color);
+  if (!h) return;
   const sh = h.object.userData.shieldOf; if (sh) { if (sh.shield) hitShield(sh, h.point); return false; }
   const part = h.object.userData.part;
   // melee sprays back at the player instead of through the target
@@ -133,7 +137,7 @@ function hitscan(origin, dir, w, tg) {
   if (part && tick(part.body, 'pain', 0.35)) sfx.epain();
   if (part && w.pellets > 1 && h.distance < CFG.deaths.gibRange) part.body.gibT = gt; // point-blank shotgun: this kill gibs
   if (part) damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), w.melee ? dir.clone().negate() : dir, w.force, false);
-  else { _v.copy(h.point).addScaledVector(dir, -0.05); sparks(_v, 3, 0xffcc66); }
+  else { _v.copy(h.point).addScaledVector(dir, -0.05); sparks(_v, 3, 0xffcc66); if (!w.melee) bulletHole(h); }
   return !!part;
 }
 function fire() {
@@ -141,7 +145,7 @@ function fire() {
   if (player.ammo[player.w] <= 0) { sfx.empty(); const nxt = player.ammo.findIndex((a, i) => a > 0 && i !== player.w); setWeapon(nxt < 0 ? 0 : nxt); return; }
   player.cd = w.rate * (PU.rapid > 0 ? 0.45 : 1); player.ammo[player.w]--; shake = Math.max(shake, w.shake); gun.position.z = -0.55 + w.kick;
   camera.getWorldPosition(_s); camera.getWorldDirection(_v2); sfx[w.sfx](); if (w.sfx === 'shotgun') setTimeout(sfx.sgreload, 260); if (w.rocket) setTimeout(sfx.rlreload, 320);
-  if (w.throw) { VM.t0 = performance.now() / 1000; return throwMolotov(w); }
+  if (w.throw) { VM.t0 = performance.now() / 1000; VM.cThrow = w.power === 'chick'; return w.power === 'chick' ? throwChicken(w) : throwMolotov(w); }
   if (!w.melee) { flash.visible = true; flashLight.color.setHex(w.color || 0xffaa44); flashLight.intensity = CFG.light.muzzle * (w.pellets > 1 || w.rocket ? 1.6 : 1); flashT = CFG.light.muzzleT * (w.pellets > 1 || w.rocket ? 1.6 : 1); } // muzzle flash lights the room; heavier guns flash harder
   if (!w.melee) vmFired(w);
   if (w.beam) { fireBeam(w); return; }
@@ -203,8 +207,13 @@ function arc(a, b) { // jagged bolt from a to b: a fat glow line and a white cor
       pts.push(new T.Vector3().lerpVectors(a, b, t).addScaledVector(side, j).add(_v2.set(0, (Math.random() - 0.5) * j, 0))); }
     const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), mat.clone()); scene.add(l); arcs.push({ l, t: 0.08 }); }
 }
-const microCone = new T.Mesh(new T.ConeGeometry(1, 1, 24, 1, true), new T.MeshBasicMaterial({ color: 0xc0ff60, transparent: true, opacity: 0.08, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
-microCone.visible = false; camera.add(microCone); let microT = 0;
+// the microwave's ray: a cone from the microwave's door out to its range, narrow end at the gun, with waves rolling outward
+const microTex = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d');
+  for (let y = 0; y < 64; y++) { const a = (0.35 + 0.65 * Math.pow(Math.sin(y / 64 * Math.PI * 4), 2)) * (1 - y / 64 * 0.6); g.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`; g.fillRect(0, y, 4, 1); }
+  const t = new T.CanvasTexture(c); t.wrapT = T.RepeatWrapping; return t; })();
+const microCone = new T.Group(); microCone.visible = false; camera.add(microCone);
+for (const [r, op] of [[1, 0.22], [0.5, 0.32], [0.2, 0.45]]) { const m = new T.Mesh(new T.ConeGeometry(r, 1, 28, 1, true), new T.MeshBasicMaterial({ color: 0x70ff10, map: microTex, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false, toneMapped: false })); m.rotation.x = Math.PI / 2; microCone.add(m); } // apex toward the camera
+let microT = 0;
 const chest = (e) => _s2.copy(e.root.position).setY(e.root.position.y + 1.15 * e.scale);
 const _s2 = new T.Vector3();
 function inCone(e, w, minDot) { const c = chest(e), d = c.distanceTo(_s); if (d > w.range) return 0; const dot = _v.copy(c).sub(_s).normalize().dot(_v2); return dot > minDot ? d : 0; }
@@ -224,21 +233,25 @@ function fireBeam(w) {
     if (Math.random() < 0.15) { const d = 3 + Math.random() * (w.range - 3), x = _s.x + _v2.x * d, z = _s.z + _v2.z * d; splat(x, 0, z, 0, 0, 0.8, _c.setRGB(0.05, 0.04, 0.03), true); } // scorched floor
   } else if (w.power === 'micro') {
     microT = 0.12; const P = CFG.power;
-    for (const e of alive()) { if (!inCone(e, w, w.cone)) continue;
-      e.cook = (e.cook || 0) + w.rate; e.painT = gt + 0.12; e.onFire = CFG.fire.afterburn; if (Math.random() < 0.35) char(e, 1); // it catches fire...
+    for (const e of alive()) { if (!inCone(e, w, w.cone)) continue; // cooked from the inside while the beam stays on them: steady damage, no flames yet
+      const hp = e.def.hp; e.dmg = (e.dmg || 0) + hp * w.dps * w.rate; e.micro = (e.micro || 0) + hp * w.dps * w.rate; e.painT = gt + 0.12; audHit(); if (tick(e, 'mcP', 0.45)) sfx.epain();
+      if (Math.random() < 0.08) char(e, 1); // the skin starts to blister
       if (Math.random() < 0.45) { const c = chest(e).clone().add(_v.set((Math.random() - 0.5) * 0.5 * e.scale, (Math.random() - 0.5) * 0.8 * e.scale, (Math.random() - 0.5) * 0.4)); blood(c, _v.set((Math.random() - 0.5) * 2, 1.5, (Math.random() - 0.5) * 2).normalize(), 6, 4); } // ...spurts blood...
-      if (e.cook > w.cook) { sfx.splat(); killEnemy(e, _v2.clone(), 4, 'ash'); { audHit(); if (STATS) STATS.hits++; }; } } // ...and turns to ash
+      if (e.micro >= hp * w.combust) { // ...until it combusts: a burst of flame, then ash
+        const c = chest(e); for (let k = 0; k < 30; k++) emit(FLAMES, c.x, c.y, c.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.1 + Math.random() * 0.14, _c.setHSL(0.04 + Math.random() * 0.06, 1, 0.5), -0.55);
+        sfx.hzflame(); sfx.splat(); e.onFire = CFG.fire.afterburn; killEnemy(e, _v2.clone(), 4, 'ash'); if (STATS) STATS.hits++; } }
   }
 }
 function updatePower(dt) {
   for (let i = arcs.length - 1; i >= 0; i--) { const a = arcs[i]; a.t -= dt; a.l.material.opacity = Math.max(0, a.t / 0.08); if (a.t <= 0) { scene.remove(a.l); a.l.geometry.dispose(); a.l.material.dispose(); arcs.splice(i, 1); } }
   microT -= dt; const w = CFG.weapons[player.w]; microCone.visible = microT > 0 && w.power === 'micro';
-  if (microCone.visible) { const L = w.range, R = L * Math.tan(Math.acos(w.cone)); microCone.scale.set(R, L, R); microCone.position.set(0, -0.3, -L / 2 - 0.4); microCone.rotation.set(-Math.PI / 2, 0, 0); microCone.material.opacity = 0.05 + Math.random() * 0.06; }
+  if (microCone.visible) { const L = w.range, R = L * Math.tan(Math.acos(w.cone)); microCone.scale.set(R, R, L); microCone.position.set(0, -0.32, -L / 2 - 0.55); microTex.offset.y = -gt * 2.5; // the cone starts just past the near plane, so it is never cut
+    for (const m of microCone.children) m.material.color.setHSL(0.27, 1, 0.42 + Math.random() * 0.12); }
   // the power-gun drop: once per set from set 2, at a random moment in the first wave
   if (active && active.powerT && gt > active.powerT && state === 'play') { active.powerT = 0; dropPower(); }
 }
 function explode(p, k = 1) { // k scales the blast (exploding enemies use a small one)
-  const R = k * CFG.weapons.find((w) => w.rocket).radius * ((PU.double > 0 || PU.rampage > 0) ? 1.3 : 1); sfx.boom(); shake = Math.max(shake, 0.6); boomLight.position.copy(p); boomLight.intensity = 6;
+  const R = k * CFG.weapons.find((w) => w.rocket).radius * ((PU.double > 0 || PU.rampage > 0) ? 1.3 : 1); sfx.boom(); if (p.distanceTo(player.pos) < R * 2.5) aberrate(0.6); shake = Math.max(shake, 0.6); boomLight.position.copy(p); boomLight.intensity = 6;
   sparks(p, 40, 0xffa030); boomLight.intensity = 9;
   // fireball: a bright core, rolling fire lobes, then smoke rising out of it; flash ring on the floor, scorch, debris
   fxSprite(p, 0.6, R * 2.2, 0.35, true, 0xffffff); for (let k = 0; k < 6; k++) fxSprite(_v.set(p.x + (Math.random() - 0.5) * R, p.y + Math.random() * R * 0.5, p.z + (Math.random() - 0.5) * R), 0.5, R * 1.1, 0.4 + Math.random() * 0.25, true, 0xffc080, 1.5);

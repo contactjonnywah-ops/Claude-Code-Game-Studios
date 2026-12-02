@@ -40,7 +40,7 @@ function updateMove(dt) {
 let stopEnd = 0;
 function hitStop(ms) { stopEnd = Math.max(stopEnd, performance.now() + ms); } // the world freezes for a beat on a big hit
 function killCam() { slowEnd = performance.now() + CFG.juice.killCamMs; fovPunch = 1; } // last enemy of a set: slow motion
-const timeScale = () => { const n = performance.now(); return n < stopEnd ? 0.02 : n < slowEnd ? CFG.aggro.slow : 1; };
+const timeScale = () => { const n = performance.now(); return n < stopEnd || introLeft > 0 ? 0.02 : n < slowEnd ? CFG.aggro.slow : 1; };
 
 // ---------- audience meter: style keeps the network happy; camping and one-gun play bore it ----------
 let audience = CFG.audience.start; const lastGuns = [];
@@ -131,4 +131,4 @@ function updateStyle(dt) {
   $('styleB').style.width = Math.min(100, (styleP - lo) / (hi - lo) * 100).toFixed(0) + '%'; $('styleB').style.background = c;
 }
 
-function updateJuice(dt) { updateStyle(dt); updateDressing(); updateSpectacle(dt); updateMove(dt); updateAudience(dt); updateDrone(dt); }
+function updateJuice(dt) { updateFx3(dt); updateStyle(dt); updateDressing(); updateSpectacle(dt); updateMove(dt); updateAudience(dt); updateDrone(dt); }

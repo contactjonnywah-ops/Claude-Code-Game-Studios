@@ -94,7 +94,7 @@ const SYN = {
   glass() { noise(0.25, 'highpass', 5000, 3000, 0.5); noise(0.9, 'lowpass', 900, 150, 0.6); },
   cheer() { noise(1.6, 'bandpass', 1800, 900, 0.35); },
   rifle() { for (let k = 0; k < 3; k++) setTimeout(() => noise(0.05, 'bandpass', 2200, 700, 0.3), k * 100); },
-  mhum() { tone('sawtooth', 120, 120, 0.06, 0.05); },
+  mhum() { tone('sawtooth', 120, 120, 0.06, 0.14); tone('square', 60, 60, 0.06, 0.06); },
   ding() { tone('sine', 2600, 2580, 0.6, 0.3); },
   siren() { for (let k = 0; k < 2; k++) { setTimeout(() => tone('sawtooth', 380, 760, 0.4, 0.12), k * 520); setTimeout(() => tone('sawtooth', 760, 380, 0.12, 0.1), k * 520 + 400); } },
   kaching() { tone('square', 1320, 1760, 0.12, 0.12); },
@@ -104,7 +104,7 @@ const SYN = {
 };
 const SFX_GAIN = { smg: 0.55, shotgun: 0.9, rocket: 0.8, boom: 1, splat: 0.7, hurt: 0.8, punch: 0.8, zap: 0.5, pick: 0.6, hatch: 0.5, clang: 0.4, door: 0.7, saw: 0.6, whoosh: 0.7, glass: 0.8, cheer: 1 };
 const LOOPED = new Set(['saw', 'mini', 'tesla', 'flamer', 'micro', 'mhum']), loops = {};
-Object.assign(SFX_GAIN, { mhum: 0.8, ding: 0.8, crowd: 1, pistol: 0.8, gunpick: 0.8, rifle: 0.5, kaching: 0.55, mini: 0.55, tesla: 0.5, flamer: 0.55, micro: 0.3, nail: 0.5, nailhit: 0.35, applause: 1, ooh: 0.9, boo: 0.9, roar2: 1, epain: 0.6, edeath: 0.7, screech: 0.6, burst: 0.9, roar: 1, growl: 0.5, sgreload: 0.6, rlreload: 0.6, swap: 0.5, empty: 0.6, eshot: 0.45, hzsaw: 0.6, hzflame: 0.7, hzcrush: 1, hzsweep: 0.8, hzshock: 0.5, step: 0.35 });
+Object.assign(SFX_GAIN, { cluck: 1, fuse: 0.8, flap: 0.7, mhum: 2.2, ding: 0.8, crowd: 1, pistol: 0.8, gunpick: 0.8, rifle: 0.5, kaching: 0.55, mini: 0.55, tesla: 0.5, flamer: 0.55, micro: 0.3, nail: 0.5, nailhit: 0.35, applause: 1, ooh: 0.9, boo: 0.9, roar2: 1, epain: 0.6, edeath: 0.7, screech: 0.6, burst: 0.9, roar: 1, growl: 0.5, sgreload: 0.6, rlreload: 0.6, swap: 0.5, empty: 0.6, eshot: 0.45, hzsaw: 0.6, hzflame: 0.7, hzcrush: 1, hzsweep: 0.8, hzshock: 0.5, step: 0.35 });
 const SFX_CD = { rifle: 80, nailhit: 40, ooh: 2500, boo: 3000, roar2: 1500, epain: 120, edeath: 80, screech: 100, growl: 400, eshot: 60, hzsaw: 300, hzflame: 400, hzshock: 500, step: 120 }, sfxNext = {}; // ms between plays, so swarms do not stack
 const near = (x, z) => Math.max(0.15, 1 - Math.hypot(player.pos.x - x, player.pos.z - z) / 30); // distance falloff for positional sounds
 let stepN = 0;

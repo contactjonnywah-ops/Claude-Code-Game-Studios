@@ -22,7 +22,7 @@ const CFG = {
   theme: { wall: 0.3, floor: 0.22 }, // how strongly each set's colour tints its walls and floor
   vm: { miniR: 16, miniH: 46 }, // viewmodel: half-width and height (px) of the minigun barrel cluster that shows the spin
   shock: { cycle: 4.2, warn: 1.6, live: 1.4, share: 0.3, dmg: 6 }, // Live Wire floor: s per cycle, warning flash, live time; share of tiles picked each cycle; damage per 0.2 s
-  deaths: { gibRange: 3, frames: [0.14, 0.34, 0.56], fall: 0.95, crawlFall: 0.45, corpse: 6, sink: 1.2, zapShake: 0.9, zapHold: 0.45, ashChar: 0.9, ashCrumble: 0.7 }, // seconds: electrocution convulse / charred pause, burn-to-charcoal / crumble
+  deaths: { gibRange: 3, frames: [0.14, 0.34, 0.56], fall: 0.95, crawlFall: 0.45, corpse: 12, sink: 1.2, zapShake: 0.9, zapHold: 0.45, ashChar: 0.9, ashCrumble: 0.7 }, // seconds: electrocution convulse / charred pause, burn-to-charcoal / crumble
   power: { dropMin: 6, dropRand: 12 }, // power-gun drop: seconds into the first wave
   spawnSafe: { dist: 10, behind: 0.64 }, // no hatch within dist m, or inside the ~100° cone behind you (cos of half-angle)
   nails: { maxStuck: 160, pinRange: 9, pinSpeed: 32 }, // pinRange: how far a nailed limb can be carried to a wall; pinSpeed m/s // nails left stuck in the set before the oldest disappear
@@ -38,6 +38,7 @@ const CFG = {
     tag: { air: 30, slide: 25, dash: 18, long: 15, close: 10, head: 15, gib: 12, glory: 35, burn: 8, swap: 10 }, airH: 0.4, dashWin: 0.6, longR: 22, closeR: 2.5,
     name: { air: 'AIR KILL', slide: 'SLIDE KILL', dash: 'DASH KILL', long: 'LONG SHOT', close: 'POINT BLANK', head: 'HEADSHOT', gib: 'GIBBED', glory: 'GLORY', burn: 'TORCHED', swap: 'GUN SWAP' } },
   bloom: { on: true, threshold: 0.68, strength: 0.9, radius: 1.6, passes: 2 }, // glow on bright things: brightness where it starts, how strong, blur spread (quarter-res texels) and passes
+  fx: { tracerT: 0.09, tracerW: 0.05, holes: 300, holeSize: 0.16, intro: 1.6, aberPx: 5, lowHp: 0.3 }, // tracer life (s) and width (m); bullet holes kept and their size (m); set intro sweep (s, 0 = off); colour split on big hits (px); low-health pulse below this share of health
   dress: { standDepth: 4, standRise: 7.5, crowdTile: 14, crowdShade: 0.8, trussY: 10.5, bob: 0.06, jump: 0.35, sway: 0.12, chunk: 2.4, wave: 0.9, waveSpeed: 2.6, waveGap: 8, stains: 7, shadow: 1.3, feedW: 192, feedH: 108, jumboW: 4.2, jumboY: 8.6, confetti: 360, pyroT: 1.2, barL: 4.5, barH: 1.5, barAt: [0.62, 0.5, 0.4, 0.72, 0.3], barT: 0.9, haze: 12, hazeA: 0.022 }, // audience stands above the walls (m back, m up, m per crowd-art repeat, brightness), truss height; the crowd: idle bob, hype jump and sway (m), width of each knot of people that moves together (m), Mexican wave height (m), speed (rad/s) and min gap (s); old stains per set; blob shadow size per enemy scale (m); jumbotron feed resolution, screen width (m) and height it hangs at; confetti pieces per drop; pyro jet seconds; moving barriers: length, height (m), where they sit (fraction of the open floor), rise time (s); haze clouds per set and their opacity
   player: { step: 0.55, speed: 9.5, accel: 70, hp: 100, radius: 0.4, eye: 1.6 },
   weapons: [
@@ -51,7 +52,8 @@ const CFG = {
     { name: 'SHREDDER', power: 'mini', rate: 0.04, pellets: 1, spread: 0.045, radius: 0.11, force: 6, ammo: 0, give: 320, shake: 0.04, kick: 0.03, sfx: 'mini', color: 0xffd040 },
     { name: 'TESLA CANNON', power: 'tesla', beam: true, rate: 0.07, ammo: 0, give: 110, range: 16, targets: 3, shake: 0.02, kick: 0.01, sfx: 'tesla', color: 0x40c0ff },
     { name: 'SCRAP TORCH', power: 'flame', beam: true, rate: 0.05, ammo: 0, give: 170, range: 8, shake: 0.01, kick: 0.005, sfx: 'flamer', color: 0xff7020 },
-    { name: 'MICROWAVE', power: 'micro', beam: true, rate: 0.06, ammo: 0, give: 140, range: 11, cone: 0.86, cook: 1.4, shake: 0.01, kick: 0, sfx: 'micro', color: 0xb0ff40 },
+    { name: 'MICROWAVE', power: 'micro', beam: true, rate: 0.06, ammo: 0, give: 140, range: 11, cone: 0.86, dps: 0.45, combust: 0.8, shake: 0.01, kick: 0, sfx: 'micro', color: 0xb0ff40 }, // dps: share of an enemy's health cooked away per second in the beam; it combusts once combust of its health is gone
+    { name: 'EXPLODING CHICKEN', power: 'chick', throw: true, rate: 0.9, speed: 13, blast: 1.25, ammo: 0, give: 5, shake: 0.04, kick: 0, sfx: 'cluck', color: 0xfff0c0 }, // blast: explosion size vs a rocket's
   ],
   enemy: {
     grunt:  { scale: 1.1, speed: [2.8, 3.8], melee: 10, hp: 40, score: 100 },
@@ -78,7 +80,7 @@ const CFG = {
 const DIFF = { easy: { dmg: 0.5, count: 0.7, speed: 0.7 }, normal: { dmg: 1, count: 1, speed: 1 }, hard: { dmg: 1.5, count: 1.3, speed: 1.3 }, nightmare: { dmg: 2, count: 1.6, speed: 1.6 } };
 const GORE_K = { off: 0, low: 0.35, normal: 1, extreme: 2 }, GORE = () => Math.min(1, GORE_K[OPT.gore]);
 const PIXEL = { chunky: 1 / 3, medium: 1 / 2, sharp: 1 };
-const OPT = { difficulty: 'normal', volume: 70, gore: 'normal', pixel: 'chunky', shake: true };
+const OPT = { difficulty: 'normal', volume: 70, gore: 'normal', pixel: 'chunky', shake: true, crt: false };
 try { const o = JSON.parse(localStorage.getItem('killshow-options') || '{}'); for (const k in OPT) if (k in o && typeof o[k] === typeof OPT[k]) OPT[k] = o[k]; } catch (e) {}
 if (!DIFF[OPT.difficulty]) OPT.difficulty = 'normal'; if (!(OPT.gore in GORE_K)) OPT.gore = 'normal'; if (!PIXEL[OPT.pixel]) OPT.pixel = 'chunky';
 const VOX = CFG.vox, HALF = CFG.room / 2;

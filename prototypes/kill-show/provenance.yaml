@@ -19,11 +19,11 @@ assets/ui.js:
   license: generated for this project under the user's ElevenLabs account terms
 assets/sfx.js:
   source: AI-generated with ElevenLabs (model eleven_text_to_sound_v2), prompts written for this project; trimmed, faded and re-encoded as mono 40 kbps MP3
-  contents: 49 effects — microwave hum loop, microwave ding, looping studio-audience crowd bed (one 2 s take, layered and pitch-shifted into a 5 s loop), pistol shot, gun pickup cock, gunner rifle burst, cash-register ka-ching, minigun, tesla, flamethrower and microwave loops, nail gun shot and nail impact, crowd applause, ooh, boo and roar, weapons, reloads, swap, empty click, impacts, enemy pain/death/screech/roar/growl/burst, enemy fireball, hazard saw/flame/crusher/sweeper/shock, footstep, crowd — as data URIs
+  contents: 52 effects — chicken cluck, dynamite fuse fizz, wing flapping, microwave hum loop, microwave ding, looping studio-audience crowd bed (one 2 s take, layered and pitch-shifted into a 5 s loop), pistol shot, gun pickup cock, gunner rifle burst, cash-register ka-ching, minigun, tesla, flamethrower and microwave loops, nail gun shot and nail impact, crowd applause, ooh, boo and roar, weapons, reloads, swap, empty click, impacts, enemy pain/death/screech/roar/growl/burst, enemy fireball, hazard saw/flame/crusher/sweeper/shock, footstep, crowd — as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/vo.js:
   source: AI-generated with ElevenLabs text-to-speech (model eleven_v3, library voice "David - Sports Arena Announcer", id DduhIyyKkOosbP8VefhP), lines written for this project and by the user; one take per line, two swear words bleeped with a 1 kHz tone at word timestamps from ElevenLabs speech-to-text; trimmed, loudness-normalised mono 40 kbps MP3
-  contents: 82 announcer lines (streak calls Homicide / heating up / killing spree / serial killer, renamed prize calls, rotating crowd love/hate calls, two audience-vote calls, five spectacle calls (sudden death, lights out, champion, crowd love/hate), set intros, waves, kill streaks, prizes, boss, bonus round, gun pickups, Rampage / flamethrower / microwave / minigun calls, round-over, gib-group and random kill callouts) as data URIs
+  contents: 85 announcer lines (three exploding-chicken calls, streak calls Homicide / heating up / killing spree / serial killer, renamed prize calls, rotating crowd love/hate calls, two audience-vote calls, five spectacle calls (sudden death, lights out, champion, crowd love/hate), set intros, waves, kill streaks, prizes, boss, bonus round, gun pickups, Rampage / flamethrower / microwave / minigun calls, round-over, gib-group and random kill callouts) as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/props.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; sliced from three sheets, background keyed, downscaled and palette-reduced
@@ -52,4 +52,8 @@ assets/crowd.js:
 assets/settex.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), three prompts written for this project; centre square crop, scaled to 128x128, edges crossfaded so they tile
   contents: wall textures for every set - acoustic foam (Studio A), deco marble (The Long Hall), cage fence (The Ring), sandstone (The Colosseum), padded cell (The Maze), riveted steel (The Catwalks), stadium concrete (The Bleachers), jungle backdrop (The Pillar Forest), red velvet curtain (The Main Stage) - as PNG data URIs
+  license: generated for this project under the user's ElevenLabs account terms
+assets/anim.js:
+  source: AI-generated with ElevenLabs - two 8-frame sheets from gpt-image-2.5-sunburst (prompts written for this project), backgrounds removed with birefnet-v2-bg-removal; fitted to the 320x180 viewmodel canvas at one scale per sheet, 64 colours
+  contents: animated first-person frames - the microwave held (sparks spitting, x4) and firing (overloaded, x4), the exploding chicken held (head bob and wing twitches, x4) and fuse-lit (x2), and the thrown chicken flapping (x2) - as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms

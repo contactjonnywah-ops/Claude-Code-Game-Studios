@@ -228,8 +228,8 @@ const SPRITES = [
 // AI-drawn weapon art (assets/weapons.js) replaces the rendered frames once loaded: idle is the picture, fire adds
 // our muzzle flash at its tip, reload tilts and drops it, the molotov's thrown frame is an empty hand-down (blank).
 SPRITES.splice(4, 0, { ...SPRITES[1] }); // nailer slot: borrows the SMG frames until its own art loads
-SPRITES.push(...[0, 1, 2, 3].map(() => ({ ...SPRITES[1] }))); // power-gun slots until their art loads
-const AI_WEAPON_ORDER = ['saw', 'smg', 'sg', 'mol', 'nail', 'rl', 'mini', 'tesla', 'flame', 'micro'];
+SPRITES.push(...[0, 1, 2, 3, 4].map(() => ({ ...SPRITES[1] }))); // power-gun slots until their art loads
+const AI_WEAPON_ORDER = ['saw', 'smg', 'sg', 'mol', 'nail', 'rl', 'mini', 'tesla', 'flame', 'micro', 'chick'];
 for (const [k, w] of Object.entries(window.AI_WEAPON || {})) {
   const alt = /2$/.test(k) && AI_WEAPON_ORDER.includes(k.slice(0, -1)), i = AI_WEAPON_ORDER.indexOf(alt ? k.slice(0, -1) : k), img = new Image(); // 'micro2': the second view
   img.onload = () => {
@@ -253,6 +253,9 @@ for (const [k, w] of Object.entries(window.AI_WEAPON || {})) {
   };
   img.src = w.uri;
 }
+const ANIM = Object.fromEntries(Object.entries(window.AI_ANIM || {}).map(([k, a]) => [k, a.map((u) => { const im = new Image(); im.src = u; return im; })])); // sprite-sheet frames per weapon
+for (const [k, mx, my] of [['chick', 205, 30], ['micro', 160, 95]]) { const F = ANIM[k]; if (!F || !F.length) continue; // animated-only weapons: their first frame stands in as the base art
+  F[0].addEventListener('load', () => { const i = AI_WEAPON_ORDER.indexOf(k); AIW[i] = { img: F[0], mx, my }; SPRITES[i].idle = F[0]; gunKey = ''; }); }
 const gunc = document.getElementById('gunc'), gctx = gunc.getContext('2d');
 let gunKey = '';
 let gunK = 1;
@@ -260,7 +263,7 @@ function sizeGun() { const k = gunK = Math.max(1, Math.round((innerHeight - 104)
 addEventListener('resize', sizeGun); sizeGun();
 // ---------- viewmodel animation: the AI gun art is redrawn every frame with recoil, reloads, throws and effects ----------
 // Effects live in viewmodel-canvas pixels: muzzle flashes, rising smoke, ejected casings/shells, saw sparks.
-const AIW = {}, AIW2 = {}; // weapon index -> { img, mx, my }; AIW2: alternate view (the microwave turned toward the enemy)
+const AIW = {}, AIW2 = {}; // weapon index -> { img, mx, my }; AIW2: alternate view (unused now that the microwave animates)
 const VM = { t0: -9, shot: 0, smoke: [], brass: [], sparks: [] };
 const VMCFG = { // per weapon: kick px, kick rotation, kick decay, flash radius, casing colour or null, smoke per shot
   smg: { kick: 16, rot: 0.07, decay: 15, flash: 22, brass: '#d8a830', smoke: 1 }, // the pistol (keeps the smg slot and art key)
@@ -270,6 +273,7 @@ const VMCFG = { // per weapon: kick px, kick rotation, kick decay, flash radius,
   tesla: { kick: 1.5, rot: 0, decay: 30, flash: 0, brass: null, smoke: 0 },
   flame: { kick: 1, rot: 0, decay: 30, flash: 0, brass: null, smoke: 0 },
   micro: { kick: 0, rot: 0, decay: 30, flash: 0, brass: null, smoke: 0 },
+  chick: { kick: 0, rot: 0, decay: 1, flash: 0, brass: null, smoke: 0 },
   rl: { kick: 26, rot: 0.06, decay: 7, flash: 30, brass: null, smoke: 9 },
   saw: { kick: 0, rot: 0, decay: 1, flash: 0, brass: null, smoke: 0 },
   mol: { kick: 0, rot: 0, decay: 1, flash: 0, brass: null, smoke: 0, wick: [-12, 31] }, // wick: flame base offset from the art's top pixel
@@ -329,10 +333,14 @@ function drawAnimatedGun(dt) {
   if (k === 'tesla') { dx += Math.sin(now * 60) * (hot ? 1.2 : 0.3); }
   if (k === 'flame') { rot += Math.sin(now * (hot ? 18 : 3)) * (hot ? 0.025 : 0.01); dy += Math.abs(Math.sin(now * 3)) * 2; }
   let img = A.img, flip = 1;
-  if (k === 'micro') { const on = firing && !player.dead && player.ammo[player.w] > 0; VM.turn = Math.max(0, Math.min(1, (VM.turn || 0) + (on ? 22 : -18) * dt)); // snap the open door toward the enemy (fast, so the 2D flip reads as a turn)
+  if (k === 'micro') { const on = firing && !player.dead && player.ammo[player.w] > 0; VM.turn = on ? 1 : 0; // straight from held to firing pose, no turn
     if (on) sfx.mhum(); else if (VM.mOn) sfx.ding(); VM.mOn = on; // hums while cooking, dings when you let go
-    const T2 = VM.turn; dy += -18 * Math.sin(T2 * Math.PI / 2) + Math.sin(now * 40) * (hot ? 1 : 0); rot += Math.sin(T2 * Math.PI) * 0.15;
-    if (AIW2[i] && T2 > 0.5) img = AIW2[i].img; flip = Math.max(0.06, Math.abs(Math.cos(T2 * Math.PI))); }
+    if (on) { dy += -14 + Math.sin(now * 40) * 1.5; dx += (Math.random() - 0.5) * 2; } else { dy += Math.abs(Math.sin(now * 2)) * 2; }
+    const F = ANIM.micro; if (F.length === 8 && F[0].complete) img = F[(on ? 4 : 0) + (Math.floor(now * (on ? 14 : 8)) % 4)]; } // sprite-sheet frames: sparks spit while held, the overload when firing
+  if (k === 'chick') { const F = ANIM.chick, tt = t, thrown = VM.cThrow && tt < 0.9; // head bobs and a wing twitches; on a throw the fuse lights and it is hurled
+    if (F.length === 6 && F[0].complete) {
+      if (thrown && tt < 0.22) img = F[4 + (Math.floor(now * 14) % 2)]; else if (!thrown) { const c = Math.floor(now * 5) % 8; img = F[[0, 1, 0, 1, 0, 2, 0, 3][c]]; } else img = F[0];
+      if (thrown) { if (tt < 0.22) { dy += 10 * tt / 0.22; dx += 12 * tt / 0.22; } else if (tt < 0.36) { const q = (tt - 0.22) / 0.14; dx += 12 - 140 * q; dy += 10 - 110 * q; rot -= 0.6 * q; alpha = 1 - q; } else if (tt < 0.6) alpha = 0; else { const q = (tt - 0.6) / 0.3; dy += 150 * (1 - q) * (1 - q); } } } }
   g.save(); g.globalAlpha = alpha; g.translate(SPR.W / 2 + dx, SPR.H + dy); g.rotate(rot); g.scale(scale * flip, scale); g.translate(-SPR.W / 2, -SPR.H); g.drawImage(img, 0, 0);
   if (k === 'mini' && VM.spin > 0.02) { const R = CFG.vm.miniR, H = CFG.vm.miniH, x0 = A.mx - R, per = 7; // barrels spinning: light and dark bands sweep sideways across them
     g.save(); g.beginPath(); g.rect(x0, A.my, R * 2, H); g.clip(); g.globalCompositeOperation = 'source-atop';
@@ -350,8 +358,6 @@ function drawAnimatedGun(dt) {
     for (let n = 0; n < (live ? 5 : 2); n++) { g.beginPath(); g.moveTo(mx, my); let x = mx, y = my; for (let q = 0; q < 5; q++) { x += (Math.random() - 0.5) * 14; y += (Math.random() - 0.7) * 8; g.lineTo(x, y); } g.stroke(); }
     if (live) { const gl = g.createRadialGradient(mx, my, 0, mx, my, 28); gl.addColorStop(0, 'rgba(160,230,255,0.8)'); gl.addColorStop(1, 'rgba(40,120,255,0)'); g.fillStyle = gl; g.beginPath(); g.arc(mx, my, 28, 0, 7); g.fill(); } g.restore(); }
   if (k === 'flame') { if (live) flashBurst(g, mx, my - 4, 14 + Math.random() * 8, VM.shot + (now * 30 | 0)); else { g.fillStyle = '#4aa0ff'; g.beginPath(); g.arc(mx, my, 2 + Math.random(), 0, 7); g.fill(); } } // pilot light when idle
-  if (k === 'micro') { const T2 = VM.turn || 0, pulse = (live ? 0.55 : 0.25) * (1 + T2 * 0.5) + Math.sin(now * (live ? 30 : 6)) * 0.1, gy = my + 30 - T2 * 20, gl = g.createRadialGradient(mx, gy, 0, mx, gy, live ? 90 + T2 * 40 : 50);
-    gl.addColorStop(0, `rgba(210,255,120,${pulse})`); gl.addColorStop(1, 'rgba(120,255,40,0)'); g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = gl; g.fillRect(0, 0, SPR.W, SPR.H); g.restore(); }
   if (sawing && Math.random() < 0.7) VM.sparks.push({ x: mx + (Math.random() - 0.5) * 10, y: my + 10, vx: (Math.random() - 0.5) * 160, vy: -60 - Math.random() * 120, life: 0.25, col: Math.random() < 0.5 ? '#ffd080' : '#b01010' });
   for (const L of [VM.smoke, VM.brass, VM.sparks]) for (let n = L.length - 1; n >= 0; n--) { const o = L[n]; o.life -= dt; if (o.life <= 0) L.splice(n, 1); }
   for (const o of VM.smoke) { o.x += o.vx * dt; o.y += o.vy * dt; o.r += dt * 10; g.fillStyle = `rgba(150,140,140,${0.35 * o.life / o.max * Math.max(0, Math.min(1, (o.y - o.r) / 20))})`; g.beginPath(); g.arc(o.x, o.y, o.r, 0, 7); g.fill(); } // smoke fades before the canvas top
@@ -389,6 +395,32 @@ function throwMolotov(w) {
   m.position.copy(_s).addScaledVector(_v2, 0.5); m.position.y -= 0.1; scene.add(m);
   molos.push({ m, v: _v2.clone().multiplyScalar(w.speed).add(V(0, 3, 0)), w });
 }
+// ---------- the exploding chicken: lit, hurled, flaps forward in an arc to the floor and blows up ----------
+const chicks = [], chickTex = (window.AI_ANIM && AI_ANIM.chickFly || []).map((u) => { const t = new T.TextureLoader().load(u); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return t; });
+function throwChicken(w) {
+  sfx.fuse();
+  setTimeout(() => { // the fuse catches, then the throw
+    camera.getWorldPosition(_s); camera.getWorldDirection(_v2);
+    const m = new T.Sprite(new T.SpriteMaterial({ map: chickTex[0] || null, color: chickTex[0] ? 0xffffff : 0xfff0c0, alphaTest: 0.3 })); m.scale.set(0.9, 0.9, 1);
+    m.position.copy(_s).addScaledVector(_v2, 0.6); m.position.y -= 0.15; scene.add(m);
+    chicks.push({ m, v: _v2.clone().setY(0).normalize().multiplyScalar(w.speed).add(V(0, 4.5 + _v2.y * 6, 0)), w, t: 0 }); sfx.cluck(); sfx.flap();
+  }, 200);
+}
+function updateChicks(dt) {
+  const wl = colliders();
+  for (const c of chicks.slice()) { c.t += dt; const p = c.m.position;
+    c.v.y -= 11 * dt; // flapping slows its fall: a long, low arc
+    p.addScaledVector(c.v, dt); p.y += Math.sin(c.t * 22) * 0.02; // bobbing with each wing beat
+    if (chickTex.length > 1) c.m.material.map = chickTex[Math.floor(c.t * 12) % 2]; // wings up, wings down
+    c.m.material.rotation = Math.sin(c.t * 9) * 0.25;
+    if (Math.random() < 0.6) emit(FLAMES, p.x, p.y + 0.4, p.z, (Math.random() - 0.5), 1 + Math.random(), (Math.random() - 0.5), 0.07, _c.setHSL(0.1, 1, 0.6), 0.25); // fuse sparks
+    if (Math.random() < 0.15) emit(GIBS, p.x, p.y, p.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0.06, _c.setRGB(0.95, 0.93, 0.88), 0); // feathers
+    const hitE = enemies.some((e) => !e.dead && Math.hypot(e.root.position.x - p.x, e.root.position.z - p.z) < 0.55 * e.scale && p.y < 1.9 * e.scale);
+    if (p.y < floorAt(p.x, p.z) + 0.25 || hitE || c.t > 4 || wl.some((b) => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1)) {
+      scene.remove(c.m); chicks.splice(chicks.indexOf(c), 1); explode(p.clone().setY(Math.max(p.y, floorAt(p.x, p.z) + 0.3)), c.w.blast); sfx.cluck(0.6);
+      for (let k = 0; k < 25; k++) emit(GIBS, p.x, p.y + 0.3, p.z, (Math.random() - 0.5) * 9, 2 + Math.random() * 6, (Math.random() - 0.5) * 9, 0.05 + Math.random() * 0.05, _c.setRGB(0.95, 0.93, 0.88), 0); // a burst of feathers
+    } }
+}
 function smash(b) {
   const p = b.m.position; sfx.glass(); sparks(p, 16, 0xc0ffb0);
   fires.push({ x: p.x, z: p.z, r: b.w.fireR, t: b.w.fireT, tick: 0 });
@@ -408,7 +440,7 @@ function char(e, n) {
   }
 }
 function updateFires(dt) {
-  const F = CFG.fire, wl = colliders();
+  updateChicks(dt); const F = CFG.fire, wl = colliders();
   for (const b of molos.slice()) {
     b.v.y -= 18 * dt; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += dt * 12; if (b.m.material && b.m.isSprite) b.m.material.rotation += dt * 12; const p = b.m.position;
     flame(p.x, p.y + 0.15, p.z, 0.5);
