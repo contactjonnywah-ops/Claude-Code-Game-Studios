@@ -60,7 +60,7 @@ addEventListener('touchmove', (e) => {
 const tEnd = (e) => { for (const t of e.changedTouches) { if (t.identifier === tIds.move) { tIds.move = null; tch.x = tch.y = 0; $('stick').style.display = $('knob').style.display = 'none'; } if (t.identifier === tIds.look) tIds.look = null; } };
 addEventListener('touchend', tEnd); addEventListener('touchcancel', tEnd);
 // going live from the title opens the show on the sweep round set 1
-function go() { initAudio(); ov.style.display = 'none'; if (state === 'menu') { RUNSTAT.t0 = gt; if (active) introStart(active); } state = 'play'; try { const r = cv.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (e) {} }
+function go() { initAudio(); ov.style.display = 'none'; if (state === 'menu') { RUNSTAT.t0 = gt; applyCheats(); if (active) introStart(active); } state = 'play'; try { const r = cv.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (e) {} }
 // ---------- menus & options ----------
 const TITLE_HTML = ov.innerHTML;
 function showTitle() { ov.innerHTML = TITLE_HTML; bindMenu(); renderTitleScores(); }
@@ -76,6 +76,9 @@ function showOptions() {
     ${sel('pixel', 'Pixel size', [['chunky', 'Chunky'], ['medium', 'Medium'], ['sharp', 'Sharp']])}
     <label for="o-crt">TV scanlines</label><input id="o-crt" type="checkbox" name="crt"${OPT.crt ? ' checked' : ''}>
     <label for="o-shake">Screen shake</label><input id="o-shake" type="checkbox" name="shake"${OPT.shake ? ' checked' : ''}>
+    <label for="o-god">Cheat: god mode</label><input id="o-god" type="checkbox" name="godMode"${OPT.godMode ? ' checked' : ''}>
+    <label for="o-inf">Cheat: unlimited ammo</label><input id="o-inf" type="checkbox" name="infAmmo"${OPT.infAmmo ? ' checked' : ''}>
+    <label for="o-all">Cheat: all weapons</label><input id="o-all" type="checkbox" name="allGuns"${OPT.allGuns ? ' checked' : ''}>
   </form><div><button id="back">BACK</button></div>`;
   const f = $('opts');
   f.oninput = (ev) => {
@@ -87,6 +90,9 @@ function showOptions() {
 }
 function applyOpts() {
   try { localStorage.setItem('killshow-options', JSON.stringify(OPT)); } catch (e) {}
-  resize(); if (master) master.gain.value = OPT.volume / 100 * 0.7;
+  resize(); if (master) master.gain.value = OPT.volume / 100 * 0.7; applyCheats();
+}
+function applyCheats() { // all weapons: every gun (not the Rampage chainsaw) in hand with a full load; unlimited ammo keeps it there
+  if (!OPT.allGuns) return; CFG.weapons.forEach((w, i) => { if (i === 0 || w.ammo === Infinity) return; owned.add(i); player.ammo[i] = Math.max(player.ammo[i], w.give || w.pickN || 20); }); updateHud();
 }
 bindMenu();

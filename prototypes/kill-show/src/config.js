@@ -50,7 +50,7 @@ const CFG = {
     { name: 'MEAT ROCKET', rate: 0.85, rocket: true, speed: 32, radius: 2.4, ammo: 0, give: 5, shake: 0.18, kick: 0.15, sfx: 'rocket', pick: 'rockets', pickN: 3 },
     // power guns: dropped once a set from set 2; ammo comes only from the pickup, and the gun is gone when it runs dry
     { name: 'SHREDDER', power: 'mini', rate: 0.04, pellets: 1, spread: 0.045, radius: 0.11, force: 6, ammo: 0, give: 320, shake: 0.04, kick: 0.03, sfx: 'mini', color: 0xffd040 },
-    { name: 'TESLA CANNON', power: 'tesla', beam: true, rate: 0.07, ammo: 0, give: 110, range: 16, targets: 3, shake: 0.02, kick: 0.01, sfx: 'tesla', color: 0x40c0ff },
+    { name: 'TESLA CANNON', power: 'tesla', beam: true, rate: 0.07, ammo: 0, give: 110, range: 16, targets: 4, chain: 7, dps: 0.9, stun: 0.35, shake: 0.02, kick: 0.01, sfx: 'tesla', color: 0x40c0ff }, // targets: enemies one burst arcs through; chain: max jump between them (m); dps: share of health per second each arc deals; stun: s an arcing enemy is frozen
     { name: 'SCRAP TORCH', power: 'flame', beam: true, rate: 0.05, ammo: 0, give: 170, range: 8, shake: 0.01, kick: 0.005, sfx: 'flamer', color: 0xff7020 },
     { name: 'MICROWAVE', power: 'micro', beam: true, rate: 0.06, ammo: 0, give: 140, range: 11, cone: 0.86, dps: 0.45, combust: 0.8, shake: 0.01, kick: 0, sfx: 'micro', color: 0xb0ff40 }, // dps: share of an enemy's health cooked away per second in the beam; it combusts once combust of its health is gone
     { name: 'EXPLODING CHICKEN', power: 'chick', throw: true, rate: 0.9, speed: 13, blast: 1.25, ammo: 0, give: 5, shake: 0.04, kick: 0, sfx: 'cluck', color: 0xfff0c0 }, // blast: explosion size vs a rocket's
@@ -80,7 +80,7 @@ const CFG = {
 const DIFF = { easy: { dmg: 0.5, count: 0.7, speed: 0.7 }, normal: { dmg: 1, count: 1, speed: 1 }, hard: { dmg: 1.5, count: 1.3, speed: 1.3 }, nightmare: { dmg: 2, count: 1.6, speed: 1.6 } };
 const GORE_K = { off: 0, low: 0.35, normal: 1, extreme: 2 }, GORE = () => Math.min(1, GORE_K[OPT.gore]);
 const PIXEL = { chunky: 1 / 3, medium: 1 / 2, sharp: 1 };
-const OPT = { difficulty: 'normal', volume: 70, gore: 'normal', pixel: 'chunky', shake: true, crt: false };
+const OPT = { difficulty: 'normal', volume: 70, gore: 'normal', pixel: 'chunky', shake: true, crt: false, godMode: false, infAmmo: false, allGuns: false };
 try { const o = JSON.parse(localStorage.getItem('killshow-options') || '{}'); for (const k in OPT) if (k in o && typeof o[k] === typeof OPT[k]) OPT[k] = o[k]; } catch (e) {}
 if (!DIFF[OPT.difficulty]) OPT.difficulty = 'normal'; if (!(OPT.gore in GORE_K)) OPT.gore = 'normal'; if (!PIXEL[OPT.pixel]) OPT.pixel = 'chunky';
 const VOX = CFG.vox, HALF = CFG.room / 2;

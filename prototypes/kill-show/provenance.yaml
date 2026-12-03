@@ -1,3 +1,5 @@
+# ART RULE: every image asset is made with ElevenLabs model bytedance-seedream-5.5, with an existing game sprite (the pistol art, flow node
+# 251QHNr4iVtbTkJesBHe) wired in as the style reference, so all art shares one look. Do not switch image models.
 vendor/three.min.js:
   source: https://www.npmjs.com/package/three (v0.158.0)
   license: MIT
@@ -42,7 +44,7 @@ assets/music.js:
   contents: title theme (45 s), combat loop (60 s), boss fight (60 s) as data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/legs.js:
-  source: AI-generated with ElevenLabs - one 8-frame sheet from gpt-image-2.5-sunburst (prompt written for this project, Duke-3D-style straight-down view of your own boots), background removed with birefnet-v2-bg-removal; walk frames fitted to the 320x180 viewmodel canvas at one shared scale, the slide frame at its own, 48 colours
+  source: AI-generated with ElevenLabs - one 8-frame sheet from bytedance-seedream-5.5 (prompt written for this project, Duke-3D-style straight-down view of your own boots, the pistol art as style reference), white background keyed out locally; walk frames fitted to the 320x180 viewmodel canvas at one shared scale, the slide frame at its own, 48 colours
   contents: the player's first-person legs and boots - stand, a 4-frame walk cycle, and the slide pose (one leg straight, one bent) - as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/crowd.js:
@@ -54,6 +56,6 @@ assets/settex.js:
   contents: wall textures for every set - acoustic foam (Studio A), deco marble (The Long Hall), cage fence (The Ring), sandstone (The Colosseum), padded cell (The Maze), riveted steel (The Catwalks), stadium concrete (The Bleachers), jungle backdrop (The Pillar Forest), red velvet curtain (The Main Stage) - as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
 assets/anim.js:
-  source: AI-generated with ElevenLabs - two 8-frame sheets from gpt-image-2.5-sunburst (prompts written for this project), backgrounds removed with birefnet-v2-bg-removal; fitted to the 320x180 viewmodel canvas at one scale per sheet, 64 colours
-  contents: animated first-person frames - the microwave held (sparks spitting, x4) and firing (overloaded, x4), the exploding chicken held (head bob and wing twitches, x4) and fuse-lit (x2), and the thrown chicken flapping (x2) - as PNG data URIs
+  source: Seedance video clips made by the user from the project's seedream weapon art (ElevenLabs), keyed locally - magenta (#FF00FF) backdrop keyed out with spill removed (white for the two minigun clips and the chicken sheets), edges faded where effects leave the clip; frames fitted to the 320x180 viewmodel canvas, WebP data URIs. The exploding chicken frames are bytedance-seedream-5.5 sheets (pistol art as style reference)
+  contents: idle and firing loops (key and keyF) for the ripper, shredder, scrap torch, microwave and tesla cannon, played forward then back; the exploding chicken held, fuse-lit and thrown frames
   license: generated for this project under the user's ElevenLabs account terms

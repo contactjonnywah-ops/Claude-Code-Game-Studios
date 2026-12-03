@@ -3,6 +3,7 @@
 // ---------- update ----------
 const hitDir = { t: 0, b: 0, l: 0, r: 0 };
 function hurt(d, from) {
+  if (OPT.godMode) return; // cheat: nothing hurts you
   if (player.dead || iframeT > 0 || (PU.shield > 0 || PU.rampage > 0)) return; // a dash dodges through hits
   if (from) { const dx = from.x - player.pos.x, dz = from.z - player.pos.z, L = Math.hypot(dx, dz) || 1, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const fw = (-dx * sy - dz * cy) / L, rt = (dx * cy - dz * sy) / L, k = Math.min(1, 0.45 + d / 20); // facing component and side component of the attack
@@ -47,6 +48,7 @@ function tintEnemy(e, dt) {
   _tint.set(0xffffff).lerp(e.room ? e.room.light.color : _tint, 0.28).multiplyScalar(0.82 + flashLight.intensity * 0.12);
   if (e.hitT > 0) _tint.setRGB(2, 1.4, 1.4);
   if (e.stagger > gt && Math.sin(gt * 22) > 0) _tint.setRGB(2.4, 2.4, 2.6); // staggered: strobing white
+  if (e.stunT > gt && Math.sin(gt * 40) > 0) _tint.setRGB(1.2, 1.8, 2.6); // electrified: flickers blue
   for (const p of e.list) if (p.plane) p.plane.material.color.copy(_tint);
   if (e.parts.torso.skel) e.parts.torso.skel.material.color.copy(_tint);
 }
@@ -56,6 +58,7 @@ function updateEnemies(dt) {
     const r = e.root, def = e.def, dx = pp.x - r.position.x, dz = pp.z - r.position.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
     if (e.rise > 0) { e.rise -= dt; r.position.y = -5 * Math.max(0, e.rise / 1.6) ** 2; r.rotation.y = Math.atan2(dx, dz); continue; } // boss stage lift
     if (e.wait > 0) { e.wait -= dt; r.rotation.y = Math.atan2(dx, dz); continue; } // stepping out of a hatch
+    if (e.stunT > gt) { e.cd = Math.max(e.cd, 0.3); setFrame(e, 2); r.position.x += (Math.random() - 0.5) * 0.03; r.position.z += (Math.random() - 0.5) * 0.03; tintEnemy(e, dt); continue; } // tesla-stunned: frozen and twitching
     if (e.stagger > gt) { e.cd = Math.max(e.cd, 0.4); setFrame(e, 2); tintEnemy(e, dt); continue; } // staggered: rooted to the spot, flashing, open to a glory kill
     const legs = (e.parts.legL.attached ? 1 : 0) + (e.parts.legR.attached ? 1 : 0), spd = e.speed * DIFF[OPT.difficulty].speed * (legs === 2 ? 1 : 0.35); // difficulty applies live
     if (def.turn) { const a = Math.atan2(dx, dz), d = Math.atan2(Math.sin(a - r.rotation.y), Math.cos(a - r.rotation.y)); r.rotation.y += Math.max(-def.turn * dt, Math.min(def.turn * dt, d)); } // slow turners can be flanked

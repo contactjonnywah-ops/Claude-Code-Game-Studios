@@ -249,13 +249,16 @@ for (const [k, w] of Object.entries(window.AI_WEAPON || {})) {
       for (let n = 0; n < d.data.length; n += 4) { const r = d.data[n], gg = d.data[n + 1], b = d.data[n + 2]; if (r > 150 && r - b > 70 && gg < r) d.data[n + 3] = 0; }
       g.putImageData(d, 0, 0);
     }
+    if (window.AI_ANIM && AI_ANIM[k] && k !== 'chick') return; // weapons with sprite-sheet frames keep those (whichever image finishes loading first)
     AIW[i] = { img: src, mx: w.mx, my: w.my }; gunKey = '';
   };
   img.src = w.uri;
 }
 const ANIM = Object.fromEntries(Object.entries(window.AI_ANIM || {}).map(([k, a]) => [k, a.map((u) => { const im = new Image(); im.src = u; return im; })])); // sprite-sheet frames per weapon
-for (const [k, mx, my] of [['chick', 205, 30], ['micro', 160, 95]]) { const F = ANIM[k]; if (!F || !F.length) continue; // animated-only weapons: their first frame stands in as the base art
-  F[0].addEventListener('load', () => { const i = AI_WEAPON_ORDER.indexOf(k); AIW[i] = { img: F[0], mx, my }; SPRITES[i].idle = F[0]; gunKey = ''; }); }
+// weapons animated from video clips (assets/anim.js AI_ANIM_MUZZLE): anchored a little below the muzzle so the hands show above the HUD
+const CLIPS = window.AI_ANIM_MUZZLE || {}; // clip weapons sit low so their own flash / fire and the crosshair stay clear
+for (const [k, mx, my] of [['chick', 205, 30], ['micro', 160, 18], ...Object.entries(CLIPS).map(([k, m]) => [k, m[0], m[1]])]) { const F = ANIM[k]; if (!F || !F.length) continue; // animated-only weapons: their first frame stands in as the base art
+  F[0].addEventListener('load', () => { const i = AI_WEAPON_ORDER.indexOf(k); AIW[i] = { img: F[0], mx, my, ay: CLIPS[k] ? my + (k === 'saw' ? 8 : k === 'micro' || k === 'tesla' ? 4 : -10) : my }; SPRITES[i].idle = F[0]; gunKey = ''; }); }
 const gunc = document.getElementById('gunc'), gctx = gunc.getContext('2d');
 let gunKey = '';
 let gunK = 1;
@@ -335,39 +338,51 @@ function drawAnimatedGun(dt) {
   let img = A.img, flip = 1;
   if (k === 'micro') { const on = firing && !player.dead && player.ammo[player.w] > 0; VM.turn = on ? 1 : 0; // straight from held to firing pose, no turn
     if (on) sfx.mhum(); else if (VM.mOn) sfx.ding(); VM.mOn = on; // hums while cooking, dings when you let go
-    if (on) { dy += -14 + Math.sin(now * 40) * 1.5; dx += (Math.random() - 0.5) * 2; } else { dy += Math.abs(Math.sin(now * 2)) * 2; }
+    if (on) { dy += Math.abs(Math.sin(now * 40)) * 1.5; dx += (Math.random() - 0.5) * 2; } // shakes in place else { dy += Math.abs(Math.sin(now * 2)) * 2; }
     const F = ANIM.micro; if (F.length === 8 && F[0].complete) img = F[(on ? 4 : 0) + (Math.floor(now * (on ? 14 : 8)) % 4)]; } // sprite-sheet frames: sparks spit while held, the overload when firing
+  if (CLIPS[k] && ANIM[k] && ANIM[k].length > 1 && ANIM[k][0].complete) { // clip frames played forward then back (a seamless loop), faster while firing
+    const on = firing && !player.dead, FF = on && ANIM[k + 'F'] && ANIM[k + 'F'].length > 1 && ANIM[k + 'F'][0].complete ? ANIM[k + 'F'] : ANIM[k]; // own firing clip when there is one
+    const n = FF.length, f = Math.floor(now * (on ? 24 : 8)) % (2 * n - 2); img = FF[f < n ? f : 2 * n - 2 - f]; }
   if (k === 'chick') { const F = ANIM.chick, tt = t, thrown = VM.cThrow && tt < 0.9; // head bobs and a wing twitches; on a throw the fuse lights and it is hurled
     if (F.length === 6 && F[0].complete) {
       if (thrown && tt < 0.22) img = F[4 + (Math.floor(now * 14) % 2)]; else if (!thrown) { const c = Math.floor(now * 5) % 8; img = F[[0, 1, 0, 1, 0, 2, 0, 3][c]]; } else img = F[0];
       if (thrown) { if (tt < 0.22) { dy += 10 * tt / 0.22; dx += 12 * tt / 0.22; } else if (tt < 0.36) { const q = (tt - 0.22) / 0.14; dx += 12 - 140 * q; dy += 10 - 110 * q; rot -= 0.6 * q; alpha = 1 - q; } else if (tt < 0.6) alpha = 0; else { const q = (tt - 0.6) / 0.3; dy += 150 * (1 - q) * (1 - q); } } } }
   g.save(); g.globalAlpha = alpha; g.translate(SPR.W / 2 + dx, SPR.H + dy); g.rotate(rot); g.scale(scale * flip, scale); g.translate(-SPR.W / 2, -SPR.H); g.drawImage(img, 0, 0);
-  if (k === 'mini' && VM.spin > 0.02) { const R = CFG.vm.miniR, H = CFG.vm.miniH, x0 = A.mx - R, per = 7; // barrels spinning: light and dark bands sweep sideways across them
+  if (k === 'mini' && VM.spin > 0.02 && !CLIPS.mini) { const R = CFG.vm.miniR, H = CFG.vm.miniH, x0 = A.mx - R, per = 7; // barrels spinning: light and dark bands sweep sideways across them
     g.save(); g.beginPath(); g.rect(x0, A.my, R * 2, H); g.clip(); g.globalCompositeOperation = 'source-atop';
     const off = (VM.ang * 9) % per; for (let x = x0 - per + off; x < x0 + R * 2; x += per) { g.fillStyle = `rgba(0,0,0,${0.35 * VM.spin})`; g.fillRect(x, A.my, per * 0.45, H); g.fillStyle = `rgba(255,240,210,${0.18 * VM.spin})`; g.fillRect(x + per * 0.5, A.my, 1.5, H); }
     g.restore(); }
-  if (k === 'tesla') { const pulse = 0.25 + 0.2 * Math.sin(now * (hot ? 40 : 5)) + (hot ? 0.3 : 0), gl = g.createRadialGradient(A.mx, A.my + 55, 0, A.mx, A.my + 55, 40); gl.addColorStop(0, `rgba(120,210,255,${pulse})`); gl.addColorStop(1, 'rgba(40,120,255,0)'); g.globalCompositeOperation = 'lighter'; g.fillStyle = gl; g.fillRect(A.mx - 40, A.my + 15, 80, 80); } // coils glow
+  if (k === 'tesla' && !CLIPS.tesla) { const pulse = 0.25 + 0.2 * Math.sin(now * (hot ? 40 : 5)) + (hot ? 0.3 : 0), gl = g.createRadialGradient(A.mx, A.my + 55, 0, A.mx, A.my + 55, 40); gl.addColorStop(0, `rgba(120,210,255,${pulse})`); gl.addColorStop(1, 'rgba(40,120,255,0)'); g.globalCompositeOperation = 'lighter'; g.fillStyle = gl; g.fillRect(A.mx - 40, A.my + 15, 80, 80); } // coils glow
   g.restore();
   // the muzzle after the same transform, so flashes and sparks stay on the barrel
   const c = Math.cos(rot), s = Math.sin(rot), mx0 = A.mx - SPR.W / 2, my0 = A.my - SPR.H, mx = SPR.W / 2 + dx + (mx0 * c - my0 * s) * scale, my = SPR.H + dy + (mx0 * s + my0 * c) * scale;
+  VM.mx = mx; VM.my = my; // read by vmMuzzle() so shots leave from the drawn barrel
   if (k === 'mol' && alpha > 0.05) { const wx = C.wick[0], wy = C.wick[1]; drawMolFlame(g, mx + (wx * c - wy * s) * scale, my + (wx * s + wy * c) * scale, scale, rot + lean, now, alpha); }
   for (; VM.puff > 0; VM.puff--) VM.smoke.push({ x: mx + (Math.random() - 0.5) * 6, y: my, vx: (Math.random() - 0.5) * 20, vy: -25 - Math.random() * 25, r: 4 + Math.random() * 5, life: 0.9 + Math.random() * 0.6, max: 1.5 });
   if (C.flash && t < (k === 'smg' || k === 'mini' ? 0.045 : 0.08)) flashBurst(g, mx, my, C.flash * (1 - t * 6), VM.shot);
   const live = firing && !player.dead && t < 0.15;
-  if (k === 'tesla') { g.save(); g.strokeStyle = live ? '#c8f4ff' : 'rgba(120,200,255,0.6)'; g.lineWidth = live ? 2 : 1; g.globalCompositeOperation = 'lighter'; // crackle on the electrode
+  if (k === 'tesla' && !CLIPS.tesla) { g.save(); g.strokeStyle = live ? '#c8f4ff' : 'rgba(120,200,255,0.6)'; g.lineWidth = live ? 2 : 1; g.globalCompositeOperation = 'lighter'; // crackle on the electrode
     for (let n = 0; n < (live ? 5 : 2); n++) { g.beginPath(); g.moveTo(mx, my); let x = mx, y = my; for (let q = 0; q < 5; q++) { x += (Math.random() - 0.5) * 14; y += (Math.random() - 0.7) * 8; g.lineTo(x, y); } g.stroke(); }
     if (live) { const gl = g.createRadialGradient(mx, my, 0, mx, my, 28); gl.addColorStop(0, 'rgba(160,230,255,0.8)'); gl.addColorStop(1, 'rgba(40,120,255,0)'); g.fillStyle = gl; g.beginPath(); g.arc(mx, my, 28, 0, 7); g.fill(); } g.restore(); }
-  if (k === 'flame') { if (live) flashBurst(g, mx, my - 4, 14 + Math.random() * 8, VM.shot + (now * 30 | 0)); else { g.fillStyle = '#4aa0ff'; g.beginPath(); g.arc(mx, my, 2 + Math.random(), 0, 7); g.fill(); } } // pilot light when idle
-  if (sawing && Math.random() < 0.7) VM.sparks.push({ x: mx + (Math.random() - 0.5) * 10, y: my + 10, vx: (Math.random() - 0.5) * 160, vy: -60 - Math.random() * 120, life: 0.25, col: Math.random() < 0.5 ? '#ffd080' : '#b01010' });
+  if (k === 'flame') { if (live && !ANIM.flameF) flashBurst(g, mx, my - 4, 14 + Math.random() * 8, VM.shot + (now * 30 | 0)); else if (!CLIPS.flame) { g.fillStyle = '#4aa0ff'; g.beginPath(); g.arc(mx, my, 2 + Math.random(), 0, 7); g.fill(); } } // pilot light when idle (the clip frames have their own)
+  if (sawing && !ANIM.sawF && Math.random() < 0.7) VM.sparks.push({ x: mx + (Math.random() - 0.5) * 10, y: my + 10, vx: (Math.random() - 0.5) * 160, vy: -60 - Math.random() * 120, life: 0.25, col: Math.random() < 0.5 ? '#ffd080' : '#b01010' });
   for (const L of [VM.smoke, VM.brass, VM.sparks]) for (let n = L.length - 1; n >= 0; n--) { const o = L[n]; o.life -= dt; if (o.life <= 0) L.splice(n, 1); }
   for (const o of VM.smoke) { o.x += o.vx * dt; o.y += o.vy * dt; o.r += dt * 10; g.fillStyle = `rgba(150,140,140,${0.35 * o.life / o.max * Math.max(0, Math.min(1, (o.y - o.r) / 20))})`; g.beginPath(); g.arc(o.x, o.y, o.r, 0, 7); g.fill(); } // smoke fades before the canvas top
   for (const o of VM.brass) { o.vy += 500 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.r += o.vr * dt; g.save(); g.translate(o.x, o.y); g.rotate(o.r); g.fillStyle = o.col; g.fillRect(-o.w / 2, -o.h / 2, o.w, o.h); g.fillStyle = '#ffe8a0'; g.fillRect(-o.w / 2, -o.h / 2, 1, o.h); g.restore(); }
   for (const o of VM.sparks) { o.vy += (o.up ? -60 : 400) * dt; o.x += o.vx * dt; o.y += o.vy * dt; g.fillStyle = o.col; g.fillRect(o.x | 0, o.y | 0, 2, 2); }
 }
+// world point just in front of the drawn muzzle (sprite weapons), so tracers, arcs and fire start at the barrel on screen
+const _mz = new T.Vector3();
+function vmMuzzle(fallback) {
+  if (!AIW[player.w] || VM.mx == null) return fallback; const r = gunc.getBoundingClientRect();
+  _mz.set(((r.left + VM.mx / SPR.W * r.width) / innerWidth) * 2 - 1, 1 - ((r.top + VM.my / SPR.H * r.height) / innerHeight) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+  return camera.position.clone().addScaledVector(_mz, 0.8);
+}
 function drawGun() {
   if (AIW[player.w]) { drawAnimatedGun(Math.min(0.05, clock.getDelta ? lastDt : 0.016)); gunKey = '';
-    const muz = innerHeight - 104 - (SPR.H - AIW[player.w].my) * gunK, drop = Math.max(0, innerHeight / 2 + 40 - muz); // keep the muzzle under the crosshair
-    gunc.style.transform = `translate(calc(-50% + ${((gun.position.x - 0.32) * 400).toFixed(1)}px), ${((-0.3 - gun.position.y) * 500 + drop + gunDip()).toFixed(1)}px)`; gunc.style.visibility = player.dead ? 'hidden' : 'visible'; return; }
+    const muz = innerHeight - 104 - (SPR.H - (AIW[player.w].ay ?? AIW[player.w].my)) * gunK, drop = Math.max(0, innerHeight / 2 + 40 - muz); // keep the muzzle under the crosshair
+    const cx = CLIPS[AI_WEAPON_ORDER[player.w]] ? (SPR.W / 2 - AIW[player.w].mx) * gunK : 0; // clip weapons: barrel lined up under the crosshair
+    gunc.style.transform = `translate(calc(-50% + ${((gun.position.x - 0.32) * 400 + cx).toFixed(1)}px), ${((-0.3 - gun.position.y) * 500 + drop + gunDip()).toFixed(1)}px)`; gunc.style.visibility = player.dead ? 'hidden' : 'visible'; return; }
   const w = CFG.weapons[player.w], S = SPRITES[player.w], t = performance.now(), sawing = w.melee && firing && !player.dead;
   let fr;
   if (w.melee) fr = sawing ? (t % 90 < 45 ? 'fire' : 'fire2') : (t % 220 < 110 ? 'idle' : 'idle2');

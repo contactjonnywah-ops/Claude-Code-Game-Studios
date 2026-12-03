@@ -17,7 +17,9 @@ function makePool(n, geo, mat, grav = 22) {
 }
 const GIBS = makePool(5000, new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial());
 const DROPS = makePool(4000, new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial());
-const FLAMES = makePool(2000, new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false }), -3);
+const flameTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); })();
+const FLAMES = makePool(2000, new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: flameTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), -3); // soft round glows facing the camera, not cubes
 FLAMES.shrink = true;
 const SPLATS = makePool(1400, new T.PlaneGeometry(1, 1), new T.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, transparent: true, opacity: 0.92 }));
 // AI gore (assets/gore.js): painted blood pools for floors, smears for walls, meat chunks that fly from kills
@@ -82,7 +84,7 @@ function updatePools(dt) {
         let hit = false;
         roomClamp(_v, _v2, 0.05, (nx, nz) => { if (P.life[i] > 0 && Math.random() < 0.5) splat(_v.x, _v.y, _v.z, nx, nz, 0.15 + s * 4); hit = P.life[i] > 0; });
         if (_v.y < floorAt(_v.x, _v.z) + 0.02 || hit) { if (P.life[i] > 0 && Math.random() < 0.6) splat(_v.x, 0, _v.z, 0, 0, 0.12 + s * 5); P.live[i] = 0; P.im.setMatrixAt(i, ZERO); continue; }
-        const sc = P.shrink ? s * Math.min(1, -P.life[i] * 3) : s; P.im.setMatrixAt(i, _m.compose(_v, _q.identity(), _s.set(sc, sc * 1.6, sc)));
+        const sc = P.shrink ? s * Math.min(1, -P.life[i] * 3) : s; P.im.setMatrixAt(i, _m.compose(_v, P === FLAMES ? camera.quaternion : _q.identity(), _s.set(sc * 1.3, sc * 1.8, sc)));
       } else {
         roomClamp(_v, _v2, s, null);
         const gf = floorAt(_v.x, _v.z) + s / 2; if (_v.y < gf) { _v.y = gf; _v2.y = Math.abs(_v2.y) > 2 ? -_v2.y * 0.25 : 0; _v2.x *= 0.6; _v2.z *= 0.6; P.r[i * 4 + 2] *= 0.5; P.r[i * 4 + 3] *= 0.5;

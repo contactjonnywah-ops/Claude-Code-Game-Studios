@@ -28,7 +28,7 @@ function tryGlory() { // melee finisher on the nearest staggered enemy in front 
 function updateAggro(dt) {
   if (state !== 'play') { if (frenzyOn) frenzyOn = false; $('glory').hidden = true; return; }
   const A = CFG.aggro, fighting = active && !bonus && !player.dead && !(PU.rampage > 0) && enemies.some((e) => !e.dead && !(e.wait > 0));
-  if (fighting && player.hp > A.floor) player.hp = Math.max(A.floor, player.hp - A.drain * dt); // the show wants action: standing back costs health
+  if (fighting && player.hp > A.floor && !OPT.godMode) player.hp = Math.max(A.floor, player.hp - A.drain * dt); // the show wants action: standing back costs health
   const f = frenzy(); if (f !== frenzyOn) { frenzyOn = f; if (f) { announce('FRENZY!'); sfx.roar2(); crowdHype(0.6); } }
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), can = enemies.some((e) => { if (e.dead || !(e.stagger > gt)) return false; const dx = e.root.position.x - player.pos.x, dz = e.root.position.z - player.pos.z, d = Math.hypot(dx, dz); return d < A.gloryRange + 0.6 * e.scale && (dx * fx + dz * fz) / (d || 1) > 0.3; });
   const ge = $('glory'); if (ge.hidden === can) { ge.hidden = !can; const tg = $('tGlory'); if (tg) tg.classList.toggle('ready', can); } // prompt when a finisher is in reach
@@ -128,7 +128,7 @@ function castFirst(origin, dir, far, tg) {
 }
 function hitscan(origin, dir, w, tg) {
   const h = castFirst(origin, dir, w.range || 90, tg);
-  if (!w.melee) tracer(camera.localToWorld(_v3.set(0.08, -0.22, -0.7)), h ? h.point : _v4.copy(origin).addScaledVector(dir, w.range || 90), w.color);
+  if (!w.melee) tracer(vmMuzzle(camera.localToWorld(_v3.set(0.08, -0.22, -0.7))), h ? h.point : _v4.copy(origin).addScaledVector(dir, w.range || 90), w.color);
   if (!h) return;
   const sh = h.object.userData.shieldOf; if (sh) { if (sh.shield) hitShield(sh, h.point); return false; }
   const part = h.object.userData.part;
@@ -142,8 +142,8 @@ function hitscan(origin, dir, w, tg) {
 }
 function fire() {
   const w = CFG.weapons[player.w];
-  if (player.ammo[player.w] <= 0) { sfx.empty(); const nxt = player.ammo.findIndex((a, i) => a > 0 && i !== player.w); setWeapon(nxt < 0 ? 0 : nxt); return; }
-  player.cd = w.rate * (PU.rapid > 0 ? 0.45 : 1); player.ammo[player.w]--; shake = Math.max(shake, w.shake); gun.position.z = -0.55 + w.kick;
+  if (player.ammo[player.w] <= 0 && !OPT.infAmmo) { sfx.empty(); const nxt = player.ammo.findIndex((a, i) => a > 0 && i !== player.w); setWeapon(nxt < 0 ? 0 : nxt); return; }
+  player.cd = w.rate * (PU.rapid > 0 ? 0.45 : 1); if (!OPT.infAmmo) player.ammo[player.w]--; shake = Math.max(shake, w.shake); gun.position.z = -0.55 + w.kick;
   camera.getWorldPosition(_s); camera.getWorldDirection(_v2); sfx[w.sfx](); if (w.sfx === 'shotgun') setTimeout(sfx.sgreload, 260); if (w.rocket) setTimeout(sfx.rlreload, 320);
   if (w.throw) { VM.t0 = performance.now() / 1000; VM.cThrow = w.power === 'chick'; return w.power === 'chick' ? throwChicken(w) : throwMolotov(w); }
   if (!w.melee) { flash.visible = true; flashLight.color.setHex(w.color || 0xffaa44); flashLight.intensity = CFG.light.muzzle * (w.pellets > 1 || w.rocket ? 1.6 : 1); flashT = CFG.light.muzzleT * (w.pellets > 1 || w.rocket ? 1.6 : 1); } // muzzle flash lights the room; heavier guns flash harder
@@ -216,19 +216,28 @@ for (const [r, op] of [[1, 0.22], [0.5, 0.32], [0.2, 0.45]]) { const m = new T.M
 let microT = 0;
 const chest = (e) => _s2.copy(e.root.position).setY(e.root.position.y + 1.15 * e.scale);
 const _s2 = new T.Vector3();
+const _tRay = new T.Raycaster();
 function inCone(e, w, minDot) { const c = chest(e), d = c.distanceTo(_s); if (d > w.range) return 0; const dot = _v.copy(c).sub(_s).normalize().dot(_v2); return dot > minDot ? d : 0; }
 function fireBeam(w) {
-  if (STATS) STATS.shots++; const muzzle = camera.localToWorld(new T.Vector3(0.08, -0.22, -0.7)), tgs = targets();
+  if (STATS) STATS.shots++; const muzzle = vmMuzzle(camera.localToWorld(new T.Vector3(0.08, -0.22, -0.7))), tgs = targets();
   if (w.power === 'tesla') {
-    const list = alive().map((e) => [e, inCone(e, w, 0.55)]).filter(([, d]) => d).sort((a, b) => a[1] - b[1]).slice(0, w.targets); let hits = 0;
-    for (const [e, d] of list) { const c = chest(e).clone(), dir = c.clone().sub(_s).normalize(), h = castFirst(_s, dir, d + 1, tgs);
-      if (!h || !h.object.userData.part || h.object.userData.part.body !== e) continue; // a wall is in the way
-      arc(muzzle, h.point); hits++; e.painT = gt + 0.15; e.zapT = gt; damageBody(e, h.point, 0.13, dir, 2, false); if (Math.random() < 0.5) char(e, 1); sparks(h.point, 4, 0x9fe6ff);
-      if (tick(e, 'zapP', 0.4)) sfx.epain(); }
+    // the first arc goes to the nearest enemy in front of you; each further arc jumps from the last one hit to the nearest
+    // enemy within chain range. Every zap does steady damage (not a voxel carve, which would leave a hole the next arc misses) and stuns.
+    const seen = (a, b) => { _v.copy(b).sub(a); const L = _v.length(); _tRay.set(a, _v.divideScalar(L)); _tRay.far = L; return !_tRay.intersectObjects(wallMeshes, false).length; };
+    const first = alive().map((e) => [e, inCone(e, w, 0.55)]).filter(([e, d]) => d && seen(_s, chest(e))).sort((a, b) => a[1] - b[1])[0];
+    const chain = []; if (first) { chain.push(first[0]); while (chain.length < w.targets) { const last = chest(chain[chain.length - 1]).clone();
+      const nx = alive().filter((e) => !chain.includes(e)).map((e) => [e, chest(e).distanceTo(last)]).filter(([e, d]) => d < w.chain && seen(last, chest(e))).sort((a, b) => a[1] - b[1])[0];
+      if (!nx) break; chain.push(nx[0]); } }
+    let from = muzzle, hits = 0;
+    for (const e of chain) { const c = chest(e).clone().add(_v.set((Math.random() - 0.5) * 0.4 * e.scale, (Math.random() - 0.3) * 0.6 * e.scale, 0)); arc(from, c); from = c; hits++;
+      e.painT = gt + 0.15; e.zapT = gt; e.stunT = gt + w.stun; e.dmg = (e.dmg || 0) + e.def.hp * w.dps * w.rate;
+      if (Math.random() < 0.25) char(e, 1); if (Math.random() < 0.5) sparks(c, 4, 0x9fe6ff); if (tick(e, 'zapP', 0.4)) sfx.epain();
+      if (e.dmg >= e.def.hp) killEnemy(e, c.clone().sub(_s).normalize(), 2, 'zap'); }
     if (!hits) arc(muzzle, muzzle.clone().addScaledVector(_v2, 3 + Math.random() * 2).add(_v.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)))); // fizzles in the air
     else { audHit(); if (STATS) STATS.hits++; };
   } else if (w.power === 'flame') {
-    for (let k = 0; k < 4; k++) { const sp = 2.2; emit(FLAMES, muzzle.x, muzzle.y, muzzle.z, _v2.x * 14 + (Math.random() - 0.5) * sp, _v2.y * 14 + (Math.random() - 0.5) * sp + 0.5, _v2.z * 14 + (Math.random() - 0.5) * sp, 0.18 + Math.random() * 0.2, _c.setHSL(0.05 + Math.random() * 0.07, 1, 0.55), -0.55); }
+    const fo = muzzle.clone().addScaledVector(_v2, 1.6); // the world fire starts past the sprite's own flame, so near-camera particles never cover the screen
+    for (let k = 0; k < 4; k++) { const sp = 2.2; emit(FLAMES, fo.x, fo.y, fo.z, _v2.x * 14 + (Math.random() - 0.5) * sp, _v2.y * 14 + (Math.random() - 0.5) * sp + 0.5, _v2.z * 14 + (Math.random() - 0.5) * sp, 0.18 + Math.random() * 0.2, _c.setHSL(0.05 + Math.random() * 0.07, 1, 0.55), -0.55); }
     for (const e of alive()) if (inCone(e, w, 0.8)) { e.onFire = CFG.fire.afterburn; e.painT = gt + 0.1; if (tick(e, 'flm', 0.3)) { damageBody(e, chest(e).clone(), 0.1, _v2, 1, false); { audHit(); if (STATS) STATS.hits++; }; } }
     if (Math.random() < 0.15) { const d = 3 + Math.random() * (w.range - 3), x = _s.x + _v2.x * d, z = _s.z + _v2.z * d; splat(x, 0, z, 0, 0, 0.8, _c.setRGB(0.05, 0.04, 0.03), true); } // scorched floor
   } else if (w.power === 'micro') {
