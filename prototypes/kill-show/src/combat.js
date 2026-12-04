@@ -101,6 +101,7 @@ function fxSprite(p, size, grow, life, additive, color, vy = 0) {
   s.position.copy(p); s.scale.set(size, size, 1); s.material.rotation = Math.random() * 6; scene.add(s); fx.push({ s, size, grow, life, t: life, vy, op: s.material.opacity, spin: (Math.random() - 0.5) * 2 });
 }
 function updateFx(dt) {
+  updateFuel(dt);
   for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t -= dt; if (f.t <= 0) { scene.remove(f.s); f.s.material.dispose(); fx.splice(i, 1); continue; }
     const k = 1 - f.t / f.life, sz = f.size + f.grow * Math.sqrt(k); f.s.scale.set(sz, sz, 1); f.s.position.y += f.vy * dt; f.s.material.rotation += f.spin * dt; f.s.material.opacity = f.op * (1 - k * k); }
   if (shock) { shock.t -= dt; const k = 1 - shock.t / 0.35; shock.m.scale.setScalar(0.5 + k * shock.r); shock.m.material.opacity = 0.8 * (1 - k); if (shock.t <= 0) { scene.remove(shock.m); shock = null; } }
@@ -136,7 +137,9 @@ function hitscan(origin, dir, w, tg) {
   if (part) part.body.painT = gt + 0.22;
   if (part && tick(part.body, 'pain', 0.35)) sfx.epain();
   if (part && w.pellets > 1 && h.distance < CFG.deaths.gibRange) part.body.gibT = gt; // point-blank shotgun: this kill gibs
-  if (part) damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), w.melee ? dir.clone().negate() : dir, w.force, false);
+  const boost = ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), small = w.dmg && !part?.body.c && !(w.pellets > 1 && h.distance < CFG.deaths.gibRange); // small arms wound; the point-blank boomstick still tears
+  if (part && small) shotWound(part, h.point, dir, w.dmg * boost);
+  else if (part) damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * boost, w.melee ? dir.clone().negate() : dir, w.force, false);
   else { _v.copy(h.point).addScaledVector(dir, -0.05); sparks(_v, 3, 0xffcc66); if (!w.melee) bulletHole(h); }
   return !!part;
 }
@@ -192,7 +195,8 @@ function updateNails(dt) {
     nails.splice(i, 1); const sh = h.object.userData.shieldOf, part = h.object.userData.part;
     if (sh) { if (sh.shield) hitShield(sh, h.point); stickNail(n.m, h.object, h.point, n.d); sfx.nailhit(near(h.point.x, h.point.z)); continue; }
     if (part) { part.body.painT = gt + 0.22; if (tick(part.body, 'pain', 0.35)) sfx.epain(); { audHit(); if (STATS) STATS.hits++; };
-      damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), n.d, w.force, false);
+      const boost = ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1);
+      if (!part.body.c) shotWound(part, h.point, n.d, w.dmg * boost); else damageBody(part.body, h.point, w.radius * boost, n.d, w.force, false); // a nail wounds; it only tears severed chunks
       if (!part.body.dead && part.alive) stickNail(n.m, part.im || h.object, h.point, n.d); else scene.remove(n.m);
       if (part.body.chunk) pinChunk(part.body.c, n.d); // a severed limb (or one the nail just took off) is carried to the wall behind it
       continue; }
@@ -200,12 +204,21 @@ function updateNails(dt) {
   }
 }
 // ---------- power guns: tesla arcs, flamethrower stream, microwave cone ----------
-const arcs = [], arcMat = new T.LineBasicMaterial({ color: 0x9fe6ff, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), arcCore = new T.LineBasicMaterial({ color: 0xffffff, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
-function arc(a, b) { // jagged bolt from a to b: a fat glow line and a white core
-  for (const mat of [arcMat, arcCore]) { const pts = [], n = 10, side = new T.Vector3().subVectors(b, a).cross(_v.set(0, 1, 0)).normalize();
-    for (let i = 0; i <= n; i++) { const t = i / n, j = i === 0 || i === n ? 0 : (Math.random() - 0.5) * (mat === arcMat ? 0.7 : 0.35);
-      pts.push(new T.Vector3().lerpVectors(a, b, t).addScaledVector(side, j).add(_v2.set(0, (Math.random() - 0.5) * j, 0))); }
-    const l = new T.Line(new T.BufferGeometry().setFromPoints(pts), mat.clone()); scene.add(l); arcs.push({ l, t: 0.08 }); }
+const arcs = [], arcGlow = new T.MeshBasicMaterial({ color: 0x5ab8ff, transparent: true, opacity: 0.45, blending: T.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }),
+  arcMid = new T.MeshBasicMaterial({ color: 0xa8e8ff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }),
+  arcCore = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
+function bolt(a, b, rough, layers) { // one jagged tube path from a to b, drawn as nested glow / mid / white-core tubes
+  const L = a.distanceTo(b), n = Math.max(6, Math.round(L * 3)), side = new T.Vector3().subVectors(b, a).cross(_v.set(0, 1, 0)).normalize(), pts = [];
+  for (let i = 0; i <= n; i++) { const t = i / n, j = i === 0 || i === n ? 0 : (Math.random() - 0.5) * rough * Math.min(1, L / 3);
+    pts.push(new T.Vector3().lerpVectors(a, b, t).addScaledVector(side, j).add(_v2.set(0, (Math.random() - 0.5) * rough * Math.min(1, L / 3), 0))); }
+  const path = new T.CatmullRomCurve3(pts, false, 'catmullrom', 0.1);
+  for (const [mat, r] of layers) { const m = new T.Mesh(new T.TubeGeometry(path, n * 3, r, 5, false), mat.clone()); scene.add(m); arcs.push({ l: m, t: 0.1, op: mat.opacity }); }
+  return pts;
+}
+function arc(a, b) { // fat crackling bolt from a to b, with a couple of short forks
+  const W = CFG.fx.arcW, pts = bolt(a, b, 0.9, [[arcGlow, W * 3], [arcMid, W * 1.3], [arcCore, W * 0.45]]);
+  for (let f = 0; f < 2; f++) { const p = pts[1 + Math.floor(Math.random() * (pts.length - 2))];
+    bolt(p, p.clone().add(_v.set((Math.random() - 0.5) * 1.6, (Math.random() - 0.3) * 1.2, (Math.random() - 0.5) * 1.6)), 0.5, [[arcMid, W * 0.7], [arcCore, W * 0.25]]); }
 }
 // the microwave's ray: a cone from the microwave's door out to its range, narrow end at the gun, with waves rolling outward
 const microTex = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d');
@@ -218,6 +231,31 @@ const chest = (e) => _s2.copy(e.root.position).setY(e.root.position.y + 1.15 * e
 const _s2 = new T.Vector3();
 const _tRay = new T.Raycaster();
 function inCone(e, w, minDot) { const c = chest(e), d = c.distanceTo(_s); if (d > w.range) return 0; const dot = _v.copy(c).sub(_s).normalize().dot(_v2); return dot > minDot ? d : 0; }
+// flamethrower stream: burning fuel blobs leave the drawn nozzle, arc down under gravity, swell and cool from white-hot to red,
+// and splash into floor fires where they land
+const FUEL = makePool(700, new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: flameTex, transparent: true, depthWrite: false, toneMapped: false }), 0); // normal blending: puffs stack as orange fire, not a white-out
+const fuelT = new Float32Array(FUEL.n), _fq = new T.Quaternion(), _fp = new T.Vector3(), _fs = new T.Vector3();
+function sprayFuel(from, dir, rate) {
+  const F = CFG.fuel;
+  for (let k = 0; k < F.n; k++) { const j = () => (Math.random() - 0.5) * F.spread * 2, age = (k / F.n) * rate; // staggered back in time, so the stream is continuous, not puffs
+    const vx = (dir.x + j()) * F.speed, vy = (dir.y + j()) * F.speed + F.lift, vz = (dir.z + j()) * F.speed;
+    const i = emit(FUEL, from.x + vx * age, from.y + vy * age, from.z + vz * age, vx, vy, vz, F.s0, _c.setRGB(1, 0.95, 0.7), F.life); fuelT[i] = age; }
+}
+function updateFuel(dt) {
+  const P = FUEL, F = CFG.fuel, wl = colliders(); let any = false; _fq.copy(camera.quaternion);
+  for (let i = 0; i < P.n; i++) { if (!P.live[i]) continue; any = true;
+    const t = (fuelT[i] += dt), k = t / F.life, o = i * 3, dr = Math.exp(-F.drag * dt);
+    if (k >= 1) { P.live[i] = 0; P.im.setMatrixAt(i, ZERO); continue; }
+    P.v[o + 1] -= F.grav * dt; P.v[o] *= dr; P.v[o + 1] *= dr; P.v[o + 2] *= dr;
+    const x = (P.p[o] += P.v[o] * dt), y = (P.p[o + 1] += P.v[o + 1] * dt), z = (P.p[o + 2] += P.v[o + 2] * dt);
+    if (y < floorAt(x, z) + 0.05 || wl.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) { // landed: a burst of floor fire where it hit
+      for (let s = 0; s < F.splash; s++) flame(x + (Math.random() - 0.5) * 0.5, Math.max(floorAt(x, z), y) + 0.05, z + (Math.random() - 0.5) * 0.5, 0.7);
+      P.live[i] = 0; P.im.setMatrixAt(i, ZERO); continue; }
+    const sz = F.s0 + (F.s1 - F.s0) * k, h = F.glow * (1 - 0.6 * k); // small at the nozzle; yellow -> orange -> dull red as it cools
+    P.im.setColorAt(i, _c.setRGB(h * 1.6, h * Math.max(0.25, 1.25 - k * 1.4), h * Math.max(0.05, 0.5 - k * 1.2)));
+    P.im.setMatrixAt(i, _m.compose(_fp.set(x, y, z), _fq, _fs.set(sz, sz, 1))); }
+  if (any) P.im.instanceMatrix.needsUpdate = P.im.instanceColor.needsUpdate = true;
+}
 function fireBeam(w) {
   if (STATS) STATS.shots++; const muzzle = vmMuzzle(camera.localToWorld(new T.Vector3(0.08, -0.22, -0.7))), tgs = targets();
   if (w.power === 'tesla') {
@@ -236,8 +274,7 @@ function fireBeam(w) {
     if (!hits) arc(muzzle, muzzle.clone().addScaledVector(_v2, 3 + Math.random() * 2).add(_v.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)))); // fizzles in the air
     else { audHit(); if (STATS) STATS.hits++; };
   } else if (w.power === 'flame') {
-    const fo = muzzle.clone().addScaledVector(_v2, 1.6); // the world fire starts past the sprite's own flame, so near-camera particles never cover the screen
-    for (let k = 0; k < 4; k++) { const sp = 2.2; emit(FLAMES, fo.x, fo.y, fo.z, _v2.x * 14 + (Math.random() - 0.5) * sp, _v2.y * 14 + (Math.random() - 0.5) * sp + 0.5, _v2.z * 14 + (Math.random() - 0.5) * sp, 0.18 + Math.random() * 0.2, _c.setHSL(0.05 + Math.random() * 0.07, 1, 0.55), -0.55); }
+    sprayFuel(muzzle, _v2, w.rate);
     for (const e of alive()) if (inCone(e, w, 0.8)) { e.onFire = CFG.fire.afterburn; e.painT = gt + 0.1; if (tick(e, 'flm', 0.3)) { damageBody(e, chest(e).clone(), 0.1, _v2, 1, false); { audHit(); if (STATS) STATS.hits++; }; } }
     if (Math.random() < 0.15) { const d = 3 + Math.random() * (w.range - 3), x = _s.x + _v2.x * d, z = _s.z + _v2.z * d; splat(x, 0, z, 0, 0, 0.8, _c.setRGB(0.05, 0.04, 0.03), true); } // scorched floor
   } else if (w.power === 'micro') {
@@ -252,7 +289,7 @@ function fireBeam(w) {
   }
 }
 function updatePower(dt) {
-  for (let i = arcs.length - 1; i >= 0; i--) { const a = arcs[i]; a.t -= dt; a.l.material.opacity = Math.max(0, a.t / 0.08); if (a.t <= 0) { scene.remove(a.l); a.l.geometry.dispose(); a.l.material.dispose(); arcs.splice(i, 1); } }
+  for (let i = arcs.length - 1; i >= 0; i--) { const a = arcs[i]; a.t -= dt; a.l.material.opacity = Math.max(0, a.t / 0.1) * (a.op ?? 1) * (0.6 + 0.4 * Math.random()); if (a.t <= 0) { scene.remove(a.l); a.l.geometry.dispose(); a.l.material.dispose(); arcs.splice(i, 1); } }
   microT -= dt; const w = CFG.weapons[player.w]; microCone.visible = microT > 0 && w.power === 'micro';
   if (microCone.visible) { const L = w.range, R = L * Math.tan(Math.acos(w.cone)); microCone.scale.set(R, R, L); microCone.position.set(0, -0.32, -L / 2 - 0.55); microTex.offset.y = -gt * 2.5; // the cone starts just past the near plane, so it is never cut
     for (const m of microCone.children) m.material.color.setHSL(0.27, 1, 0.42 + Math.random() * 0.12); }

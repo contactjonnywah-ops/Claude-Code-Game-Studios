@@ -22,7 +22,7 @@ function detach(e, part, dir, force) {
   scene.attach(pv); const wc = im.localToWorld(_v.clone()); im.position.sub(_v); pv.position.copy(wc);
   spriteToChunk(part);
   if (!e.dead) e.stumps.push({ p: part.joint, t: 2.5 });
-  const c = { body: { list: [part], scale: e.scale, chunk: true }, part, vel: new T.Vector3(dir.x * force * 0.5 + (Math.random() - .5) * 4, 3 + Math.random() * 5, dir.z * force * 0.5 + (Math.random() - .5) * 4),
+  const c = { head: part.name === 'head', body: { list: [part], scale: e.scale, chunk: true }, part, vel: new T.Vector3(dir.x * force * 0.5 + (Math.random() - .5) * 4, 3 + Math.random() * 5, dir.z * force * 0.5 + (Math.random() - .5) * 4),
     ang: new T.Vector3((Math.random() - .5) * 14, (Math.random() - .5) * 14, (Math.random() - .5) * 14), bleed: 2 + Math.random() * 2, rest: false };
   part.body = c.body; c.body.c = c; chunks.push(c);
   if (chunks.length > 160) { const old = chunks.shift(); scene.remove(old.part.pivot); old.part.im.dispose(); if (!old.part.spr.shared) old.part.spr.tex.dispose(); }
@@ -39,8 +39,8 @@ function killEnemy(e, dir, force, how) {
   _v.copy(e.root.position); _v.y = e.root.position.y + 1.2 * e.scale; killFlash(e.root.position, how === 'boom');
   if (throes) startDeath(e, how, dir);
   else if (how !== 'boom' && e.type !== 'boss') { // ordinary kill: the body topples over whole, so a gib stays special
-    blood(_v, _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (e.parts.head.attached && how === 'head') detach(e, e.parts.head, dir, force);
-    e.dieT = 0; e.dieHow = 'fall'; e.dieDir = dir.clone(); const ds = e.list.find((p) => p.spr && p.spr.nDeath); e.death0 = ds ? ds.spr.cvs.length - ds.spr.nDeath : 0; // e.death0: first drawn death frame, if this type has them
+    blood(_v, _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (e.parts.head.attached && how === 'head' && !e.clean) detach(e, e.parts.head, dir, force); // a small-arms headshot drops them whole
+    e.dieT = 0; e.dieHow = 'fall'; e.dieDir = dir.clone(); const ds = e.list.find((p) => p.spr && p.spr.nDeath); e.death0 = ds ? ds.spr.cvs.length - (ds.spr.nAtk || 0) - ds.spr.nDeath : 0; // e.death0: first drawn death frame, if this type has them
     if (e.death0 && e.shield) { e.root.remove(e.shield.mesh); e.shield = null; } // the death frames draw the dropped shield themselves
     if (e.death0 && e.parts.torso.skel) e.parts.torso.skel.visible = false; // the bone layer is drawn for the standing pose only
     e.stagger = 0; e.hitT = 0; tintEnemy(e, 0); // a stagger's white strobe must not stick to the corpse
@@ -120,6 +120,14 @@ function checkEnemy(e, dir, force, boom) {
   const t = e.parts.torso, h = e.parts.head, L = CFG.lethal;
   if (!h.attached || h.cols < h.colTotal * (1 - L.head)) return killEnemy(e, dir, force, 'head');
   if (t.cols < t.colTotal * (1 - L.torso) || (e.dmg || 0) >= e.def.hp || (!e.parts.legL.attached && !e.parts.legR.attached)) killEnemy(e, dir, force, boom ? 'boom' : 'body');
+}
+// Small arms: a bullet wound on the sprite and plain hp damage. Nothing is carved or torn off, so tearing bodies apart
+// stays special (explosions, the point-blank boomstick, the ripper).
+function shotWound(part, p, dir, dmg) {
+  const e = part.body; if (e.dead) return;
+  wound(part, p, 0, true); e.hitT = 0.09; e.dmg = (e.dmg || 0) + dmg * CFG.dmgWeight[part.name.replace(/[LR]$/, '')];
+  blood(p, dir, 5, 4); e.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), 0.8);
+  if (e.dmg >= e.def.hp) { e.clean = true; killEnemy(e, dir, 3, part.name === 'head' ? 'head' : 'body'); } else queueMicrotask(() => tryStagger(e));
 }
 // Damage one body at p. Returns voxels removed.
 function damageBody(body, p, r, dir, force, boom) {

@@ -16,10 +16,10 @@ const CFG = {
   spectacle: { throwEvery: 11, flight: 1.1, giftAt: 60, bottleAt: 40, bottles: 3, bottleR: 1.4, bottleDmg: 9, champScale: 1.9, champHp: 4, twistChance: 0.5, suddenT: 25, suddenKill: 1.5, suddenExtra: 6, lightsT: 15 }, // crowd throws, champions, mid-set twists
   vote: { rise: 1.6, stagger: 0.55, hold: 1.4, lowGrav: 7, dark: 0.11, popK: 0.6 }, // audience vote: bar rise seconds, stagger between polls, hold on the result; low gravity; blackout darkness; exploding-enemy blast size
   move: { slideSpeed: 14, slideTime: 0.7, slideCd: 0.9, slideEye: 0.75, slideDrop: 0, slideFlat: 0, dashSpeed: 24, dashTime: 0.16, dashCd: 1.1, dashIframes: 0.28, comboSpeed: 0.025, padsPerSet: 4, padPush: 7, legsH: 0.5, legsSink: 0.12, gunDip: 0.6, legsFrom: 1.05, legsFull: 1.35 }, // dash, combo speed bonus per step, jump pads; the legs you see looking down: height as a share of the view, and how much of them sinks below the HUD; how far the gun drops (share of screen height) when you look down; the pitch (radians below level) where the legs start to show and where they are fully in view
-  juice: { killCamMs: 1100, stopHead: 50, stopGib: 70, stopMulti: 90, droneDist: 7, droneOrbit: 0.25, droneRange: 22, droneFov: 0.42 }, // hit-stop ms, kill-cam, camera drone (fov: half-angle, radians)
+  juice: { markMs: 110, killMarkMs: 260, stopKill: 22, killCamMs: 1100, stopHead: 70, stopGib: 70, stopMulti: 90, droneDist: 7, droneOrbit: 0.25, droneRange: 22, droneFov: 0.42 }, // hit marker flash ms on a hit / a kill; hit-stop ms (any kill, head, gib, multi), kill-cam, camera drone (fov: half-angle, radians)
   audience: { start: 67, kill: 3, head: 3, gib: 4, glory: 10, samePenalty: 0.4, decay: 1.2, camp: 2.5, roam: 0.8, miss: 1.5, engageT: 2.5, minAcc: 0.3, accN: 12, low: 25, high: 75, hotMul: 1.5 }, // the audience meter, 0-100: drain per s when not in the fight (+ standing still, + running without shooting, + poor aim); you count as in the fight for engageT s after a hit while your hit rate over the last accN shots is at least minAcc
   light: { spots: 4, spot: 4, spotRange: 16, muzzle: 4.5, muzzleT: 0.06, kill: 3.5, gib: 7, killT: 0.35, ambient: 0.45, hemi: 0.35, room: 2.0, roomTint: 0.38, fogNear: 30, fogFar: 150, exposure: 1.25 }, // fill light, set light strength and how much of the set colour it carries, fog range, tone-map exposure
-  theme: { wall: 0.3, floor: 0.22 }, // how strongly each set's colour tints its walls and floor
+  theme: { wall: 0.3, floor: 0.22, floorTone: [0.92, 1, 1.12], floorLift: 1.5 }, // how strongly each set's colour tints its walls and floor; the painted floor's colour (RGB multipliers on its greyscale) and brightness
   vm: { miniR: 16, miniH: 46 }, // viewmodel: half-width and height (px) of the minigun barrel cluster that shows the spin
   shock: { cycle: 4.2, warn: 1.6, live: 1.4, share: 0.3, dmg: 6 }, // Live Wire floor: s per cycle, warning flash, live time; share of tiles picked each cycle; damage per 0.2 s
   deaths: { gibRange: 3, frames: [0.14, 0.34, 0.56], fall: 0.95, crawlFall: 0.45, corpse: 12, sink: 1.2, zapShake: 0.9, zapHold: 0.45, ashChar: 0.9, ashCrumble: 0.7 }, // seconds: electrocution convulse / charred pause, burn-to-charcoal / crumble
@@ -29,7 +29,7 @@ const CFG = {
   boss: { spot: 6, backup: 3, rageSpeed: 1.4, slamRange: 7, slamWindup: 0.8, slamEvery: 4, slamRadius: 6, slamDmg: 22, sprayEvery: 3.5, sprayN: 12 }, // boss phases at 66% / 33% health
   pickTone: { f1: 196, d1: 0.05, f2: 294, gap: 0.06, d2: 0.13 }, // pickup "d-doop": Hz and seconds
   tvVoice: { low: 450, high: 3200, honk: 1700, drive: 2.2 }, // announcer filter: band edges (Hz), mid boost (Hz), clipping
-  anim: { climb: 5, stride: 0.7, cadence: 2.2, lift: 0.08, bob: 0.02, sway: 0.015, lean: 0.05, armSwing: 0.35 }, // enemy walk: shortest step (m), most steps per second, knee lift, body rise, roll, forward lean, arm swing
+  anim: { climb: 5, stride: 0.7, cadence: 2.2, lift: 0.08, bob: 0.02, sway: 0.015, lean: 0.05, armSwing: 0.35, atkFrame: 0.07 }, // atkFrame: s per drawn attack frame; enemy walk: shortest step (m), most steps per second, knee lift, body rise, roll, forward lean, arm swing
   input: { deadzone: 0.15, padLook: 2.6, touchLook: 0.005 }, // stick dead zone, stick turn speed (rad/s), touch drag (rad/px)
   musicVol: 0.45, // music level relative to the master volume
   vox: 0.075, room: 44, gap: 120, wallH: 6, ceilH: 14, doorW: 6, grid: 3,
@@ -38,25 +38,25 @@ const CFG = {
     tag: { air: 30, slide: 25, dash: 18, long: 15, close: 10, head: 15, gib: 12, glory: 35, burn: 8, swap: 10 }, airH: 0.4, dashWin: 0.6, longR: 22, closeR: 2.5,
     name: { air: 'AIR KILL', slide: 'SLIDE KILL', dash: 'DASH KILL', long: 'LONG SHOT', close: 'POINT BLANK', head: 'HEADSHOT', gib: 'GIBBED', glory: 'GLORY', burn: 'TORCHED', swap: 'GUN SWAP' } },
   bloom: { on: true, threshold: 0.68, strength: 0.9, radius: 1.6, passes: 2 }, // glow on bright things: brightness where it starts, how strong, blur spread (quarter-res texels) and passes
-  fx: { tracerT: 0.09, tracerW: 0.05, holes: 300, holeSize: 0.16, intro: 1.6, aberPx: 5, lowHp: 0.3 }, // tracer life (s) and width (m); bullet holes kept and their size (m); set intro sweep (s, 0 = off); colour split on big hits (px); low-health pulse below this share of health
+  fx: { tracers: false, arcW: 0.035, tracerT: 0.09, tracerW: 0.05, holes: 300, holeSize: 0.16, intro: 1.6, aberPx: 5, lowHp: 0.3 }, // tracer life (s) and width (m); bullet holes kept and their size (m); set intro sweep (s, 0 = off); colour split on big hits (px); low-health pulse below this share of health
   dress: { standDepth: 4, standRise: 7.5, crowdTile: 14, crowdShade: 0.8, trussY: 10.5, bob: 0.06, jump: 0.35, sway: 0.12, chunk: 2.4, wave: 0.9, waveSpeed: 2.6, waveGap: 8, stains: 7, shadow: 1.3, feedW: 192, feedH: 108, jumboW: 4.2, jumboY: 8.6, confetti: 360, pyroT: 1.2, barL: 4.5, barH: 1.5, barAt: [0.62, 0.5, 0.4, 0.72, 0.3], barT: 0.9, haze: 12, hazeA: 0.022 }, // audience stands above the walls (m back, m up, m per crowd-art repeat, brightness), truss height; the crowd: idle bob, hype jump and sway (m), width of each knot of people that moves together (m), Mexican wave height (m), speed (rad/s) and min gap (s); old stains per set; blob shadow size per enemy scale (m); jumbotron feed resolution, screen width (m) and height it hangs at; confetti pieces per drop; pyro jet seconds; moving barriers: length, height (m), where they sit (fraction of the open floor), rise time (s); haze clouds per set and their opacity
   player: { step: 0.55, speed: 9.5, accel: 70, hp: 100, radius: 0.4, eye: 1.6 },
   weapons: [
     { name: 'RIPPER', melee: true, rate: 0.06, range: 2.4, pellets: 1, spread: 0.04, radius: 0.16, force: 4, ammo: 0, shake: 0.05, kick: 0.01, sfx: 'saw' }, // Rampage only
-    { name: 'PISTOL', rate: 0.2, pellets: 1, spread: 0.012, radius: 0.15, force: 8, ammo: Infinity, shake: 0.05, kick: 0.07, sfx: 'pistol' },
-    { name: 'BOOMSTICK', rate: 0.8, pellets: 11, spread: 0.085, radius: 0.1, force: 14, ammo: 0, give: 16, shake: 0.22, kick: 0.2, sfx: 'shotgun', pick: 'shells', pickN: 8 },
+    { name: 'PISTOL', dmg: 14, rate: 0.2, pellets: 1, spread: 0.012, radius: 0.15, force: 8, ammo: Infinity, shake: 0.05, kick: 0.07, sfx: 'pistol' },
+    { name: 'BOOMSTICK', dmg: 5, rate: 0.8, pellets: 11, spread: 0.085, radius: 0.1, force: 14, ammo: 0, give: 16, shake: 0.22, kick: 0.2, sfx: 'shotgun', pick: 'shells', pickN: 8 },
     { name: 'MOLOTOV', throw: true, rate: 0.9, speed: 15, fireR: 2.6, fireT: 5, ammo: 0, give: 4, shake: 0.04, kick: 0.12, sfx: 'whoosh', pick: 'molotovs', pickN: 2 },
-    { name: 'NAILER', nail: true, rate: 0.075, speed: 75, spread: 0.018, radius: 0.1, force: 5, ammo: 0, give: 80, shake: 0.02, kick: 0.03, sfx: 'nail', pick: 'nails', pickN: 40 }, // nails fly as fast projectiles and stay stuck where they land
+    { name: 'NAILER', dmg: 6, nail: true, rate: 0.075, speed: 75, spread: 0.018, radius: 0.1, force: 5, ammo: 0, give: 80, shake: 0.02, kick: 0.03, sfx: 'nail', pick: 'nails', pickN: 40 }, // nails fly as fast projectiles and stay stuck where they land
     { name: 'MEAT ROCKET', rate: 0.85, rocket: true, speed: 32, radius: 2.4, ammo: 0, give: 5, shake: 0.18, kick: 0.15, sfx: 'rocket', pick: 'rockets', pickN: 3 },
     // power guns: dropped once a set from set 2; ammo comes only from the pickup, and the gun is gone when it runs dry
-    { name: 'SHREDDER', power: 'mini', rate: 0.04, pellets: 1, spread: 0.045, radius: 0.11, force: 6, ammo: 0, give: 320, shake: 0.04, kick: 0.03, sfx: 'mini', color: 0xffd040 },
+    { name: 'SHREDDER', dmg: 4, power: 'mini', rate: 0.04, pellets: 1, spread: 0.045, radius: 0.11, force: 6, ammo: 0, give: 320, shake: 0.04, kick: 0.03, sfx: 'mini', color: 0xffd040 },
     { name: 'TESLA CANNON', power: 'tesla', beam: true, rate: 0.07, ammo: 0, give: 110, range: 16, targets: 4, chain: 7, dps: 0.9, stun: 0.35, shake: 0.02, kick: 0.01, sfx: 'tesla', color: 0x40c0ff }, // targets: enemies one burst arcs through; chain: max jump between them (m); dps: share of health per second each arc deals; stun: s an arcing enemy is frozen
     { name: 'SCRAP TORCH', power: 'flame', beam: true, rate: 0.05, ammo: 0, give: 170, range: 8, shake: 0.01, kick: 0.005, sfx: 'flamer', color: 0xff7020 },
     { name: 'MICROWAVE', power: 'micro', beam: true, rate: 0.06, ammo: 0, give: 140, range: 11, cone: 0.86, dps: 0.45, combust: 0.8, shake: 0.01, kick: 0, sfx: 'micro', color: 0xb0ff40 }, // dps: share of an enemy's health cooked away per second in the beam; it combusts once combust of its health is gone
     { name: 'EXPLODING CHICKEN', power: 'chick', throw: true, rate: 0.9, speed: 13, blast: 1.25, ammo: 0, give: 5, shake: 0.04, kick: 0, sfx: 'cluck', color: 0xfff0c0 }, // blast: explosion size vs a rocket's
   ],
   enemy: {
-    grunt:  { scale: 1.1, speed: [2.8, 3.8], melee: 10, hp: 40, score: 100 },
+    grunt:  { scale: 1.1, speed: [3.4, 4.6], melee: 10, hp: 40, score: 100 },
     gunner: { scale: 1.08, speed: [2.4, 3.2], melee: 8, hp: 36, holdArms: true, fire: 2.1, burst: 3, burstGap: 0.1, spread: 0.035, shotSpeed: 30, shotDmg: 5, score: 150 },
     crawler: { scale: 1.35, speed: [3.3, 3.9], melee: 6, hp: 12, reach: 1.2, strafe: 1.2, score: 80, cadence: 3.6 }, // cadence: steps/s, scuttles faster than walkers
     bloater: { scale: 2.2, speed: [1.6, 2], melee: 15, hp: 90, score: 250 }, // a lumbering hulk, half again the grunts' size
@@ -65,6 +65,8 @@ const CFG = {
   },
   // Death rule: an enemy dies when weighted voxel damage reaches its hp, or it loses 65% of its torso (the skeleton shows first) or 40% of its head,
   // or its head or both legs come off. Weights = damage per voxel destroyed in that part.
+  // dmg on a weapon: it is small arms - each hit paints a bullet wound and does dmg x dmgWeight[part] hp, with no voxels torn out
+  // (the boomstick only inside deaths.gibRange; explosions and the ripper always carve)
   dmgWeight: { head: 3, torso: 1.5, arm: 0.5, leg: 0.7 }, lethal: { torso: 0.65, head: 0.4 },
   limbBreak: 0.5, spawnGap: 0.9, aliveCap: 5, burst: { n: 3, gap: 0.35, lull: 3.5, lullDrop: 0.06, lullMin: 0.5, warn: 1.1, hold: 1.0, twoSidesFrom: 3 }, meleeWindup: 0.35, lunge: { range: 2.4, boost: 1.6 }, // aliveCap: + half the set number; burst: spawns come n at a time, gap s apart, then a lull (shorter by lullDrop per set cleared, down to lullMin of it); warn: s of siren and lit hatches before a wave; hold: s a new enemy waits at its hatch; a wave comes from 1 side, 2 from set twoSidesFrom+1; windup: s before a melee hit lands
    comboWindow: 2.5,
@@ -74,6 +76,8 @@ const CFG = {
   drops: { chance: 0.18, health: 25, weapon: 0.04 }, // weapon: chance a kill drops a gun you do not have yet
   rampage: { time: 10, speed: 1.35 }, // Rampage power-up: chainsaw, invulnerable, faster, double damage
   zoneGuns: [2, 4, 3, 5], // guns hidden in sets 2, 3, 4, 5 of each run (weapon indices); later sets get a random one
+  kick: { r: 0.85, minSpeed: 1.2, carry: 0.6, add: 1.5, up: 8, headScale: 1.5, bounce: 0.45, stream: 0.3, bounceMin: 1.2, friction: 7, trail: 2.2, trailGap: 0.25, cd: 0.35 }, // severed heads on the floor: kick reach (m), slowest walk that kicks, share of your speed passed on + extra (m/s), lift, rolling friction, blood-trail seconds and spacing (m), cooldown
+  fuel: { n: 7, speed: 16, lift: 3, spread: 0.05, grav: 15, drag: 1.2, life: 0.7, s0: 0.04, s1: 1.2, glow: 0.8, splash: 3 }, // flamethrower stream: blobs per shot, launch speed (m/s), upward kick, aim jitter, gravity, air drag, seconds alive, start/end size (m), brightness, floor fires per landing blob
   fire: { playerDps: 22, afterburn: 2.5, burnKill: 2.2 }, // burnKill: seconds alight before an enemy dies
 };
 // ---------- player options (saved in this browser) ----------

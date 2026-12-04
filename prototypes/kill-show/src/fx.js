@@ -8,6 +8,7 @@ const tracers = Array.from({ length: 24 }, () => { const m = new T.Mesh(new T.Bo
   m.visible = false; scene.add(m); return { m, t: 0 }; });
 let tracerI = 0;
 function tracer(from, to, col) {
+  if (!FX.tracers) return; // switched off in CFG.fx
   const tr = tracers[tracerI++ % tracers.length], L = from.distanceTo(to); if (L < 0.5) return;
   tr.m.position.copy(from).add(to).multiplyScalar(0.5); tr.m.lookAt(to); tr.m.scale.set(FX.tracerW, FX.tracerW, L);
   tr.m.material.color.setHex(col || 0xffd890); tr.m.material.opacity = 1; tr.m.visible = true; tr.t = FX.tracerT;
@@ -28,7 +29,7 @@ function bulletHole(h) {
 }
 
 // --- enemy glows: each type has its own lit feature, so you can tell them apart across a big set ---
-const GLOW = { grunt: [0xff3020, 'eyes'], gunner: [0xffb020, 'visor'], crawler: [0x60ff40, 'eyes'], bloater: [0xff8a20, 'belly'], riot: [0x40a0ff, 'visor'], boss: [0xd040ff, 'eyes'] };
+const GLOW = { gunner: [0xffb020, 'visor'], crawler: [0x60ff40, 'eyes'], bloater: [0xff8a20, 'belly'], riot: [0x40a0ff, 'visor'], boss: [0xd040ff, 'eyes'] };
 const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); })();
 function addGlow(e) {

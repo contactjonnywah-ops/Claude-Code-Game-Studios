@@ -127,7 +127,7 @@ function updatePrizes(dt) {
 const RUNSTAT = { kills: 0, decaps: 0, gibs: 0, limbs: 0, combo: 0, spree: 0, rank: 0, t0: 0 };
 let gibTimes = [], gibSaid = -99, callSaid = -99;
 function onKill(how, e) {
-  styleKill(how, e); spectacleKill(); const J = CFG.juice; if (how === 'head') hitStop(J.stopHead); else if (how === 'boom') hitStop(J.stopGib); audienceKill(how, e);
+  styleKill(how, e); spectacleKill(); const J = CFG.juice; if (how === 'head') hitStop(J.stopHead); else if (how === 'boom') hitStop(J.stopGib); else hitStop(J.stopKill); hitMark(how === 'head' ? 'head' : 'kill'); audienceKill(how, e);
   if (how === 'head' || how === 'boom') sfx.ooh(); // decapitations and gibbings draw a gasp
   RUNSTAT.kills++; if (how === 'head') RUNSTAT.decaps++; healP(CFG.aggro.heal[how] || CFG.aggro.heal.body); crowdHype(how === 'boom' || how === 'head' ? 0.35 : 0.15);
   if (how === 'boom') { RUNSTAT.gibs++; gibTimes = gibTimes.filter((t) => gt - t < CFG.vo.gibWindow); gibTimes.push(gt);

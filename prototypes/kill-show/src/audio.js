@@ -68,6 +68,8 @@ function tone(type, f0, f1, dur, g) {
 }
 let splatCd = 0;
 const SYN = {
+  hitmark() { tone('triangle', 2400, 1500, 0.035, 0.12); }, // hit confirm tick
+  killmark() { tone('square', 700, 260, 0.09, 0.16); noise(0.06, 'highpass', 3000, 1500, 0.2); }, // kill confirm thunk
   pistol() { noise(0.1, 'bandpass', 2200, 500, 0.6); tone('square', 140, 45, 0.08, 0.25); },
   gunpick() { tone('square', 220, 110, 0.05, 0.2); setTimeout(() => tone('square', 330, 160, 0.06, 0.2), 90); },
   smg() { noise(0.08, 'bandpass', 3000, 700, 0.5); tone('square', 160, 50, 0.06, 0.2); },
@@ -105,7 +107,7 @@ const SYN = {
 const SFX_GAIN = { smg: 0.55, shotgun: 0.9, rocket: 0.8, boom: 1, splat: 0.7, hurt: 0.8, punch: 0.8, zap: 0.5, pick: 0.6, hatch: 0.5, clang: 0.4, door: 0.7, saw: 0.6, whoosh: 0.7, glass: 0.8, cheer: 1 };
 const LOOPED = new Set(['saw', 'mini', 'tesla', 'flamer', 'micro', 'mhum']), loops = {};
 Object.assign(SFX_GAIN, { cluck: 1, fuse: 0.8, flap: 0.7, mhum: 2.2, ding: 0.8, crowd: 1, pistol: 0.8, gunpick: 0.8, rifle: 0.5, kaching: 0.55, mini: 0.55, tesla: 0.5, flamer: 0.55, micro: 0.3, nail: 0.5, nailhit: 0.35, applause: 1, ooh: 0.9, boo: 0.9, roar2: 1, epain: 0.6, edeath: 0.7, screech: 0.6, burst: 0.9, roar: 1, growl: 0.5, sgreload: 0.6, rlreload: 0.6, swap: 0.5, empty: 0.6, eshot: 0.45, hzsaw: 0.6, hzflame: 0.7, hzcrush: 1, hzsweep: 0.8, hzshock: 0.5, step: 0.35 });
-const SFX_CD = { rifle: 80, nailhit: 40, ooh: 2500, boo: 3000, roar2: 1500, epain: 120, edeath: 80, screech: 100, growl: 400, eshot: 60, hzsaw: 300, hzflame: 400, hzshock: 500, step: 120 }, sfxNext = {}; // ms between plays, so swarms do not stack
+const SFX_CD = { hitmark: 45, killmark: 40, rifle: 80, nailhit: 40, ooh: 2500, boo: 3000, roar2: 1500, epain: 120, edeath: 80, screech: 100, growl: 400, eshot: 60, hzsaw: 300, hzflame: 400, hzshock: 500, step: 120 }, sfxNext = {}; // ms between plays, so swarms do not stack
 const near = (x, z) => Math.max(0.15, 1 - Math.hypot(player.pos.x - x, player.pos.z - z) / 30); // distance falloff for positional sounds
 let stepN = 0;
 const sfx = {};

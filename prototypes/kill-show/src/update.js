@@ -90,8 +90,9 @@ function updateEnemies(dt) {
       const d = Math.hypot(r.position.x - pp.x, r.position.z - pp.z);
       if (e.type === 'boss') { sfx.hzcrush(Math.max(0.15, 0.6 - d / 40)); shake = Math.max(shake, 0.12 * Math.max(0, 1 - d / 25)); } else if (d < 9) sfx.step(0.25 * (1 - d / 9)); }
     const posed = e.list.some((p) => p.spr && p.spr.cvs.length > 3), atkNow = e.cd < 0.25 && dist < reach * 1.5 || gt < (e.atkT || 0);
-    if (posed) { const sq = e.list.find((q) => q.spr).spr, nw = sq.cvs.length - 3 - (sq.nDeath || 0), cyc = ((e.t % 6.2832) + 6.2832) % 6.2832 / 6.2832; // drawn walk cycle: one loop per two strides
-      setFrame(e, gt < (e.painT || 0) ? 2 : atkNow ? 1 : gait > 0.3 ? 3 + Math.floor(cyc * nw) % nw : 0); }
+    if (posed) { const sq = e.list.find((q) => q.spr).spr, na = sq.nAtk || 0, nw = sq.cvs.length - 3 - (sq.nDeath || 0) - na, cyc = ((e.t % 6.2832) + 6.2832) % 6.2832 / 6.2832; // drawn walk cycle: one loop per two strides
+      if (!atkNow) e.atk0 = null; else if (e.atk0 == null) e.atk0 = gt; // drawn attack frames play once from the start of the strike
+      setFrame(e, gt < (e.painT || 0) ? 2 : atkNow ? (na ? sq.cvs.length - na + Math.min(na - 1, Math.floor((gt - e.atk0) / CFG.anim.atkFrame)) : 1) : gait > 0.3 ? 3 + Math.floor(cyc * nw) % nw : 0); }
     if (def.holdArms || posed) { if (P.armL.attached) { P.armL.pivot.rotation.x = 0; P.armL.pivot.rotation.z *= 0.8; } if (P.armR.attached) { P.armR.pivot.rotation.x = 0; P.armR.pivot.rotation.z *= 0.8; } } // rifle held across the body / pose frames draw the arms
     else { // arms swing in the sprite's own plane (around the shoulder), so they stay joined; attacks raise them to claw
       const atk = e.cd < 0.25 && dist < reach * 1.5 ? 1.4 : -sw * CFG.anim.armSwing;
@@ -138,7 +139,16 @@ function updateProjectiles(dt) {
     if (r.m.isSprite) { const f = 0.5 + Math.random() * 0.12; r.m.scale.set(f, f, 1); r.m.material.rotation += dt * 9; } // exhaust flicker and spin
     r.trail = (r.trail || 0) - dt; if (r.trail <= 0) { r.trail = 0.03; _v2.copy(r.m.position).addScaledVector(_v.copy(r.v).normalize(), -0.4); fxSprite(_v2, 0.25, 0.9, 0.7, false, 0x777066, 0.4); fxSprite(_v2, 0.22, 0.1, 0.08, true, 0xffb060); }
   }
+  const K = CFG.kick, ps = Math.hypot(player.vel.x, player.vel.z);
   for (const c of chunks) {
+    if (c.head && !c.pinned && !c.pin && !player.dead && ps > K.minSpeed && gt - (c.kickT || -9) > K.cd) { // a severed head on the floor: walk into it and it gets kicked
+      const q = c.part.pivot.position, dx = q.x - player.pos.x, dz = q.z - player.pos.z;
+      if (q.y < 0.8 && dx * dx + dz * dz < K.r * K.r) { const s = ps * K.carry + K.add;
+        c.vel.set(player.vel.x / ps * s, K.up, player.vel.z / ps * s); c.ang.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, -s * 2.5 * Math.sign(player.vel.x || 1));
+        c.rest = false; c.kickT = gt; c.trail = K.trail; c.lastSplat = q.clone(); sfx.punch(); sfx.splat(0.5); blood(q, _v.set(0, 1, 0), 8, 3); } }
+    if (c.trail > 0) { c.trail -= dt; const q = c.part.pivot.position; // leaves a smear of blood where it rolls
+      if (q.y > c.part.headR * c.body.scale + floorAt(q.x, q.z) + 0.05 && Math.random() < K.stream) emit(DROPS, q.x, q.y - 0.1, q.z, -c.vel.x * 0.15 + (Math.random() - .5) * 0.8, -0.5 + Math.random(), -c.vel.z * 0.15 + (Math.random() - .5) * 0.8, 0.05, _c.setRGB(0.55, 0, 0), 2); // a trickle of blood from the neck while it flies (K.stream: chance per frame)
+      if (q.y < 0.5 && q.distanceTo(c.lastSplat) > K.trailGap) { c.lastSplat.copy(q); splat(q.x, 0, q.z, 0, 0, 0.25 + Math.random() * 0.25); } }
     if (c.bleed > 0) { c.bleed -= dt; if (Math.random() < 0.6) { const q = c.part.pivot.position; emit(DROPS, q.x, q.y, q.z, (Math.random() - .5) * 2, 1 + Math.random() * 2, (Math.random() - .5) * 2, 0.05, _c.setRGB(0.55, 0, 0), 2); } }
     if (c.rest) continue;
     if (c.pin) { const pv = c.part.pivot, toGo = _v.subVectors(c.pin.to, pv.position), dist = toGo.length(), step = CFG.nails.pinSpeed * dt; // flying to the wall
@@ -147,12 +157,12 @@ function updateProjectiles(dt) {
       pv.position.copy(c.pin.to); c.pinned = true; c.rest = true; const N = c.pin.nrm; c.pin = null; sfx.nailhit(near(pv.position.x, pv.position.z)); sfx.splat();
       if (Math.abs(N.y) < 0.5) splat(pv.position.x - N.x * 0.1, pv.position.y, pv.position.z - N.z * 0.1, N.x, N.z, 1.1); else splat(pv.position.x, 0, pv.position.z, 0, 0, 0.9); // smear where it hit
       blood(pv.position, N, 12, 3); continue; }
-    const pv = c.part.pivot, fl = c.part.minHalf * c.body.scale;
+    const pv = c.part.pivot, fl = floorAt(pv.position.x, pv.position.z) + (c.head ? c.part.headR : c.part.minHalf) * c.body.scale;
     c.vel.y -= gravity() * dt; pv.position.addScaledVector(c.vel, dt);
     pv.rotation.x += c.ang.x * dt; pv.rotation.y += c.ang.y * dt; pv.rotation.z += c.ang.z * dt;
-    if (c.part.sprite) c.part.sprite.material.rotation += c.ang.z * dt;
+    if (c.part.sprite && !c.head) c.part.sprite.material.rotation += c.ang.z * dt; // heads stay upright
     roomClamp(pv.position, c.vel, 0.3, null);
-    if (pv.position.y < fl) { pv.position.y = fl; c.vel.y = Math.abs(c.vel.y) > 2 ? -c.vel.y * 0.3 : 0; c.vel.x *= 0.6; c.vel.z *= 0.6; c.ang.multiplyScalar(0.55);
-      if (c.vel.lengthSq() < 0.05) { c.rest = true; if (c.part.sprite && c.part.spr.h > c.part.spr.w) c.part.sprite.material.rotation = Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1); splat(pv.position.x, 0, pv.position.z, 0, 0, 0.6 + Math.random() * 0.6); } }
+    if (pv.position.y < fl) { pv.position.y = fl; c.vel.y = c.head ? (Math.abs(c.vel.y) > CFG.kick.bounceMin ? -c.vel.y * CFG.kick.bounce : 0) : Math.abs(c.vel.y) > 2 ? -c.vel.y * 0.3 : 0; const fr = c.kickT ? Math.exp(-K.friction * dt) : 0.6; c.vel.x *= fr; c.vel.z *= fr; c.ang.multiplyScalar(c.kickT ? fr : 0.55); // a kicked head rolls on; anything else thuds to a stop
+      if (c.vel.lengthSq() < (c.head ? 0.3 : 0.05)) { c.rest = true; if (c.part.sprite && !c.head && c.part.spr.h > c.part.spr.w) c.part.sprite.material.rotation = Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1); splat(pv.position.x, 0, pv.position.z, 0, 0, 0.6 + Math.random() * 0.6); } }
   }
 }

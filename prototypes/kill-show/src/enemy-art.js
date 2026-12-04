@@ -277,6 +277,8 @@ for (const [k, uri] of Object.entries(window.AI_ENEMY || {})) { const im = new I
 // part gets its own drawing per pose and the planes just swap pictures.
 const AI_FIMG = {};
 for (const [k, list] of Object.entries(window.AI_FRAMES || {})) AI_FIMG[k] = list.map((u) => { const im = new Image(); im.src = u; return im; });
+const AI_AIMG = {}; // optional multi-frame attacks (assets/attack.js), played in order when the enemy strikes
+for (const [k, list] of Object.entries(window.AI_ATTACK || {})) AI_AIMG[k] = list.map((u) => { const im = new Image(); im.src = u; return im; });
 function alphaBox(d) { let x0 = SW, y0 = SH, x1 = -1, y1 = -1; for (let i = 0; i < SW * SH; i++) if (d[i * 4 + 3] > 110) { const x = i % SW, y = (i / SW) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return x1 < 0 ? null : { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }; }
 function ownerMap(own, d) { // pixel -> owning part, reading the template at the same relative spot within each figure's outline
   const a = alphaBox(d), b = own.box; if (!a || !b) return own;
@@ -322,8 +324,9 @@ function enemyArt(type) {
   if (AI_IMG[type] && AI_IMG[type].complete) {
     const own = applyAiArt(L, AI_IMG[type], mk), F = AI_FIMG[type];
     if (F && F.every((im) => im.complete && im.naturalWidth)) L.frames = F.map((im) => { const o = splitAi(own, im, mk); for (const n in o) finish(o[n]); return o; });
+    const A = AI_AIMG[type]; if (L.frames && A && A.every((im) => im.complete && im.naturalWidth)) L.atk = A.map((im) => { const o = splitAi(own, im, mk); for (const n in o) finish(o[n]); return o; });
   }
-  for (const n in L) { if (n === 'skel' || n === 'frames') continue; finish(L[n].body); finish(L[n].prop); L[n].data = L[n].body.getContext('2d').getImageData(0, 0, SW, SH).data; }
+  for (const n in L) { if (n === 'skel' || n === 'frames' || n === 'atk') continue; finish(L[n].body); finish(L[n].prop); L[n].data = L[n].body.getContext('2d').getImageData(0, 0, SW, SH).data; }
   return (ENEMY_ART[type] = L);
 }
 // Bake a part's painted layer into voxels: every 6x6 px cell that is mostly painted becomes a column,
@@ -403,8 +406,15 @@ function carve(part, p, r, dir, force, budget) {
 const SKELETONS = {};
 function skeletonSprite(type) {
   if (SKELETONS[type]) return SKELETONS[type];
-  const L = enemyArt(type), c = L.skel, cg = c.getContext('2d');
-  cg.globalCompositeOperation = 'destination-in'; cg.drawImage(L.torso.body, 0, 0); cg.globalCompositeOperation = 'source-over'; // bones only inside this torso's outline
+  const L = enemyArt(type); let c = L.skel;
+  const m = document.createElement('canvas'); m.width = SW; m.height = SH; const mg = m.getContext('2d'); mg.drawImage(L.torso.body, 0, 0); // the torso area every standing pose covers
+  mg.globalCompositeOperation = 'destination-in'; for (const f of (L.frames || []).slice(0, 8)) mg.drawImage(f.torso, 0, 0); // attack, pain, walk; so no bone shows past a walking torso
+  if (AI_IMG[type] && AI_IMG[type].complete) { // AI art: stretch the bones to this figure's own torso, not the painted template's
+    const sb = alphaBox(c.getContext('2d').getImageData(0, 0, SW, SH).data), tb = alphaBox(mg.getImageData(0, 0, SW, SH).data);
+    if (sb && tb) { const f = document.createElement('canvas'); f.width = SW; f.height = SH; const fg = f.getContext('2d'); fg.imageSmoothingEnabled = false;
+      fg.drawImage(c, sb.x0, sb.y0, sb.w, sb.h, tb.x0 + tb.w * 0.02, tb.y0 + tb.h * 0.1, tb.w * 0.96, tb.h * 0.88); c = f; } }
+  const cg = c.getContext('2d');
+  cg.globalCompositeOperation = 'destination-in'; cg.drawImage(m, 0, 0); cg.globalCompositeOperation = 'source-over'; // bones only inside that outline
   const d = cg.getImageData(0, 0, SW, SH).data; let i0 = SW, j0 = SH, i1 = -1, j1 = -1;
   for (let q = 0; q < SW * SH; q++) if (d[q * 4 + 3]) { const i = q % SW, j = (q / SW) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
   const w = i1 - i0 + 1, h = j1 - j0 + 1, cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(c, -i0, -j0);
@@ -423,7 +433,7 @@ function spriteParts(type) {
   return (SPRITE_PARTS[type] = PARTS.map(([name, , z]) => {
     const full = document.createElement('canvas'); full.width = SW; full.height = SH; const fg = full.getContext('2d');
     fg.drawImage(L[name].prop, 0, 0); fg.drawImage(L[name].body, 0, 0);
-    const all = [full, ...(L.frames || []).map((f) => f[name])]; let i0 = SW, j0 = SH, i1 = -1, j1 = -1;
+    const all = [full, ...(L.frames || []).map((f) => f[name]), ...(L.atk || []).map((f) => f[name])]; let i0 = SW, j0 = SH, i1 = -1, j1 = -1;
     for (const c of all) { const d = c.getContext('2d').getImageData(0, 0, SW, SH).data;
       for (let q = 0; q < SW * SH; q++) if (d[q * 4 + 3]) { const i = q % SW, j = (q / SW) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); } }
     if (i1 < 0) { i0 = j0 = 0; i1 = j1 = 0; }
@@ -431,7 +441,7 @@ function spriteParts(type) {
     const cvs = all.map(crop), bb = cvs.map((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
       for (let q = 0; q < c.width * c.height; q++) if (d[q * 4 + 3]) { const x = q % c.width, y = (q / c.width) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
       return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }; }); // where this part sits in each pose, for carrying wounds between poses
-    return { canvas: cvs[0], frames: cvs, bb, nDeath: (L.frames || []).length >= 8 + DEATH_N ? DEATH_N : 0, w: w * SRES, h: h * SRES, cx: SX0 + (i0 + w / 2) * SRES, cy: SY1 - (j0 + h / 2) * SRES, z };
+    return { canvas: cvs[0], frames: cvs, bb, nDeath: (L.frames || []).length >= 8 + DEATH_N ? DEATH_N : 0, nAtk: (L.atk || []).length, w: w * SRES, h: h * SRES, cx: SX0 + (i0 + w / 2) * SRES, cy: SY1 - (j0 + h / 2) * SRES, z };
   }));
 }
 const sprTex = (cv) => { const t = new T.CanvasTexture(cv); t.magFilter = T.NearestFilter; t.minFilter = T.LinearMipmapLinearFilter; t.colorSpace = T.SRGBColorSpace; return t; }; // mipmaps stop distant shimmer
@@ -439,7 +449,7 @@ const sharedTex = (sp) => sp.tex || (sp.tex = sp.frames.map(sprTex));
 function attachSprite(part, tp, sp) { // every enemy starts on the type's shared, already-uploaded pose textures; nothing is copied or uploaded per spawn
   const tx = sharedTex(sp), pl = new T.Mesh(sp.geo || (sp.geo = new T.PlaneGeometry(sp.w, sp.h)), new T.MeshBasicMaterial({ map: tx[0], alphaTest: 0.5, side: T.DoubleSide }));
   pl.position.set(sp.cx - tp.pivot[0], sp.cy - tp.pivot[1], sp.z - tp.pivot[2]); part.im.add(pl);
-  part.spr = { shared: sp, cvs: sp.frames, bb: sp.bb, nDeath: sp.nDeath, f: 0, tex: tx[0], w: sp.w, h: sp.h, cw: sp.frames[0].width, ch: sp.frames[0].height }; part.plane = pl;
+  part.spr = { shared: sp, cvs: sp.frames, bb: sp.bb, nDeath: sp.nDeath, nAtk: sp.nAtk, f: 0, tex: tx[0], src: sp, w: sp.w, h: sp.h, cw: sp.frames[0].width, ch: sp.frames[0].height }; part.plane = pl;
 }
 function ownSprite(part) { // first wound: this enemy gets its own canvases to paint on (the shared ones stay clean)
   const S = part.spr; if (!S || !S.shared) return S;
@@ -449,13 +459,16 @@ function ownSprite(part) { // first wound: this enemy gets its own canvases to p
 }
 function blob(g, x, y, r, col) { g.fillStyle = col; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, rr = r * (0.7 + Math.random() * 0.45); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); }
 // Punch a wound into a part's sprite where a hit landed: meat rim, blood drips, see-through core.
-function wound(part, p, r) {
+function wound(part, p, r, light) { // light: a bullet wound (dark entry mark and a trickle), no hole punched through
   const pl = part.plane; if (!part.spr || !pl.parent) return; const S = ownSprite(part);
   _cv.copy(p); pl.worldToLocal(_cv);
   const x0 = (_cv.x / S.w + 0.5) * S.cw, y0 = (0.5 - _cv.y / S.h) * S.ch, rp0 = r / part.body.scale / SRES, B = S.bb || [], b0 = B[S.f];
   S.gs.forEach((g, fi) => { const b = B[fi], m = b0 && b && fi !== S.f; // map the hit from the pose on screen to the same place on the part in every other pose
   const x = m ? b.x + (x0 - b0.x) / b0.w * b.w : x0, y = m ? b.y + (y0 - b0.y) / b0.h * b.h : y0, rp = m ? rp0 * Math.sqrt(b.w * b.h / (b0.w * b0.h)) : rp0;
   g.globalCompositeOperation = 'source-atop';
+  if (light) { g.fillStyle = '#2a0202'; g.fillRect(x - 1 | 0, y - 1 | 0, 2, 2);
+    if (GORE()) { g.fillStyle = '#7a0a0a'; g.fillRect(x - 2 | 0, y - 1 | 0, 1, 2); g.fillRect(x + 1 | 0, y | 0, 1, 1); g.fillRect(x - 1 | 0, y + 1 | 0, 1, 2 + (Math.random() * 4 | 0)); }
+    g.globalCompositeOperation = 'source-over'; return; }
   if (GORE()) {
   blob(g, x, y, rp * 1.35, '#4a0505'); blob(g, x, y, rp * 0.95, '#8a0c0c');
   for (let k = 0; k < 4; k++) { g.fillStyle = Math.random() < 0.5 ? '#c84040' : '#e8d0b0'; g.fillRect(x + (Math.random() - 0.5) * rp * 1.6 | 0, y + (Math.random() - 0.5) * rp * 1.6 | 0, 1, 1); }
@@ -466,8 +479,9 @@ function wound(part, p, r) {
   });
   S.tex.needsUpdate = true;
 }
-function setFrame(e, f) { // show pose f (0 base, 1 attack, 2 pain, 3+ walk cycle) on every attached part that has it
+function setFrame(e, f) { // show pose f (0 base, 1 attack, 2 pain, 3+ walk cycle, then death frames, then attack frames) on every attached part that has it
   for (const p of e.list) { const S = p.spr; if (!S || S.f === f || !S.cvs[f] || !p.plane || !p.plane.parent) continue; S.f = f;
+    if (p.skel) p.skel.visible = f <= 8 && !p.body.death0; // bones fit the standing poses only (base, attack, pain, walk), not drawn deaths
     if (S.shared) { p.plane.material.map = S.shared.tex[f]; continue; } // swap to the pre-uploaded pose: no texture upload
     S.g = S.gs[f]; S.tex.image = S.cvs[f]; S.tex.needsUpdate = true; }
 }
@@ -477,9 +491,19 @@ function scorch(part) {
   S.tex.needsUpdate = true;
 }
 // a severed part keeps its (wounded) sprite but turns into a camera-facing billboard so it reads from any angle
+function headCanvas(c) { // just the head: an ellipse around the face, cutting off the neck and shoulders the head part carries
+  const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, a = (x, y) => d[(y * W + x) * 4 + 3];
+  let top = 0; while (top < H - 1 && !Array.from({ length: W }, (_, x) => a(x, top)).some(Boolean)) top++;
+  const fy = Math.min(H - 1, top + Math.round((H - top) * 0.3)); let x0 = W, x1 = 0; for (let x = 0; x < W; x++) if (a(x, fy)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+  const hw = x1 - x0 + 1, chin = Math.min(H, top + Math.round(hw * 1.55)), o = document.createElement('canvas'); o.width = hw + 2; o.height = chin - top; const g = o.getContext('2d');
+  g.beginPath(); g.ellipse(o.width / 2, o.height / 2, o.width / 2, o.height / 2, 0, 0, 6.283); g.clip(); g.drawImage(c, -(x0 - 1), -top); return o;
+}
 function spriteToChunk(part) {
   if (part.skel) { part.skel.parent.remove(part.skel); part.skel = null; } // the torso flies off as one piece
   const pl = part.plane; if (!pl) return; ownSprite(part);
-  const s = new T.Sprite(new T.SpriteMaterial({ map: part.spr.tex, alphaTest: 0.5, color: pl.material.color.getHex() < 0x303030 ? pl.material.color.clone() : 0xffffff }));
-  s.position.copy(pl.position); s.scale.set(part.spr.w, part.spr.h, 1); pl.parent.add(s); pl.parent.remove(pl); part.sprite = s;
+  const head = part.name === 'head', sp = part.spr.src, hc = head && (sp.headCv || (sp.headCv = headCanvas(sp.frames[0])));
+  const s = new T.Sprite(new T.SpriteMaterial({ map: head ? (sp.headTex || (sp.headTex = sprTex(hc))) : part.spr.tex, alphaTest: 0.5, color: pl.material.color.getHex() < 0x303030 ? pl.material.color.clone() : 0xffffff }));
+  if (head) { const k = CFG.kick.headScale * SRES; s.scale.set(hc.width * k, hc.height * k, 1); part.headR = Math.max(hc.width, hc.height) * k / 2; part.pivot.add(s); } // centred on the pivot so it rests and rolls on the floor
+  else { s.position.copy(pl.position); s.scale.set(part.spr.w, part.spr.h, 1); pl.parent.add(s); }
+  pl.parent.remove(pl); part.sprite = s;
 }

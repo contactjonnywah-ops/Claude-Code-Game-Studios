@@ -5,7 +5,7 @@ vendor/three.min.js:
   license: MIT
 assets/enemies.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project (original characters); downscaled to 88x156 and palette-reduced
-  contents: grunt, gunner, crawler, bloater, riot, boss front sprites as PNG data URIs (each one is a walk-cycle frame from assets/frames.js — the most compact stride, or the crawler's first crawl frame — so the voxel body never pokes out from behind the walking sprite)
+  contents: (grunt replaced by the convict: the user's own magenta-background sprite, keyed and scaled to 88x156) grunt, gunner, crawler, bloater, riot, boss front sprites as PNG data URIs (each one is a walk-cycle frame from assets/frames.js — the most compact stride, or the crawler's first crawl frame — so the voxel body never pokes out from behind the walking sprite)
   license: generated for this project under the user's ElevenLabs account terms
 assets/weapons.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project, then each re-edited from its own image so every hand wears the same black fingerless gloves; background removed, fitted to the 320x180 viewmodel canvas and palette-reduced
@@ -31,9 +31,13 @@ assets/props.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; sliced from three sheets, background keyed, downscaled and palette-reduced
   contents: six prize crates, four projectile sprites, five hazard surface textures, four power-gun pickup sprites, four bonus-round prizes (cash, money bag, gold bar, diamond), four gun pickups (shotgun, molotov, nailer, rocket launcher) and the Rampage chainsaw as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
+assets/attack.js:
+  source: the user's own Seedance attack clip for the convict (magenta background), keyed; 6 frames (43, 46, 49, 83, 84, 86 of 89) each scaled by head width to undo the clip's push-in and anchored by the head, with legs the clip cut off filled from the clip's last full-body frame
+  contents: window.AI_ATTACK.grunt - 6 attack frames, 88x156 PNG data URIs, played in order when the convict strikes
+  license: supplied by the user
 assets/frames.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5, each enemy's own earlier generation as the reference image), prompts written for this project; cut from pose and walk-cycle sheets, scaled to match assets/enemies.js, centred on the head's centre of mass, trapped white background removed, palette-reduced
-  contents: per enemy an attack frame, a pain frame, a 6-frame front-facing walk cycle and (all but the boss) a 4-frame death: recoil, knees, collapse, heap (seedream-5.5 from each enemy's art as reference, white keyed, upright poses at the live figure's scale) (the riot officer's attack and pain are drawn without the shield the game models)
+  contents: (grunt: the convict - attack and pain use the user's static sprite, the walk is 6 frames from one cycle of the user's Seedance run-in-place clip, magenta keyed; the old grunt's 4 death frames were removed) per enemy an attack frame, a pain frame, a 6-frame front-facing walk cycle and (all but the boss) a 4-frame death: recoil, knees, collapse, heap (seedream-5.5 from each enemy's art as reference, white keyed, upright poses at the live figure's scale) (the riot officer's attack and pain are drawn without the shield the game models)
   license: generated for this project under the user's ElevenLabs account terms
 assets/gore.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompt written for this project; sliced from one sheet, background keyed, palette-reduced

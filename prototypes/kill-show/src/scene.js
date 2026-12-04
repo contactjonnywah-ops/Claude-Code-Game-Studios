@@ -59,7 +59,11 @@ const ceilTex = canvasTex(32, 32, (g) => {
 // AI-painted textures (assets/textures.js) are drawn into the same canvases when loaded, so every wall clone updates
 for (const [k, tex] of [['floor', floorTex], ['wall', wallTex], ['ceil', ceilTex]]) {
   const uri = (window.AI_TEX || {})[k]; if (!uri) continue;
-  const img = new Image(); img.onload = () => { const c = tex.image; c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); tex.source.needsUpdate = true; if (k !== 'wall') tex.repeat.set(35, 35); /* AI floor/ceiling tiles span 8 m */ }; img.src = uri;
+  const img = new Image(); img.onload = () => { const c = tex.image; c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    if (k === 'floor') { const d = g.getImageData(0, 0, c.width, c.height), a = d.data, [tr, tg, tb] = CFG.theme.floorTone; // the painted slabs are red: recolour them to steel so blood reads on them
+      for (let i = 0; i < a.length; i += 4) { const l = (a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11) * CFG.theme.floorLift; a[i] = Math.min(255, l * tr); a[i + 1] = Math.min(255, l * tg); a[i + 2] = Math.min(255, l * tb); }
+      g.putImageData(d, 0, 0); }
+    tex.source.needsUpdate = true; if (k !== 'wall') tex.repeat.set(35, 35); /* AI floor/ceiling tiles span 8 m */ }; img.src = uri;
 }
 const doorTex = canvasTex(32, 32, (g) => { for (let i = -32; i < 64; i += 8) { g.fillStyle = (i / 8) % 2 ? '#111' : '#e0b000'; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 8, 0); g.lineTo(i + 40, 32); g.lineTo(i + 32, 32); g.fill(); } grime(g, 32, 32, 60, .5); }, 2, 2);
 function signTex(text, fg, bg) {
@@ -201,7 +205,7 @@ function runPath() {
 }
 const RUN = runPath(), LAY = []; RUN.forEach((id, k) => { LAY[id] = LAYOUTS[k]; });
 function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / CFG.gap); return gx >= 0 && gz >= 0 && gx < CFG.grid && gz < CFG.grid ? rooms[gz * CFG.grid + gx] : null; }
-function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); } return h; } // boxes, plus any shaped floors (ramps)
+function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (h < 0.12 && (x - r.cx) ** 2 + (z - r.cz) ** 2 < 36) h = 0.12; } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
 const floorAt = (x, z) => floorIn(roomAt(x, z), x, z);
 const HATCH = { w: 2.2, h: 3 };
 const hatchHoleGeo = new T.PlaneGeometry(HATCH.w, HATCH.h), hatchHoleMat = new T.MeshBasicMaterial({ color: 0x050202 });
@@ -244,7 +248,7 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     const s = new T.Mesh(new T.PlaneGeometry(4, 1), new T.MeshBasicMaterial({ map: signTex(txt, fg, bg), fog: false }));
     s.position.set(cx + off, 4.2, cz + side * (r.hz - 0.02)); if (side > 0) s.rotation.y = Math.PI; scene.add(s);
   }
-  const stage = new T.Mesh(new T.CylinderGeometry(6, 6.4, 0.12, 24), new T.MeshLambertMaterial({ color: 0x3a0a10, emissive: 0x150205 }));
+  const stage = new T.Mesh(new T.CylinderGeometry(6, 6.4, 0.12, 24), new T.MeshLambertMaterial({ color: 0x30343c, emissive: 0x08090c }));
   stage.position.set(cx, 0.06, cz); scene.add(stage);
   const rim = new T.Mesh(new T.TorusGeometry(6.2, 0.1, 4, 40), new T.MeshBasicMaterial({ color: lay.col }));
   rim.rotation.x = Math.PI / 2; rim.position.set(cx, 0.13, cz); scene.add(rim);

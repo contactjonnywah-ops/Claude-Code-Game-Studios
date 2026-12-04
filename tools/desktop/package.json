@@ -1,0 +1,48 @@
+{
+  "name": "kill-show-live",
+  "productName": "KILL SHOW LIVE",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "build": "bash build.sh"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.6.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "live.killshow.prototype",
+    "productName": "KILL SHOW LIVE",
+    "directories": {
+      "output": "out"
+    },
+    "files": [
+      "main.js",
+      "game/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "KILL SHOW LIVE",
+      "artifactName": "KILL-SHOW-LIVE-Setup-${version}.exe"
+    }
+  }
+}

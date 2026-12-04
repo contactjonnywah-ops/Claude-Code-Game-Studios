@@ -55,7 +55,21 @@ function audienceKill(how, e) {
 // The meter holds while you are landing hits with decent aim. It drains when you are not: faster standing still, running
 // around without shooting, or spraying and missing. Between waves, with nothing to fight, it holds.
 let audHitT = -99, audShotT = -99; const audShots = [];
-function audHit() { audHitT = gt; }
+// hit marker: four ticks round the crosshair flash white on a hit, big and red on a kill, gold on a headshot, with a tick / thunk
+const hitEl = document.createElement('div'); hitEl.setAttribute('aria-hidden', 'true');
+hitEl.style.cssText = 'position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;z-index:11;opacity:0;color:#fff;filter:drop-shadow(0 0 1px #000)';
+hitEl.innerHTML = '<svg viewBox="0 0 34 34" width="34" height="34" stroke="currentColor" stroke-width="3" stroke-linecap="square"><path d="M4 4l7 7M30 4l-7 7M4 30l7-7M30 30l-7-7"/></svg>';
+document.body.appendChild(hitEl);
+let killMarkEnd = 0;
+function hitMark(kind) {
+  const kill = kind === 'kill' || kind === 'head', J = CFG.juice, now = performance.now();
+  if (!kill && now < killMarkEnd) return; // a plain hit never covers a kill marker still showing
+  if (kill) killMarkEnd = now + J.killMarkMs;
+  hitEl.style.color = kind === 'head' ? '#ffd23a' : kill ? '#ff3030' : '#fff';
+  hitEl.animate([{ opacity: 1, transform: `scale(${kill ? 1.5 : 1.1})` }, { opacity: 0, transform: 'scale(1)' }], { duration: kill ? J.killMarkMs : J.markMs, easing: 'ease-out' });
+  if (kill) sfx.killmark(); else sfx.hitmark();
+}
+function audHit() { audHitT = gt; hitMark('hit'); }
 function audShot(hit) { audShotT = gt; audShots.push(hit ? 1 : 0); if (audShots.length > CFG.audience.accN) audShots.shift(); if (hit) audHit(); }
 const audAcc = () => (audShots.length < 6 ? 1 : audShots.reduce((a, b) => a + b, 0) / audShots.length);
 function audDrain() { // meter loss per second right now
