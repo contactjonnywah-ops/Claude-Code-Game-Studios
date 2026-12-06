@@ -441,7 +441,8 @@ function spriteParts(type) {
     const cvs = all.map(crop), bb = cvs.map((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
       for (let q = 0; q < c.width * c.height; q++) if (d[q * 4 + 3]) { const x = q % c.width, y = (q / c.width) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
       return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }; }); // where this part sits in each pose, for carrying wounds between poses
-    return { canvas: cvs[0], frames: cvs, bb, nDeath: (L.frames || []).length >= 8 + DEATH_N ? DEATH_N : 0, nAtk: (L.atk || []).length, w: w * SRES, h: h * SRES, cx: SX0 + (i0 + w / 2) * SRES, cy: SY1 - (j0 + h / 2) * SRES, z };
+    const N = (window.AI_SEQ_N || {})[type], seq = N && L.frames && {}; if (seq) { let at = 1; for (const k in N) { seq[k] = [at, N[k]]; at += N[k]; } } // full animation sets: name -> [first frame, count]; frames below nStand (idle, walk) fit the bone layer
+    return { canvas: cvs[0], frames: cvs, bb, seq, nStand: seq ? seq.run[0] : 9, nDeath: !seq && (L.frames || []).length >= 8 + DEATH_N ? DEATH_N : 0, nAtk: (L.atk || []).length, w: w * SRES, h: h * SRES, cx: SX0 + (i0 + w / 2) * SRES, cy: SY1 - (j0 + h / 2) * SRES, z };
   }));
 }
 const sprTex = (cv) => { const t = new T.CanvasTexture(cv); t.magFilter = T.NearestFilter; t.minFilter = T.LinearMipmapLinearFilter; t.colorSpace = T.SRGBColorSpace; return t; }; // mipmaps stop distant shimmer
@@ -449,7 +450,7 @@ const sharedTex = (sp) => sp.tex || (sp.tex = sp.frames.map(sprTex));
 function attachSprite(part, tp, sp) { // every enemy starts on the type's shared, already-uploaded pose textures; nothing is copied or uploaded per spawn
   const tx = sharedTex(sp), pl = new T.Mesh(sp.geo || (sp.geo = new T.PlaneGeometry(sp.w, sp.h)), new T.MeshBasicMaterial({ map: tx[0], alphaTest: 0.5, side: T.DoubleSide }));
   pl.position.set(sp.cx - tp.pivot[0], sp.cy - tp.pivot[1], sp.z - tp.pivot[2]); part.im.add(pl);
-  part.spr = { shared: sp, cvs: sp.frames, bb: sp.bb, nDeath: sp.nDeath, nAtk: sp.nAtk, f: 0, tex: tx[0], src: sp, w: sp.w, h: sp.h, cw: sp.frames[0].width, ch: sp.frames[0].height }; part.plane = pl;
+  part.spr = { shared: sp, cvs: sp.frames, bb: sp.bb, nDeath: sp.nDeath, nAtk: sp.nAtk, seq: sp.seq, nStand: sp.nStand, f: 0, tex: tx[0], src: sp, w: sp.w, h: sp.h, cw: sp.frames[0].width, ch: sp.frames[0].height }; part.plane = pl;
 }
 function ownSprite(part) { // first wound: this enemy gets its own canvases to paint on (the shared ones stay clean)
   const S = part.spr; if (!S || !S.shared) return S;
@@ -481,7 +482,7 @@ function wound(part, p, r, light) { // light: a bullet wound (dark entry mark an
 }
 function setFrame(e, f) { // show pose f (0 base, 1 attack, 2 pain, 3+ walk cycle, then death frames, then attack frames) on every attached part that has it
   for (const p of e.list) { const S = p.spr; if (!S || S.f === f || !S.cvs[f] || !p.plane || !p.plane.parent) continue; S.f = f;
-    if (p.skel) p.skel.visible = f <= 8 && !p.body.death0; // bones fit the standing poses only (base, attack, pain, walk), not drawn deaths
+    if (p.skel) p.skel.visible = f < S.nStand && !p.body.death0; // bones fit the standing poses only (base, attack, pain, walk), not drawn deaths
     if (S.shared) { p.plane.material.map = S.shared.tex[f]; continue; } // swap to the pre-uploaded pose: no texture upload
     S.g = S.gs[f]; S.tex.image = S.cvs[f]; S.tex.needsUpdate = true; }
 }
@@ -491,6 +492,11 @@ function scorch(part) {
   S.tex.needsUpdate = true;
 }
 // a severed part keeps its (wounded) sprite but turns into a camera-facing billboard so it reads from any angle
+const HEADBOX = { grunt: [34, 12, 48, 34], gunner: [30, 1, 59, 26], bloater: [36, 60, 53, 81], crawler: [23, 97, 42, 118] }; // per type: the head's box in its 88x156 base sprite, for severed heads
+function boxCanvas(img, [x0, y0, x1, y1]) { // the head cut from the base sprite inside an ellipse, so no neck or shoulders come with it
+  const o = document.createElement('canvas'); o.width = x1 - x0; o.height = y1 - y0; const g = o.getContext('2d');
+  g.beginPath(); g.ellipse(o.width / 2, o.height / 2, o.width / 2, o.height / 2, 0, 0, 6.283); g.clip(); g.drawImage(img, -x0, -y0); return o;
+}
 function headCanvas(c) { // just the head: an ellipse around the face, cutting off the neck and shoulders the head part carries
   const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, a = (x, y) => d[(y * W + x) * 4 + 3];
   let top = 0; while (top < H - 1 && !Array.from({ length: W }, (_, x) => a(x, top)).some(Boolean)) top++;
@@ -501,7 +507,7 @@ function headCanvas(c) { // just the head: an ellipse around the face, cutting o
 function spriteToChunk(part) {
   if (part.skel) { part.skel.parent.remove(part.skel); part.skel = null; } // the torso flies off as one piece
   const pl = part.plane; if (!pl) return; ownSprite(part);
-  const head = part.name === 'head', sp = part.spr.src, hc = head && (sp.headCv || (sp.headCv = headCanvas(sp.frames[0])));
+  const head = part.name === 'head', sp = part.spr.src, box = HEADBOX[part.body.type], hc = head && (sp.headCv || (sp.headCv = box && AI_IMG[part.body.type] ? boxCanvas(AI_IMG[part.body.type], box) : headCanvas(sp.frames[0])));
   const s = new T.Sprite(new T.SpriteMaterial({ map: head ? (sp.headTex || (sp.headTex = sprTex(hc))) : part.spr.tex, alphaTest: 0.5, color: pl.material.color.getHex() < 0x303030 ? pl.material.color.clone() : 0xffffff }));
   if (head) { const k = CFG.kick.headScale * SRES; s.scale.set(hc.width * k, hc.height * k, 1); part.headR = Math.max(hc.width, hc.height) * k / 2; part.pivot.add(s); } // centred on the pivot so it rests and rolls on the floor
   else { s.position.copy(pl.position); s.scale.set(part.spr.w, part.spr.h, 1); pl.parent.add(s); }

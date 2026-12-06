@@ -412,13 +412,13 @@ function throwMolotov(w) {
 }
 // ---------- the exploding chicken: lit, hurled, flaps forward in an arc to the floor and blows up ----------
 const chicks = [], chickTex = (window.AI_ANIM && AI_ANIM.chickFly || []).map((u) => { const t = new T.TextureLoader().load(u); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return t; });
-function throwChicken(w) {
+function throwChicken(w, yaw = 0, up = 0, spd = 1) { // yaw: turn off the aim; up: extra lift; spd: speed scale (a flock scatters)
   sfx.fuse();
   setTimeout(() => { // the fuse catches, then the throw
-    camera.getWorldPosition(_s); camera.getWorldDirection(_v2);
+    camera.getWorldPosition(_s); camera.getWorldDirection(_v2); _v2.applyAxisAngle(V(0, 1, 0), yaw);
     const m = new T.Sprite(new T.SpriteMaterial({ map: chickTex[0] || null, color: chickTex[0] ? 0xffffff : 0xfff0c0, alphaTest: 0.3 })); m.scale.set(0.9, 0.9, 1);
     m.position.copy(_s).addScaledVector(_v2, 0.6); m.position.y -= 0.15; scene.add(m);
-    chicks.push({ m, v: _v2.clone().setY(0).normalize().multiplyScalar(w.speed).add(V(0, 4.5 + _v2.y * 6, 0)), w, t: 0 }); sfx.cluck(); sfx.flap();
+    chicks.push({ m, v: _v2.clone().setY(0).normalize().multiplyScalar(w.speed * spd).add(V(0, 4.5 + _v2.y * 6 + up, 0)), w, t: 0 }); sfx.cluck(); sfx.flap();
   }, 200);
 }
 function updateChicks(dt) {
@@ -437,7 +437,7 @@ function updateChicks(dt) {
     } }
 }
 function smash(b) {
-  const p = b.m.position; sfx.glass(); sparks(p, 16, 0xc0ffb0);
+  const p = b.m.position; if (!b.napalm) sfx.glass(); else { sfx.hzflame(); shake = Math.max(shake, 0.25); for (let k = 0; k < 24; k++) flame(p.x + (Math.random() - 0.5) * b.w.fireR * 1.4, floorAt(p.x, p.z) + Math.random() * 1.5, p.z + (Math.random() - 0.5) * b.w.fireR * 1.4, b.napalm); } sparks(p, 16, 0xc0ffb0);
   fires.push({ x: p.x, z: p.z, r: b.w.fireR, t: b.w.fireT, tick: 0 });
   scene.remove(b.m); molos.splice(molos.indexOf(b), 1);
 }
@@ -478,7 +478,7 @@ function updateFires(dt) {
     e.onFire -= dt; e.burnT = (e.burnT || 0) + dt; const r = e.root.position;
     for (let i = 0; i < 3; i++) flame(r.x + (Math.random() - 0.5) * 0.5 * e.scale, Math.random() * 1.8 * e.scale, r.z + (Math.random() - 0.5) * 0.5 * e.scale, e.scale);
     if ((e.charT = (e.charT || 0) - dt) <= 0) { e.charT = 0.1; char(e, 12 * e.scale); }
-    if (e.burnT > F.burnKill * (e.type === 'boss' ? 4 : 1)) dead.push(e);
+    if (!e.champ && e.burnT > F.burnKill * (e.type === 'boss' ? 4 : 1)) dead.push(e); // a champion only burns down through its health
   }
   for (const e of dead) killEnemy(e, V(0, 1, 0), 3, 'burn'); // burns to ash (see startDeath)
 }

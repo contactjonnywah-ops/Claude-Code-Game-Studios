@@ -97,6 +97,7 @@ const SYN = {
   cheer() { noise(1.6, 'bandpass', 1800, 900, 0.35); },
   rifle() { for (let k = 0; k < 3; k++) setTimeout(() => noise(0.05, 'bandpass', 2200, 700, 0.3), k * 100); },
   mhum() { tone('sawtooth', 120, 120, 0.06, 0.14); tone('square', 60, 60, 0.06, 0.06); },
+  beep() { tone('square', 1700, 1700, 0.09, 0.22); },
   ding() { tone('sine', 2600, 2580, 0.6, 0.3); },
   siren() { for (let k = 0; k < 2; k++) { setTimeout(() => tone('sawtooth', 380, 760, 0.4, 0.12), k * 520); setTimeout(() => tone('sawtooth', 760, 380, 0.12, 0.1), k * 520 + 400); } },
   kaching() { tone('square', 1320, 1760, 0.12, 0.12); },

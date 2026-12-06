@@ -23,11 +23,15 @@ function updatePlayer(dt) {
   if (tooHigh(player.pos.x, player.pos.z)) { const nx = player.pos.x, nz = player.pos.z; player.pos.x = ox; player.pos.z = oz;
     if (!tooHigh(nx, oz)) player.pos.x = nx; else if (!tooHigh(ox, nz)) player.pos.z = nz; }
   const fl = floorAt(player.pos.x, player.pos.z);
-  if (fl >= player.pos.y - 0.02) { player.pos.y += (fl - player.pos.y) * Math.min(1, dt * 18); player.vy = 0; }
+  const jumpKey = keys.Space || pad.jump;
+  if (jumpKey && !player.jumpHeld && !player.dead && fl >= player.pos.y - 0.05) { player.vy = CFG.player.jump; player.pos.y = fl + 0.03; sfx.step(0.6); } // jump: one per press, from the floor
+  player.jumpHeld = !!jumpKey;
+  if (fl >= player.pos.y - 0.02 && !(player.vy > 0)) { player.pos.y += (fl - player.pos.y) * Math.min(1, dt * 18); player.vy = 0; }
   else { player.vy = (player.vy || 0) - gravity() * dt; player.pos.y = Math.max(fl, player.pos.y + player.vy * dt); }
   const spd = player.vel.length(); bob += spd * dt * 1.6;
   if (Math.floor(bob / Math.PI) !== stepN) { stepN = Math.floor(bob / Math.PI); if (spd > 2 && !player.dead) sfx.step(0.45); }
   player.cd -= dt; if (firing && player.cd <= 0 && !player.dead) fire();
+  if ((altHeld || pad.alt) && player.cd <= 0 && CFG.weapons[player.w].alt?.auto) fireAlt(); // automatic alt modes keep firing while held
   pitchKick *= Math.exp(-dt * 12);
   const sh = RM || !OPT.shake ? 0 : shake; shake = Math.max(0, shake - dt * 1.8);
   camera.position.set(player.pos.x + (Math.random() - .5) * sh * 0.4, player.pos.y + (player.dead ? 0.4 : eyeHeight()) + Math.sin(bob * 2) * 0.05 * Math.min(1, spd / 5) + (Math.random() - .5) * sh * 0.4, player.pos.z + (Math.random() - .5) * sh * 0.4);
@@ -92,7 +96,9 @@ function updateEnemies(dt) {
     const posed = e.list.some((p) => p.spr && p.spr.cvs.length > 3), atkNow = e.cd < 0.25 && dist < reach * 1.5 || gt < (e.atkT || 0);
     if (posed) { const sq = e.list.find((q) => q.spr).spr, na = sq.nAtk || 0, nw = sq.cvs.length - 3 - (sq.nDeath || 0) - na, cyc = ((e.t % 6.2832) + 6.2832) % 6.2832 / 6.2832; // drawn walk cycle: one loop per two strides
       if (!atkNow) e.atk0 = null; else if (e.atk0 == null) e.atk0 = gt; // drawn attack frames play once from the start of the strike
-      setFrame(e, gt < (e.painT || 0) ? 2 : atkNow ? (na ? sq.cvs.length - na + Math.min(na - 1, Math.floor((gt - e.atk0) / CFG.anim.atkFrame)) : 1) : gait > 0.3 ? 3 + Math.floor(cyc * nw) % nw : 0); }
+      if (sq.seq) { const Q = sq.seq, A2 = CFG.anim, at = (n, i) => Q[n][0] + Math.min(Q[n][1] - 1, Math.max(0, Math.floor(i))), mv = e.speed * gait > A2.runSpeed ? Q.run : Q.walk; // full animation set: idle, walk/run, pain, attack
+        setFrame(e, gt < (e.painT || 0) ? at('pain', (1 - (e.painT - gt) / A2.painDur) * Q.pain[1]) : atkNow ? at('attack', (gt - e.atk0) / A2.atkFrame) : gait > 0.3 ? mv[0] + Math.floor(cyc * mv[1]) % mv[1] : Q.idle[0] + Math.floor(gt * A2.idleFps + e.speed * 5) % Q.idle[1]); }
+      else setFrame(e, gt < (e.painT || 0) ? 2 : atkNow ? (na ? sq.cvs.length - na + Math.min(na - 1, Math.floor((gt - e.atk0) / CFG.anim.atkFrame)) : 1) : gait > 0.3 ? 3 + Math.floor(cyc * nw) % nw : 0); }
     if (def.holdArms || posed) { if (P.armL.attached) { P.armL.pivot.rotation.x = 0; P.armL.pivot.rotation.z *= 0.8; } if (P.armR.attached) { P.armR.pivot.rotation.x = 0; P.armR.pivot.rotation.z *= 0.8; } } // rifle held across the body / pose frames draw the arms
     else { // arms swing in the sprite's own plane (around the shoulder), so they stay joined; attacks raise them to claw
       const atk = e.cd < 0.25 && dist < reach * 1.5 ? 1.4 : -sw * CFG.anim.armSwing;
@@ -106,8 +112,9 @@ function updateEnemies(dt) {
       if (e.windT) { if (gt >= e.windT) { e.windT = 0; e.cd = 0.9; if (dist < reach + 0.5) { hurt(def.melee, r.position); sfx.punch(); } } } // swing lands, or whiffs if you backed off
       else if (dist < reach + 0.2) { e.windT = gt + CFG.meleeWindup; e.atkT = e.windT + 0.15; } // wind-up: arms go up first
       else if (def.fire && dist < 40 && (P.armL.attached || P.armR.attached)) {
-        e.cd = def.fire * (0.7 + Math.random() * 0.6); e.atkT = gt + 0.35;
-        if (def.burst) { e.burst = def.burst; e.burstT = gt; sfx.rifle(near(r.position.x, r.position.z)); } else {
+        e.cd = def.fire * (0.7 + Math.random() * 0.6); e.atkT = gt + (def.fireFrame ? 0.6 : 0.35); // drawn shooting: the whole raise-and-fire plays
+        if (def.burst) { e.burst = def.burst; e.burstT = gt + (def.fireFrame || 0) * CFG.anim.atkFrame; // shots leave on the muzzle-flash frame
+          sfx.rifle(near(r.position.x, r.position.z)); } else {
         sfx.eshot(near(r.position.x, r.position.z));
         const n = e.type === 'boss' ? 5 : 1;
         for (let k = 0; k < n; k++) {
@@ -132,11 +139,14 @@ function updateProjectiles(dt) {
   }
   let tg = null;
   for (const r of rockets.slice()) {
+    if (r.split && (r.t = (r.t || 0) + dt) > r.split.split) { // cluster rocket: bursts into a spread of small rockets
+      for (let n = 0; n < r.split.n; n++) { const v = r.v.clone().applyAxisAngle(_v2.set(0, 1, 0), (Math.random() - 0.5) * 0.9); v.y += (Math.random() - 0.5) * 4; const m = rocketMesh(0.4); m.position.copy(r.m.position); scene.add(m); rockets.push({ m, v, life: 2, k: r.split.k }); }
+      sparks(r.m.position, 20, 0xffaa40); sfx.rocket(); scene.remove(r.m); rockets.splice(rockets.indexOf(r), 1); continue; }
     const step = r.v.length() * dt; tg = tg || targets();
     const h = castFirst(r.m.position, _v.copy(r.v).normalize(), step + 0.1, tg); r.life -= dt;
-    if (h || r.life <= 0 || r.m.position.y < floorAt(r.m.position.x, r.m.position.z)) { explode(h ? h.point.clone().addScaledVector(_v, -0.2) : r.m.position.clone()); scene.remove(r.m); rockets.splice(rockets.indexOf(r), 1); tg = null; continue; }
+    if (h || r.life <= 0 || r.m.position.y < floorAt(r.m.position.x, r.m.position.z)) { explode(h ? h.point.clone().addScaledVector(_v, -0.2) : r.m.position.clone(), r.k || 1); scene.remove(r.m); rockets.splice(rockets.indexOf(r), 1); tg = null; continue; }
     r.m.position.addScaledVector(r.v, dt); sparks(r.m.position, 1, 0xffaa40);
-    if (r.m.isSprite) { const f = 0.5 + Math.random() * 0.12; r.m.scale.set(f, f, 1); r.m.material.rotation += dt * 9; } // exhaust flicker and spin
+    if (r.m.isSprite) { const f = (0.5 + Math.random() * 0.12) * (r.k || 1); r.m.scale.set(f, f, 1); r.m.material.rotation += dt * 9; } // exhaust flicker and spin
     r.trail = (r.trail || 0) - dt; if (r.trail <= 0) { r.trail = 0.03; _v2.copy(r.m.position).addScaledVector(_v.copy(r.v).normalize(), -0.4); fxSprite(_v2, 0.25, 0.9, 0.7, false, 0x777066, 0.4); fxSprite(_v2, 0.22, 0.1, 0.08, true, 0xffb060); }
   }
   const K = CFG.kick, ps = Math.hypot(player.vel.x, player.vel.z);

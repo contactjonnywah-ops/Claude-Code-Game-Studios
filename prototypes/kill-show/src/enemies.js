@@ -37,7 +37,9 @@ function killEnemy(e, dir, force, how) {
   if (MOD === 'gore') { blood(e.root.position.clone().setY(1.2), new T.Vector3(0, 1, 0), 80, 9); flingMeat(e.root.position.clone().setY(1.2), 10, 10); }
   const throes = (how === 'zap' || how === 'burn' || how === 'ash') && e.type !== 'boss';
   _v.copy(e.root.position); _v.y = e.root.position.y + 1.2 * e.scale; killFlash(e.root.position, how === 'boom');
-  if (throes) startDeath(e, how, dir);
+  const sqd = e.type !== 'boss' && how !== 'boom' && e.list.find((p) => p.spr && p.spr.seq)?.spr.seq; // a full animation set draws its deaths itself; explosives still blow it apart
+  if (sqd) seqDeath(e, sqd, how, dir, force);
+  else if (throes) startDeath(e, how, dir);
   else if (how !== 'boom' && e.type !== 'boss') { // ordinary kill: the body topples over whole, so a gib stays special
     blood(_v, _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (e.parts.head.attached && how === 'head' && !e.clean) detach(e, e.parts.head, dir, force); // a small-arms headshot drops them whole
     e.dieT = 0; e.dieHow = 'fall'; e.dieDir = dir.clone(); const ds = e.list.find((p) => p.spr && p.spr.nDeath); e.death0 = ds ? ds.spr.cvs.length - (ds.spr.nAtk || 0) - ds.spr.nDeath : 0; // e.death0: first drawn death frame, if this type has them
@@ -50,7 +52,7 @@ function killEnemy(e, dir, force, how) {
   addScore(base, { head: 'DECAPITATED!', boom: 'GIBBED!', burn: 'TORCHED!', zap: 'FRIED!', ash: 'COOKED!' }[how] || 'KILL'); onKill(how === 'ash' ? 'burn' : how, e);
   ({ crawler: sfx.screech, bloater: () => {}, boss: sfx.roar }[e.type] || sfx.edeath)();
   if (e.type === 'boss') { bossEnd(); announce('THE MASCOT IS DOWN!'); say('The mascot is down!', true); }
-  if (e.type === 'bloater') acidBurst(e.root.position.clone(), e.scale);
+  if (e.type === 'bloater' && !(sqd && e.burstF != null)) acidBurst(e.root.position.clone(), e.scale); // a drawn burst sprays the acid on its burst frame instead
   if (Math.random() < CFG.drops.chance || e.type === 'boss') dropPickup(e.root.position.x, e.root.position.z);
 }
 // Death throes keep the body standing for a moment instead of gibbing it at once.
@@ -61,11 +63,31 @@ function startDeath(e, how, dir) {
   e.dieT = 0; e.dieHow = how; e.dieDir = dir.clone(); e.sy = e.root.scale.y; e.c0 = e.list.find((p) => p.plane)?.plane.material.color.clone() || new T.Color(1, 1, 1);
   dying.push(e); if (how === 'zap') sfx.hzshock(0.9); else { sfx.hzflame(0.6); sfx.screech(0.5); }
 }
+function seqDeath(e, Q, how, dir, force) { // play the drawn death for how it died, then lie there and sink away
+  const nm = how === 'ash' ? 'gib' : how === 'zap' ? 'zap' : how === 'burn' ? 'ash' : 'die'; // ash = microwave: cooked until it bursts
+  if (nm === 'die') { blood(_v, _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (e.parts.head.attached && how === 'head' && !e.clean) detach(e, e.parts.head, dir, force); }
+  else if (nm === 'zap') sfx.hzshock(0.9); else if (nm === 'ash') { sfx.hzflame(0.6); sfx.screech(0.5); } else if (nm === 'gib') sfx.screech(0.5);
+  e.dieHow = 'seq'; e.seqName = nm; e.seqD = Q[nm]; e.dieT = 0; e.dieDir = dir.clone(); e.death0 = Q[nm][0]; e.burstF = ((window.AI_SEQ_BURST || {})[e.type] || {})[nm];
+  if (e.shield) { e.root.remove(e.shield.mesh); e.shield = null; } if (e.parts.torso.skel) e.parts.torso.skel.visible = false;
+  e.stagger = 0; e.hitT = 0; tintEnemy(e, 0); e.y0 = e.root.position.y; e.root.rotation.set(0, e.root.rotation.y, 0); setFrame(e, e.death0); dying.push(e);
+}
 function dieColor(e, c) { for (const p of e.list) if (p.plane) p.plane.material.color.copy(c); if (e.parts.torso.skel) e.parts.torso.skel.material.color.copy(c); }
 function darkenVoxels(e, k) { for (const p of e.list) { const a = p.im.instanceColor && p.im.instanceColor.array; if (!a) continue; for (let i = 0; i < a.length; i++) a[i] *= k; p.im.instanceColor.needsUpdate = true; } }
 function updateDying(dt) {
   for (let i = dying.length - 1; i >= 0; i--) {
     const e = dying[i], r = e.root, D = CFG.deaths; e.dieT += dt; const t = e.dieT, top = r.position.y + 1.2 * e.scale;
+    if (e.dieHow === 'seq') { const [f0, n] = e.seqD, nm = e.seqName, end = n * D.seq[nm], f = Math.min(n - 1, Math.floor(t / D.seq[nm]));
+      const k = ((window.AI_SEQ_K || {})[e.type] || [])[f0 + f - 1] || 1, sw = nm === 'gib' && e.burstF ? 1 + D.swell * Math.min(1, f / e.burstF) : 1; // undo the cutter's shrink-to-fit; a microwaved body swells up to its pop
+      r.scale.setScalar(e.scale * sw / k);
+      setFrame(e, f0 + f); r.rotation.set(0, Math.atan2(player.pos.x - r.position.x, player.pos.z - r.position.z), 0); // drawn frames always face the camera
+      if (t < end) { if (nm === 'zap' && Math.random() < 0.5) sparks(_v.set(r.position.x + (Math.random() - 0.5) * 0.8 * e.scale, r.position.y + Math.random() * 1.6 * e.scale * (1 - f / n), r.position.z), 3, 0x9fe6ff);
+        if (nm === 'ash' && t < end * 0.7) for (let k = 0; k < 2; k++) flame(r.position.x + (Math.random() - 0.5) * 0.6 * e.scale, r.position.y + Math.random() * 1.6 * e.scale * (1 - f / n), r.position.z, e.scale); }
+      if (e.burstF != null && f >= e.burstF && !e.burstDone) { e.burstDone = true; if (e.type === 'bloater') acidBurst(r.position.clone(), e.scale); _v.set(r.position.x, top, r.position.z); blood(_v, _v2.set(0, 1, 0), 40, 7); flingMeat(_v, 6, 7); sfx.splat(); sfx.splat(); }
+      if (t >= end && !e.pooled) { e.pooled = true; sfx.punch(); shake = Math.max(shake, 0.06 * e.scale);
+        if (nm === 'ash') splat(r.position.x, 0, r.position.z, 0, 0, 1.4 * e.scale, _c.setRGB(0.09, 0.085, 0.08), true); else splat(r.position.x, 0, r.position.z, 0, 0, 1.6 * e.scale); }
+      if (t > end + D.corpse) r.position.y = e.y0 - (t - end - D.corpse) / D.sink * 0.6 * e.scale;
+      if (t > end + D.corpse + D.sink) { scene.remove(r); dying.splice(i, 1); }
+      continue; }
     if (e.dieHow === 'fall') { // tips backward, lies in a pool, then sinks away
       const k = Math.min(1, t / (e.type === 'crawler' ? D.crawlFall : D.fall));
       if (e.death0) { // drawn death: recoil, knees go, collapse, heap; always facing the camera, damage carried onto every frame
@@ -113,6 +135,7 @@ function updateDying(dt) {
 }
 function checkEnemy(e, dir, force, boom) {
   if (e.dead) return; queueMicrotask(() => tryStagger(e)); // after this hit has been judged
+  if (e.champ) { if ((e.dmg || 0) >= e.def.hp) killEnemy(e, dir, force, boom ? 'boom' : 'body'); return; } // a champion keeps its head and limbs and goes down only when its health is gone
   for (const n of ['head', 'armL', 'armR', 'legL', 'legR']) {
     const p = e.parts[n];
     if (p.attached && p.cols < p.colTotal * CFG.limbBreak) { detach(e, p, dir, force); if (n !== 'head') { addScore(50, 'LIMB OFF!'); RUNSTAT.limbs++; if (STATS) STATS.limbs++; } sfx.splat(); }
@@ -131,8 +154,13 @@ function shotWound(part, p, dir, dmg) {
 }
 // Damage one body at p. Returns voxels removed.
 function damageBody(body, p, r, dir, force, boom) {
+  if (body.champ && enemyHealth(body) > CFG.spectacle.champGoreAt) { // a healthy champion soaks it up: wounds and blood, but no holes until it is nearly dead
+    const pt = body.list.reduce((a, q) => (q.pivot.getWorldPosition(_v).distanceTo(p) < a.d ? { q, d: _v.distanceTo(p) } : a), { q: body.parts.torso, d: 1e9 }).q;
+    wound(pt, p, 0, true); body.dmg = (body.dmg || 0) + (boom ? CFG.spectacle.champBoom : CFG.spectacle.champHit); body.hitT = 0.09;
+    blood(p, dir, 10, boom ? 9 : 6); body.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), force * 0.1); checkEnemy(body, dir, force, boom); sfx.splat(); return 1; }
   const budget = { n: (boom ? 70 : 24) * GORE_K[OPT.gore] }; let removed = 0;
   for (const part of body.list.slice()) { const c0 = part.cols, n = carve(part, p, r, dir, force, budget); if (n && !body.c) { wound(part, p, r); body.dmg = (body.dmg || 0) + (c0 - part.cols) * CFG.dmgWeight[part.name.replace(/[LR]$/, '')]; } removed += n; }
+  if (body.champ) { body.dmg = (body.dmg || 0) + (boom ? CFG.spectacle.champBoom : CFG.spectacle.champHit); removed = Math.max(removed, 1); } // every hit counts, even once its body is shot through
   if (!removed) return 0;
   if (!body.c) body.hitT = 0.09;
   blood(p, dir, Math.min(40, 6 + removed * 2), boom ? 9 : 6);

@@ -44,7 +44,7 @@ let champ = null;
 function spawnChampion(r) {
   const S = CFG.spectacle, type = r.voteMix && r.voteMix !== 'crawler' ? r.voteMix : ['grunt', 'gunner', 'bloater', 'riot'][Math.random() * 4 | 0];
   const e = spawnEnemy(type, r.cx, r.cz); e.champ = true; e.scale *= S.champScale; e.root.scale.setScalar(e.scale); e.speed *= 0.85;
-  e.def = Object.assign({}, e.def, { hp: e.def.hp * S.champHp, score: e.def.score * 8, melee: e.def.melee * 1.6 }); e.rise = 1.6; e.root.position.y = -5;
+  e.def = Object.assign({}, e.def, { baseHp: e.def.hp, hp: e.def.hp * S.champHp, score: e.def.score * 8, melee: e.def.melee * 1.6 }); e.rise = 1.6; e.root.position.y = -5;
   champ = e; $('bossbar').hidden = false; $('bossbar').querySelector('span').textContent = 'CHAMPION ' + type.toUpperCase();
   announce('HERE COMES THE CHAMPION!'); say("Let's hear it for our champion!", true); sfx.roar(); sfx.door(); sfx.applause(); crowdHype(1); _v.set(r.cx, 0.3, r.cz); sparks(_v, 40, 0xffc000);
 }
@@ -57,7 +57,7 @@ function updateChampion() {
 
 // --- mid-set twists: from set 3, some sets turn halfway through ---
 let sudden = null, twistDarkT = 0;
-function planTwist(r) { r.twist = clearedN >= 2 && clearedN < rooms.length - 1 && Math.random() < CFG.spectacle.twistChance ? (Math.random() < 0.5 ? 'sudden' : 'lights') : null; }
+function planTwist(r) { r.twist = clearedN >= 2 && clearedN < rooms.length - 1 && Math.random() < CFG.spectacle.twistChance ? 'sudden' : null; }
 function startTwist(r) {
   const S = CFG.spectacle;
   if (r.twist === 'sudden') { sudden = { r, t: S.suddenT }; $('sudden').hidden = false; announce('SUDDEN DEATH!'); sayOne('sudden', true); sfx.roar2(); }

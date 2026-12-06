@@ -185,7 +185,7 @@ body:has(#touch.on) #style{right:auto!important;left:14px;top:140px!important;te
   <p class="warn">18+ — EXTREME GRAPHIC VIOLENCE AND GORE</p>
   <p class="tag" id="tag">Nine sets. One contestant. Zero survivors.</p>
   <p>Tonight's contestant: <b>YOU</b>.</p>
-  <p><kbd>WASD</kbd> move · <kbd>MOUSE</kbd> aim · <kbd>CLICK</kbd> fire · <kbd>1</kbd>–<kbd>6</kbd>/<kbd>WHEEL</kbd> weapons · <kbd>ESC</kbd> pause · <kbd>SHIFT</kbd> dash · <kbd>CTRL</kbd>/<kbd>C</kbd> slide · <kbd>F</kbd>/<kbd>RMB</kbd> glory kill</p>
+  <p><kbd>WASD</kbd> move · <kbd>MOUSE</kbd> aim · <kbd>CLICK</kbd> fire · <kbd>1</kbd>–<kbd>6</kbd>/<kbd>WHEEL</kbd> weapons · <kbd>ESC</kbd> pause · <kbd>SPACE</kbd> jump · <kbd>SHIFT</kbd> dash · <kbd>CTRL</kbd>/<kbd>C</kbd> slide · <kbd>RMB</kbd> alt fire · <kbd>F</kbd> glory kill</p>
   <div><button id="go">GO LIVE</button><button id="optb" class="sec">OPTIONS</button></div>
   <div class="hs" id="hsTitle"></div>
 </div>
@@ -193,7 +193,7 @@ body:has(#touch.on) #style{right:auto!important;left:14px;top:140px!important;te
 <script>
 // Loader: every asset file loads in parallel and fills the bar by its size; the game script (kept inert below as
 // text/plain) runs once all of them are in. Plain <script> tags work from file://, which fetch would not.
-(() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/props.js', 325],['assets/legs.js', 190],['assets/frames.js', 876],['assets/attack.js', 96],['assets/gore.js', 74],['assets/crowd.js', 79],['assets/settex.js', 285],['assets/anim.js', 6421],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
+(() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/props.js', 325],['assets/legs.js', 190],['assets/frames.js', 876],['assets/gore.js', 74],['assets/crowd.js', 79],['assets/settex.js', 285],['assets/anim.js', 6421],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
   const bar = document.getElementById('lbar'), txt = document.getElementById('ltxt');
   const SRC = ["config", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "dressing", "fx", "viewmodel", "update", "show", "juice", "body", "vote", "spectacle", "audio", "input", "post", "main"]; // the game, one file per system (see src/MAP.md), run in this order
   const start = (i = 0) => { if (i === SRC.length) { document.getElementById('load').remove(); return; } const g = document.createElement('script'); g.src = 'src/' + SRC[i] + '.js'; g.onload = () => start(i + 1); g.onerror = () => { txt.textContent = 'FAILED TO LOAD src/' + SRC[i] + '.js'; }; document.body.appendChild(g); };

@@ -2,13 +2,14 @@
 'use strict';
 // ---------- player, weapons ----------
 const player = { pos: new T.Vector3(0, 0, 4), vel: new T.Vector3(), yaw: 0, pitch: 0, hp: CFG.player.hp, w: 1, ammo: CFG.weapons.map(w => w.ammo), cd: 0, dead: false };
-const keys = {}, pad = { x: 0, y: 0, prev: [] }, tch = { x: 0, y: 0, fire: false }; let mouseFire = false, firing = false, state = 'menu', shake = 0, score = 0, combo = 0, comboT = 0, clearedN = 0, active = null, bob = 0;
+const keys = {}, pad = { x: 0, y: 0, prev: [] }, tch = { x: 0, y: 0, fire: false }; let mouseFire = false, altHeld = false, firing = false, state = 'menu', shake = 0, score = 0, combo = 0, comboT = 0, clearedN = 0, active = null, bob = 0;
 const gun = new T.Group(); camera.add(gun); gun.position.set(0.32, -0.3, -0.55);
 // ---------- aggression loop (CFG.aggro) ----------
 let slowEnd = 0, fovPunch = 0, frenzyOn = false;
 const frenzy = () => combo >= CFG.aggro.frenzyAt && comboT > 0 && state === 'play';
 function healP(n, label) { if (player.dead || n <= 0) return; const before = player.hp; player.hp = Math.min(CFG.player.hp, player.hp + n); const got = Math.round(player.hp - before); if (got > 0 && label) pop(label + ' +' + got + ' HP', '#40ff60'); }
 function enemyHealth(e) { const t = e.parts.torso, h = e.parts.head, L = CFG.lethal; // 1 = untouched, 0 = dead (same rules as checkEnemy)
+  if (e.champ) return Math.max(0, 1 - (e.dmg || 0) / e.def.hp);
   return Math.max(0, 1 - Math.max((e.dmg || 0) / e.def.hp, (1 - t.cols / t.colTotal) / L.torso, h.attached ? (1 - h.cols / h.colTotal) / L.head : 1)); }
 function tryStagger(e) { // a badly hurt enemy freezes and flashes: walk up and finish it
   if (e.dead || e.staggered || e.type === 'boss' || e.champ || enemyHealth(e) > CFG.aggro.staggerAt) return;
@@ -48,6 +49,7 @@ function bossStart(e, r) {
 }
 function bossEnd() { boss.e = null; $('bossbar').hidden = true; bossSpot.intensity = 0; }
 function bossHealth(e) { const t = e.parts.torso, h = e.parts.head, L = CFG.lethal;
+  if (e.champ) return Math.max(0, 1 - (e.dmg || 0) / e.def.hp);
   return Math.max(0, 1 - Math.max((e.dmg || 0) / e.def.hp, (1 - t.cols / t.colTotal) / L.torso, h.attached ? (1 - h.cols / h.colTotal) / L.head : 1)); }
 // gunner rifle round: a thin glowing yellow tracer streak aimed along its flight, with a muzzle flash at the gun
 const tracerGeo = new T.BoxGeometry(0.05, 0.05, 0.9), tracerMat = new T.MeshBasicMaterial({ color: 0xffe060, blending: T.AdditiveBlending, transparent: true, depthWrite: false });
@@ -143,17 +145,18 @@ function hitscan(origin, dir, w, tg) {
   else { _v.copy(h.point).addScaledVector(dir, -0.05); sparks(_v, 3, 0xffcc66); if (!w.melee) bulletHole(h); }
   return !!part;
 }
-function fire() {
-  const w = CFG.weapons[player.w];
+function fire(wo) { // wo: an alt-fire variant of the current weapon
+  const w = wo || CFG.weapons[player.w];
   if (player.ammo[player.w] <= 0 && !OPT.infAmmo) { sfx.empty(); const nxt = player.ammo.findIndex((a, i) => a > 0 && i !== player.w); setWeapon(nxt < 0 ? 0 : nxt); return; }
   player.cd = w.rate * (PU.rapid > 0 ? 0.45 : 1); if (!OPT.infAmmo) player.ammo[player.w]--; shake = Math.max(shake, w.shake); gun.position.z = -0.55 + w.kick;
   camera.getWorldPosition(_s); camera.getWorldDirection(_v2); sfx[w.sfx](); if (w.sfx === 'shotgun') setTimeout(sfx.sgreload, 260); if (w.rocket) setTimeout(sfx.rlreload, 320);
+  if (w.altKind) return altEffect(w);
   if (w.throw) { VM.t0 = performance.now() / 1000; VM.cThrow = w.power === 'chick'; return w.power === 'chick' ? throwChicken(w) : throwMolotov(w); }
-  if (!w.melee) { flash.visible = true; flashLight.color.setHex(w.color || 0xffaa44); flashLight.intensity = CFG.light.muzzle * (w.pellets > 1 || w.rocket ? 1.6 : 1); flashT = CFG.light.muzzleT * (w.pellets > 1 || w.rocket ? 1.6 : 1); } // muzzle flash lights the room; heavier guns flash harder
+  if (!w.melee) { flash.visible = true; flashLight.color.setHex(w.color || 0xffaa44); flashLight.intensity = CFG.light.muzzle * (w.pellets > 1 || w.rocket || w.nails > 1 ? 1.6 : 1); flashT = CFG.light.muzzleT * (w.pellets > 1 || w.rocket || w.nails > 1 ? 1.6 : 1); } // muzzle flash lights the room; heavier guns flash harder
   if (!w.melee) vmFired(w);
   if (w.beam) { fireBeam(w); return; }
-  if (w.nail) { fireNail(w); if (STATS) STATS.shots++; pitchKick += w.kick * 0.12; return; }
-  if (w.rocket) { const m = PROPT.prj.rocket ? propSprite(PROPT.prj.rocket, 0.55) : new T.Mesh(rocketGeo, rocketMat); m.position.copy(_s).addScaledVector(_v2, 0.6); m.position.y -= 0.15; scene.add(m); rockets.push({ m, v: _v2.clone().multiplyScalar(w.speed), life: 3 }); return; }
+  if (w.nail) { for (let n = 0; n < (w.nails || 1); n++) fireNail(w); if (STATS) STATS.shots++; pitchKick += w.kick * 0.12; return; }
+  if (w.rocket) { const m = rocketMesh(); m.position.copy(_s).addScaledVector(_v2, 0.6); m.position.y -= 0.15; scene.add(m); rockets.push({ m, v: _v2.clone().multiplyScalar(w.speed), life: 3, split: w.cluster ? w.alt : null }); return; }
   const tg = targets(), origin = _s.clone(), d = new T.Vector3(); let hit = false;
   for (let k = 0; k < w.pellets; k++) {
     d.copy(_v2); d.x += (Math.random() - .5) * 2 * w.spread; d.y += (Math.random() - .5) * 2 * w.spread; d.z += (Math.random() - .5) * 2 * w.spread; d.normalize();
@@ -162,6 +165,35 @@ function fire() {
   if (!w.melee && STATS) { STATS.shots++; if (hit) STATS.hits++; }
   if (w.melee) { if (hit) audHit(); } else audShot(hit); // the audience watches your aim
   pitchKick += w.kick * 0.12;
+}
+const rocketMesh = (s = 0.55) => PROPT.prj.rocket ? propSprite(PROPT.prj.rocket, s) : new T.Mesh(rocketGeo, rocketMat);
+// ---------- alt fire (right click / left trigger): each weapon's second mode, set by its .alt in CFG.weapons ----------
+function fireAlt() {
+  const i = player.w, w = CFG.weapons[i], A = w.alt; if (!A || player.cd > 0 || player.dead || state !== 'play') return;
+  if (player.ammo[i] < A.cost && !OPT.infAmmo) { sfx.empty(); return; }
+  if (!OPT.infAmmo) player.ammo[i] -= A.cost - 1; // fire() takes the last one
+  if (A.kind === 'burst') { for (let n = 0; n < A.n; n++) setTimeout(() => { if (state === 'play' && player.w === i && !player.dead) { fire(); player.cd = A.cd; } }, n * A.gap * 1000); return; }
+  const v = Object.assign({}, w, { double: { pellets: w.pellets * 2, spread: w.spread * 1.5, kick: w.kick * 2, shake: w.shake * 2 }, scatter: { nails: A.n, spread: A.spread, tear: true, shake: 0.32, kick: 0.22, sfx: 'shotgun' }, buck: { pellets: A.pellets, spread: A.spread, dmg: A.dmg, shake: 0.14, kick: 0.1, sfx: 'shotgun' }, cluster: { cluster: true } }[A.kind] || { altKind: A.kind });
+  fire(v); player.cd = A.cd;
+  if (A.kind === 'scatter') { sfx.nail(); sfx.punch(); aberrate(0.25); pitchKick += 0.06; sparks(vmMuzzle(camera.localToWorld(new T.Vector3(0.08, -0.22, -0.7))), 24, 0xffd080); } // a slam, a spray of sparks at the barrel
+}
+function altEffect(w) { // the alt modes that are not a variant of the primary shot
+  const A = w.alt, i = player.w; VM.t0 = performance.now() / 1000;
+  if (A.kind === 'flock') { VM.cThrow = true; for (let n = 0; n < A.n; n++) setTimeout(() => throwChicken(w, (Math.random() - 0.5) * 2 * A.spreadYaw, Math.random() * A.up, 0.5 + Math.random() * 0.7), n * 70); return; }
+  flash.visible = true; flashLight.color.setHex(w.color || 0xffaa44); flashLight.intensity = CFG.light.muzzle * 2; flashT = CFG.light.muzzleT * 2; vmFired(w); shake = Math.max(shake, 0.3);
+  const muzzle = vmMuzzle(camera.localToWorld(new T.Vector3(0.08, -0.22, -0.7)));
+  if (A.kind === 'napalm') { sfx.hzflame(0.9); sfx.whoosh(); // one big burning glob that floods its landing spot with fire
+    const d = camera.getWorldDirection(new T.Vector3()), m = new T.Mesh(shotGeo, shotMat); m.scale.setScalar(A.size); m.position.copy(muzzle); scene.add(m);
+    molos.push({ m, v: d.multiplyScalar(A.speed).add(_v.set(0, 3, 0)), w: { fireR: A.fireR, fireT: A.fireT }, napalm: A.size }); }
+  else if (A.kind === 'surge') { sfx.hzshock(1); aberrate(0.5); shockRing(player.pos.clone().setY(0.2), A.r, 0x60d0ff); // every enemy around you takes a bolt and, unless it is a champion, locks up
+    for (const e of alive()) { if (_v.copy(e.root.position).sub(player.pos).setY(0).length() > A.r) continue; const c = chest(e).clone(); arc(muzzle, c); sparks(c, 8, 0x9fe6ff);
+      e.painT = gt + 0.3; e.zapT = gt; if (!e.champ) e.stunT = gt + A.stun; e.dmg = (e.dmg || 0) + (e.def.baseHp || e.def.hp) * A.dmg; if (e.dmg >= e.def.hp) killEnemy(e, c.sub(player.pos).normalize(), 3, 'zap'); else audHit(); } }
+  else if (A.kind === 'selfdestruct') { announce('MICROWAVE OVERLOAD!'); sfx.micro(); player.ammo[i] = 0; // the gun is spent: it beeps down, cooks everything around you, then it is gone
+    A.beeps.forEach((t, k) => setTimeout(() => { if (state !== 'play') return; sfx.beep(); if (k < 3) announce(String(3 - k)); }, t * 1000));
+    setTimeout(() => { if (state !== 'play') return; const p = player.pos.clone().setY(1); sfx.hzflame(); sfx.boom(); aberrate(1); shake = Math.max(shake, 0.8); shockRing(p.clone().setY(0.2), A.r, 0xb0ff40); fxSprite(p, 0.5, A.r, 0.4, true, 0xd0ff80);
+      for (const e of alive()) { if (_v.copy(e.root.position).sub(p).setY(0).length() > A.r) continue; const dir = _v2.copy(e.root.position).sub(p).setY(0).normalize().clone();
+        if (e.champ || e.type === 'boss') { e.dmg = (e.dmg || 0) + (e.def.baseHp || e.def.hp) * A.dmg; e.painT = gt + 0.3; if (e.dmg >= e.def.hp) killEnemy(e, dir, 4, 'ash'); } else killEnemy(e, dir, 4, 'ash'); }
+      if (player.w === i) { const nxt = player.ammo.findIndex((a, k) => a > 0 && k !== i); setWeapon(nxt < 0 ? 0 : nxt); } }, A.delay * 1000); }
 }
 let flashT = 0, pitchKick = 0, tvT = 0, lastDt = 0.016;
 const rocketGeo = new T.BoxGeometry(0.12, 0.12, 0.12), rocketMat = new T.MeshBasicMaterial({ color: 0xffe080 });
@@ -196,7 +228,7 @@ function updateNails(dt) {
     if (sh) { if (sh.shield) hitShield(sh, h.point); stickNail(n.m, h.object, h.point, n.d); sfx.nailhit(near(h.point.x, h.point.z)); continue; }
     if (part) { part.body.painT = gt + 0.22; if (tick(part.body, 'pain', 0.35)) sfx.epain(); { audHit(); if (STATS) STATS.hits++; };
       const boost = ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1);
-      if (!part.body.c) shotWound(part, h.point, n.d, w.dmg * boost); else damageBody(part.body, h.point, w.radius * boost, n.d, w.force, false); // a nail wounds; it only tears severed chunks
+      if (!part.body.c && !w.tear) shotWound(part, h.point, n.d, w.dmg * boost); else damageBody(part.body, h.point, w.radius * boost, n.d, w.force, false); // a nail wounds; it only tears severed chunks
       if (!part.body.dead && part.alive) stickNail(n.m, part.im || h.object, h.point, n.d); else scene.remove(n.m);
       if (part.body.chunk) pinChunk(part.body.c, n.d); // a severed limb (or one the nail just took off) is carried to the wall behind it
       continue; }
@@ -268,7 +300,7 @@ function fireBeam(w) {
       if (!nx) break; chain.push(nx[0]); } }
     let from = muzzle, hits = 0;
     for (const e of chain) { const c = chest(e).clone().add(_v.set((Math.random() - 0.5) * 0.4 * e.scale, (Math.random() - 0.3) * 0.6 * e.scale, 0)); arc(from, c); from = c; hits++;
-      e.painT = gt + 0.15; e.zapT = gt; e.stunT = gt + w.stun; e.dmg = (e.dmg || 0) + e.def.hp * w.dps * w.rate;
+      e.painT = gt + 0.15; e.zapT = gt; if (!e.champ) e.stunT = gt + w.stun; e.dmg = (e.dmg || 0) + (e.def.baseHp || e.def.hp) * w.dps * w.rate; // beam damage is a share of the normal health; a champion's extra health and stun immunity stand
       if (Math.random() < 0.25) char(e, 1); if (Math.random() < 0.5) sparks(c, 4, 0x9fe6ff); if (tick(e, 'zapP', 0.4)) sfx.epain();
       if (e.dmg >= e.def.hp) killEnemy(e, c.clone().sub(_s).normalize(), 2, 'zap'); }
     if (!hits) arc(muzzle, muzzle.clone().addScaledVector(_v2, 3 + Math.random() * 2).add(_v.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)))); // fizzles in the air
@@ -280,7 +312,7 @@ function fireBeam(w) {
   } else if (w.power === 'micro') {
     microT = 0.12; const P = CFG.power;
     for (const e of alive()) { if (!inCone(e, w, w.cone)) continue; // cooked from the inside while the beam stays on them: steady damage, no flames yet
-      const hp = e.def.hp; e.dmg = (e.dmg || 0) + hp * w.dps * w.rate; e.micro = (e.micro || 0) + hp * w.dps * w.rate; e.painT = gt + 0.12; audHit(); if (tick(e, 'mcP', 0.45)) sfx.epain();
+      const hp = e.def.hp, d = (e.def.baseHp || hp) * w.dps * w.rate; e.dmg = (e.dmg || 0) + d; e.micro = (e.micro || 0) + d; // a champion cooks at a normal enemy's rate e.painT = gt + 0.12; audHit(); if (tick(e, 'mcP', 0.45)) sfx.epain();
       if (Math.random() < 0.08) char(e, 1); // the skin starts to blister
       if (Math.random() < 0.45) { const c = chest(e).clone().add(_v.set((Math.random() - 0.5) * 0.5 * e.scale, (Math.random() - 0.5) * 0.8 * e.scale, (Math.random() - 0.5) * 0.4)); blood(c, _v.set((Math.random() - 0.5) * 2, 1.5, (Math.random() - 0.5) * 2).normalize(), 6, 4); } // ...spurts blood...
       if (e.micro >= hp * w.combust) { // ...until it combusts: a burst of flame, then ash

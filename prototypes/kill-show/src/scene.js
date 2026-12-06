@@ -60,9 +60,6 @@ const ceilTex = canvasTex(32, 32, (g) => {
 for (const [k, tex] of [['floor', floorTex], ['wall', wallTex], ['ceil', ceilTex]]) {
   const uri = (window.AI_TEX || {})[k]; if (!uri) continue;
   const img = new Image(); img.onload = () => { const c = tex.image; c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-    if (k === 'floor') { const d = g.getImageData(0, 0, c.width, c.height), a = d.data, [tr, tg, tb] = CFG.theme.floorTone; // the painted slabs are red: recolour them to steel so blood reads on them
-      for (let i = 0; i < a.length; i += 4) { const l = (a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11) * CFG.theme.floorLift; a[i] = Math.min(255, l * tr); a[i + 1] = Math.min(255, l * tg); a[i + 2] = Math.min(255, l * tb); }
-      g.putImageData(d, 0, 0); }
     tex.source.needsUpdate = true; if (k !== 'wall') tex.repeat.set(35, 35); /* AI floor/ceiling tiles span 8 m */ }; img.src = uri;
 }
 const doorTex = canvasTex(32, 32, (g) => { for (let i = -32; i < 64; i += 8) { g.fillStyle = (i / 8) % 2 ? '#111' : '#e0b000'; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 8, 0); g.lineTo(i + 40, 32); g.lineTo(i + 32, 32); g.fill(); } grime(g, 32, 32, 60, .5); }, 2, 2);
