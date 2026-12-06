@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION
+     Question: Does scooping very tiny voxels with a first-person shovel feel good, and run smoothly, in the browser?
+     Date: 2026-12-06 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Muck — tiny-voxel scooping spike</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3f5; font-family: system-ui, sans-serif; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; text-shadow: 0 1px 2px #0008; }
+  #stats { position: absolute; top: 10px; left: 12px; font: 13px/1.4 ui-monospace, monospace; background: #0004; padding: 6px 10px; border-radius: 6px; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; }
+  #cross::before, #cross::after { content: ""; position: absolute; background: #fffd; box-shadow: 0 0 2px #0008; }
+  #cross::before { left: 6px; top: 0; width: 2px; height: 14px; }
+  #cross::after { top: 6px; left: 0; height: 2px; width: 14px; }
+  #load { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); width: 320px; text-align: center; font-size: 14px; }
+  #bar { height: 14px; margin-top: 4px; background: #0005; border: 2px solid #fff8; border-radius: 8px; overflow: hidden; display: flex; }
+  #bar span { display: block; height: 100%; }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #2a1d1288; color: #fff; cursor: pointer; }
+  #start div { background: #3b2a1cee; padding: 24px 32px; border-radius: 14px; max-width: 420px; line-height: 1.6; box-shadow: 0 8px 30px #0006; }
+  #start h1 { margin: 0 0 8px; font-size: 28px; color: #f3d9a4; }
+  kbd { background: #fff2; border-radius: 4px; padding: 0 5px; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="stats"></div>
+  <div id="cross"></div>
+  <div id="load"><div id="loadtxt">Shovel empty</div><div id="bar"></div></div>
+</div>
+<div id="start"><div>
+  <h1>Muck</h1>
+  Tiny-voxel scooping test. Every grain is 5 cm.<br>
+  <kbd>Click</kbd> scoop &nbsp;·&nbsp; <kbd>Click</kbd> again to dump<br>
+  <kbd>WASD</kbd> move &nbsp;·&nbsp; <kbd>Mouse</kbd> look &nbsp;·&nbsp; <kbd>Space</kbd> jump<br>
+  <kbd>R</kbd> reset the pit &nbsp;·&nbsp; <kbd>M</kbd> mute<br><br>
+  <b>Click to start</b>
+</div></div>
+<script src="vendor/three.js"></script>
+<script src="config.js"></script>
+<script>
+// PROTOTYPE - NOT FOR PRODUCTION
+// Question: Does scooping very tiny voxels with a first-person shovel feel good, and run smoothly, in the browser?
+// Date: 2026-12-06
+(function () {
+'use strict';
+const C = window.CONFIG;
+const tune = new Proxy({}, { get: (_, k) => C[k].value });
+const Q = new URLSearchParams(location.search);
+const CHEAP = Q.get('render') === 'cheap';
+const MANUAL = Q.get('manual') === '1';
+const STEP = 1 / 60;
+const CLOCK = window.GAME_CLOCK || { now: () => performance.now() / 1000 };
+
+// ---- seeded random -------------------------------------------------------------------------
+let seed = Number(Q.get('seed') || C.seed) >>> 0;
+function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let rng = mulberry(seed);
+function hash3(x, y, z) { let h = (x * 374761393 + y * 668265263 + z * 2147483647 + seed * 974711) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise2(x, z) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  const a = hash3(xi, 0, zi), b = hash3(xi + 1, 0, zi), c = hash3(xi, 0, zi + 1), d = hash3(xi + 1, 0, zi + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+function vnoise3(x, y, z) { return (vnoise2(x + y * 17.3, z - y * 9.1) + vnoise2(x * 0.7 - y * 3.1, z * 0.7 + y * 5.7)) * 0.5; }
+
+// ---- the voxel world ------------------------------------------------------------------------
+const VS = 0.05;                     // metres per voxel
+const SX = 128, SY = 64, SZ = 128, SXZ = SX * SZ;
+const CS = 16, CX = SX / CS, CY = SY / CS, CZ = SZ / CS;
+const AIR = 0, GRASS = 1, SOIL = 2, CLAY = 3, MUD = 4, ROCK = 5, LOOSE = 0x80;
+const MAT = [
+  null,
+  { name: 'grass', hex: 0x84b552 },
+  { name: 'topsoil', hex: 0x8a6240 },
+  { name: 'clay', hex: 0xc0814d },
+  { name: 'mud', hex: 0x86643f },
+  { name: 'bedrock', hex: 0x6d6a66 },
+];
+const MATLIN = MAT.map(m => m && new THREE.Color(m.hex).convertSRGBToLinear());
+const vox = new Uint8Array(SX * SY * SZ);
+const idx = (x, y, z) => x + SX * (z + SZ * y);
+
+function generate() {
+  vox.fill(0);
+  for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) {
+    let h = 44 + 3 * vnoise2(x / 26, z / 26) + 1.2 * vnoise2(x / 7, z / 7);
+    const pd = Math.hypot(x - 84, z - 80), pond = Math.max(0, 1 - pd / 26);  // a muddy hollow
+    h -= pond * pond * 7;
+    h = Math.round(h);
+    for (let y = 0; y < h; y++) {
+      const depth = h - 1 - y;
+      let m;
+      if (y < 2) m = ROCK;
+      else if (pond > 0 && depth < 16 * pond + vnoise3(x / 6, y / 6, z / 6) * 3) m = MUD;
+      else if (depth === 0) m = GRASS;
+      else if (depth < 7 + 2 * vnoise2(x / 9 + 50, z / 9)) m = SOIL;
+      else m = vnoise3(x / 10, y / 10, z / 10) > 0.45 ? MUD : CLAY;
+      vox[idx(x, y, z)] = m;
+    }
+  }
+}
+
+// ---- rendering ------------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: !CHEAP });
+renderer.setPixelRatio(CHEAP ? 0.5 : devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = !CHEAP;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fd3f5);
+scene.fog = new THREE.Fog(0x9fd3f5, 18, 60);
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.02, 200);
+scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xdcefff, 0x7a6248, 1.6));
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+const MID = new THREE.Vector3(SX * VS / 2, 2, SZ * VS / 2);
+sun.position.copy(MID).add(new THREE.Vector3(3, 7, 2));
+sun.target.position.copy(MID);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 20 });
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+// the yard beyond the plot
+// four strips around the plot, so nothing shows through a deep hole
+const yardMat = new THREE.MeshLambertMaterial({ color: 0x79a84a });
+for (let i = 0; i < 4; i++) {
+  const yard = new THREE.Mesh(new THREE.PlaneGeometry(200, 100), yardMat);
+  yard.rotation.x = -Math.PI / 2; yard.rotation.z = i * Math.PI / 2; yard.receiveShadow = true;
+  const a = i * Math.PI / 2, off = SX * VS / 2 + 0.15 + 50;
+  yard.position.set(MID.x + Math.sin(a) * off, 2.12, MID.z + Math.cos(a) * off);
+  scene.add(yard);
+}
+// a low timber edge around the plot
+const timber = new THREE.MeshLambertMaterial({ color: 0x8a6440 });
+for (let i = 0; i < 4; i++) {
+  const L = SX * VS + 0.3, b = new THREE.Mesh(new THREE.BoxGeometry(L, 0.5, 0.15), timber);
+  const a = i * Math.PI / 2; b.rotation.y = a;
+  b.position.set(MID.x + Math.sin(a) * (SX * VS / 2 + 0.075), 2.05, MID.z + Math.cos(a) * (SZ * VS / 2 + 0.075));
+  b.castShadow = b.receiveShadow = true; scene.add(b);
+}
+
+const chunkMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const chunks = new Array(CX * CY * CZ).fill(null);
+const dirty = new Set();
+let faceCount = 0;
+const chunkFaces = new Int32Array(CX * CY * CZ);
+const MAXF = CS * CS * CS * 3;
+const bPos = new Float32Array(MAXF * 12), bNor = new Float32Array(MAXF * 12), bCol = new Float32Array(MAXF * 12), bIdx = new Uint32Array(MAXF * 6);
+function solidM(x, y, z) { if (y < 0) return 1; if (x < 0 || x >= SX || z < 0 || z >= SZ || y >= SY) return 0; return vox[idx(x, y, z)] ? 1 : 0; }
+const AOB = [0.6, 0.74, 0.87, 1];
+const DIRS = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
+const CORN = [[0, 0], [1, 0], [1, 1], [0, 1]];
+function buildChunk(ci) {
+  const cx = ci % CX, cz = Math.floor(ci / CX) % CZ, cy = Math.floor(ci / (CX * CZ));
+  let nf = 0;
+  const c = [0, 0, 0], L = [0, 0, 0], ao = [0, 0, 0, 0];
+  for (let y = cy * CS; y < cy * CS + CS; y++) for (let z = cz * CS; z < cz * CS + CS; z++) for (let x = cx * CS; x < cx * CS + CS; x++) {
+    const v = vox[idx(x, y, z)];
+    if (!v) continue;
+    const m = v & 15, col = MATLIN[m], j = (m === GRASS ? 0.72 : 0.86) + hash3(x, y, z) * (m === GRASS ? 0.5 : 0.28);
+    c[0] = x; c[1] = y; c[2] = z;
+    for (let d = 0; d < 6; d++) {
+      const a = DIRS[d][0], s = DIRS[d][1], u = (a + 1) % 3, w = (a + 2) % 3;
+      L[0] = x; L[1] = y; L[2] = z; L[a] += s;
+      if (solidM(L[0], L[1], L[2])) continue;
+      const o = nf * 12;
+      for (let k = 0; k < 4; k++) {
+        const kk = s > 0 ? k : 3 - k, du = CORN[kk][0], dv = CORN[kk][1];
+        const p = [0, 0, 0]; p[a] = c[a] + (s > 0 ? 1 : 0); p[u] = c[u] + du; p[w] = c[w] + dv;
+        const su = du ? 1 : -1, sv = dv ? 1 : -1;
+        const q1 = L.slice(); q1[u] += su;
+        const q2 = L.slice(); q2[w] += sv;
+        const q3 = q1.slice(); q3[w] += sv;
+        const s1 = solidM(q1[0], q1[1], q1[2]), s2 = solidM(q2[0], q2[1], q2[2]), s3 = solidM(q3[0], q3[1], q3[2]);
+        const av = (s1 && s2) ? 0 : 3 - (s1 + s2 + s3);
+        ao[k] = av;
+        const b = j * AOB[av];
+        bPos[o + k * 3] = p[0] * VS; bPos[o + k * 3 + 1] = p[1] * VS; bPos[o + k * 3 + 2] = p[2] * VS;
+        bNor[o + k * 3] = a === 0 ? s : 0; bNor[o + k * 3 + 1] = a === 1 ? s : 0; bNor[o + k * 3 + 2] = a === 2 ? s : 0;
+        bCol[o + k * 3] = col.r * b; bCol[o + k * 3 + 1] = col.g * b; bCol[o + k * 3 + 2] = col.b * b;
+      }
+      const vi = nf * 4, ii = nf * 6;
+      if (ao[0] + ao[2] < ao[1] + ao[3]) { // flip the diagonal so the shading reads smooth
+        bIdx[ii] = vi + 1; bIdx[ii + 1] = vi + 2; bIdx[ii + 2] = vi + 3; bIdx[ii + 3] = vi + 1; bIdx[ii + 4] = vi + 3; bIdx[ii + 5] = vi;
+      } else {
+        bIdx[ii] = vi; bIdx[ii + 1] = vi + 1; bIdx[ii + 2] = vi + 2; bIdx[ii + 3] = vi; bIdx[ii + 4] = vi + 2; bIdx[ii + 5] = vi + 3;
+      }
+      nf++;
+    }
+  }
+  let mesh = chunks[ci];
+  if (mesh) { mesh.geometry.dispose(); }
+  faceCount += nf - chunkFaces[ci]; chunkFaces[ci] = nf;
+  if (!nf) { if (mesh) { scene.remove(mesh); chunks[ci] = null; } return; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(bPos.slice(0, nf * 12), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(bNor.slice(0, nf * 12), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(bCol.slice(0, nf * 12), 3));
+  g.setIndex(new THREE.BufferAttribute(bIdx.slice(0, nf * 6), 1));
+  g.computeBoundingSphere();
+  if (!mesh) { mesh = new THREE.Mesh(g, chunkMat); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); chunks[ci] = mesh; }
+  else mesh.geometry = g;
+}
+function markDirty(x, y, z) {
+  const cx = (x / CS) | 0, cy = (y / CS) | 0, cz = (z / CS) | 0;
+  const ex = x % CS, ey = y % CS, ez = z % CS;
+  const ox0 = ex === 0 ? -1 : 0, ox1 = ex === CS - 1 ? 1 : 0;
+  const oy0 = ey === 0 ? -1 : 0, oy1 = ey === CS - 1 ? 1 : 0;
+  const oz0 = ez === 0 ? -1 : 0, oz1 = ez === CS - 1 ? 1 : 0;
+  for (let a = cx + ox0; a <= cx + ox1; a++) for (let b = cy + oy0; b <= cy + oy1; b++) for (let c = cz + oz0; c <= cz + oz1; c++) {
+    if (a < 0 || b < 0 || c < 0 || a >= CX || b >= CY || c >= CZ) continue;
+    dirty.add(a + CX * (c + CZ * b));
+  }
+}
+let meshMs = 0;
+function remesh(limit) {
+  const t0 = performance.now();
+  let n = 0;
+  for (const ci of dirty) { dirty.delete(ci); buildChunk(ci); if (++n >= limit) break; }
+  if (n) meshMs = meshMs * 0.8 + (performance.now() - t0) * 0.2;
+}
+
+// ---- loose muck: falls and slumps into piles ----------------------------------------------
+const inAct = new Uint8Array(vox.length);
+let act = [];
+const granular = v => (v & LOOSE) || (v & 15) === MUD;
+function wake(i) { if (i >= 0 && i < vox.length && !inAct[i] && vox[i] && granular(vox[i])) { inAct[i] = 1; act.push(i); } }
+function wakeAround(i) {
+  wake(i + SXZ); wake(i + SXZ + 1); wake(i + SXZ - 1); wake(i + SXZ + SX); wake(i + SXZ - SX);
+  wake(i + 1); wake(i - 1); wake(i + SX); wake(i - SX);
+}
+function moveVox(i, j) {
+  vox[j] = vox[i]; vox[i] = 0;
+  const x = i % SX, z = ((i / SX) | 0) % SZ, y = (i / SXZ) | 0;
+  markDirty(x, y, z);
+  markDirty(j % SX, (j / SXZ) | 0, ((j / SX) | 0) % SZ);
+  wake(j); wakeAround(i);
+}
+const H4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const airIn = (x, y, z) => x >= 0 && x < SX && z >= 0 && z < SZ && y >= 0 && y < SY && vox[idx(x, y, z)] === 0;
+function settle(budget) {
+  let n = 0;
+  const cur = act; act = [];
+  let k = 0;
+  for (; k < cur.length && n < budget; k++) {
+    const i = cur[k]; inAct[i] = 0;
+    const v = vox[i];
+    if (!v || !granular(v)) continue;
+    n++;
+    const y = (i / SXZ) | 0;
+    if (y === 0) continue;
+    if (vox[i - SXZ] === 0) { moveVox(i, i - SXZ); continue; }
+    const x = i % SX, z = ((i / SX) | 0) % SZ;
+    const spread = (v & 15) === MUD ? tune.mud_spread : tune.dirt_spread;
+    const r0 = (rng() * 4) | 0;
+    let moved = false;
+    for (let t = 0; t < 4 && !moved; t++) {
+      const dx = H4[(r0 + t) & 3][0], dz = H4[(r0 + t) & 3][1];
+      for (let d = 1; d <= spread; d++) {
+        if (!airIn(x + dx * d, y, z + dz * d)) break;
+        if (airIn(x + dx * d, y - 1, z + dz * d)) {
+          moveVox(i, d === 1 ? idx(x + dx, y - 1, z + dz) : idx(x + dx, y, z + dz));
+          moved = true; break;
+        }
+      }
+    }
+  }
+  for (; k < cur.length; k++) act.push(cur[k]); // over budget: carry on next step
+}
+
+// ---- the player --------------------------------------------------------------------------
+const P = { x: 0.6, y: 0, z: 0.6, vx: 0, vy: 0, vz: 0, yaw: Math.PI * 1.25, pitch: -0.35, ground: false };
+const HW = 0.2, HH = 1.7, EYE = 1.6;
+function solidP(x, y, z) { if (y < 0 || x < 0 || x >= SX || z < 0 || z >= SZ) return 1; if (y >= SY) return 0; return vox[idx(x, y, z)] ? 1 : 0; }
+function collides(px, py, pz) {
+  const x0 = Math.floor((px - HW) / VS), x1 = Math.floor((px + HW - 1e-4) / VS);
+  const z0 = Math.floor((pz - HW) / VS), z1 = Math.floor((pz + HW - 1e-4) / VS);
+  const y0 = Math.floor(py / VS), y1 = Math.floor((py + HH - 1e-4) / VS);
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (solidP(x, y, z)) return true;
+  return false;
+}
+function topAt(x, z) { for (let y = SY - 1; y >= 0; y--) if (vox[idx(x, y, z)]) return (y + 1) * VS; return 0; }
+function spawn() { P.x = 0.6; P.z = 0.6; P.y = topAt(12, 12) + 0.05; P.vx = P.vy = P.vz = 0; P.yaw = Math.PI * 1.25; P.pitch = -0.35; }
+function moveAxis(ax, delta) {
+  if (!delta) return;
+  const n = { x: P.x, z: P.z }; n[ax] += delta;
+  if (!collides(n.x, P.y, n.z)) { P[ax] = n[ax]; return; }
+  if (P.ground) for (let up = VS; up <= tune.step_up + 1e-6; up += VS) {
+    if (!collides(n.x, P.y + up, n.z)) { P[ax] = n[ax]; P.y += up; return; }
+  }
+  P['v' + ax] = 0;
+}
+function updatePlayer(dt) {
+  let f = 0, s = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) f++;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) f--;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) s++;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) s--;
+  const len = Math.hypot(f, s) || 1, sp = tune.move_speed;
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  const tvx = (fx * f + rx * s) / len * sp, tvz = (fz * f + rz * s) / len * sp;
+  const k = P.ground ? 0.25 : 0.06;
+  P.vx += (tvx - P.vx) * k; P.vz += (tvz - P.vz) * k;
+  if (P.ground && keys.has('Space')) { P.vy = tune.jump_speed; P.ground = false; }
+  P.vy -= tune.gravity * dt;
+  // muck poured on the player's head pushes them up
+  let guard = 0; while (collides(P.x, P.y, P.z) && guard++ < 40) P.y += VS;
+  moveAxis('x', P.vx * dt); moveAxis('z', P.vz * dt);
+  const ny = P.y + P.vy * dt;
+  if (!collides(P.x, ny, P.z)) { P.y = ny; P.ground = false; }
+  else {
+    const dir = Math.sign(P.vy); let y = P.y;
+    for (let i = 0; i < 20; i++) { const t = y + dir * 0.005; if (collides(P.x, t, P.z)) break; y = t; }
+    P.y = y; if (P.vy < 0) P.ground = true; P.vy = 0;
+  }
+}
+
+// ---- the shovel ------------------------------------------------------------------------
+const state = { scene: 'play', load: [], dug: 0, dumped: 0, pouring: null, swing: 0, swingKind: 'scoop', started: MANUAL };
+const shovel = new THREE.Group();
+const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.7, roughness: 0.35 });
+const wood = new THREE.MeshLambertMaterial({ color: 0xa9774a });
+const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.9, 10), wood);
+handle.rotation.x = Math.PI / 2; handle.position.z = 0.45; shovel.add(handle);
+const grip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.03), wood); grip.position.z = 0.9; shovel.add(grip);
+const bladeGeo = new THREE.BoxGeometry(0.24, 0.012, 0.28, 6, 1, 1);
+{ const p = bladeGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setY(i, p.getY(i) + x * x * 1.6); } bladeGeo.computeVertexNormals(); }
+const blade = new THREE.Mesh(bladeGeo, steel); blade.position.z = -0.12; shovel.add(blade);
+const moundMat = new THREE.MeshLambertMaterial({ color: 0x4e3a28 });
+const moundGeo = new THREE.SphereGeometry(0.12, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+{ const p = moundGeo.attributes.position; for (let i = 0; i < p.count; i++) { const f = 0.85 + hash3(i, 7, 3) * 0.3; p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); } moundGeo.computeVertexNormals(); }
+const mound = new THREE.Mesh(moundGeo, moundMat); mound.position.set(0, 0.02, -0.12); mound.visible = false; shovel.add(mound);
+shovel.traverse(o => { o.castShadow = false; });
+camera.add(shovel);
+const target = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false }));
+scene.add(target);
+
+function raycast() {
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  const o = camera.getWorldPosition(new THREE.Vector3()).multiplyScalar(1 / VS);
+  let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
+  const sx = Math.sign(dir.x), sy = Math.sign(dir.y), sz = Math.sign(dir.z);
+  const tdx = Math.abs(1 / dir.x), tdy = Math.abs(1 / dir.y), tdz = Math.abs(1 / dir.z);
+  let tx = (sx > 0 ? x + 1 - o.x : o.x - x) * tdx, ty = (sy > 0 ? y + 1 - o.y : o.y - y) * tdy, tz = (sz > 0 ? z + 1 - o.z : o.z - z) * tdz;
+  const maxT = tune.reach / VS;
+  let px = x, py = y, pz = z, t = 0;
+  while (t <= maxT) {
+    if (x >= 0 && x < SX && z >= 0 && z < SZ && y >= 0 && y < SY && vox[idx(x, y, z)]) return { x, y, z, px, py, pz, t, o, dir };
+    px = x; py = y; pz = z;
+    if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; } else if (ty < tz) { y += sy; t = ty; ty += tdy; } else { z += sz; t = tz; tz += tdz; }
+  }
+  return { miss: true, o, dir };
+}
+function scoop(hit) {
+  const r = tune.shovel_radius, cap = tune.shovel_capacity;
+  const cx = hit.o.x + hit.dir.x * (hit.t + r * 0.5), cy = hit.o.y + hit.dir.y * (hit.t + r * 0.5), cz = hit.o.z + hit.dir.z * (hit.t + r * 0.5);
+  const cells = [];
+  for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let z = Math.floor(cz - r); z <= cz + r; z++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+    if (x < 0 || x >= SX || z < 0 || z >= SZ || y < 0 || y >= SY) continue;
+    const d = (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 + (z + 0.5 - cz) ** 2;
+    if (d > r * r) continue;
+    const v = vox[idx(x, y, z)];
+    if (!v || (v & 15) === ROCK) continue;
+    cells.push([d, x, y, z]);
+  }
+  cells.sort((a, b) => a[0] - b[0]);
+  const take = Math.min(cells.length, cap);
+  for (let k = 0; k < take; k++) {
+    const [, x, y, z] = cells[k], i = idx(x, y, z);
+    let m = vox[i] & 15; if (m === GRASS) m = SOIL;
+    state.load.push(m); vox[i] = 0; markDirty(x, y, z);
+  }
+  for (let k = 0; k < take; k++) { const [, x, y, z] = cells[k]; wakeAround(idx(x, y, z)); }
+  state.dug += take;
+  return take;
+}
+function startPour(hit) {
+  let ox, oy, oz;
+  if (hit.miss) { const t = tune.reach / VS; ox = hit.o.x + hit.dir.x * t; oy = hit.o.y + hit.dir.y * t; oz = hit.o.z + hit.dir.z * t; }
+  else { ox = hit.px + 0.5; oy = hit.py + 0.5 + 4; oz = hit.pz + 0.5; }
+  // shuffle so the pour comes out mixed, as a real shovelful does
+  const L = state.load;
+  for (let i = L.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = L[i]; L[i] = L[j]; L[j] = t; }
+  const m = tune.shovel_radius;
+  state.pouring = { ox: Math.max(m, Math.min(SX - m, ox)), oy, oz: Math.max(m, Math.min(SZ - m, oz)) };
+}
+function pourStep() {
+  const p = state.pouring; if (!p) return;
+  const r = tune.shovel_radius * 0.8;
+  for (let n = 0; n < tune.pour_rate && state.load.length; n++) {
+    const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * r;
+    const x = Math.floor(p.ox + Math.cos(a) * d), z = Math.floor(p.oz + Math.sin(a) * d);
+    let y = Math.max(1, Math.floor(p.oy + rng() * 2));
+    if (x < 0 || x >= SX || z < 0 || z >= SZ) { n--; continue; } // outside the plot: try another spot
+    while (y < SY && vox[idx(x, y, z)]) y++;
+    if (y >= SY) { state.load.pop(); continue; }
+    const i = idx(x, y, z);
+    vox[i] = state.load.pop() | LOOSE; markDirty(x, y, z); wake(i); state.dumped++;
+  }
+  if (!state.load.length) state.pouring = null;
+}
+function act1() {
+  if (state.pouring || state.swing > 0) return;
+  const hit = raycast();
+  if (!state.load.length) {
+    if (hit.miss) return;
+    const got = scoop(hit);
+    if (got) { state.swing = 1; state.swingKind = 'scoop'; sfx('scoop', domMat()); }
+  } else {
+    startPour(hit); state.swing = 1; state.swingKind = 'dump'; sfx('dump', domMat());
+  }
+}
+function domMat() { const c = [0, 0, 0, 0, 0, 0]; for (const m of state.load) c[m]++; let b = SOIL; for (let m = 1; m < 6; m++) if (c[m] > c[b]) b = m; return b; }
+
+// ---- sound: filtered noise, wet and low for mud, crumbly for dirt ------------------------
+let actx = null, noiseBuf = null, muted = false;
+function sfx(kind, mat) {
+  if (muted || !tune.volume) return;
+  try {
+    if (!actx) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+      const d = noiseBuf.getChannelData(0); const r = mulberry(99); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
+    }
+    const t = actx.currentTime, src = actx.createBufferSource(); src.buffer = noiseBuf;
+    const f = actx.createBiquadFilter(), g = actx.createGain();
+    const wet = mat === MUD, len = kind === 'dump' ? 0.55 : 0.28;
+    f.type = wet ? 'lowpass' : 'bandpass';
+    f.Q.value = wet ? 9 : 1.2;
+    const f0 = wet ? 700 : mat === CLAY ? 900 : 1600;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f0 * (wet ? 0.35 : 0.6), t + len);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * tune.volume, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    src.connect(f).connect(g).connect(actx.destination); src.start(t, rng() * 0.5, len + 0.05);
+  } catch (e) { /* no audio */ }
+}
+
+// ---- input ---------------------------------------------------------------------------------
+const keys = new Set();
+addEventListener('keydown', e => {
+  keys.add(e.code);
+  if (e.code === 'KeyR') reset();
+  if (e.code === 'KeyM') muted = !muted;
+  if (e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+const startEl = document.getElementById('start');
+if (MANUAL) startEl.style.display = 'none';
+startEl.addEventListener('click', () => { state.started = true; startEl.style.display = 'none'; renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock(); });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && !MANUAL) { /* paused look; click canvas to relock */ } });
+renderer.domElement.addEventListener('mousedown', e => {
+  if (!state.started) return;
+  if (document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock && !MANUAL) { renderer.domElement.requestPointerLock(); }
+  act1();
+});
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  P.yaw -= e.movementX * tune.mouse_sens; P.pitch -= e.movementY * tune.mouse_sens;
+  P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch));
+});
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+function reset() {
+  rng = mulberry(seed); generate(); act = []; inAct.fill(0);
+  state.load = []; state.pouring = null; state.dug = state.dumped = 0;
+  for (let i = 0; i < chunks.length; i++) dirty.add(i);
+  remesh(1e9); spawn();
+}
+
+// ---- the loop -----------------------------------------------------------------------------
+function update(dt) {
+  if (state.started) updatePlayer(dt);
+  pourStep();
+  settle(tune.settle_budget);
+  if (state.swing > 0) state.swing = Math.max(0, state.swing - dt / 0.35);
+}
+const statsEl = document.getElementById('stats'), loadTxt = document.getElementById('loadtxt'), barEl = document.getElementById('bar');
+let fps = 60, lastFrame = performance.now(), lastHud = 0;
+function draw() {
+  remesh(tune.remesh_per_frame);
+  camera.position.set(P.x, P.y + EYE, P.z);
+  camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+  // shovel pose: rest, scoop dip, or tipped while pouring
+  const s = state.swing, dip = Math.sin(s * Math.PI);
+  let rx = -0.25, py = -0.32, pz = -0.55;
+  if (state.swingKind === 'scoop') { rx += dip * 0.6; pz -= dip * 0.15; py -= dip * 0.08; }
+  if (state.pouring || (state.swingKind === 'dump' && s > 0)) { shovel.rotation.z = 0.9 * (state.pouring ? 1 : dip); } else shovel.rotation.z = 0;
+  shovel.position.set(0.32, py, pz); shovel.rotation.x = rx; shovel.rotation.y = 0.12;
+  const n = state.load.length;
+  mound.visible = n > 0;
+  if (n) {
+    const f = Math.cbrt(n / Math.max(1, tune.shovel_capacity)); mound.scale.set(f, f * 0.8, f);
+    let r = 0, g = 0, b = 0; const step = Math.max(1, (n / 64) | 0); let c = 0;
+    for (let i = 0; i < n; i += step) { const m = MATLIN[state.load[i]]; r += m.r; g += m.g; b += m.b; c++; }
+    moundMat.color.setRGB(r / c, g / c, b / c);
+  }
+  const hit = (!state.load.length && state.started) ? raycast() : null;
+  target.visible = !!(hit && !hit.miss);
+  if (target.visible) { target.position.set((hit.x + 0.5) * VS, (hit.y + 0.5) * VS, (hit.z + 0.5) * VS); target.scale.setScalar(tune.shovel_radius * VS); }
+  renderer.render(scene, camera);
+  const now = performance.now(); fps = fps * 0.9 + (1000 / Math.max(1, now - lastFrame)) * 0.1; lastFrame = now;
+  if (now - lastHud > 250) {
+    lastHud = now;
+    statsEl.innerHTML = `FPS ${fps.toFixed(0)}<br>voxels ${(SX * SY * SZ).toLocaleString()} (5 cm)<br>faces ${faceCount.toLocaleString()}<br>remesh ${meshMs.toFixed(1)} ms · settling ${act.length.toLocaleString()}<br>dug ${state.dug.toLocaleString()} · dumped ${state.dumped.toLocaleString()}`;
+    const cnt = [0, 0, 0, 0, 0, 0]; for (const m of state.load) cnt[m]++;
+    loadTxt.textContent = n ? `Shovel: ${n} / ${tune.shovel_capacity} grains — click to dump` : 'Shovel empty — click the ground to scoop';
+    barEl.innerHTML = cnt.map((c, m) => c ? `<span style="width:${(c / tune.shovel_capacity * 100).toFixed(1)}%;background:#${MAT[m].hex.toString(16).padStart(6, '0')}"></span>` : '').join('');
+  }
+}
+let acc = 0, last = CLOCK.now();
+function frame() {
+  const now = CLOCK.now(); acc += Math.min(0.1, now - last); last = now;
+  let n = 0; while (acc >= STEP && n++ < 5) { update(STEP); acc -= STEP; }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+reset();
+window.game = {
+  scene: 'play', state, P,
+  press(code) { keys.add(code); if (code === 'Click') act1(); },
+  hold(code, on) { on ? keys.add(code) : keys.delete(code); },
+  step(n, doDraw) { for (let i = 0; i < (n || 1); i++) update(STEP); if (doDraw !== false) draw(); },
+  look(yaw, pitch) { P.yaw = yaw; P.pitch = pitch; },
+  act: act1,
+  draw,
+};
+if (!MANUAL) requestAnimationFrame(frame); else draw();
+})();
+</script>
+</body>
+</html>
