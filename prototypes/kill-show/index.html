@@ -195,13 +195,30 @@ body:has(#touch.on) #style{right:auto!important;left:14px;top:140px!important;te
 <script>
 // Loader: every asset file loads in parallel and fills the bar by its size; the game script (kept inert below as
 // text/plain) runs once all of them are in. Plain <script> tags work from file://, which fetch would not.
-(() => { const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/vo2.js', 673],['assets/wheelaudio.js', 640],['assets/props.js', 325],['assets/legs.js', 190],['assets/frames.js', 876],['assets/wheel3d.js', 1250],['assets/models.js', 8600],['assets/gore.js', 74],['assets/crowd.js', 79],['assets/settex.js', 285],['assets/anim.js', 6421],['assets/music.js', 1076]], total = F.reduce((a, f) => a + f[1], 0); let done = 0, left = F.length;
-  const bar = document.getElementById('lbar'), txt = document.getElementById('ltxt');
-  const SRC = ["config", "models", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "dressing", "fx", "viewmodel", "update", "show", "juice", "body", "vote", "spectacle", "wheel", "audio", "input", "post", "main"]; // the game, one file per system (see src/MAP.md), run in this order
-  const start = (i = 0) => { if (i === SRC.length) { document.getElementById('load').remove(); return; } const g = document.createElement('script'); g.src = 'src/' + SRC[i] + '.js'; g.onload = () => start(i + 1); g.onerror = () => { txt.textContent = 'FAILED TO LOAD src/' + SRC[i] + '.js'; }; document.body.appendChild(g); };
-  for (const [src, kb] of F) { const el = document.createElement('script'); el.src = src; el.async = false;
-    el.onload = el.onerror = () => { done += kb; const pc = Math.round(done / total * 100); bar.style.width = pc + '%'; txt.textContent = 'LOADING ' + pc + '%'; if (!--left) setTimeout(start, 30); };
-    document.head.appendChild(el); } })();
+(() => { // loader: downloads every asset with byte-level progress, keeps them in the browser's cache storage, then builds the game
+  const F = [['vendor/three.min.js', 636],['assets/enemies.js', 94],['assets/weapons.js', 433],['assets/textures.js', 49],['assets/ui.js', 177],['assets/sfx.js', 303],['assets/vo.js', 572],['assets/vo2.js', 673],['assets/wheelaudio.js', 640],['assets/props.js', 325],['assets/legs.js', 190],['assets/frames.js', 876],['assets/wheel3d.js', 1250],['assets/models.js', 8600],['assets/gore.js', 74],['assets/crowd.js', 79],['assets/settex.js', 285],['assets/anim.js', 6421],['assets/music.js', 1076]], SRC = ["config", "models", "scene", "gore", "enemy-art", "enemies", "combat", "sets", "dressing", "fx", "viewmodel", "update", "show", "juice", "body", "vote", "spectacle", "wheel", "audio", "input", "post", "main"]; // the game, one file per system (see src/MAP.md), run in this order
+  const bar = document.getElementById('lbar'), txt = document.getElementById('ltxt'), total = F.reduce((a, f) => a + f[1], 0) * 1024, got = F.map(() => 0);
+  const show = (frac, label) => { const pc = Math.min(100, Math.round(frac * 100)); bar.style.width = pc + '%'; txt.textContent = label + ' ' + pc + '%'; };
+  const dl = () => { const g = got.reduce((a, b) => a + b, 0); show(g / total * 0.88, 'LOADING ' + (g / 1048576).toFixed(1) + ' / ' + (total / 1048576).toFixed(1) + ' MB \u00b7'); };
+  const web = /^https?:$/.test(location.protocol) && 'caches' in window && window.ReadableStream;
+  async function fetchAsset(src, i) { // cached copy if the server says it is unchanged (ETag / Last-Modified / size); otherwise stream it down
+    const url = new URL(src, location.href).href, c = await caches.open('killshow-assets');
+    let tag = ''; try { const h = await fetch(url, { method: 'HEAD', cache: 'no-store' }); if (h.ok) tag = h.headers.get('etag') || h.headers.get('last-modified') || h.headers.get('content-length') || ''; } catch (e) {}
+    const hit = await c.match(url); if (hit && tag && hit.headers.get('x-tag') === tag) { const t = await hit.text(); got[i] = F[i][1] * 1024; dl(); return t; }
+    const res = await fetch(url, { cache: 'no-store' }); if (!res.ok) throw new Error(src); const rd = res.body.getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; got[i] = Math.min(n, F[i][1] * 1024); dl(); }
+    const t = await new Blob(parts).text(); got[i] = F[i][1] * 1024; dl(); c.put(url, new Response(t, { headers: { 'content-type': 'text/javascript', 'x-tag': tag } })).catch(() => {}); return t;
+  }
+  const run = (code, src) => new Promise((ok) => { const el = document.createElement('script'); el.src = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); el.onload = () => ok(true); el.onerror = () => ok(false); document.head.appendChild(el); }); // blob script; false if the page forbids it
+  const tag = (src) => new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => no(src); document.head.appendChild(el); });
+  const build = (i = 0) => { if (i === SRC.length) { document.getElementById('load').remove(); return; } show(0.88 + 0.12 * i / SRC.length, 'BUILDING THE STUDIO');
+    const g = document.createElement('script'); g.src = 'src/' + SRC[i] + '.js'; g.onload = () => setTimeout(() => build(i + 1), 0); g.onerror = () => { txt.textContent = 'FAILED TO LOAD src/' + SRC[i] + '.js'; }; document.body.appendChild(g); };
+  async function load() {
+    if (web) { try { const codes = await Promise.all(F.map(([src], i) => fetchAsset(src, i))); // all download in parallel, then run in order
+        for (let i = 0; i < F.length; i++) if (!(await run(codes[i], F[i][0]))) await tag(F[i][0]); return build(); } catch (e) {} }
+    let done = 0; for (const [src, kb] of F) { await tag(src).catch(() => {}); done += kb; show(done / (total / 1024) * 0.88, 'LOADING'); } build(); // plain script tags (local files, old browsers)
+  }
+  load(); })();
 </script>
 </body>
 </html>
