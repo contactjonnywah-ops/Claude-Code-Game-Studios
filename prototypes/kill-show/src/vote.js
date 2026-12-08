@@ -7,7 +7,6 @@ const MODS = {
   boom: { name: 'EXPLODING ENEMIES', col: '#ff8a20' },
   gore: { name: 'EXTRA GORE', col: '#ff2030' },
   lowgrav: { name: 'LOW GRAVITY', col: '#60c0ff' },
-  blackout: { name: 'BLACKOUT', col: '#b0b0c0' },
 };
 const LINEUPS = { grunt: 'GRUNT HORDE', gunner: 'GUNNER SQUAD', crawler: 'CRAWLER SWARM', bloater: 'BLOATER PARTY', riot: 'RIOT LINE' };
 let MOD = null; // the bonus feature running in the current set
@@ -62,16 +61,7 @@ function swapHazard(r, kind) { // tear down this set's trap and build the voted 
   try { r.hazard = HAZ[kind](r); } finally { scene.add = add0; }
 }
 // ---------- bonus features for the set ----------
-let blackoutT = 0, blackoutOn = false;
-function modStart(r) { MOD = r.mod || null; blackoutOn = false; blackoutT = 1.5; const tag = $('modtag'); tag.hidden = !MOD; if (MOD) { tag.textContent = MODS[MOD].name; tag.style.color = MODS[MOD].col; } }
+function modStart(r) { MOD = r.mod || null; const tag = $('modtag'); tag.hidden = !MOD; if (MOD) { tag.textContent = MODS[MOD].name; tag.style.color = MODS[MOD].col; } }
 function modEnd() { MOD = null; $('modtag').hidden = true; }
 const gravity = () => (MOD === 'lowgrav' ? CFG.vote.lowGrav : 22);
-function updateMods(dt) { // blackout: the set lights die; now and then they stutter back for a moment
-  if (state === 'play') twistDarkT = Math.max(0, twistDarkT - dt);
-  const dark = (MOD === 'blackout' || twistDarkT > 0) && state === 'play' && !!active;
-  if (dark) { blackoutT -= dt; if (blackoutT <= 0) { blackoutOn = !blackoutOn; blackoutT = blackoutOn ? 0.05 + Math.random() * 0.12 : 1.2 + Math.random() * 2.8; if (blackoutOn) sfx.zap(); } }
-  const k = dark ? (blackoutOn ? 0.9 : CFG.vote.dark) : 1;
-  AMB.intensity = CFG.light.ambient * k; HEMI.intensity = CFG.light.hemi * k;
-  for (const l of ROOM_LIGHTS) l.intensity *= k; for (const l of CONE_LIGHTS) l.intensity *= dark && !blackoutOn ? 0 : 1;
-  flashLight.distance = dark ? 22 : 12;
-}
+

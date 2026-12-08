@@ -33,7 +33,7 @@ function updateAggro(dt) {
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), can = enemies.some((e) => { if (e.dead || !(e.stagger > gt)) return false; const dx = e.root.position.x - player.pos.x, dz = e.root.position.z - player.pos.z, d = Math.hypot(dx, dz); return d < A.gloryRange + 0.6 * e.scale && (dx * fx + dz * fz) / (d || 1) > 0.3; });
   const ge = $('glory'); if (ge.hidden === can) { ge.hidden = !can; const tg = $('tGlory'); if (tg) tg.classList.toggle('ready', can); } // prompt when a finisher is in reach
   fovPunch = fovPunch > 0 ? Math.max(0, fovPunch - dt * 3) : Math.min(0, fovPunch + dt * 3); // >0 zooms in (punch), <0 widens (dash)
-  const fov = 75 - fovPunch * 9 + (f ? 4 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
+  const fov = OPT.fov - fovPunch * 9 + (f ? 4 : 0); if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
 }
 const flash = { visible: false, rotation: {} }; // muzzle state only; the flash is drawn into the weapon sprite
 const flashLight = new T.PointLight(0xffaa44, 0, 12, 1); camera.add(flashLight);
@@ -171,9 +171,10 @@ function fireAlt() {
   const i = player.w, w = CFG.weapons[i], A = w.alt; if (!A || player.cd > 0 || player.dead || state !== 'play') return;
   if (player.ammo[i] < A.cost && !OPT.infAmmo) { sfx.empty(); return; }
   if (!OPT.infAmmo) player.ammo[i] -= A.cost - 1; // fire() takes the last one
+  player.altT = gt; player.altCd = A.cd + A.n * A.gap;
   if (A.kind === 'burst') { for (let n = 0; n < A.n; n++) setTimeout(() => { if (state === 'play' && player.w === i && !player.dead) { fire(); player.cd = A.cd; } }, n * A.gap * 1000); return; }
   const v = Object.assign({}, w, { double: { pellets: w.pellets * 2, spread: w.spread * 1.5, kick: w.kick * 2, shake: w.shake * 2 }, scatter: { nails: A.n, spread: A.spread, tear: true, shake: 0.32, kick: 0.22, sfx: 'shotgun' }, buck: { pellets: A.pellets, spread: A.spread, dmg: A.dmg, shake: 0.14, kick: 0.1, sfx: 'shotgun' }, cluster: { cluster: true } }[A.kind] || { altKind: A.kind });
-  fire(v); player.cd = A.cd;
+  fire(v); player.cd = A.cd; player.altT = gt; player.altCd = A.cd;
   if (A.kind === 'scatter') { sfx.nail(); sfx.punch(); aberrate(0.25); pitchKick += 0.06; sparks(vmMuzzle(camera.localToWorld(new T.Vector3(0.08, -0.22, -0.7))), 24, 0xffd080); } // a slam, a spray of sparks at the barrel
 }
 function altEffect(w) { // the alt modes that are not a variant of the primary shot

@@ -49,7 +49,7 @@ function killEnemy(e, dir, force, how) {
     e.sy = e.root.scale.y; e.y0 = e.root.position.y; e.root.rotation.order = 'YXZ'; e.root.rotation.z = 0; setFrame(e, 2); dying.push(e); }
   else { blood(_v, _v2.set(0, 1, 0), 40, 7); for (const p of e.list.slice()) detach(e, p, dir, force * (0.6 + Math.random())); scene.remove(e.root); sfx.splat(); sfx.splat(); flingMeat(_v, how === 'boom' ? 8 : 3, how === 'boom' ? 9 : 4); }
   const base = e.def.score + (how === 'head' ? 200 : how === 'burn' || how === 'zap' || how === 'ash' ? 150 : 0);
-  addScore(base, { head: 'DECAPITATED!', boom: 'GIBBED!', burn: 'TORCHED!', zap: 'FRIED!', ash: 'COOKED!' }[how] || 'KILL'); onKill(how === 'ash' ? 'burn' : how, e);
+  addScore(base, { head: e.clean ? 'HEADSHOT!' : 'DECAPITATED!', boom: 'GIBBED!', burn: 'TORCHED!', zap: 'FRIED!', ash: 'COOKED!' }[how] || 'KILL'); onKill(how === 'ash' ? 'burn' : how, e);
   ({ crawler: sfx.screech, bloater: () => {}, boss: sfx.roar }[e.type] || sfx.edeath)();
   if (e.type === 'boss') { bossEnd(); announce('THE MASCOT IS DOWN!'); say('The mascot is down!', true); }
   if (e.type === 'bloater' && !(sqd && e.burstF != null)) acidBurst(e.root.position.clone(), e.scale); // a drawn burst sprays the acid on its burst frame instead
@@ -149,8 +149,9 @@ function checkEnemy(e, dir, force, boom) {
 function shotWound(part, p, dir, dmg) {
   const e = part.body; if (e.dead) return;
   wound(part, p, 0, true); e.hitT = 0.09; e.dmg = (e.dmg || 0) + dmg * CFG.dmgWeight[part.name.replace(/[LR]$/, '')];
-  blood(p, dir, 5, 4); e.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), 0.8);
-  if (e.dmg >= e.def.hp) { e.clean = true; killEnemy(e, dir, 3, part.name === 'head' ? 'head' : 'body'); } else queueMicrotask(() => tryStagger(e));
+  const hs = part.name === 'head', H = CFG.headshot; blood(p, dir, 5, 4); e.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), hs ? H.push : 0.8);
+  if (hs) { blood(p, _v2.set(dir.x * 0.3, 1, dir.z * 0.3).normalize(), H.spray, 6); fxSprite(p, 0.3, H.mist * e.scale, 0.35, false, 0x8a0a0a, 0.6); e.painT = gt + H.flinch; } // headshot: a red pop and a flinch
+  if (e.dmg >= e.def.hp) { e.clean = true; if (hs) { blood(p, _v2.set(0, 1, 0), H.spray * 2, 8); sfx.splat(); } killEnemy(e, dir, 3, hs ? 'head' : 'body'); } else queueMicrotask(() => tryStagger(e));
 }
 // Damage one body at p. Returns voxels removed.
 function damageBody(body, p, r, dir, force, boom) {

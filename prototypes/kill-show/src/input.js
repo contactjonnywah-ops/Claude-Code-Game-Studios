@@ -4,7 +4,7 @@
 const cv = renderer.domElement;
 addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyF' && !e.repeat) tryGlory(); if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) tryDash(); if ((e.code === 'ControlLeft' || e.code === 'KeyC') && !e.repeat) { e.preventDefault(); trySlide(); } if (state === 'tally' && (e.code === 'Space' || e.code === 'Enter')) endTally(); if (e.code.startsWith('Digit')) { const i = +e.code.slice(5) - 1; if (CFG.weapons[i] && player.ammo[i] > 0) setWeapon(i); } });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('mousemove', (e) => { if (state !== 'play' || document.pointerLockElement !== cv) return; player.yaw -= e.movementX * 0.0022; player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0022)); });
+addEventListener('mousemove', (e) => { if (state !== 'play' || document.pointerLockElement !== cv) return; player.yaw -= e.movementX * 0.0022 * OPT.sens / 100; player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0022 * OPT.sens / 100)); });
 addEventListener('mousedown', (e) => { if (state === 'tally') return endTally(); if (e.button === 0 && state === 'play') mouseFire = true; if (e.button === 2) { altHeld = true; fireAlt(); } });
 addEventListener('contextmenu', (e) => { if (state === 'play') e.preventDefault(); }); // right click is alt fire
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseFire = false; if (e.button === 2) altHeld = false; });
@@ -67,11 +67,13 @@ function showTitle() { ov.innerHTML = TITLE_HTML; bindMenu(); renderTitleScores(
 function showPause() { ov.innerHTML = '<h1>PAUSED</h1><p>We\'ll be right back after these messages.</p><div><button id="go">RESUME</button><button id="optb" class="sec">OPTIONS</button></div>'; bindMenu(); }
 function bindMenu() { $('go').onclick = go; $('optb').onclick = showOptions; $('go').focus(); }
 const sel = (name, label, opts) => `<label for="o-${name}">${label}</label><select id="o-${name}" name="${name}">${opts.map(([v, t]) => `<option value="${v}"${OPT[name] === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+const rng = (k, label, min, max, step, u) => `<label for="o-${k}">${label}</label><span class="rng"><input id="o-${k}" type="range" name="${k}" min="${min}" max="${max}" step="${step}" value="${OPT[k]}" data-u="${u}" aria-valuetext="${OPT[k]}${u}"><output>${OPT[k]}${u}</output></span>`;
 function showOptions() {
   const back = state === 'pause' ? showPause : showTitle;
   ov.innerHTML = `<h1>OPTIONS</h1><form class="opts" id="opts">
     ${sel('difficulty', 'Difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['nightmare', 'Nightmare']])}
-    <label for="o-volume">Volume</label><input id="o-volume" type="range" name="volume" min="0" max="100" step="5" value="${OPT.volume}" aria-valuetext="${OPT.volume}%">
+    ${rng('volume', 'Master volume', 0, 100, 5, '%')}${rng('musicVol', 'Music', 0, 100, 5, '%')}${rng('sfxVol', 'Sound effects', 0, 100, 5, '%')}${rng('voiceVol', 'Announcer', 0, 100, 5, '%')}
+    ${rng('fov', 'Field of view', 60, 110, 1, '°')}${rng('sens', 'Mouse sensitivity', 25, 300, 5, '%')}
     ${sel('gore', 'Gore', [['off', 'Off'], ['low', 'Low'], ['normal', 'Normal'], ['extreme', 'Extreme']])}
     ${sel('pixel', 'Pixel size', [['chunky', 'Chunky'], ['medium', 'Medium'], ['sharp', 'Sharp']])}
     <label for="o-crt">TV scanlines</label><input id="o-crt" type="checkbox" name="crt"${OPT.crt ? ' checked' : ''}>
@@ -83,14 +85,14 @@ function showOptions() {
   const f = $('opts');
   f.oninput = (ev) => {
     const t = ev.target; OPT[t.name] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value;
-    if (t.type === 'range') { t.setAttribute('aria-valuetext', t.value + '%'); initAudio(); sfx.pick(); }
+    if (t.type === 'range') { t.setAttribute('aria-valuetext', t.value + t.dataset.u); t.nextElementSibling.textContent = t.value + t.dataset.u; initAudio(); sfx.pick(); }
     applyOpts();
   };
   $('back').onclick = back; $('o-difficulty').focus();
 }
 function applyOpts() {
   try { localStorage.setItem('killshow-options', JSON.stringify(OPT)); } catch (e) {}
-  resize(); if (master) master.gain.value = OPT.volume / 100 * 0.7; applyCheats();
+  resize(); setVolumes(); applyCheats();
 }
 function applyCheats() { // all weapons: every gun (not the Rampage chainsaw) in hand with a full load; unlimited ammo keeps it there
   if (!OPT.allGuns) return; CFG.weapons.forEach((w, i) => { if (i === 0 || w.ammo === Infinity) return; owned.add(i); player.ammo[i] = Math.max(player.ammo[i], w.give || w.pickN || 20); }); updateHud();

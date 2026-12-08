@@ -56,12 +56,11 @@ function updateChampion() {
 }
 
 // --- mid-set twists: from set 3, some sets turn halfway through ---
-let sudden = null, twistDarkT = 0;
+let sudden = null;
 function planTwist(r) { r.twist = clearedN >= 2 && clearedN < rooms.length - 1 && Math.random() < CFG.spectacle.twistChance ? 'sudden' : null; }
 function startTwist(r) {
   const S = CFG.spectacle;
   if (r.twist === 'sudden') { sudden = { r, t: S.suddenT }; $('sudden').hidden = false; announce('SUDDEN DEATH!'); sayOne('sudden', true); sfx.roar2(); }
-  if (r.twist === 'lights') { twistDarkT = S.lightsT; announce('LIGHTS OUT!'); say("We're going dark...", true); sfx.hzshock(1); }
   r.twist = null;
 }
 function updateSudden(dt) {

@@ -15,6 +15,8 @@ function addScore(base, label) {
 const hud = { hp: $('hHp'), w: $('hWep'), a: $('hAmmo'), s: $('hScore'), r: $('hRoom') }, last = {};
 function setTxt(k, v) { if (last[k] !== v) { last[k] = v; hud[k].textContent = v; } }
 function updateHud(dt) {
+  { const A = CFG.weapons[player.w].alt, el = $('altcd'), k = A && player.altCd ? Math.min(1, (gt - (player.altT || -99)) / player.altCd) : 1; // alt-fire charge under the crosshair; fades out once ready
+    el.style.opacity = !A || state !== 'play' ? 0 : k < 1 ? 1 : Math.max(0, 1 - (gt - player.altT - player.altCd) * 2) || 0; el.firstChild.style.width = k * 100 + '%'; el.classList.toggle('ready', k >= 1); }
   setTxt('hp', Math.ceil(player.hp) + '%'); setTxt('w', CFG.weapons[player.w].name);
   const a = player.ammo[player.w]; setTxt('a', a === Infinity ? '∞' : String(a)); setTxt('s', String(score));
   setTxt('r', active ? `${clearedN + 1}/9` + (active.wave ? ` · W${active.wave}/${active.waves}` : '') : `${clearedN}/9`);
@@ -163,9 +165,9 @@ const PRIZE_VO = { health: 'Mega health!', ammo: 'Ammo dump!', double: "He's jui
 Object.assign(LINES, { sudden: ['Sudden death!', "It's mano a mano!"], love: ['The crowd loves this guy!', 'Would you listen to that crowd, folks!', 'And the crowd goes wild!'], hate: ["Oh no, the crowd aren't happy with that one.", 'What a snooze-fest!', 'Borrrring! Borrrring!'] });
 const VO_KEY = { 'big money!': 'cleared', 'homicide!': 'st1', "he's heating up!": 'st2', "it's a killing spree!": 'st3', 'serial killer!': 'st4',
   'mega health!': 'win_health', 'ammo dump!': 'win_ammo', "he's juiced!": 'win_double', 'guns go brrrrr!': 'win_rapid', 'shields up!': 'win_shield', "holy (bleep), he's fast!": 'win_haste',
-  'sudden death!': 'sx_sudden', "it's mano a mano!": 'sx_sudden2', "we're going dark...": 'sx_lights', "let's hear it for our champion!": 'sx_champ',
+  'sudden death!': 'sx_sudden', "it's mano a mano!": 'sx_sudden2', "let's hear it for our champion!": 'sx_champ',
   'the crowd loves this guy!': 'love1', 'would you listen to that crowd, folks!': 'love2', 'and the crowd goes wild!': 'love3',
-  "oh no, the crowd aren't happy with that one.": 'hate1', 'what a snooze-fest!': 'hate2', 'borrrring! borrrring!': 'hate3', 'sudden death! clear the set before the clock runs out!': 'sx_sudden', 'lights out...': 'sx_lights', 'ladies and gentlemen... here comes the champion!': 'sx_champ', 'the crowd loves you!': 'sx_love', 'uh oh... the crowd is turning on you!': 'sx_hate', "it's time to vote! audience, you decide what happens next!": 'vote_start', 'the audience has spoken!': 'vote_end', "it's a massacre!": 'rampage2', "he's gone (bleep)ing crazy!": 'rampage3', "it's about to get toasty!": 'flame1', 'anyone for some smores?': 'flame2', "it's barbecue season!": 'flame3',
+  "oh no, the crowd aren't happy with that one.": 'hate1', 'what a snooze-fest!': 'hate2', 'borrrring! borrrring!': 'hate3', 'sudden death! clear the set before the clock runs out!': 'sx_sudden', 'ladies and gentlemen... here comes the champion!': 'sx_champ', 'the crowd loves you!': 'sx_love', 'uh oh... the crowd is turning on you!': 'sx_hate', "it's time to vote! audience, you decide what happens next!": 'vote_start', 'the audience has spoken!': 'vote_end', "it's a massacre!": 'rampage2', "he's gone (bleep)ing crazy!": 'rampage3', "it's about to get toasty!": 'flame1', 'anyone for some smores?': 'flame2', "it's barbecue season!": 'flame3',
   'boom time, mother cluckers!': 'chick1', 'i feel like chicken tonight!': 'chick2', 'spicy chicken wings!': 'chick3',
   'who ordered their gibs well done?': 'micro1', "that's what i call fast food!": 'micro2', "he's gone nuclear!": 'micro3', "holy (bleep)! he's got a mini-gun!": 'mini1', 'hasta la vista, baby!': 'mini2',
   'cash money!': 'round1', 'big kills! bigger prizes!': 'round2', 'winner winner chicken dinner!': 'round3', 'clean up on aisle everywhere!': 'gib1', "that's disgusting!": 'gib2',
@@ -187,7 +189,7 @@ function say(text, important) {
   }
   if (!('speechSynthesis' in window) || OPT.volume === 0) return; if (!important && (now < sayT || speechSynthesis.speaking)) return;
   if (important) speechSynthesis.cancel(); sayT = now + 1200;
-  const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; u.pitch = 0.45; u.volume = Math.min(1, OPT.volume / 100);
+  const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; u.pitch = 0.45; u.volume = Math.min(1, OPT.volume / 100 * OPT.voiceVol / 100);
   const vs = speechSynthesis.getVoices(); voice = voice || vs.find((v) => /^en/i.test(v.lang) && /male|david|daniel|fred|alex|george/i.test(v.name)) || vs.find((v) => /^en/i.test(v.lang)) || null;
   if (voice) u.voice = voice; speechSynthesis.speak(u);
 }

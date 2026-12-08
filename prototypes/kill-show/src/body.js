@@ -12,7 +12,7 @@ addEventListener('resize', sizeLegs); sizeLegs();
 let slideT = 0, slideCd = 0; const slideV = new T.Vector3();
 function trySlide() {
   const M = CFG.move; if (state !== 'play' || player.dead || slideCd > 0 || slideT > 0) return;
-  if (player.pos.y - floorAt(player.pos.x, player.pos.z) > 0.05) return; // feet on the floor only
+  if (player.pos.y - floorAt(player.pos.x, player.pos.z) > 0.05) { if (!player.pound && player.pos.y - floorAt(player.pos.x, player.pos.z) > CFG.player.poundMinH) { player.pound = true; player.vy = -CFG.player.poundSpeed; sfx.whoosh(); } return; } // in the air: slam down (ground pound)
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.y - tch.y, s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.x + tch.x;
   slideV.set(s, 0, -f); if (slideV.lengthSq() < 0.01) slideV.set(0, 0, -1); // standing still: slide forward
   slideV.normalize().applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(Math.max(M.slideSpeed, player.vel.length() * 1.3));

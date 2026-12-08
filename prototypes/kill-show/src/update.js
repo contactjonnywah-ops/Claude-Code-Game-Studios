@@ -14,7 +14,8 @@ function updatePlayer(dt) {
   const w = CFG.player, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.y - tch.y, s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.x + tch.x; // keys, stick and touch stick add up
   _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * comboSpeed() * (frenzy() ? CFG.aggro.frenzySpeed : 1) * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
   if (player.dead) _v.set(0, 0, 0);
-  player.vel.lerp(_v, Math.min(1, w.accel * dt / w.speed)); if (dashT > 0) player.vel.copy(dashV); // dash or jump-pad push
+  const airborne = player.pos.y - floorAt(player.pos.x, player.pos.z) > 0.05;
+  player.vel.lerp(_v, Math.min(1, w.accel * dt / w.speed * (airborne ? w.airControl : 1))); if (dashT > 0) player.vel.copy(dashV); // less steering in the air; dash or jump-pad push overrides
   updateSlide(dt);
   const ox = player.pos.x, oz = player.pos.z;
   player.pos.addScaledVector(player.vel, dt); collide(player.pos, w.radius, colliders());
@@ -26,7 +27,7 @@ function updatePlayer(dt) {
   const jumpKey = keys.Space || pad.jump;
   if (jumpKey && !player.jumpHeld && !player.dead && fl >= player.pos.y - 0.05) { player.vy = CFG.player.jump; player.pos.y = fl + 0.03; sfx.step(0.6); } // jump: one per press, from the floor
   player.jumpHeld = !!jumpKey;
-  if (fl >= player.pos.y - 0.02 && !(player.vy > 0)) { player.pos.y += (fl - player.pos.y) * Math.min(1, dt * 18); player.vy = 0; }
+  if (fl >= player.pos.y - 0.02 && !(player.vy > 0)) { if (player.vy < -w.landHard || player.pound) land(player.vy); player.pos.y += (fl - player.pos.y) * Math.min(1, dt * 18); player.vy = 0; }
   else { player.vy = (player.vy || 0) - gravity() * dt; player.pos.y = Math.max(fl, player.pos.y + player.vy * dt); }
   const spd = player.vel.length(); bob += spd * dt * 1.6;
   if (Math.floor(bob / Math.PI) !== stepN) { stepN = Math.floor(bob / Math.PI); if (spd > 2 && !player.dead) sfx.step(0.45); }
@@ -44,6 +45,13 @@ function updatePlayer(dt) {
   boomLight.intensity *= Math.exp(-dt * 8);
   dmgEl.style.opacity = Math.max(0, (+dmgEl.style.opacity || 0) - dt * 1.5); healEl.style.opacity = Math.max(0, (+healEl.style.opacity || 0) - dt * 1.8);
   for (const p of pickups.slice()) { p.m.rotation.y += dt * 3; p.m.position.y = (p.m.userData.fy || 0) + 0.5 + Math.sin(performance.now() / 300) * 0.1; if (p.m.position.distanceTo(_v.set(player.pos.x, player.pos.y + 0.5, player.pos.z)) < 1.2) takePickup(p); }
+}
+function land(vy) { // a hard landing thumps; a ground pound knocks everything around you flat
+  const P = CFG.player, p = player.pos, k = Math.min(1, -vy / 20); shake = Math.max(shake, 0.12 + k * 0.25); sfx.step(1); pitchKick -= 0.04 * k;
+  for (let i = 0; i < 8; i++) fxSprite(_v.set(p.x + (Math.random() - 0.5) * 1.2, p.y + 0.1, p.z + (Math.random() - 0.5) * 1.2), 0.3, 0.9, 0.5, false, 0x6a645e, 0.3);
+  if (!player.pound) return; player.pound = false; sfx.punch(); sfx.hzcrush(0.6); shake = Math.max(shake, 0.5); shockRing(p.clone().setY(0.15), P.poundR, 0xffe0a0);
+  for (const e of alive()) { _v.copy(e.root.position).sub(p).setY(0); const d = _v.length(); if (d > P.poundR) continue;
+    e.kb.addScaledVector(_v.normalize(), P.poundPush * (1 - d / P.poundR)); e.painT = gt + 0.4; if (!e.champ) e.stunT = gt + P.poundStun; e.dmg = (e.dmg || 0) + P.poundDmg; if (e.dmg >= e.def.hp) killEnemy(e, _v.clone(), 3, 'body'); }
 }
 // sprites are unlit, so light them by hand: the set's colour, the player's muzzle flash, a white flash when hit
 const _tint = new T.Color();

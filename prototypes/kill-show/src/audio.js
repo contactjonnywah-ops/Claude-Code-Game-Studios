@@ -1,7 +1,7 @@
 /* PROTOTYPE - NOT FOR PRODUCTION */
 'use strict';
 // ---------- audio (synthesised) ----------
-let AC = null, NB = null, master = null, voBus = null; const SFXB = {}, VOB = {}, MUSB = {};
+let AC = null, NB = null, master = null, voBus = null, mainOut = null, musicBus = null, voiceOut = null; const SFXB = {}, VOB = {}, MUSB = {};
 // Music: one looping track at a time, crossfaded; ducked while paused or on the results card
 const mus = { cur: null, src: null, g: null };
 function setMusic(name, level) {
@@ -9,7 +9,7 @@ function setMusic(name, level) {
   if (mus.cur !== name && MUSB[name]) {
     const t = AC.currentTime;
     if (mus.g) { const og = mus.g, os = mus.src; og.gain.setTargetAtTime(0, t, 0.4); setTimeout(() => { try { os.stop(); } catch (e) {} }, 2500); }
-    const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = MUSB[name]; s.loop = true; g.gain.value = 0; s.connect(g).connect(master); s.start();
+    const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = MUSB[name]; s.loop = true; g.gain.value = 0; s.connect(g).connect(musicBus); s.start();
     mus.cur = name; mus.src = s; mus.g = g;
   }
   if (mus.g) mus.g.gain.setTargetAtTime(level * (CFG.musicVol ?? 0.45), AC.currentTime, 0.3);
@@ -34,7 +34,7 @@ function updateCrowd(dt) { // the studio audience never goes quiet during a show
   crowdGain.gain.setTargetAtTime(target, AC.currentTime, 0.25); crowdSrc.playbackRate.value = 1 + crowdLvl * 0.08; }
 function initAudio() {
   if (AC) return AC.resume();
-  AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = OPT.volume / 100 * 0.7; master.connect(AC.destination);
+  AC = new (window.AudioContext || window.webkitAudioContext)(); mainOut = AC.createGain(); mainOut.connect(AC.destination); master = AC.createGain(); master.connect(mainOut); musicBus = AC.createGain(); musicBus.connect(mainOut); voiceOut = AC.createGain(); voiceOut.connect(mainOut); setVolumes();
   for (const [k, uri] of Object.entries(window.AI_SFX || {})) { // AI sound effects (assets/sfx.js) decoded once; synth stays as fallback
     const b = atob(uri.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
     AC.decodeAudioData(u.buffer).then((buf) => { SFXB[k] = buf; }, () => {});
@@ -50,10 +50,10 @@ function initAudio() {
   { const hp = AC.createBiquadFilter(), lp = AC.createBiquadFilter(), pk = AC.createBiquadFilter(), sh = AC.createWaveShaper(), g = AC.createGain(), T2 = CFG.tvVoice;
     hp.type = 'highpass'; hp.frequency.value = T2.low; lp.type = 'lowpass'; lp.frequency.value = T2.high; pk.type = 'peaking'; pk.frequency.value = T2.honk; pk.gain.value = 7; pk.Q.value = 1.2;
     const c = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; c[i] = Math.tanh(x * T2.drive) / Math.tanh(T2.drive); } sh.curve = c; g.gain.value = 0.9;
-    hp.connect(lp).connect(pk).connect(sh).connect(g).connect(master); voBus = hp;
+    hp.connect(lp).connect(pk).connect(sh).connect(g).connect(voiceOut); voBus = hp;
     const cv = AC.createConvolver(), wet = AC.createGain(), n = AC.sampleRate * 2.2, ir = AC.createBuffer(2, n, AC.sampleRate); // arena reverb tail
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); }
-    cv.buffer = ir; wet.gain.value = CFG.vo.reverb; g.connect(cv).connect(wet).connect(master); } // announcer chain: old TV speaker, then the arena's reverb // announcer chain: sounds like an old TV speaker
+    cv.buffer = ir; wet.gain.value = CFG.vo.reverb; g.connect(cv).connect(wet).connect(voiceOut); } // announcer chain: old TV speaker, then the arena's reverb // announcer chain: sounds like an old TV speaker
   NB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = NB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 }
 function noise(dur, type, f0, f1, g) {
@@ -61,6 +61,8 @@ function noise(dur, type, f0, f1, g) {
   s.buffer = NB; s.loop = true; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
   a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f).connect(a).connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur);
 }
+// master is the sound-effects bus; music and the announcer have their own; all three feed mainOut (the master volume)
+function setVolumes() { if (!AC) return; mainOut.gain.value = OPT.volume / 100 * 0.7; master.gain.value = OPT.sfxVol / 100; musicBus.gain.value = OPT.musicVol / 100; voiceOut.gain.value = OPT.voiceVol / 100; }
 function tone(type, f0, f1, dur, g) {
   if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), a = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);

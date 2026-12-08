@@ -20,6 +20,7 @@ canvas{display:block;image-rendering:pixelated}
 #gunc{position:fixed;left:50%;bottom:var(--hud-h);transform:translateX(-50%);image-rendering:pixelated;pointer-events:none;z-index:6}
 #cross{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;pointer-events:none;z-index:10}
 #cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px #000}
+#altcd{position:fixed;left:50%;top:50%;width:34px;height:3px;margin:16px 0 0 -17px;background:rgba(0,0,0,.6);pointer-events:none;z-index:10;transition:opacity .25s}#altcd i{display:block;height:100%;width:0;background:#ffb030}#altcd.ready i{background:#60ff80}
 #cross:before{left:8px;top:0;width:2px;height:18px}#cross:after{top:8px;left:0;height:2px;width:18px}
 #rampTint{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(255,0,20,.38) 30%,rgba(170,0,10,.75));mix-blend-mode:multiply;opacity:0;transition:opacity .25s;z-index:4}
 #heal{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(40,255,80,.75));opacity:0;z-index:5}
@@ -154,12 +155,13 @@ body:has(#touch.on) #style{right:auto!important;left:14px;top:140px!important;te
 #stick{width:120px;height:120px;margin:-60px 0 0 -60px;border:3px solid rgba(232,216,192,.5);background:rgba(0,0,0,.25)}
 #knob{width:52px;height:52px;margin:-26px 0 0 -26px;background:rgba(232,216,192,.6)}
 @media (max-width:640px){.val{font-size:14px}.lab{font-size:14px}#msg{font-size:18px}}
+.rng{display:flex;gap:8px;align-items:center}.rng output{min-width:3.2em;font-size:.85em;opacity:.8}
 </style>
 </head>
 <body>
 <div id="dmg"></div><div id="heal"></div><div id="rampTint"></div>
 <canvas id="gunc" width="320" height="180" aria-hidden="true"></canvas>
-<div id="cross" aria-hidden="true"></div>
+<div id="cross" aria-hidden="true"></div><div id="altcd" aria-hidden="true"><i></i></div>
 <div id="msg" role="status" aria-live="polite"></div>
 <div id="pops" aria-hidden="true"></div>
 <div id="pu" aria-live="polite"></div>

@@ -13,8 +13,8 @@ const CFG = {
   // aggression loop: kills buy health back; a long combo sends you into FRENZY; a badly hurt enemy staggers and can be finished with a glory kill
   aggro: { heal: { body: 4, head: 8, boom: 10, burn: 6, zap: 6, ash: 6 }, frenzyAt: 5, frenzyDmg: 1.35, frenzySpeed: 1.18,
     staggerAt: 0.18, staggerChance: 0.4, staggerT: 2.6, gloryRange: 3.2, gloryHeal: 25, gloryAmmo: 1, slow: 0.25, slowMs: 380 },
-  spectacle: { throwEvery: 11, flight: 1.1, giftAt: 60, bottleAt: 40, bottles: 3, bottleR: 1.4, bottleDmg: 9, champScale: 1.9, champHp: 12, champHit: 4, champBoom: 45, champGoreAt: 0.2, twistChance: 0.5, suddenT: 25, suddenKill: 1.5, suddenExtra: 6, lightsT: 15 }, // crowd throws, champions, mid-set twists
-  vote: { rise: 1.6, stagger: 0.55, hold: 1.4, lowGrav: 7, dark: 0.11, popK: 0.6 }, // audience vote: bar rise seconds, stagger between polls, hold on the result; low gravity; blackout darkness; exploding-enemy blast size
+  spectacle: { throwEvery: 11, flight: 1.1, giftAt: 60, bottleAt: 40, bottles: 3, bottleR: 1.4, bottleDmg: 9, champScale: 1.9, champHp: 12, champHit: 4, champBoom: 45, champGoreAt: 0.2, twistChance: 0.5, suddenT: 25, suddenKill: 1.5, suddenExtra: 6 }, // crowd throws, champions, mid-set twists
+  vote: { rise: 1.6, stagger: 0.55, hold: 1.4, lowGrav: 7, popK: 0.6 }, // audience vote: bar rise seconds, stagger between polls, hold on the result; low gravity; exploding-enemy blast size
   move: { slideSpeed: 14, slideTime: 0.7, slideCd: 0.9, slideEye: 0.75, slideDrop: 0, slideFlat: 0, dashSpeed: 24, dashTime: 0.16, dashCd: 1.1, dashIframes: 0.28, comboSpeed: 0.025, padsPerSet: 4, padPush: 7, legsH: 0.5, legsSink: 0.12, gunDip: 0.6, legsFrom: 1.05, legsFull: 1.35 }, // dash, combo speed bonus per step, jump pads; the legs you see looking down: height as a share of the view, and how much of them sinks below the HUD; how far the gun drops (share of screen height) when you look down; the pitch (radians below level) where the legs start to show and where they are fully in view
   juice: { markMs: 110, killMarkMs: 260, stopKill: 22, killCamMs: 1100, stopHead: 70, stopGib: 70, stopMulti: 90, droneDist: 7, droneOrbit: 0.25, droneRange: 22, droneFov: 0.42 }, // hit marker flash ms on a hit / a kill; hit-stop ms (any kill, head, gib, multi), kill-cam, camera drone (fov: half-angle, radians)
   audience: { start: 67, kill: 3, head: 3, gib: 4, glory: 10, samePenalty: 0.4, decay: 1.2, camp: 2.5, roam: 0.8, miss: 1.5, engageT: 2.5, minAcc: 0.3, accN: 12, low: 25, high: 75, hotMul: 1.5 }, // the audience meter, 0-100: drain per s when not in the fight (+ standing still, + running without shooting, + poor aim); you count as in the fight for engageT s after a hit while your hit rate over the last accN shots is at least minAcc
@@ -40,7 +40,7 @@ const CFG = {
   bloom: { on: true, threshold: 0.68, strength: 0.9, radius: 1.6, passes: 2 }, // glow on bright things: brightness where it starts, how strong, blur spread (quarter-res texels) and passes
   fx: { tracers: false, arcW: 0.035, tracerT: 0.09, tracerW: 0.05, holes: 300, holeSize: 0.16, intro: 1.6, aberPx: 5, lowHp: 0.3 }, // tracer life (s) and width (m); bullet holes kept and their size (m); set intro sweep (s, 0 = off); colour split on big hits (px); low-health pulse below this share of health
   dress: { standDepth: 4, standRise: 7.5, crowdTile: 14, crowdShade: 0.8, trussY: 10.5, bob: 0.06, jump: 0.35, sway: 0.12, chunk: 2.4, wave: 0.9, waveSpeed: 2.6, waveGap: 8, stains: 7, shadow: 1.3, feedW: 192, feedH: 108, jumboW: 4.2, jumboY: 8.6, confetti: 360, pyroT: 1.2, barL: 4.5, barH: 1.5, barAt: [0.62, 0.5, 0.4, 0.72, 0.3], barT: 0.9, haze: 12, hazeA: 0.022 }, // audience stands above the walls (m back, m up, m per crowd-art repeat, brightness), truss height; the crowd: idle bob, hype jump and sway (m), width of each knot of people that moves together (m), Mexican wave height (m), speed (rad/s) and min gap (s); old stains per set; blob shadow size per enemy scale (m); jumbotron feed resolution, screen width (m) and height it hangs at; confetti pieces per drop; pyro jet seconds; moving barriers: length, height (m), where they sit (fraction of the open floor), rise time (s); haze clouds per set and their opacity
-  player: { jump: 7.5, step: 0.55, speed: 9.5, accel: 70, hp: 100, radius: 0.4, eye: 1.6 },
+  player: { jump: 7.5, airControl: 0.35, landHard: 9, poundMinH: 0.6, poundSpeed: 24, poundR: 4, poundPush: 12, poundStun: 0.6, poundDmg: 8, step: 0.55, speed: 9.5, accel: 70, hp: 100, radius: 0.4, eye: 1.6 },
   weapons: [
     { name: 'RIPPER', melee: true, rate: 0.06, range: 2.4, pellets: 1, spread: 0.04, radius: 0.16, force: 4, ammo: 0, shake: 0.05, kick: 0.01, sfx: 'saw' }, // Rampage only
     { name: 'PISTOL', dmg: 14, rate: 0.2, pellets: 1, spread: 0.012, radius: 0.15, force: 8, ammo: Infinity, shake: 0.05, kick: 0.07, sfx: 'pistol', alt: { kind: 'burst', n: 3, gap: 0.07, cost: 1, cd: 0.55 } },
@@ -68,6 +68,7 @@ const CFG = {
   // or its head or both legs come off. Weights = damage per voxel destroyed in that part.
   // dmg on a weapon: it is small arms - each hit paints a bullet wound and does dmg x dmgWeight[part] hp, with no voxels torn out
   // (the boomstick only inside deaths.gibRange; explosions and the ripper always carve)
+  headshot: { spray: 14, mist: 0.9, flinch: 0.35, push: 2 }, // small-arms headshots: blood spray drops, mist size, flinch s, knockback
   dmgWeight: { head: 3, torso: 1.5, arm: 0.5, leg: 0.7 }, lethal: { torso: 0.65, head: 0.4 },
   limbBreak: 0.5, spawnGap: 0.9, aliveCap: 5, burst: { n: 3, gap: 0.35, lull: 3.5, lullDrop: 0.06, lullMin: 0.5, warn: 1.1, hold: 1.0, twoSidesFrom: 3 }, meleeWindup: 0.35, lunge: { range: 2.4, boost: 1.6 }, // aliveCap: + half the set number; burst: spawns come n at a time, gap s apart, then a lull (shorter by lullDrop per set cleared, down to lullMin of it); warn: s of siren and lit hatches before a wave; hold: s a new enemy waits at its hatch; a wave comes from 1 side, 2 from set twoSidesFrom+1; windup: s before a melee hit lands
    comboWindow: 2.5,
@@ -85,7 +86,7 @@ const CFG = {
 const DIFF = { easy: { dmg: 0.5, count: 0.7, speed: 0.7 }, normal: { dmg: 1, count: 1, speed: 1 }, hard: { dmg: 1.5, count: 1.3, speed: 1.3 }, nightmare: { dmg: 2, count: 1.6, speed: 1.6 } };
 const GORE_K = { off: 0, low: 0.35, normal: 1, extreme: 2 }, GORE = () => Math.min(1, GORE_K[OPT.gore]);
 const PIXEL = { chunky: 1 / 3, medium: 1 / 2, sharp: 1 };
-const OPT = { difficulty: 'normal', volume: 70, gore: 'normal', pixel: 'chunky', shake: true, crt: false, godMode: false, infAmmo: false, allGuns: false };
+const OPT = { difficulty: 'normal', volume: 70, musicVol: 100, sfxVol: 100, voiceVol: 100, fov: 75, sens: 100, gore: 'normal', pixel: 'chunky', shake: true, crt: false, godMode: false, infAmmo: false, allGuns: false };
 try { const o = JSON.parse(localStorage.getItem('killshow-options') || '{}'); for (const k in OPT) if (k in o && typeof o[k] === typeof OPT[k]) OPT[k] = o[k]; } catch (e) {}
 if (!DIFF[OPT.difficulty]) OPT.difficulty = 'normal'; if (!(OPT.gore in GORE_K)) OPT.gore = 'normal'; if (!PIXEL[OPT.pixel]) OPT.pixel = 'chunky';
 const VOX = CFG.vox, HALF = CFG.room / 2;
