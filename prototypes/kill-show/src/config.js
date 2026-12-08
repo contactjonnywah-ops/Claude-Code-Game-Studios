@@ -10,8 +10,8 @@ const CFG = {
   vo: { gibWindow: 1.5, gibGroup: 3, gibGap: 8, callChance: 0.12, callGap: 9, reverb: 0.32 }, // announcer: gib-group trigger, random callouts, reverb wet level
   crowd: { base: 0.12, max: 0.6, decay: 0.12 }, // crowd bed: idle level, peak level, fall per second
   bonus: { after: [3, 6], time: 20, every: 0.3, life: 6, value: { cash: 100, bag: 250, gold: 500, gem: 1000 }, weight: { cash: 5, bag: 3, gold: 2, gem: 0.6 } }, // bonus cash-grab rounds after these sets
-  // aggression loop: health drains in a fight and kills buy it back; a long combo sends you into FRENZY; a badly hurt enemy staggers and can be finished with a glory kill
-  aggro: { drain: 1.6, floor: 25, heal: { body: 4, head: 8, boom: 10, burn: 6, zap: 6, ash: 6 }, frenzyAt: 5, frenzyDmg: 1.35, frenzySpeed: 1.18,
+  // aggression loop: kills buy health back; a long combo sends you into FRENZY; a badly hurt enemy staggers and can be finished with a glory kill
+  aggro: { heal: { body: 4, head: 8, boom: 10, burn: 6, zap: 6, ash: 6 }, frenzyAt: 5, frenzyDmg: 1.35, frenzySpeed: 1.18,
     staggerAt: 0.18, staggerChance: 0.4, staggerT: 2.6, gloryRange: 3.2, gloryHeal: 25, gloryAmmo: 1, slow: 0.25, slowMs: 380 },
   spectacle: { throwEvery: 11, flight: 1.1, giftAt: 60, bottleAt: 40, bottles: 3, bottleR: 1.4, bottleDmg: 9, champScale: 1.9, champHp: 12, champHit: 4, champBoom: 45, champGoreAt: 0.2, twistChance: 0.5, suddenT: 25, suddenKill: 1.5, suddenExtra: 6, lightsT: 15 }, // crowd throws, champions, mid-set twists
   vote: { rise: 1.6, stagger: 0.55, hold: 1.4, lowGrav: 7, dark: 0.11, popK: 0.6 }, // audience vote: bar rise seconds, stagger between polls, hold on the result; low gravity; blackout darkness; exploding-enemy blast size

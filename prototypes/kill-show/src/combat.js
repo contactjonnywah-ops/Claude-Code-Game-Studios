@@ -28,8 +28,7 @@ function tryGlory() { // melee finisher on the nearest staggered enemy in front 
 }
 function updateAggro(dt) {
   if (state !== 'play') { if (frenzyOn) frenzyOn = false; $('glory').hidden = true; return; }
-  const A = CFG.aggro, fighting = active && !bonus && !player.dead && !(PU.rampage > 0) && enemies.some((e) => !e.dead && !(e.wait > 0));
-  if (fighting && player.hp > A.floor && !OPT.godMode) player.hp = Math.max(A.floor, player.hp - A.drain * dt); // the show wants action: standing back costs health
+  const A = CFG.aggro;
   const f = frenzy(); if (f !== frenzyOn) { frenzyOn = f; if (f) { announce('FRENZY!'); sfx.roar2(); crowdHype(0.6); } }
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), can = enemies.some((e) => { if (e.dead || !(e.stagger > gt)) return false; const dx = e.root.position.x - player.pos.x, dz = e.root.position.z - player.pos.z, d = Math.hypot(dx, dz); return d < A.gloryRange + 0.6 * e.scale && (dx * fx + dz * fz) / (d || 1) > 0.3; });
   const ge = $('glory'); if (ge.hidden === can) { ge.hidden = !can; const tg = $('tGlory'); if (tg) tg.classList.toggle('ready', can); } // prompt when a finisher is in reach
