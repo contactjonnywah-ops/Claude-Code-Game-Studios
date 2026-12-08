@@ -73,8 +73,6 @@ const wallMeshes = [];
 const ext = CFG.gap * (CFG.grid - 1);
 const floor = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshLambertMaterial({ map: floorTex }));
 floor.rotation.x = -Math.PI / 2; floor.position.set(ext / 2, 0, ext / 2); scene.add(floor);
-const ceil = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshLambertMaterial({ map: ceilTex }));
-ceil.rotation.x = Math.PI / 2; ceil.position.set(ext / 2, CFG.ceilH, ext / 2); // high above the walls: the audience stands and lighting trusses live up there scene.add(ceil);
 
 function addWall(cx, cz, sx, sz, h = CFG.wallH) {
   const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(Math.max(sx, sz) / 4, h / CFG.wallH);
@@ -131,7 +129,7 @@ function stairs(r, x0, x1, z0, z1, h, axis, dir) { // rises toward +axis (dir 1)
 const SETTEX = {}; // AI wall art for individual sets (assets/settex.js), loaded once per key
 function setTex(k) { const uri = k && (window.AI_SETTEX || {})[k]; if (!uri) return null;
   if (!SETTEX[k]) { const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; t.wrapS = t.wrapT = T.RepeatWrapping; SETTEX[k] = t; } return SETTEX[k]; }
-const pillar = (r, x, z, w = 1.4, h = CFG.wallH) => addWall(r.cx + x, r.cz + z, w, w, h);
+const pillar = (r, x, z, w = 1.4, h = CFG.wallH) => { addWall(r.cx + x, r.cz + z, w, w, h); if (placeModel('pillar', r.cx + x, 0, r.cz + z, w * 1.15, h, w * 1.15, (r.cx + x + z) % 4 * Math.PI / 2)) wallMeshes[wallMeshes.length - 1].visible = false; }; // the 3D pillar; its box stays as the (hidden) collider and bullet stop
 // curved pieces: drawn as true curves; they collide as a chain of small boxes along the curve, and ramps set the floor height through r.floorFns
 // Angles are in radians in the floor plane: 0 points along +x, and they turn toward +z.
 function arcWall(r, R, a0, a1, h = 3.2, t = 1) { // a wall of thickness t along a circle of radius R round the set centre
@@ -155,7 +153,7 @@ function spiral(r, lx, lz, r1, r2, H, a0, sweep) { // a ramp winding round a col
   const ct = wallTex.clone(); ct.needsUpdate = true; ct.repeat.set(2, 1); const col = new T.Mesh(new T.CylinderGeometry(r1, r1, CFG.wallH, 20), new T.MeshLambertMaterial({ map: ct })); col.position.set(sx, CFG.wallH / 2, sz); scene.add(col); wallMeshes.push(col);
   walls.push({ x0: sx - r1 * 0.8, x1: sx + r1 * 0.8, z0: sz - r1 * 0.8, z1: sz + r1 * 0.8 });
 }
-const crate = (r, x, z, w = 2.6, h = 1.3) => plat(r, x - w / 2, x + w / 2, z - w / 2, z + w / 2, h); // a cover island you can also hop onto
+const crate = (r, x, z, w = 2.6, h = 1.3) => { const M = model('crate'); plat(r, x - w / 2, x + w / 2, z - w / 2, z + w / 2, h, M ? HIDDEN : platMat); if (M) modelIn('crate', wallMeshes[wallMeshes.length - 1], w, h, w, (x * 7 + z) % 4 * Math.PI / 2); }; // a cover island you can also hop onto
 const LAYOUTS = [ // sets are big enough to kite: an outer loop to run, cover in the outer band, raised walkways reached by stairs or jump pads
   { name: 'STUDIO A', tex: 'foam', col: 0xff3355, hx: 34, hz: 34, build(r) { for (const s of [-1, 1]) for (const t of [-1, 1]) { crate(r, s * 26, t * 14); crate(r, s * 14, t * 26); pillar(r, s * 24, t * 24, 2); } } },
   { name: 'THE LONG HALL', tex: 'marble', col: 0x3388ff, hx: 22, hz: 52, build(r) { // two pillar rows split the hall into three running lanes
@@ -202,7 +200,7 @@ function runPath() {
 }
 const RUN = runPath(), LAY = []; RUN.forEach((id, k) => { LAY[id] = LAYOUTS[k]; });
 function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / CFG.gap); return gx >= 0 && gz >= 0 && gx < CFG.grid && gz < CFG.grid ? rooms[gz * CFG.grid + gx] : null; }
-function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (h < 0.12 && (x - r.cx) ** 2 + (z - r.cz) ** 2 < 36) h = 0.12; } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
+function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (h < CFG.models.stageH && (x - r.cx) ** 2 + (z - r.cz) ** 2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = CFG.models.stageH; } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
 const floorAt = (x, z) => floorIn(roomAt(x, z), x, z);
 const HATCH = { w: 2.2, h: 3 };
 const hatchHoleGeo = new T.PlaneGeometry(HATCH.w, HATCH.h), hatchHoleMat = new T.MeshBasicMaterial({ color: 0x050202 });
@@ -245,10 +243,9 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     const s = new T.Mesh(new T.PlaneGeometry(4, 1), new T.MeshBasicMaterial({ map: signTex(txt, fg, bg), fog: false }));
     s.position.set(cx + off, 4.2, cz + side * (r.hz - 0.02)); if (side > 0) s.rotation.y = Math.PI; scene.add(s);
   }
-  const stage = new T.Mesh(new T.CylinderGeometry(6, 6.4, 0.12, 24), new T.MeshLambertMaterial({ color: 0x30343c, emissive: 0x08090c }));
-  stage.position.set(cx, 0.06, cz); scene.add(stage);
-  const rim = new T.Mesh(new T.TorusGeometry(6.2, 0.1, 4, 40), new T.MeshBasicMaterial({ color: lay.col }));
-  rim.rotation.x = Math.PI / 2; rim.position.set(cx, 0.13, cz); scene.add(rim);
+  if (!placeModel('stage', cx, 0, cz, CFG.models.stageD, CFG.models.stageH, null)) { // the 3D stage model; the old disc if it is missing
+    const stage = new T.Mesh(new T.CylinderGeometry(6, 6.4, CFG.models.stageH, 24), new T.MeshLambertMaterial({ color: 0x30343c, emissive: 0x08090c }));
+    stage.position.set(cx, CFG.models.stageH / 2, cz); scene.add(stage); }
   for (const [lx, lz] of [-0.5, 0, 0.5].flatMap((a) => [-0.5, 0.5].map((b) => [a * r.hx, b * r.hz]))) {
     const rig = new T.Mesh(new T.BoxGeometry(2, 0.3, 0.6), new T.MeshBasicMaterial({ color: 0xfff0d0 })); rig.position.set(cx + lx, CFG.wallH - 0.3, cz + lz); scene.add(rig);
     const cone = new T.Mesh(coneGeo, coneMat(lay.col)); cone.position.set(cx + lx, (CFG.wallH - 0.45) / 2, cz + lz); scene.add(cone); (r.cones = r.cones || []).push(cone.position);
@@ -265,6 +262,8 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
   r.hatches = [];
   for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) for (const k of [-0.62, -0.3, 0.3, 0.62]) {
     const x = cx - nx * r.hx + (nz ? k * r.hx : 0), z = cz - nz * r.hz + (nx ? k * r.hz : 0), ry = Math.atan2(nx, nz);
+    const fx = x + nx * 1.6, fz = z + nz * 1.6, near = (b) => b.x0 < fx + 1.3 && b.x1 > fx - 1.3 && b.z0 < fz + 1.3 && b.z1 > fz - 1.3;
+    if (r.plats.some(near) || floorIn(r, fx, fz) > 0.01) continue; // a platform or seating stands in front of it: no hatch here (pillars are fine, enemies walk round them)
     const hole = new T.Mesh(hatchHoleGeo, hatchHoleMat); hole.position.set(x + nx * 0.02, HATCH.h / 2, z + nz * 0.02); hole.rotation.y = ry; scene.add(hole);
     const frame = new T.Mesh(hatchFrameGeo, hatchFrameMat); frame.position.set(x + nx * 0.03, HATCH.h + 0.12, z + nz * 0.03); frame.rotation.y = ry; scene.add(frame);
     const panel = new T.Mesh(hatchPanelGeo, hatchMat); panel.position.set(x + nx * 0.1, HATCH.h / 2, z + nz * 0.1); panel.rotation.y = ry; scene.add(panel);

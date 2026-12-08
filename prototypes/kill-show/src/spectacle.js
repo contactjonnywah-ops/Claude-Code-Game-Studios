@@ -74,7 +74,7 @@ function updateSudden(dt) {
 function spectacleKill() { if (sudden) sudden.t += CFG.spectacle.suddenKill; }
 
 function updateSpectacle(dt) {
-  updateThrown(dt); updateChampion(); updateSudden(dt);
+  updateThrown(dt); updateChampion(); updateSudden(dt); updateWheel(dt);
   if (!active || bonus || player.dead) return;
   if ((throwT -= dt) <= 0) { throwT = CFG.spectacle.throwEvery * (0.7 + Math.random() * 0.6); if (enemies.some((e) => !e.dead)) crowdTurn(); }
 }

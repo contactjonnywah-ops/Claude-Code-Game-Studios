@@ -113,7 +113,7 @@ function updateFx(dt) {
 let shock = null;
 function shockRing(p, r, color) { if (shock) scene.remove(shock.m); const sm = new T.Mesh(new T.RingGeometry(0.85, 1, 32), new T.MeshBasicMaterial({ color, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
   sm.rotation.x = -Math.PI / 2; sm.position.set(p.x, 0.05, p.z); scene.add(sm); shock = { m: sm, t: 0.35, r }; }
-function setWeapon(i) { if (PU.rampage > 0 && i !== 0) return; if (i === player.w && gun.userData.set) return; gun.userData.set = true; player.w = i; gun.position.y = -0.6; updateHud(); sfx.swap(); }
+function setWeapon(i) { if (PU.rampage > 0 && i !== 0) return; if (WHEEL.pistol && CFG.weapons[i].name !== 'PISTOL') return; if (i === player.w && gun.userData.set) return; gun.userData.set = true; player.w = i; gun.position.y = -0.6; updateHud(); sfx.swap(); }
 const ray = new T.Raycaster();
 function targets() {
   const t = []; for (const e of enemies) for (const p of e.list) t.push(p.im);
@@ -300,7 +300,7 @@ function fireBeam(w) {
       if (!nx) break; chain.push(nx[0]); } }
     let from = muzzle, hits = 0;
     for (const e of chain) { const c = chest(e).clone().add(_v.set((Math.random() - 0.5) * 0.4 * e.scale, (Math.random() - 0.3) * 0.6 * e.scale, 0)); arc(from, c); from = c; hits++;
-      e.painT = gt + 0.15; e.zapT = gt; if (!e.champ) e.stunT = gt + w.stun; e.dmg = (e.dmg || 0) + (e.def.baseHp || e.def.hp) * w.dps * w.rate; // beam damage is a share of the normal health; a champion's extra health and stun immunity stand
+      e.painT = gt + 0.15; e.zapT = gt; if (!e.champ) e.stunT = gt + w.stun; e.dmg = (e.dmg || 0) + (e.def.baseHp || e.def.hp) * w.dps * w.rate * WHEEL.dmg; // beam damage is a share of the normal health; a champion's extra health and stun immunity stand
       if (Math.random() < 0.25) char(e, 1); if (Math.random() < 0.5) sparks(c, 4, 0x9fe6ff); if (tick(e, 'zapP', 0.4)) sfx.epain();
       if (e.dmg >= e.def.hp) killEnemy(e, c.clone().sub(_s).normalize(), 2, 'zap'); }
     if (!hits) arc(muzzle, muzzle.clone().addScaledVector(_v2, 3 + Math.random() * 2).add(_v.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)))); // fizzles in the air
@@ -312,7 +312,7 @@ function fireBeam(w) {
   } else if (w.power === 'micro') {
     microT = 0.12; const P = CFG.power;
     for (const e of alive()) { if (!inCone(e, w, w.cone)) continue; // cooked from the inside while the beam stays on them: steady damage, no flames yet
-      const hp = e.def.hp, d = (e.def.baseHp || hp) * w.dps * w.rate; e.dmg = (e.dmg || 0) + d; e.micro = (e.micro || 0) + d; // a champion cooks at a normal enemy's rate e.painT = gt + 0.12; audHit(); if (tick(e, 'mcP', 0.45)) sfx.epain();
+      const hp = e.def.hp, d = (e.def.baseHp || hp) * w.dps * w.rate * WHEEL.dmg; e.dmg = (e.dmg || 0) + d; e.micro = (e.micro || 0) + d; // a champion cooks at a normal enemy's rate e.painT = gt + 0.12; audHit(); if (tick(e, 'mcP', 0.45)) sfx.epain();
       if (Math.random() < 0.08) char(e, 1); // the skin starts to blister
       if (Math.random() < 0.45) { const c = chest(e).clone().add(_v.set((Math.random() - 0.5) * 0.5 * e.scale, (Math.random() - 0.5) * 0.8 * e.scale, (Math.random() - 0.5) * 0.4)); blood(c, _v.set((Math.random() - 0.5) * 2, 1.5, (Math.random() - 0.5) * 2).normalize(), 6, 4); } // ...spurts blood...
       if (e.micro >= hp * w.combust) { // ...until it combusts: a burst of flame, then ash
@@ -349,7 +349,7 @@ function explode(p, k = 1) { // k scales the blast (exploding enemies use a smal
 const PICK = { health: 0x30ff40, shells: 0xffb000, molotovs: 0xff8a00, nails: 0xc0c8d0, rockets: 0xff3020 };
 function dropPickup(x, z) {
   if (Math.random() < CFG.drops.weapon) { const un = [2, 3, 4, 5].filter((i) => !owned.has(i)); if (un.length) return dropGun(x, z, un[Math.random() * un.length | 0]); }
-  const types = Object.keys(PICK).filter((t) => t === 'health' || CFG.weapons.some((w, i) => w.pick === t && owned.has(i))), type = types[Math.random() * types.length | 0];
+  const types = Object.keys(PICK).filter((t) => (t === 'health' && !WHEEL.noHealth) || CFG.weapons.some((w, i) => w.pick === t && owned.has(i))), type = types[Math.random() * types.length | 0]; if (!type) return;
   const tx = PROPT.prize[type === 'health' ? 'health' : 'ammo'], m = tx ? propSprite(tx, 0.8) : new T.Mesh(new T.BoxGeometry(0.5, 0.5, 0.5), new T.MeshBasicMaterial({ color: PICK[type] })); m.position.set(x, 0.5, z); m.userData.fy = floorAt(x, z); scene.add(m);
   pickups.push({ m, type });
 }

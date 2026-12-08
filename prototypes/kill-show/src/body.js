@@ -27,7 +27,7 @@ function updateSlide(dt) {
 }
 // looking down at your feet, the gun drops out of the way (Duke 3D style); shooting brings it most of the way back
 const lookDown = () => Math.max(0, Math.min(1, (-player.pitch - CFG.move.legsFrom) / (CFG.move.legsFull - CFG.move.legsFrom))); // 0 until you look nearly straight down
-const gunDip = () => (introLeft > 0 ? 1 : lookDown()) * innerHeight * CFG.move.gunDip * (firing ? 0.35 : 1);
+const gunDip = () => lookDown() * innerHeight * CFG.move.gunDip * (firing ? 0.35 : 1);
 const eyeHeight = () => CFG.player.eye - (CFG.player.eye - CFG.move.slideEye) * slideK();
 
 function drawLegs() {

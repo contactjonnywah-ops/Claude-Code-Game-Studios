@@ -9,6 +9,7 @@ const ROWS = [[0, 0.36], [0.36, 0.64], [0.64, 1]]; // the three seat rows in the
 
 // canvas textures
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return t; }
+const domeLamps = [], girderMat = new T.MeshLambertMaterial({ color: 0x3a3c42, emissive: 0x141416 }), lampGlow = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); })();
 const trussTex = canvasTex(64, 16, (g, w, h) => { g.strokeStyle = '#9aa0a8'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2); g.beginPath(); for (let x = 0; x < w; x += 16) { g.moveTo(x, 1); g.lineTo(x + 8, h - 1); g.lineTo(x + 16, 1); } g.stroke(); });
 trussTex.wrapS = T.RepeatWrapping;
 const ringTex = (col) => canvasTex(256, 256, (g, w) => { // the show's logo, painted round the stage
@@ -48,12 +49,34 @@ for (const r of rooms) {
     const led = new T.Mesh(new T.BoxGeometry(nx ? 0.12 : L, 0.12, nx ? L : 0.12), new T.MeshBasicMaterial({ color: col })); // a light strip along the wall top
     led.position.set(r.cx + nx * (half + 0.45), W + 0.06, r.cz + nz * (half + 0.45)); scene.add(led);
   }
+  // 1b. corner dressing: a pyro mortar where the pyro jets fire and a speaker stack beside it, each on a hidden box collider
+  const freeAt = (x, z, m) => !walls.some((b) => b.x0 < x + m && b.x1 > x - m && b.z0 < z + m && b.z1 > z - m) && !r.plats.some((b) => b.x0 < x + m && b.x1 > x - m && b.z0 < z + m && b.z1 > z - m) && floorIn(r, x, z) < 0.01;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const face = Math.atan2(-sx, -sz), solid = (x, z, w, h) => { addWall(x, z, w, w, h); wallMeshes[wallMeshes.length - 1].visible = false; };
+    const mx = r.cx + sx * (r.hx - 3), mz = r.cz + sz * (r.hz - 3); if (freeAt(mx, mz, 1.3) && placeModel('mortar', mx, 0, mz, 1.5, 1.8, null, face)) solid(mx, mz, 1.2, 1.6);
+    const px = r.cx + sx * (r.hx - 1.6), pz = r.cz + sz * (r.hz - 7); if (freeAt(px, pz, 1.3) && placeModel('speaker', px, 0, pz, 1.8, 3.2, null, face)) solid(px, pz, 1.5, 3.2); }
+  // 1c. the domed roof: a half-ellipsoid from the top of the stands, with girder ribs and rings, lamps where they cross; it stops shots (wallMeshes)
+  { const DM = CFG.dome, base = W + D.standRise + DM.lift, rx = r.hx + D.standDepth + DM.over, rz = r.hz + D.standDepth + DM.over, H = DM.h;
+    const t = ceilTex.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(Math.round((rx + rz) / 4), Math.round(H / 3)); t.needsUpdate = true;
+    const dome = new T.Mesh(new T.SphereGeometry(1, 48, 14, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshLambertMaterial({ map: t, color: DM.tint, emissiveMap: t, emissive: DM.lit, side: T.BackSide }));
+    dome.scale.set(rx, H, rz); dome.position.set(r.cx, base, r.cz); scene.add(dome); wallMeshes.push(dome);
+    const at = (a, f, k = 0.985) => new T.Vector3(r.cx + Math.cos(a) * rx * Math.cos(f) * k, base + H * Math.sin(f) * k, r.cz + Math.sin(a) * rz * Math.cos(f) * k); // a point just inside the dome
+    for (let i = 0; i < DM.ribs; i++) { const a = i / DM.ribs * 6.283, pts = []; for (let j = 0; j <= 12; j++) pts.push(at(a, j / 12 * Math.PI / 2));
+      scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, DM.ribR, 6), girderMat)); }
+    for (const fr of DM.rings) { const f = fr * Math.PI / 2, pts = []; for (let j = 0; j < 48; j++) pts.push(at(j / 48 * 6.283, f));
+      scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), 96, DM.ribR * 0.8, 6, true), girderMat));
+      for (let i = 0; i < DM.ribs; i++) { const red = Math.random() < DM.red, l = new T.Sprite(new T.SpriteMaterial({ map: lampGlow, color: red ? 0xff2010 : 0xffe0b0, blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+        l.position.copy(at(i / DM.ribs * 6.283, f, 0.95)); l.scale.setScalar(DM.lamp * 3); l.red = red; l.ph = Math.random() * 6; scene.add(l); domeLamps.push(l); } } }
   // 2. lighting trusses under the high ceiling, cables down to the lamp rigs, an ON AIR sign over the stage
   const ty = D.trussY, tm = new T.MeshLambertMaterial({ map: trussTex, transparent: true, alphaTest: 0.5, side: T.DoubleSide, color: 0xc0c4cc });
-  const beam = (x, z, sx, sz) => { const t = tm.clone(); t.map = trussTex.clone(); t.map.needsUpdate = true; t.map.repeat.set(Math.max(sx, sz) / 2, 1);
+  const TM = model('truss'), segs = []; // the 3D truss model, tiled along each beam (one instanced draw per set)
+  const beam = (x, z, sx, sz) => { if (TM) { const len = Math.max(sx, sz), n = Math.max(1, Math.round(len / (TM.size[0] * CFG.models.trussK))), along = sx >= sz;
+      for (let i = 0; i < n; i++) segs.push([r.cx + x + (along ? (i + 0.5) / n * len - len / 2 : 0), r.cz + z + (along ? 0 : (i + 0.5) / n * len - len / 2), len / n / TM.size[0], along ? 0 : Math.PI / 2]); return; }
+    const t = tm.clone(); t.map = trussTex.clone(); t.map.needsUpdate = true; t.map.repeat.set(Math.max(sx, sz) / 2, 1);
     const b = new T.Mesh(new T.BoxGeometry(sx, 0.6, sz), t); b.position.set(r.cx + x, ty, r.cz + z); scene.add(b); };
   for (const z of [-0.5, 0.5]) beam(0, z * r.hz, r.hx * 2, 0.6);
   for (const x of [-0.5, 0, 0.5]) beam(x * r.hx, 0, 0.6, r.hz * 2);
+  if (segs.length) { const K = CFG.models.trussK, im = new T.InstancedMesh(TM.g, TM.mat, segs.length), mo = new T.Matrix4(), q = new T.Quaternion(), cy = -(TM.min[1] + TM.size[1] / 2) * K;
+    segs.forEach(([x, z, kx, ry], i) => im.setMatrixAt(i, mo.compose(_v.set(x, ty + cy, z), q.setFromAxisAngle(_v2.set(0, 1, 0), ry), new T.Vector3(kx, K, K)))); im.computeBoundingSphere(); scene.add(im); }
   for (const p of r.cones || []) { const c = new T.Mesh(new T.BoxGeometry(0.05, ty - W, 0.05), new T.MeshBasicMaterial({ color: 0x202020 })); c.position.set(p.x, (ty + W) / 2 - 0.3, p.z); scene.add(c); }
   for (const s of [-1, 1]) { const sg = new T.Mesh(new T.PlaneGeometry(5, 1.25), new T.MeshBasicMaterial({ map: signTex('ON AIR', '#ff2a2a', '#200'), fog: false })); sg.position.set(r.cx, ty - 1.4, r.cz + r.hz * 0.5 + s * 0.03); if (s > 0) sg.rotation.y = Math.PI; scene.add(sg); } // back to back, readable from both sides
   // 3. painted floor: logo ring, set-specific markings, old stains
@@ -96,8 +119,11 @@ const feedRT = new T.WebGLRenderTarget(D.feedW, D.feedH, { magFilter: T.NearestF
 const feedCam = new T.PerspectiveCamera(55, D.feedW / D.feedH, 0.1, 120);
 const jumbo = new T.Group(); {
   const S = D.jumboW, H = S * D.feedH / D.feedW, scr = new T.MeshBasicMaterial({ map: feedRT.texture, fog: false }), frame = new T.MeshLambertMaterial({ color: 0x18161a });
-  jumbo.add(new T.Mesh(new T.BoxGeometry(S + 0.4, H + 0.4, S + 0.4), frame));
-  for (let k = 0; k < 4; k++) { const f = new T.Mesh(new T.PlaneGeometry(S, H), scr), a = k * Math.PI / 2; f.position.set(Math.sin(a) * (S / 2 + 0.21), 0, Math.cos(a) * (S / 2 + 0.21)); f.rotation.y = a; jumbo.add(f); }
+  const JM = model('jumbo'), [jx, jy, jw, jh, jz] = CFG.models.jumboScreen; // the 3D jumbotron: the feed is laid on its four screens
+  if (JM) { const k = S / jw, body = new T.Mesh(JM.g, JM.mat); body.scale.setScalar(k); body.position.y = -jy * k; jumbo.add(body);
+    for (let i = 0; i < 4; i++) { const f = new T.Mesh(new T.PlaneGeometry(S, jh * k), scr), a = i * Math.PI / 2; f.position.set(Math.sin(a) * (jz + 0.012) * k, 0, Math.cos(a) * (jz + 0.012) * k); f.rotation.y = a; jumbo.add(f); } }
+  else { jumbo.add(new T.Mesh(new T.BoxGeometry(S + 0.4, H + 0.4, S + 0.4), frame));
+    for (let k = 0; k < 4; k++) { const f = new T.Mesh(new T.PlaneGeometry(S, H), scr), a = k * Math.PI / 2; f.position.set(Math.sin(a) * (S / 2 + 0.21), 0, Math.cos(a) * (S / 2 + 0.21)); f.rotation.y = a; jumbo.add(f); } }
   const live = new T.Mesh(new T.SphereGeometry(0.18, 8, 6), new T.MeshBasicMaterial({ color: 0xff2020 })); live.position.set(0, H / 2 + 0.35, 0); jumbo.add(live); jumbo.live = live;
   const cab = new T.Mesh(new T.BoxGeometry(0.08, D.trussY - D.jumboY, 0.08), new T.MeshBasicMaterial({ color: 0x202020 })); cab.position.y = (D.trussY - D.jumboY) / 2; jumbo.add(cab);
   jumbo.visible = false; scene.add(jumbo);
@@ -114,6 +140,10 @@ function renderFeeds() { // every other frame, re-shoot the drone's view into th
 // ---------- confetti (set clears, champion kills) and pyro jets (wave starts) ----------
 const CONF = new T.InstancedMesh(new T.PlaneGeometry(0.16, 0.1), new T.MeshBasicMaterial({ side: T.DoubleSide }), D.confetti); CONF.count = 0; CONF.frustumCulled = false; scene.add(CONF);
 const confetti = []; const CONF_COLS = [0xff3355, 0xffd000, 0x40e0ff, 0x60ff60, 0xff60ff, 0xffffff].map((c) => new T.Color(c));
+let confN = 0;
+function confettiAt(p, n) { // a burst of confetti thrown out from a point (a prize kill)
+  for (let k = 0; k < n; k++) { const i = confN++ % D.confetti, a = Math.random() * 6.283, s = 2 + Math.random() * 4;
+    confetti[i] = { x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: 3 + Math.random() * 5, ph: Math.random() * 6, spin: 2 + Math.random() * 6, t: 0, c: CONF_COLS[i % CONF_COLS.length] }; } }
 function confettiBurst() { // a drop from the rigging over the player
   for (let i = 0; i < D.confetti; i++) { const a = Math.random() * 6.283, d = Math.random() * 16;
     confetti[i] = { x: player.pos.x + Math.cos(a) * d, y: D.trussY - Math.random() * 2, z: player.pos.z + Math.sin(a) * d, vy: -1 - Math.random(), ph: Math.random() * 6, spin: 2 + Math.random() * 6, t: 0, c: CONF_COLS[i % CONF_COLS.length] }; }
@@ -121,8 +151,11 @@ function confettiBurst() { // a drop from the rigging over the player
 const pyros = [];
 function pyro(r, dur = D.pyroT) { for (const sx of [-1, 1]) for (const sz of [-1, 1]) pyros.push({ x: r.cx + sx * (r.hx - 3), z: r.cz + sz * (r.hz - 3), t: dur }); sfx.whoosh(); }
 function updateFx2(dt) {
+  for (const l of domeLamps) if (l.red) l.material.opacity = 0.2 + 0.8 * Math.max(0, Math.sin(gt * 6.283 / CFG.dome.blink + l.ph)) ** 4; // the red ones blink
   let n = 0;
-  for (const c of confetti) { if (!c || c.t > 7) continue; c.t += dt; c.y = Math.max(floorAt(c.x, c.z) + 0.02, c.y + c.vy * dt); const fl = c.y > 0.05;
+  for (const c of confetti) { if (!c || c.t > 7) continue; c.t += dt;
+    if (c.vx) { c.x += c.vx * dt; c.z += c.vz * dt; c.vx *= Math.exp(-2 * dt); c.vz *= Math.exp(-2 * dt); c.vy = Math.max(-1.2, c.vy - 9 * dt); } // (thrown confetti flies out, then flutters down)
+    c.y = Math.max(floorAt(c.x, c.z) + 0.02, c.y + c.vy * dt); const fl = c.y > 0.05;
     c.x += Math.sin(gt * 2 + c.ph) * 0.6 * dt * fl; c.z += Math.cos(gt * 1.7 + c.ph) * 0.6 * dt * fl;
     _e.set(fl ? gt * c.spin : -Math.PI / 2, fl ? gt * c.spin * 0.7 : 0, c.ph); CONF.setMatrixAt(n, _m.compose(_v.set(c.x, c.y, c.z), _q.setFromEuler(_e), _s.set(1, 1, 1))); CONF.setColorAt(n++, c.c); }
   CONF.count = n; if (n) { CONF.instanceMatrix.needsUpdate = true; CONF.instanceColor.needsUpdate = true; }
@@ -139,7 +172,7 @@ for (const r of rooms) { r.barriers = [];
     const horiz = sx * sz > 0, w = horiz ? D.barL : 0.8, d = horiz ? 0.8 : D.barL, x = r.cx + sx * r.ihx * at, z = r.cz + sz * r.ihz * at, m = 1.5;
     const hit = (b) => b.x0 < x + w / 2 + m && b.x1 > x - w / 2 - m && b.z0 < z + d / 2 + m && b.z1 > z - d / 2 - m;
     if (walls.some(hit) || r.plats.some(hit) || floorIn(r, x, z) > 0.01) continue;
-    const mesh = new T.Mesh(new T.BoxGeometry(w, D.barH, d), barMat); mesh.position.set(x, -D.barH / 2 - 0.05, z); scene.add(mesh);
+    const mesh = new T.Mesh(new T.BoxGeometry(w, D.barH, d), model('barrier') ? HIDDEN : barMat); mesh.position.set(x, -D.barH / 2 - 0.05, z); scene.add(mesh); modelIn('barrier', mesh, D.barL, D.barH, 0.9, horiz ? 0 : Math.PI / 2); // the 3D barricade rides its (invisible) box
     r.barriers.push({ mesh, box: { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }, up: false, k: 0, solid: false }); break;
   } }
 const _bb = new T.Box3();

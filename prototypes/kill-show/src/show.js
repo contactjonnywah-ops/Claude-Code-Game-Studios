@@ -14,7 +14,9 @@ function addScore(base, label) {
 }
 const hud = { hp: $('hHp'), w: $('hWep'), a: $('hAmmo'), s: $('hScore'), r: $('hRoom') }, last = {};
 function setTxt(k, v) { if (last[k] !== v) { last[k] = v; hud[k].textContent = v; } }
+let voSrc = null, voQueue = null; // the announcer line playing, and the one waiting behind it
 function updateHud(dt) {
+  if (state === 'play' && !voSrc && gt > (updateHud.spon || (updateHud.spon = gt + CFG.vo.sponsor[0]))) { updateHud.spon = gt + CFG.vo.sponsor[0] + Math.random() * (CFG.vo.sponsor[1] - CFG.vo.sponsor[0]); sayOne('sponsor'); } // a sponsor break now and then, when he is not already talking
   { const A = CFG.weapons[player.w].alt, el = $('altcd'), k = A && player.altCd ? Math.min(1, (gt - (player.altT || -99)) / player.altCd) : 1; // alt-fire charge under the crosshair; fades out once ready
     el.style.opacity = !A || state !== 'play' ? 0 : k < 1 ? 1 : Math.max(0, 1 - (gt - player.altT - player.altCd) * 2) || 0; el.firstChild.style.width = k * 100 + '%'; el.classList.toggle('ready', k >= 1); }
   setTxt('hp', Math.ceil(player.hp) + '%'); setTxt('w', CFG.weapons[player.w].name);
@@ -141,12 +143,12 @@ function onKill(how, e) {
   const mk = { 3: 'HOMICIDE!', 5: "HE'S HEATING UP!", 7: 'SERIAL KILLER!' }[killTimes.length];
   const sp = spree % CFG.prizes.spreeEvery === 0 ? (["IT'S A KILLING SPREE!", "HE'S HEATING UP!", 'SERIAL KILLER!'][spree / CFG.prizes.spreeEvery - 1] || 'SERIAL KILLER!') : null;
   if (mk) hitStop(CFG.juice.stopMulti);
-  if (mk || sp) { announce(mk || sp); say(mk || sp, true); sfx.roar2(); dropPrize(); return; }
-  const line = { head: 'Decapitation!', burn: 'Torched!', boom: 'Gibbed!' }[how];
-  if (line && Math.random() < 0.6) say(line); else if (Math.random() < 0.25) say(['Splat!', 'Messy!', 'Ooh!', 'Nice!', 'Big hit!'][Math.random() * 5 | 0]);
+  if (mk || sp) { announce(mk || sp); say(sp && Math.random() < 0.5 ? '#streak' : mk || sp, true); sfx.roar2(); dropPrize(); return; }
+  const g = { head: 'head', boom: 'boom' }[how];
+  if (g && Math.random() < CFG.vo.killChance) sayOne(g); else if (how === 'burn' && Math.random() < CFG.vo.killChance) say('Torched!'); else if (Math.random() < 0.25) say(['Splat!', 'Messy!', 'Ooh!', 'Nice!', 'Big hit!'][Math.random() * 5 | 0]);
 }
 // Announcer: the browser's own speech synthesis (works offline), deep and fast like a game-show host.
-let sayT = 0, voice = null;
+let sayT = 0;
 const BONUS_START_KEY = "it's the bonus round! grab that cash!", BONUS_END_KEY = "time's up!";
 const GUN_VO = { 2: 'Boomstick!', 3: "Molotovs! Light 'em up!", 4: "The Nailer! Nail 'em to the wall!", 5: 'Meat rocket!' };
 // rotating callouts: each group plays its lines in turn, so repeats are spaced out
@@ -159,6 +161,8 @@ const LINES = {
   round: ['Big money!', 'Cash money!', 'Big kills! Bigger prizes!', 'Winner winner chicken dinner!'],
   gib: ['Clean up on aisle everywhere!', "That's disgusting!", "I think I'm gonna be sick!", "He's gone Postal!"],
   call: ["Who's your daddy?!", 'Boom-shack-alacka!', "I'd buy that for a dollar!"],
+  boom: ['Gibbed!', '#boom', 'Messy!', 'Splat!'], head: ['Decapitation!', '#head'], // explosion and headshot kills take turns, so no line every time
+  bighit: ['#big1', '#big2'], low: ['#low1', '#low2', '#low3'], sponsor: ['#spon1', '#spon2', '#spon3'], between: ['#btw1', '#btw2', '#btw3'], over: ['#over1', '#over2'],
 }, lineAt = {};
 function sayOne(g, important) { const L = LINES[g], i = lineAt[g] = ((lineAt[g] ?? Math.random() * L.length | 0) + 1) % L.length; say(L[i], important); }
 const PRIZE_VO = { health: 'Mega health!', ammo: 'Ammo dump!', double: "He's juiced!", rapid: 'Guns go brrrrr!', shield: 'Shields up!', haste: "Holy (bleep), he's fast!" };
@@ -178,20 +182,16 @@ const VO_KEY = { 'big money!': 'cleared', 'homicide!': 'st1', "he's heating up!"
   'big hit!': 'bighit', 'you win, mega health!': 'win_health', 'you win, ammo crate!': 'win_ammo', 'you win, double damage!': 'win_double', 'you win, rapid fire!': 'win_rapid',
   'you win, shield!': 'win_shield', 'you win, speed boost!': 'win_haste', 'the mascot is down!': 'mascot', 'ladies and gentlemen... put your hands together for... the mascot!': 'boss_intro',
   "he's bleeding, folks! keep it coming!": 'boss_hurt', 'uh oh. now the mascot is mad!': 'boss_rage', 'one more hit! finish him!': 'boss_low', [BONUS_START_KEY]: 'bonus_start', [BONUS_END_KEY]: 'bonus_end' };
-let voSrc = null, voQueue = null;
+Object.assign(VO_KEY, { '#big1': 'ann_big1', '#big2': 'ann_big2', '#boom': 'ann_boom', '#head': 'ann_head', '#low1': 'ann_low1', '#low2': 'ann_low2', '#low3': 'ann_low3', '#spon1': 'ann_spon1', '#spon2': 'ann_spon2', '#spon3': 'ann_spon3',
+  '#btw1': 'ann_btw1', '#btw2': 'ann_btw2', '#btw3': 'ann_btw3', '#over1': 'ann_over1', '#over2': 'ann_over2', '#streak': 'ann_streak' }); // clips with no on-screen text (assets/vo2.js), keyed by tag
 function playVO(vb) { if (!AC) return; const s = AC.createBufferSource(), a = AC.createGain(); s.buffer = vb; a.gain.value = 1.1; s.connect(a).connect(voBus || master); s.onended = () => { if (voSrc === s) voSrc = null; if (voQueue) { const q = voQueue; voQueue = null; playVO(q); } }; s.start(); voSrc = s; }
 function say(text, important) {
   const now = performance.now(), vb = VOB[VO_KEY[text.toLowerCase()]];
-  if (vb && AC && OPT.volume > 0) { // recorded announcer line; browser speech only for lines without one
+  if (vb && AC && OPT.volume > 0) { // recorded announcer line; a line without a recording stays on screen only
     if (!important && (now < sayT || voSrc)) return;
     if (voSrc) { voQueue = vb; return; } // let the current line finish; the newest waiting line plays next
     const s = AC.createBufferSource(), a = AC.createGain(); s.buffer = vb; a.gain.value = 1.1; s.connect(a).connect(voBus || master); s.onended = () => { if (voSrc === s) voSrc = null; if (voQueue) { const q = voQueue; voQueue = null; playVO(q); } }; s.start(); voSrc = s; sayT = now + 600; return;
   }
-  if (!('speechSynthesis' in window) || OPT.volume === 0) return; if (!important && (now < sayT || speechSynthesis.speaking)) return;
-  if (important) speechSynthesis.cancel(); sayT = now + 1200;
-  const u = new SpeechSynthesisUtterance(text); u.rate = 1.1; u.pitch = 0.45; u.volume = Math.min(1, OPT.volume / 100 * OPT.voiceVol / 100);
-  const vs = speechSynthesis.getVoices(); voice = voice || vs.find((v) => /^en/i.test(v.lang) && /male|david|daniel|fred|alex|george/i.test(v.name)) || vs.find((v) => /^en/i.test(v.lang)) || null;
-  if (voice) u.voice = voice; speechSynthesis.speak(u);
 }
 // Between sets: a results card, with a bonus for accuracy, speed and prizes won.
 function showTally() {

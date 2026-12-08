@@ -8,6 +8,7 @@ time, names defined in files above it. Calls inside functions can reach any file
 | # | File | Owns | Key names |
 |---|---|---|---|
 | 1 | `config.js` | **every tuning number**, difficulty, saved options | `CFG`, `DIFF`, `OPT` |
+| 1b | `models.js` | set-piece 3D models from assets/models.js: `model(key)` builds and shares one, `placeModel` fits one to a box | `model`, `placeModel` |
 | 2 | `scene.js` | renderer, camera, studio walls, signs, TV screens, enemy hatches and their warning lamps, the 9 arena layouts (big sets: loops, lanes, walkways, cover crates) and the run path | `LAYOUTS`, `plat`, `stairs`, `addWall`, `RUN`, `roomAt`, `floorAt` |
 | 3 | `gore.js` | particle pools (gibs, blood, flames), floor splats and pools, flying meat | `emit`, `splat`, `blood`, `sparks`, `flingMeat` |
 | 4 | `enemy-art.js` | enemy drawings, AI art slicing, voxel templates, per-part sprites, poses, wounds | `ART`, `enemyArt`, `template`, `spriteParts`, `attachSprite`, `ownSprite`, `wound`, `setFrame` |
@@ -22,7 +23,8 @@ time, names defined in files above it. Calls inside functions can reach any file
 | 10b | `juice.js` | dash, jump pads, combo speed, hit-stop, kill-cam, audience meter, camera drone, style rank | `tryDash`, `jumpPads`, `hitStop`, `killCam`, `audience`, `audienceVerdict`, `drone`, `styleKill`, `RANKS` |
 | 10b2 | `body.js` | the player's visible legs (looking down, walk cycle) and the slide | `trySlide`, `updateSlide`, `drawLegs`, `eyeHeight` |
 | 10c | `vote.js` | audience vote between sets (arena, enemies, trap, bonus feature), route re-planning, trap swapping, bonus features (exploding, gore, low gravity, blackout) | `startVote`, `applyVote`, `swapHazard`, `MOD`, `modStart`, `updateMods` |
-| 10d | `spectacle.js` | crowd throws (gifts, bottles), champion mini-bosses, mid-set twists (sudden death, lights out) | `crowdTurn`, `spawnChampion`, `planTwist`, `startTwist` |
+| 10d | `spectacle.js` | crowd throws (gifts, bottles), champion mini-bosses, mid-set twists (sudden death) | `crowdTurn`, `spawnChampion`, `planTwist`, `startTwist` |
+| 10e | `wheel.js` | the Wheel of Fate: drops onto the stage after a vote; E spins it for a one-set modifier (`WHEEL`) | `spawnWheel`, `tryWheel`, `updateWheel`, `wheelEnd` |
 | 11 | `audio.js` | music, sample playback, crowd bed, audio init (announcer TV filter + reverb), synth fallbacks, sound volumes | `setMusic`, `play`, `updateCrowd`, `initAudio`, `SYN`, `SFX_GAIN`, `LOOPED` |
 | 12 | `input.js` | keyboard, mouse, gamepad, touch, title / pause / options menus | `pollInput`, `go`, `showTitle`, `showOptions` |
 | 12b | `post.js` | bloom: copies the finished frame, blurs what is over the threshold and adds it back over the screen | `renderFrame`; tuning in `CFG.bloom` |

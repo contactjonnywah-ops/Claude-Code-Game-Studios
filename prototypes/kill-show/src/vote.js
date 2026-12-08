@@ -54,6 +54,8 @@ function applyVote(r, polls) {
   if (A !== undefined) { const done = RUN.slice(0, clearedN), todo = rooms.map((q) => q.id).filter((id) => !done.includes(id)), path = pathFrom(A, todo); if (path) RUN.splice(clearedN, RUN.length, ...path); } // re-plan the rest of the run
   const nr = rooms[RUN[clearedN]]; nr.voteMix = E; nr.mod = B; if (T2 && nr.hzKind !== T2) swapHazard(nr, T2);
   openNext(r); sfx.door(); state = 'play'; if (document.pointerLockElement !== cv) go();
+  setTimeout(() => { if (state === 'play' && !active) spawnWheel(r); }, 1200); // the Wheel of Fate drops into the set you are standing in
+  setTimeout(() => { if (state === 'play' && !active) sayOne('between'); }, 9000); // a word while you head for the next door
 }
 function swapHazard(r, kind) { // tear down this set's trap and build the voted one in its place
   for (const o of r.hzObjs || []) scene.remove(o); r.hzObjs = []; r.hzKind = kind;
@@ -61,7 +63,7 @@ function swapHazard(r, kind) { // tear down this set's trap and build the voted 
   try { r.hazard = HAZ[kind](r); } finally { scene.add = add0; }
 }
 // ---------- bonus features for the set ----------
-function modStart(r) { MOD = r.mod || null; const tag = $('modtag'); tag.hidden = !MOD; if (MOD) { tag.textContent = MODS[MOD].name; tag.style.color = MODS[MOD].col; } }
-function modEnd() { MOD = null; $('modtag').hidden = true; }
+function modStart(r) { MOD = r.mod || null; wheelLeave(); applyWheel(r); const tag = $('modtag'); tag.hidden = !MOD; if (MOD) { tag.textContent = MODS[MOD].name; tag.style.color = MODS[MOD].col; } }
+function modEnd() { MOD = null; wheelEnd(); $('modtag').hidden = true; }
 const gravity = () => (MOD === 'lowgrav' ? CFG.vote.lowGrav : 22);
 

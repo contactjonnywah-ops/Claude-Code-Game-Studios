@@ -2,7 +2,7 @@
 'use strict';
 // ---------- input ----------
 const cv = renderer.domElement;
-addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyF' && !e.repeat) tryGlory(); if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) tryDash(); if ((e.code === 'ControlLeft' || e.code === 'KeyC') && !e.repeat) { e.preventDefault(); trySlide(); } if (state === 'tally' && (e.code === 'Space' || e.code === 'Enter')) endTally(); if (e.code.startsWith('Digit')) { const i = +e.code.slice(5) - 1; if (CFG.weapons[i] && player.ammo[i] > 0) setWeapon(i); } });
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyE' && !e.repeat) tryWheel(); if (e.code === 'KeyF' && !e.repeat) tryGlory(); if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) tryDash(); if ((e.code === 'ControlLeft' || e.code === 'KeyC') && !e.repeat) { e.preventDefault(); trySlide(); } if (state === 'tally' && (e.code === 'Space' || e.code === 'Enter')) endTally(); if (e.code.startsWith('Digit')) { const i = +e.code.slice(5) - 1; if (CFG.weapons[i] && player.ammo[i] > 0) setWeapon(i); } });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('mousemove', (e) => { if (state !== 'play' || document.pointerLockElement !== cv) return; player.yaw -= e.movementX * 0.0022 * OPT.sens / 100; player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0022 * OPT.sens / 100)); });
 addEventListener('mousedown', (e) => { if (state === 'tally') return endTally(); if (e.button === 0 && state === 'play') mouseFire = true; if (e.button === 2) { altHeld = true; fireAlt(); } });
@@ -60,7 +60,7 @@ addEventListener('touchmove', (e) => {
 const tEnd = (e) => { for (const t of e.changedTouches) { if (t.identifier === tIds.move) { tIds.move = null; tch.x = tch.y = 0; $('stick').style.display = $('knob').style.display = 'none'; } if (t.identifier === tIds.look) tIds.look = null; } };
 addEventListener('touchend', tEnd); addEventListener('touchcancel', tEnd);
 // going live from the title opens the show on the sweep round set 1
-function go() { initAudio(); ov.style.display = 'none'; if (state === 'menu') { RUNSTAT.t0 = gt; applyCheats(); if (active) introStart(active); } state = 'play'; try { const r = cv.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (e) {} }
+function go() { initAudio(); ov.style.display = 'none'; if (state === 'menu') { RUNSTAT.t0 = gt; applyCheats(); } state = 'play'; try { const r = cv.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (e) {} }
 // ---------- menus & options ----------
 const TITLE_HTML = ov.innerHTML;
 function showTitle() { ov.innerHTML = TITLE_HTML; bindMenu(); renderTitleScores(); }
@@ -70,7 +70,8 @@ const sel = (name, label, opts) => `<label for="o-${name}">${label}</label><sele
 const rng = (k, label, min, max, step, u) => `<label for="o-${k}">${label}</label><span class="rng"><input id="o-${k}" type="range" name="${k}" min="${min}" max="${max}" step="${step}" value="${OPT[k]}" data-u="${u}" aria-valuetext="${OPT[k]}${u}"><output>${OPT[k]}${u}</output></span>`;
 function showOptions() {
   const back = state === 'pause' ? showPause : showTitle;
-  ov.innerHTML = `<h1>OPTIONS</h1><form class="opts" id="opts">
+  const before = JSON.stringify(OPT); // Back undoes this visit's changes; Confirm keeps them
+  ov.innerHTML = `<h1>OPTIONS</h1><form class="opts scroll" id="opts">
     ${sel('difficulty', 'Difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['nightmare', 'Nightmare']])}
     ${rng('volume', 'Master volume', 0, 100, 5, '%')}${rng('musicVol', 'Music', 0, 100, 5, '%')}${rng('sfxVol', 'Sound effects', 0, 100, 5, '%')}${rng('voiceVol', 'Announcer', 0, 100, 5, '%')}
     ${rng('fov', 'Field of view', 60, 110, 1, '°')}${rng('sens', 'Mouse sensitivity', 25, 300, 5, '%')}
@@ -81,14 +82,14 @@ function showOptions() {
     <label for="o-god">Cheat: god mode</label><input id="o-god" type="checkbox" name="godMode"${OPT.godMode ? ' checked' : ''}>
     <label for="o-inf">Cheat: unlimited ammo</label><input id="o-inf" type="checkbox" name="infAmmo"${OPT.infAmmo ? ' checked' : ''}>
     <label for="o-all">Cheat: all weapons</label><input id="o-all" type="checkbox" name="allGuns"${OPT.allGuns ? ' checked' : ''}>
-  </form><div><button id="back">BACK</button></div>`;
+  </form><div class="optbar"><button id="confirm">CONFIRM</button><button id="back" class="sec">BACK</button></div>`;
   const f = $('opts');
   f.oninput = (ev) => {
     const t = ev.target; OPT[t.name] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value;
     if (t.type === 'range') { t.setAttribute('aria-valuetext', t.value + t.dataset.u); t.nextElementSibling.textContent = t.value + t.dataset.u; initAudio(); sfx.pick(); }
     applyOpts();
   };
-  $('back').onclick = back; $('o-difficulty').focus();
+  $('confirm').onclick = back; $('back').onclick = () => { Object.assign(OPT, JSON.parse(before)); applyOpts(); back(); }; $('o-difficulty').focus();
 }
 function applyOpts() {
   try { localStorage.setItem('killshow-options', JSON.stringify(OPT)); } catch (e) {}

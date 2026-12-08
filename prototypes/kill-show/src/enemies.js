@@ -11,7 +11,7 @@ function spawnEnemy(type, x, z) {
   template(type).forEach((tp, k) => { const p = makePart(tp, sps[k]); p.body = e; parts[p.name] = p; e.list.push(p); root.add(p.pivot); });
   attachSkeleton(parts.torso, skeletonSprite(type));
   if (def.shield) attachShield(e);
-  addGlow(e); scene.add(root); enemies.push(e); return e;
+  addGlow(e); scene.add(root); enemies.push(e); if (WHEEL.chicken && type !== 'boss') chickenify(e); return e;
 }
 function detach(e, part, dir, force) {
   part.attached = false; e.list.splice(e.list.indexOf(part), 1);
@@ -38,7 +38,9 @@ function killEnemy(e, dir, force, how) {
   const throes = (how === 'zap' || how === 'burn' || how === 'ash') && e.type !== 'boss';
   _v.copy(e.root.position); _v.y = e.root.position.y + 1.2 * e.scale; killFlash(e.root.position, how === 'boom');
   const sqd = e.type !== 'boss' && how !== 'boom' && e.list.find((p) => p.spr && p.spr.seq)?.spr.seq; // a full animation set draws its deaths itself; explosives still blow it apart
-  if (sqd) seqDeath(e, sqd, how, dir, force);
+  if (WHEEL.prizes) prizePop(e); // Wheel of Fate: every kill bursts with confetti, money and maybe a pickup
+  if (e.chicken) chickenPop(e);
+  else if (sqd) seqDeath(e, sqd, how, dir, force);
   else if (throes) startDeath(e, how, dir);
   else if (how !== 'boom' && e.type !== 'boss') { // ordinary kill: the body topples over whole, so a gib stays special
     blood(_v, _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (e.parts.head.attached && how === 'head' && !e.clean) detach(e, e.parts.head, dir, force); // a small-arms headshot drops them whole
@@ -148,7 +150,7 @@ function checkEnemy(e, dir, force, boom) {
 // stays special (explosions, the point-blank boomstick, the ripper).
 function shotWound(part, p, dir, dmg) {
   const e = part.body; if (e.dead) return;
-  wound(part, p, 0, true); e.hitT = 0.09; e.dmg = (e.dmg || 0) + dmg * CFG.dmgWeight[part.name.replace(/[LR]$/, '')];
+  wound(part, p, 0, true); e.hitT = 0.09; e.dmg = (e.dmg || 0) + dmg * WHEEL.dmg * CFG.dmgWeight[part.name.replace(/[LR]$/, '')];
   const hs = part.name === 'head', H = CFG.headshot; blood(p, dir, 5, 4); e.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), hs ? H.push : 0.8);
   if (hs) { blood(p, _v2.set(dir.x * 0.3, 1, dir.z * 0.3).normalize(), H.spray, 6); fxSprite(p, 0.3, H.mist * e.scale, 0.35, false, 0x8a0a0a, 0.6); e.painT = gt + H.flinch; } // headshot: a red pop and a flinch
   if (e.dmg >= e.def.hp) { e.clean = true; if (hs) { blood(p, _v2.set(0, 1, 0), H.spray * 2, 8); sfx.splat(); } killEnemy(e, dir, 3, hs ? 'head' : 'body'); } else queueMicrotask(() => tryStagger(e));
@@ -157,11 +159,11 @@ function shotWound(part, p, dir, dmg) {
 function damageBody(body, p, r, dir, force, boom) {
   if (body.champ && enemyHealth(body) > CFG.spectacle.champGoreAt) { // a healthy champion soaks it up: wounds and blood, but no holes until it is nearly dead
     const pt = body.list.reduce((a, q) => (q.pivot.getWorldPosition(_v).distanceTo(p) < a.d ? { q, d: _v.distanceTo(p) } : a), { q: body.parts.torso, d: 1e9 }).q;
-    wound(pt, p, 0, true); body.dmg = (body.dmg || 0) + (boom ? CFG.spectacle.champBoom : CFG.spectacle.champHit); body.hitT = 0.09;
+    wound(pt, p, 0, true); body.dmg = (body.dmg || 0) + (boom ? CFG.spectacle.champBoom : CFG.spectacle.champHit) * WHEEL.dmg; body.hitT = 0.09;
     blood(p, dir, 10, boom ? 9 : 6); body.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), force * 0.1); checkEnemy(body, dir, force, boom); sfx.splat(); return 1; }
   const budget = { n: (boom ? 70 : 24) * GORE_K[OPT.gore] }; let removed = 0;
-  for (const part of body.list.slice()) { const c0 = part.cols, n = carve(part, p, r, dir, force, budget); if (n && !body.c) { wound(part, p, r); body.dmg = (body.dmg || 0) + (c0 - part.cols) * CFG.dmgWeight[part.name.replace(/[LR]$/, '')]; } removed += n; }
-  if (body.champ) { body.dmg = (body.dmg || 0) + (boom ? CFG.spectacle.champBoom : CFG.spectacle.champHit); removed = Math.max(removed, 1); } // every hit counts, even once its body is shot through
+  for (const part of body.list.slice()) { const c0 = part.cols, n = carve(part, p, r, dir, force, budget); if (n && !body.c) { wound(part, p, r); body.dmg = (body.dmg || 0) + (c0 - part.cols) * WHEEL.dmg * CFG.dmgWeight[part.name.replace(/[LR]$/, '')]; } removed += n; }
+  if (body.champ) { body.dmg = (body.dmg || 0) + (boom ? CFG.spectacle.champBoom : CFG.spectacle.champHit) * WHEEL.dmg; removed = Math.max(removed, 1); } // every hit counts, even once its body is shot through
   if (!removed) return 0;
   if (!body.c) body.hitT = 0.09;
   blood(p, dir, Math.min(40, 6 + removed * 2), boom ? 9 : 6);

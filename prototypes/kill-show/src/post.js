@@ -16,7 +16,7 @@ const addMat = mat('uniform sampler2D glow; uniform float k; varying vec2 vUv; v
 const _sz = new T.Vector2(), _zero = new T.Vector2();
 function pass(m, target) { postQuad.material = m; renderer.setRenderTarget(target); renderer.render(postScene, postCam); }
 function renderFrame() {
-  const intro = introPose(); renderFrame2(); if (intro) introRestore();
+  renderFrame2();
 }
 function renderFrame2() {
   renderer.render(scene, camera); if (!BL.on) return;

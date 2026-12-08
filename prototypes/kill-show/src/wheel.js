@@ -1,0 +1,92 @@
+/* PROTOTYPE - NOT FOR PRODUCTION */
+// ---------- the Wheel of Fate: after an audience vote a game-show wheel drops onto the stage; press E to gamble on it ----------
+// It drops into the set you just cleared, after the vote. Its 12 segments are the ones painted on the model (CFG.wheel.paint);
+// the painted face is split from the model so it really spins. What you win lasts through the next set.
+const WHEEL = { speed: 1, dmg: 1, fast: 1, pistol: false, noHealth: false, chicken: false, prizes: false, pending: null }; // live modifiers, read by movement, damage, enemies, weapons and drops
+let wheel = null;
+const wheelModel = (() => { const D = window.AI_WHEEL3D; if (!D) return null; // the user's 3D model: geometry from base64 typed arrays, its own colour texture
+  const b = (x, A) => new A(Uint8Array.from(atob(x), (c) => c.charCodeAt(0)).buffer), I = D.idx32 ? Uint32Array : Uint16Array, g = new T.BufferGeometry(), f = new T.BufferGeometry();
+  for (const [k, n, s] of [['position', D.pos, 3], ['normal', D.nrm, 3], ['uv', D.uv, 2]]) { const a = new T.BufferAttribute(b(n, Float32Array), s); g.setAttribute(k, a); f.setAttribute(k, a); }
+  g.setIndex(new T.BufferAttribute(b(D.idx, I), 1)); f.setIndex(new T.BufferAttribute(b(D.fidx, I), 1)); // the painted wheel face is split off so it can turn
+  const t = new T.TextureLoader().load(D.tex); t.flipY = false; t.colorSpace = T.SRGBColorSpace;
+  return { g, f, fc: D.fc, bulbs: D.bulbs || [], mat: new T.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: 0x555555, side: T.DoubleSide }), h: D.max[1] - D.min[1], y0: D.min[1] }; })();
+function spawnWheel(r) {
+  if (!wheelModel) return; const W = CFG.wheel, M = wheelModel, [fx, fy] = M.fc; if (wheel) { if (wheel.spinSrc) wheel.spinSrc.stop(); scene.remove(wheel.m); } // a new wheel replaces the last one
+  const m = new T.Group(); m.scale.setScalar(W.size / M.h); const body = new T.Mesh(M.g, M.mat); body.position.y = -M.y0; m.add(body);
+  const disc = new T.Group(), face = new T.Mesh(M.f, M.mat); disc.position.set(fx, fy - M.y0, 0); face.position.set(-fx, -fy, 0); disc.add(face); m.add(disc); // spins about the hub
+  const bulbs = M.bulbs.map(([x, by, z, col]) => { const bl = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: col, blending: T.AdditiveBlending, transparent: true, depthWrite: false }));
+    bl.position.set(x, by - M.y0, z + W.bulbZ); bl.scale.setScalar(W.bulbSize); m.add(bl); return bl; }); // a glow on each painted bulb, in its own colour (positions found on the model)
+  const y = floorAt(r.cx, r.cz); m.position.set(r.cx, y + W.drop, r.cz); m.rotation.y = Math.atan2(player.pos.x - r.cx, player.pos.z - r.cz); scene.add(m); // faces you as it comes down, then stays put: walk round it
+  wheel = { r, m, disc, bulbs, segs: W.paint, y, a: (Math.floor(Math.random() * W.paint.length) + 0.5) * 6.2832 / W.paint.length, v: 0, state: 'drop', tick: 0 }; disc.rotation.z = -wheel.a;
+  announce('THE WHEEL OF FATE!'); say('The Wheel of Fate!', true); // the intro line plays while it is lowered from the rigging
+}
+function tryWheel() {
+  if (!wheel || wheel.state !== 'ready' || state !== 'play') return;
+  if (Math.hypot(player.pos.x - wheel.m.position.x, player.pos.z - wheel.m.position.z) > CFG.wheel.reach) return;
+  wheel.state = 'spin'; wheel.v = CFG.wheel.spin[0] + Math.random() * (CFG.wheel.spin[1] - CFG.wheel.spin[0]); wheel.spinSrc = play('wheel_spin', 1, true); crowdHype(0.4); $('wheelp').hidden = true;
+}
+function wheelResult() {
+  const w = wheel, n = w.segs.length, k = Math.floor((((-w.a) % 6.2832) + 6.2832) % 6.2832 / (6.2832 / n)), P = CFG.wheel.prizes.find((p) => p.id === w.segs[k]), W = CFG.wheel;
+  announce(P.name.toUpperCase().replace(/!*$/, '!')); if (P.good) { sfx.cheer(); crowdHype(0.8); } else sfx.boo(); w.state = 'done'; w.doneT = gt;
+  if (w.spinSrc) { w.spinSrc.stop(); w.spinSrc = null; } play('wheel_stop'); setTimeout(() => say(P.name, true), 500); // the announcer calls it
+  const m = w.m, fx = Math.sin(m.rotation.y), fz = Math.cos(m.rotation.y), h = m.position.y + W.size * 0.55; // confetti pops out from behind the wheel
+  for (const side of [-1, 1]) confettiAt(_v.set(m.position.x - fx * 0.8 + fz * side * 1.2, h, m.position.z - fz * 0.8 - fx * side * 1.2), W.confettiPop);
+  WHEEL.pending = P; // it takes effect when you enter the next set (applyWheel, from modStart)
+}
+function applyWheel(r) {
+  const P = WHEEL.pending, W = CFG.wheel; if (!P) return; WHEEL.pending = null; announce('WHEEL OF FATE: ' + P.name.toUpperCase().replace(/!*$/, '!'));
+  const pistol = CFG.weapons.findIndex((x) => x.name === 'PISTOL');
+  if (P.id === 'health') { player.hp = Math.min(CFG.player.hp * W.healthCap, player.hp + W.health); healEl.style.opacity = 1; }
+  if (P.id === 'speed') WHEEL.speed = 2;
+  if (P.id === 'damage') WHEEL.dmg = 2;
+  if (P.id === 'pistol') { setWeapon(pistol); WHEEL.pistol = true; }
+  if (P.id === 'nohealth') WHEEL.noHealth = true;
+  if (P.id === 'fast') WHEEL.fast = W.fastK;
+  if (P.id === 'swarm') WHEEL.swarmAt = { r, t: gt + W.swarmDelay }; // in game time, so a pause holds it
+  if (P.id === 'chicken') WHEEL.chicken = true;
+  if (P.id === 'low') player.hp = Math.min(player.hp, W.lowHp);
+  if (P.id === 'prizes') WHEEL.prizes = true;
+}
+function updateWheel(dt) {
+  if (WHEEL.swarmAt && gt >= WHEEL.swarmAt.t) { const r = WHEEL.swarmAt.r; WHEEL.swarmAt = null; wheelSwarm(r); }
+  updateCash(dt);
+  for (const e of enemies) if (e.chicken && !e.dead) e.chicken.material.map = chickTex[Math.floor(gt * 10 + e.speed * 3) % 2] || null; // flapping
+  const w = wheel; if (!w) return; const W = CFG.wheel, m = w.m;
+  w.bulbs.forEach((b, i) => { const on = w.state === 'spin' ? (Math.floor(gt * 14) + i) % 3 === 0 : w.state === 'done' && gt - w.doneT < 3 ? Math.sin(gt * 20) > 0 : (Math.floor(gt * 4) + i) % 2 === 0; // chase, faster while it spins, all flashing on a win
+    b.material.opacity = (on ? 1 : 0.2) * (Math.random() < 0.06 ? 0.3 : 1); b.scale.setScalar(W.bulbSize * (on ? 1 : 0.7)); });
+  if (w.state === 'drop') { m.position.y = Math.max(w.y, m.position.y - W.drop / W.descend * dt); if (m.position.y <= w.y) { play('wheel_land'); shake = Math.max(shake, 0.4); shockRing(m.position.clone().setY(0.15), 4, 0xffd060); w.state = 'ready'; } return; }
+  const near = w.state === 'ready' && state === 'play' && Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < W.reach, el = $('wheelp');
+  if (w.state === 'spin') { const n = w.segs.length, k = Math.floor((((-w.a) % 6.2832) + 6.2832) % 6.2832 / (6.2832 / n)); el.hidden = false; el.textContent = '\u25B6 ' + W.prizes.find((p) => p.id === w.segs[k]).name.toUpperCase(); } // what the pointer is on, big enough to read
+  else { el.hidden = !near; el.textContent = 'E \u2014 SPIN THE WHEEL OF FATE'; }
+  if (w.state === 'spin') { const a0 = w.a; w.a += w.v * dt; w.v *= Math.exp(-W.friction * dt); w.disc.rotation.z = -w.a;
+    const s = 6.2832 / w.segs.length; if (Math.floor(w.a / s) !== Math.floor(a0 / s)) sfx.hitmark(); // a click each time a peg passes
+    if (w.v < 0.15) wheelResult(); }
+  // once spun it stays standing, lights flashing, until a new wheel replaces it
+}
+function wheelLeave() { if (wheel && wheel.state !== 'done') { wheel.state = 'done'; wheel.doneT = gt; $('wheelp').hidden = true; } } // the next set starts: an unspun wheel can no longer be spun
+function wheelSwarm(r) { if (active !== r) return; announce('ENEMY SWARM!'); for (let i = 0; i < CFG.wheel.swarm; i++) { const a = Math.random() * 6.283; spawnEnemy(Math.random() < 0.6 ? 'crawler' : 'grunt', r.cx + Math.cos(a) * (r.hx - 3), r.cz + Math.sin(a) * (r.hz - 3)); } }
+function chickenify(e) { // Chicken Round: every enemy is a giant exploding chicken; the body stays (hidden) as its hitbox
+  for (const p of e.list) { if (p.plane) p.plane.visible = false; if (p.skel) p.skel.visible = false; } glowsOff(e);
+  const s = new T.Sprite(new T.SpriteMaterial({ map: chickTex[0] || null, color: chickTex[0] ? 0xffffff : 0xfff0c0, alphaTest: 0.3 })); s.scale.set(CFG.wheel.chickenSize, CFG.wheel.chickenSize, 1); s.position.y = CFG.wheel.chickenSize / 2;
+  e.root.add(s); e.chicken = s; e.def = Object.assign({}, e.def, { hp: e.def.hp * CFG.wheel.chickenHp }); e.speed *= CFG.wheel.chickenSpeed;
+}
+function chickenPop(e) { const p = e.root.position.clone().setY(0.8); scene.remove(e.root); sfx.cluck(0.8); explode(p, CFG.wheel.chickenBlast);
+  for (let k = 0; k < 30; k++) emit(GIBS, p.x, p.y, p.z, (Math.random() - 0.5) * 9, 2 + Math.random() * 6, (Math.random() - 0.5) * 9, 0.05 + Math.random() * 0.05, _c.setRGB(0.95, 0.93, 0.88), 0); }
+function prizePop(e) { const p = e.root.position, W = CFG.wheel, c = _v.set(p.x, p.y + 1.2 * e.scale, p.z).clone(); confettiAt(c, W.confetti); sfx.ding(); sparks(c, 20, 0xffd040);
+  for (let i = 0; i < W.cashN; i++) cashOut(c); if (Math.random() < W.prizeDrop) dropPickup(p.x, p.z); }
+const cash = []; // prize money thrown out of a Prize Explosion kill: it lands, bobs and blinks out; walk over it to bank it
+function cashOut(p) { const B = CFG.bonus, kinds = Object.keys(B.weight); let x = Math.random() * kinds.reduce((a, k) => a + B.weight[k], 0), kind = kinds[0]; for (const k of kinds) if ((x -= B.weight[k]) < 0) { kind = k; break; }
+  const m = PROPT.bonus[kind] ? propSprite(PROPT.bonus[kind], kind === 'gem' ? 0.7 : 0.85) : new T.Mesh(new T.BoxGeometry(0.5, 0.25, 0.35), new T.MeshBasicMaterial({ color: 0x40c040 })); m.position.copy(p); scene.add(m);
+  const a = Math.random() * 6.283, s = 2 + Math.random() * 3; cash.push({ m, kind, v: new T.Vector3(Math.cos(a) * s, 4 + Math.random() * 3, Math.sin(a) * s), t: CFG.wheel.cashLife }); }
+function updateCash(dt) {
+  for (let i = cash.length - 1; i >= 0; i--) { const c = cash[i], m = c.m, fy = floorAt(m.position.x, m.position.z) + 0.45; c.t -= dt;
+    if (c.v) { c.v.y -= 18 * dt; m.position.addScaledVector(c.v, dt); if (m.position.y <= fy) { m.position.y = fy; c.v = null; } } else m.position.y = fy + Math.sin(gt * 5 + i) * 0.08;
+    m.visible = c.t > 1.5 || Math.sin(gt * 30) > 0;
+    const got = !c.v && Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < 1.3 && Math.abs(fy - player.pos.y) < 1.5;
+    if (got || c.t <= 0) { scene.remove(m); cash.splice(i, 1); if (got) { const v = CFG.bonus.value[c.kind]; score += v; pop('+$' + v, c.kind === 'gem' ? '#80e0ff' : '#ffd040'); sfx.kaching(); } } }
+}
+Object.assign(VO_KEY, { 'the wheel of fate!': 'wheel_intro', 'bonus health': 'wheel_health', 'double speed': 'wheel_speed', 'double damage': 'wheel_damage', 'pistol only': 'wheel_pistol', 'no health drops': 'wheel_nohealth', 'fast enemies': 'wheel_fast', 'enemy swarm': 'wheel_swarm', 'chicken round!': 'wheel_chicken', 'low health': 'wheel_low', 'prize explosion!': 'wheel_prizes' }); // the announcer's call per outcome (assets/wheelaudio.js)
+function wheelEnd() { // the set is over: what the wheel gave wears off and the wheel goes
+  Object.assign(WHEEL, { speed: 1, dmg: 1, fast: 1, pistol: false, noHealth: false, chicken: false, prizes: false, swarmAt: null }); $('wheelp').hidden = true;
+  if (wheel && wheel.spinSrc) { wheel.spinSrc.stop(); wheel.spinSrc = null; } // the wheel itself stays standing where it dropped
+}

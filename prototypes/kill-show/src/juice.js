@@ -40,7 +40,7 @@ function updateMove(dt) {
 let stopEnd = 0;
 function hitStop(ms) { stopEnd = Math.max(stopEnd, performance.now() + ms); } // the world freezes for a beat on a big hit
 function killCam() { slowEnd = performance.now() + CFG.juice.killCamMs; fovPunch = 1; } // last enemy of a set: slow motion
-const timeScale = () => { const n = performance.now(); return n < stopEnd || introLeft > 0 ? 0.02 : n < slowEnd ? CFG.aggro.slow : 1; };
+const timeScale = () => { const n = performance.now(); return n < stopEnd ? 0.02 : n < slowEnd ? CFG.aggro.slow : 1; };
 
 // ---------- audience meter: style keeps the network happy; camping and one-gun play bore it ----------
 let audience = CFG.audience.start; const lastGuns = [];
@@ -95,6 +95,7 @@ const drone = new T.Group(); {
   const glass = new T.Mesh(new T.CircleGeometry(0.15, 12), new T.MeshBasicMaterial({ color: 0x3060ff })); glass.position.z = 0.73; drone.add(glass);
   drone.tally = new T.Mesh(new T.SphereGeometry(0.07, 8, 6), new T.MeshBasicMaterial({ color: 0xff2020 })); drone.tally.position.set(0.22, 0.27, 0.3); drone.add(drone.tally);
   for (const s of [-1, 1]) { const rotor = new T.Mesh(new T.BoxGeometry(0.9, 0.03, 0.08), new T.MeshBasicMaterial({ color: 0x888888 })); rotor.position.set(s * 0.45, 0.3, -0.1); drone.add(rotor); (drone.rotors = drone.rotors || []).push(rotor); }
+  if (modelIn('drone', drone, 1.5, 0.68, null)) { body.visible = lens.visible = glass.visible = false; for (const r of drone.rotors) r.visible = false; drone.tally.position.set(0.25, 0.3, 0.45); } // the 3D drone (faces +z like the lens); the red tally light stays
   drone.visible = false; scene.add(drone);
 }
 const droneFwd = new T.Vector3();

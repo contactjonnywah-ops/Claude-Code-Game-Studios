@@ -42,18 +42,6 @@ function addGlow(e) {
 }
 function glowsOff(e) { for (const g of e.glows || []) g.visible = false; }
 
-// --- set intro: entering a set, the world holds still while the camera sweeps once round it ---
-// the sweep is clocked per frame (capped), so a stall while shaders compile cannot eat it
-let introLeft = 0, introLast = 0, introR = null, introA = 0; const _cp = new T.Vector3(), _cq = new T.Quaternion();
-function introStart(r) { if (!FX.intro) return; introR = r; introA = Math.atan2(player.pos.z - r.cz, player.pos.x - r.cx); introLeft = FX.intro; introLast = performance.now(); }
-function introPose() { // returns true while the sweep owns the camera
-  const now = performance.now(); if (introLeft > 0 && state === 'play') introLeft -= Math.min(0.05, (now - introLast) / 1000); introLast = now;
-  const left = introLeft; if (left <= 0 || !introR || state !== 'play') return false;
-  const k = 1 - left / FX.intro, e = k * k * (3 - 2 * k), r = introR, R = Math.min(r.hx, r.hz) * 0.85, a = introA + Math.PI * 0.6 * e;
-  _cp.copy(camera.position); _cq.copy(camera.quaternion);
-  camera.position.set(r.cx + Math.cos(a) * R, 7.5 - 4 * e, r.cz + Math.sin(a) * R); camera.lookAt(r.cx, 1.2, r.cz); camera.updateMatrixWorld(); return true;
-}
-function introRestore() { camera.position.copy(_cp); camera.quaternion.copy(_cq); camera.updateMatrixWorld(); }
 
 // --- screen effects: colour split on big hits, a pulsing red vignette at low health, optional TV scanlines ---
 const lowEl = document.createElement('div'); lowEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(140,0,0,.9))'; document.body.appendChild(lowEl);

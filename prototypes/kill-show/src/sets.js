@@ -71,13 +71,14 @@ const HAZ = {
       const cx = r.cx + (ax ? 0 : off * r.ihx), cz = r.cz + (ax ? off * r.ihz : 0); track.position.set(cx, 0.012, cz); scene.add(track);
       const grp = new T.Group(), disc = new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 0.07, 16), [hzMetal, hzBlade, hzBlade]), hub = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.12, 10), hzDark);
       grp.add(disc, hub); if (ax) grp.rotation.x = Math.PI / 2; else grp.rotation.z = Math.PI / 2; grp.position.set(cx, 0.45, cz); scene.add(grp);
-      blades.push({ grp, disc, hub, ax, cx, cz, L, ph: k * 2.1 });
+      const unit = placeModel('sawunit', cx, 0, cz, 1.9, 2, null, ax ? 0 : Math.PI / 2); if (unit) grp.visible = false; // the 3D saw trap rides the lane in place of the drawn disc
+      blades.push({ grp, disc, hub, ax, cx, cz, L, ph: k * 2.1, unit });
     });
     return { update(dt, on) {
       for (const b of blades) {
         if (!on) continue;
         const s = Math.sin(gt * 0.8 + b.ph) * (b.L / 2 - 0.7), x = b.cx + (b.ax ? s : 0), z = b.cz + (b.ax ? 0 : s);
-        b.grp.position.set(x, 0.45, z); b.disc.rotation.y += dt * 30; b.hub.rotation.y = b.disc.rotation.y; if (Math.random() < 0.3) sparks(new T.Vector3(x, 0.05, z), 2, 0xffd080);
+        b.grp.position.set(x, 0.45, z); if (b.unit) b.unit.position.set(x, 0, z); b.disc.rotation.y += dt * 30; b.hub.rotation.y = b.disc.rotation.y; if (Math.random() < 0.3) sparks(new T.Vector3(x, 0.05, z), 2, 0xffd080);
         if (near2(player.pos, x, z) < 1.05 && tick(b, 'p', 0.25)) { hurt(12); sparks(new T.Vector3(x, 0.5, z), 8, 0xffd080); sfx.hzsaw(); }
         for (const e of alive()) if (near2(e.root.position, x, z) < 0.75 + 0.3 * e.scale && tick(e, 'saw', 0.2)) { legHit(e, x, z, 0.28, 8); sfx.hzsaw(near(x, z)); }
       }
@@ -88,6 +89,7 @@ const HAZ = {
       const x = r.cx + a * r.ihx, z = r.cz + b * r.ihz, grate = new T.Mesh(new T.BoxGeometry(2.1, 0.06, 2.1), hzDark);
       const glow = new T.Mesh(new T.PlaneGeometry(1.8, 1.8), hzMat('flame', 0x702000)); glow.rotation.x = -Math.PI / 2;
       grate.position.set(x, 0.03, z); glow.position.set(x, 0.065, z); scene.add(grate, glow);
+      if (placeModel('grate', x, 0, z, 2.1, 0.14, 2.1, k % 4 * Math.PI / 2)) { grate.visible = false; glow.position.y = 0.15; glow.material.transparent = true; glow.material.opacity = 0.55; glow.material.blending = T.AdditiveBlending; glow.material.depthWrite = false; } // the 3D grate; its glow shows through on top
       return { x, z, glow, ph: k * 0.7 };
     });
     return { update(dt, on) {
@@ -107,12 +109,13 @@ const HAZ = {
     const cs = [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].map(([a, b], k) => {
       const x = r.cx + a * r.ihx, z = r.cz + b * r.ihz, mark = new T.Mesh(new T.PlaneGeometry(S, S), hzStripeMat.clone()); mark.rotation.x = -Math.PI / 2; mark.position.set(x, 0.014, z);
       const block = new T.Mesh(new T.BoxGeometry(S - 0.1, 1.6, S - 0.1), PROPT.hz.crusher ? hzMat('crusher', 0xffffff) : hzStripeMat); block.position.set(x, top, z); scene.add(mark, block);
+      if (modelIn('crushhead', block, S - 0.1, 1.6, S - 0.1)) { block.material = HIDDEN; if (placeModel('crushbase', x, 0, z, S, 0.14, S)) mark.position.y = 0.15; } // 3D press head on its box; its base plate on the floor
       return { x, z, mark, block, ph: k * 1.25, hit: false };
     });
     return { update(dt, on) {
       for (const c of cs) {
         const t = on ? (gt + c.ph) % 5 : 0, warn = t >= 3 && t < 4;
-        c.mark.material.color.setHex(warn && Math.sin(gt * 25) > 0 ? 0xff4040 : 0xffffff);
+        c.mark.material.color.setHex(warn && Math.sin(gt * 25) > 0 ? 0xff4040 : 0xffffff); if (c.mark.position.y > 0.1) c.mark.visible = warn && Math.sin(gt * 25) > 0; // over the 3D base the stripes only flash as a warning
         const y = t < 4 ? top : t < 4.15 ? top - (top - 0.8) * ((t - 4) / 0.15) : t < 4.6 ? 0.8 : 0.8 + (top - 0.8) * ((t - 4.6) / 0.4);
         c.block.position.y = y;
         if (t >= 4.15 && t < 4.6 && !c.hit) { // slam
@@ -129,6 +132,7 @@ const HAZ = {
     const Lr = Math.min(r.ihx, r.ihz) * 0.55, grp = new T.Group(), arm = new T.Mesh(new T.BoxGeometry(Lr, 0.5, 0.5), PROPT.hz.beam ? hzMat('beam', 0xffffff) : hzStripeMat), hub = new T.Mesh(new T.CylinderGeometry(0.6, 0.7, 1.2, 12), hzMetal);
     arm.position.set(Lr / 2 + 0.5, 0.6, 0); grp.add(arm, hub); hub.position.y = 0.6; grp.position.set(r.cx, 0, r.cz); scene.add(grp);
     const tip = new T.Mesh(new T.BoxGeometry(0.4, 0.4, 0.4), new T.MeshBasicMaterial({ color: 0xff2020 })); tip.position.set(Lr + 0.6, 0.6, 0); grp.add(tip);
+    if (model('swarm') && placeModel('swhub', r.cx, 0, r.cz, 2.4, 1.5, null)) { const hold = new T.Group(); hold.position.set(Lr / 2 + 0.6, 1.15, 0); grp.add(hold); modelIn('swarm', hold, Lr + 0.6, 0.55, 0.5); arm.visible = hub.visible = tip.visible = false; } // the 3D hub stays put; the 3D arm turns from its collar
     const hit = (o, a) => { const dx = o.x - r.cx, dz = o.z - r.cz, along = dx * Math.cos(a) - dz * Math.sin(a), perp = dx * Math.sin(a) + dz * Math.cos(a); return along > 0.4 && along < Lr + 0.8 && Math.abs(perp) < 0.55; };
     return { update(dt, on) {
       if (!on) return; grp.rotation.y += dt * 0.6; const a = grp.rotation.y, px = -Math.sin(a), pz = -Math.cos(a); // push direction: the way the bar sweeps
@@ -142,6 +146,7 @@ const HAZ = {
       const sx = r.ihx * 1.6 / 6, sz = r.ihz * 1.6 / 6, x = r.cx + (i - 2.5) * sx, z = r.cz + (j - 2.5) * sz, m = new T.Mesh(new T.PlaneGeometry(sx * 0.9, sz * 0.9), hzMat('shock', 0x0a1830));
       m.rotation.x = -Math.PI / 2; m.position.set(x, 0.016, z); scene.add(m); tiles.push({ x, z, m, hw: sx * 0.45, hd: sz * 0.45, pick: false });
     }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) placeModel('pylon', r.cx + sx * r.ihx * 0.86, 0, r.cz + sz * r.ihz * 0.86, 1.2, 3.4, null, Math.atan2(-sx, -sz)); // arc-reactor pylons guard the corners of the wired floor (decor only)
     const SH = PROPT.hz.shock ? [0xffffff, 0xd0f0ff, 0xffb040, 0x404c66] : [0x50b0ff, 0xd0f0ff, 0xffa020, 0x12284a]; // tints: live, flicker, warn (amber), idle
     const C = CFG.shock; let cyc = -1;
     return { update(dt, on) {
@@ -187,7 +192,7 @@ function updateRoomLights() {
 }
 function updateHazards(dt) { for (const r of rooms) r.hazard.update(dt, r === active); }
 function startRoom(r) {
-  introStart(r); active = r; r.wave = 0; r.waves = 2 + Math.floor(clearedN / 3); r.waveT = 1.5; r.q = []; audienceVerdict(r); modStart(r); planTwist(r);
+  active = r; r.wave = 0; r.waves = 2 + Math.floor(clearedN / 3); r.waveT = 1.5; r.q = []; audienceVerdict(r); modStart(r); planTwist(r);
   for (const rr of rooms) for (const d of rr.doors) { d.open = false; d.sign.visible = false; } sfx.door();
   STATS = { room: r, kills: 0, decaps: 0, limbs: 0, shots: 0, hits: 0, best: 0, prizes: 0, t0: gt, score0: score };
   const fin = clearedN === CFG.grid * CFG.grid - 1;
@@ -216,12 +221,28 @@ function spawnFromQueue(r) {
   }
   // fair spawns: skip hatches close to the player or behind them; if none qualify, use the farthest one
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), SS = CFG.spawnSafe;
-  const side = r.hatches.filter((h) => !r.waveSides || r.waveSides.includes(h.nx + ',' + h.nz));
+  const side0 = r.hatches.filter((h) => !r.waveSides || r.waveSides.includes(h.nx + ',' + h.nz)), side = side0.length ? side0 : r.hatches; // every hatch on this wave's sides may be blocked
   const fair = side.filter((h) => { const dx = h.x - player.pos.x, dz = h.z - player.pos.z, d = Math.hypot(dx, dz); return d >= SS.dist && (dx * fx + dz * fz) / d > -SS.behind; });
+  if (!r.traps) buildTraps(r); const ft = r.traps.filter((t) => Math.hypot(t.x - player.pos.x, t.z - player.pos.z) >= SS.dist);
+  if (ft.length && (Math.random() < CFG.trapdoor.chance || !side.length)) { // up through a floor trapdoor
+    const t = ft[Math.random() * ft.length | 0], e = spawnEnemy(type, t.x, t.z); e.rise = 1.6; e.root.position.y = -5; t.openT = CFG.trapdoor.open; sfx.hatch(); if (Math.random() < 0.5) sfx.growl(); _v.set(t.x, 0.2, t.z); sparks(_v, 8, 0xff2a55); return; }
+  if (!side.length) { const a = Math.random() * 6.283, e = spawnEnemy(type, r.cx + Math.cos(a) * r.ihx * 0.7, r.cz + Math.sin(a) * r.ihz * 0.7); e.rise = 1.6; e.root.position.y = -5; sfx.hatch(); return; } // no hatch or trapdoor free: it climbs out of the floor
   const h = fair.length ? fair[Math.random() * fair.length | 0] : side.reduce((a, b) => (Math.hypot(b.x - player.pos.x, b.z - player.pos.z) > Math.hypot(a.x - player.pos.x, a.z - player.pos.z) ? b : a));
   if (h.openT <= 0) { sfx.hatch(); if (Math.random() < 0.5) sfx.growl(); } h.openT = 1.4;
   const e = spawnEnemy(type, h.x + h.nx * 0.5, h.z + h.nz * 0.5); e.wait = CFG.burst.hold; // waits at the hatch a beat before it comes for you
   _v.set(h.x + h.nx * 0.3, 1.2, h.z + h.nz * 0.3); sparks(_v, 6, 0xff2a55);
+}
+// Floor trapdoors: a few per set on open floor (clear of the stage, platforms, barriers, hazards and doors); built on first use, once the set is dressed
+const trapHole = new T.MeshBasicMaterial({ color: 0x040202 }), trapLeaf = new T.MeshLambertMaterial({ color: 0x3a3c42, emissive: 0x0a0a0c });
+function buildTraps(r) {
+  const D = CFG.trapdoor, S = D.size, boxes = [...walls, ...r.plats, ...(r.barriers || []).map((b) => b.box)], hz = new T.Box3(); r.traps = [];
+  const clear = (x, z, m) => !boxes.some((b) => b.x0 < x + m && b.x1 > x - m && b.z0 < z + m && b.z1 > z - m) && floorIn(r, x, z) < 0.01 && Math.hypot(x - r.cx, z - r.cz) > CFG.models.stageD / 2 + 2
+    && !(r.hzObjs || []).some((o) => { hz.setFromObject(o); return hz.min.x < x + m && hz.max.x > x - m && hz.min.z < z + m && hz.max.z > z - m; }) && Math.abs(x - r.cx) > 3 && Math.abs(z - r.cz) > 3; // off the door lanes
+  for (const [ax, az] of D.spots) { if (r.traps.length >= D.max) break; const x = r.cx + ax * r.ihx, z = r.cz + az * r.ihz; if (!clear(x, z, S / 2 + 0.3)) continue;
+    const hole = new T.Mesh(new T.PlaneGeometry(S, S), trapHole); hole.rotation.x = -Math.PI / 2; hole.position.set(x, 0.012, z); scene.add(hole);
+    const rim = new T.Mesh(new T.PlaneGeometry(S + 0.5, S + 0.5), hzStripeMat); rim.rotation.x = -Math.PI / 2; rim.position.set(x, 0.008, z); scene.add(rim);
+    const leaf = (s) => { const p = new T.Group(), m = new T.Mesh(new T.BoxGeometry(S / 2, 0.08, S), trapLeaf); m.position.x = -s * S / 4; p.add(m); p.position.set(x + s * S / 2, 0.04, z); scene.add(p); return p; }; // hinged at its outer edge
+    r.traps.push({ x, z, l: leaf(-1), rt: leaf(1), openT: 0, a: 0 }); }
 }
 function updateRooms(dt) {
   if (!active) {
@@ -238,6 +259,7 @@ function updateRooms(dt) {
       }
     }
   }
+  for (const r of rooms) for (const t of r.traps || []) { t.openT -= dt; const k = t.openT > 0 ? 1 : 0; t.a += (k * 1.45 - t.a) * Math.min(1, dt * 7); t.l.rotation.z = t.a; t.rt.rotation.z = -t.a; }
   for (const r of rooms) for (const h of r.hatches) { h.openT -= dt; if (h.lamp.visible) h.lamp.material.color.setHex(Math.sin(gt * 12) > 0 ? 0xff2010 : 0x601008); h.panel.position.y += ((h.openT > 0 ? -1.7 : HATCH.h / 2) - h.panel.position.y) * Math.min(1, dt * 12); }
   for (const r of rooms) for (const d of r.doors) { const ty = d.open ? -CFG.wallH : CFG.wallH / 2; d.mesh.position.y += (ty - d.mesh.position.y) * Math.min(1, dt * 6); }
 }

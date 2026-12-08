@@ -3,16 +3,19 @@
 // ---------- update ----------
 const hitDir = { t: 0, b: 0, l: 0, r: 0 };
 function hurt(d, from) {
+  const hp0 = player.hp;
   if (OPT.godMode) return; // cheat: nothing hurts you
   if (player.dead || iframeT > 0 || (PU.shield > 0 || PU.rampage > 0)) return; // a dash dodges through hits
   if (from) { const dx = from.x - player.pos.x, dz = from.z - player.pos.z, L = Math.hypot(dx, dz) || 1, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const fw = (-dx * sy - dz * cy) / L, rt = (dx * cy - dz * sy) / L, k = Math.min(1, 0.45 + d / 20); // facing component and side component of the attack
     hitDir.t = Math.max(hitDir.t, fw * k); hitDir.b = Math.max(hitDir.b, -fw * k); hitDir.r = Math.max(hitDir.r, rt * k); hitDir.l = Math.max(hitDir.l, -rt * k); } d *= DIFF[OPT.difficulty].dmg; player.hp -= d; styleHurt(d); if (d >= 8) aberrate(d / 25); if (!from) dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15); if (d >= 15) sfx.boo(); // the crowd turns on you when you take a beating
-  if (player.hp <= 0) { player.hp = 0; player.dead = true; sfx.boo(1.3); bloodPour(); setTimeout(() => endGame(false), 2400); }
+  if (player.hp <= 0) { player.hp = 0; player.dead = true; sfx.boo(1.3); bloodPour(); sayOne('over', true); setTimeout(() => endGame(false), 2400); }
+  else if (player.hp < CFG.vo.lowHp && hp0 >= CFG.vo.lowHp) sayOne('low', true); // health just dropped into the red
+  else if (d >= CFG.vo.bigHit && gt - (hurt.bigT || -99) > CFG.vo.bigGap) { hurt.bigT = gt; sayOne('bighit'); } // a big hit lands
 }
 function updatePlayer(dt) {
   const w = CFG.player, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.y - tch.y, s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.x + tch.x; // keys, stick and touch stick add up
-  _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * comboSpeed() * (frenzy() ? CFG.aggro.frenzySpeed : 1) * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
+  _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * WHEEL.speed * comboSpeed() * (frenzy() ? CFG.aggro.frenzySpeed : 1) * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
   if (player.dead) _v.set(0, 0, 0);
   const airborne = player.pos.y - floorAt(player.pos.x, player.pos.z) > 0.05;
   player.vel.lerp(_v, Math.min(1, w.accel * dt / w.speed * (airborne ? w.airControl : 1))); if (dashT > 0) player.vel.copy(dashV); // less steering in the air; dash or jump-pad push overrides
@@ -72,7 +75,7 @@ function updateEnemies(dt) {
     if (e.wait > 0) { e.wait -= dt; r.rotation.y = Math.atan2(dx, dz); continue; } // stepping out of a hatch
     if (e.stunT > gt) { e.cd = Math.max(e.cd, 0.3); setFrame(e, 2); r.position.x += (Math.random() - 0.5) * 0.03; r.position.z += (Math.random() - 0.5) * 0.03; tintEnemy(e, dt); continue; } // tesla-stunned: frozen and twitching
     if (e.stagger > gt) { e.cd = Math.max(e.cd, 0.4); setFrame(e, 2); tintEnemy(e, dt); continue; } // staggered: rooted to the spot, flashing, open to a glory kill
-    const legs = (e.parts.legL.attached ? 1 : 0) + (e.parts.legR.attached ? 1 : 0), spd = e.speed * DIFF[OPT.difficulty].speed * (legs === 2 ? 1 : 0.35); // difficulty applies live
+    const legs = (e.parts.legL.attached ? 1 : 0) + (e.parts.legR.attached ? 1 : 0), spd = e.speed * WHEEL.fast * DIFF[OPT.difficulty].speed * (legs === 2 ? 1 : 0.35); // difficulty applies live
     if (def.turn) { const a = Math.atan2(dx, dz), d = Math.atan2(Math.sin(a - r.rotation.y), Math.cos(a - r.rotation.y)); r.rotation.y += Math.max(-def.turn * dt, Math.min(def.turn * dt, d)); } // slow turners can be flanked
     else r.rotation.y = Math.atan2(dx, dz);
     let mv = 1;
@@ -114,7 +117,7 @@ function updateEnemies(dt) {
     if (legs < 2) r.position.y = e.fy; // crawl: no bob
     tintEnemy(e, dt);
     // attacks
-    e.cd -= dt;
+    e.cd -= dt * WHEEL.fast; // Fast Enemies: they attack sooner too
     if (e.burst > 0 && gt >= e.burstT && !player.dead) { e.burst--; e.burstT = gt + def.burstGap; tracerShot(e, r, nx, nz, pp, def); }
     if (!player.dead && e.cd <= 0) {
       if (e.windT) { if (gt >= e.windT) { e.windT = 0; e.cd = 0.9; if (dist < reach + 0.5) { hurt(def.melee, r.position); sfx.punch(); } } } // swing lands, or whiffs if you backed off

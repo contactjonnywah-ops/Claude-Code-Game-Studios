@@ -27,10 +27,26 @@ assets/vo.js:
   source: AI-generated with ElevenLabs text-to-speech (model eleven_v3, library voice "David - Sports Arena Announcer", id DduhIyyKkOosbP8VefhP), lines written for this project and by the user; one take per line, two swear words bleeped with a 1 kHz tone at word timestamps from ElevenLabs speech-to-text; trimmed, loudness-normalised mono 40 kbps MP3
   contents: 85 announcer lines (three exploding-chicken calls, streak calls Homicide / heating up / killing spree / serial killer, renamed prize calls, rotating crowd love/hate calls, two audience-vote calls, five spectacle calls (sudden death, lights out, champion, crowd love/hate), set intros, waves, kill streaks, prizes, boss, bonus round, gun pickups, Rampage / flamethrower / microwave / minigun calls, round-over, gib-group and random kill callouts) as data URIs
   license: generated for this project under the user's ElevenLabs account terms
+assets/vo2.js:
+  source: the user's own announcer clips (Announcer_Sounds.zip, the same David voice), loudness-normalised to -16 LUFS and re-encoded mono 48 kbps MP3
+  contents: 16 lines added to window.AI_VO - two big-hit calls, an explosion call, a headshot call, three low-health, three sponsor breaks, three between-sets, two game-over and a kill-streak call
+  license: supplied by the user
 assets/props.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project; sliced from three sheets, background keyed, downscaled and palette-reduced
   contents: six prize crates, four projectile sprites, five hazard surface textures, four power-gun pickup sprites, four bonus-round prizes (cash, money bag, gold bar, diamond), four gun pickups (shotgun, molotov, nailer, rocket launcher) and the Rampage chainsaw as PNG data URIs
   license: generated for this project under the user's ElevenLabs account terms
+assets/models.js:
+  source: the user's own Meshy AI models (Industrial Launch Platform, Industrial Iron Display Cube, Industrial Lighting Truss, Battleworn Barricade, and eight more listed below); geometry kept as base64 typed arrays (the barricade simplified 84k to 16k triangles and the truss 20k to 10k by vertex clustering that keeps UV seams), base-colour textures as JPEG (512-1024px); normal and metal/roughness maps dropped
+  contents: window.AI_MODELS - stage (centre stage), jumbo (jumbotron, live feed laid on its screens), truss (overhead lighting truss, tiled), pillar (the barricade model, used for every pillar); plus speaker (Rustbeat Tower), barrier (Bullet Riddled Barricade), grate (Infernal Grate, flame vents), crate (Bullet Riddled Crate, simplified 371k to 9k), mortar (Rustfang Mortar, pyro corners), saw (Blood Saw Trap; sawunit is its saw part), crusher (Crimson Crusher; crushhead / crushbase are its press and base plate), pylon (Arc Reactor Tower, Live Wire corners); swhub / swarm (Barricade Base Hub and Barricade Rotating Arm, The Sweeper); drone (Rustwing Recon Minidrone, the camera drone); all simplified to about 7-15k triangles, 512px textures
+  license: supplied by the user
+assets/wheel3d.js:
+  source: the user's own Wheel of Fate 3D model (Meshy AI, 20k-triangle GLB); positions, normals, UVs and indices kept as base64 typed arrays, base-colour texture downscaled 2048 to 1024px JPEG; normal and metal/roughness maps dropped
+  contents: window.AI_WHEEL3D - the wheel prop; src/wheel.js lays a spinning disc with shuffled segments over its wheel face
+  license: supplied by the user
+assets/wheelaudio.js:
+  source: the user's own Wheel of Fate audio (wheel_of_fate_audio.zip), re-encoded mono MP3 (voice 48 kbps, effects 64 kbps)
+  contents: announcer calls for the 10 wheel outcomes (added to window.AI_VO) and the wheel intro, landing, spinning and stop sounds (added to window.AI_SFX)
+  license: supplied by the user
 assets/frames.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5, each enemy's own earlier generation as the reference image), prompts written for this project; cut from pose and walk-cycle sheets, scaled to match assets/enemies.js, centred on the head's centre of mass, trapped white background removed, palette-reduced
   contents: (crawler: 68 frames from the user's own sprite sheets (idle 6, walk 8, run 8, hurt 6, attack 8; fall, electrocute, ash, gib deaths 8 each); gunner: 74 frames from the user's own sprite sheets (idle 6, walk 8, run 8, hurt 6, shoot 8; fall 8, electrocute 12, ash 10, gib 8 deaths); bloater: 70 frames from the user's own sprite sheets (idle 6, walk 8, run 8, hurt 6, attack 8; belly-burst 10, electrocute 8, ash 8, gib 8 deaths), scaled to fit 88x156; grunt: the convict - 68 frames cut from the user's own Kill_Show_Enemy_Sprites.zip sheets (idle 6, walk 8, run 8, hurt 6, punch 8, and fall, electrocute, fire-ash and gib deaths 8 each), scaled to the base figure, run lengths in window.AI_SEQ_N) per enemy an attack frame, a pain frame, a 6-frame front-facing walk cycle and (all but the boss) a 4-frame death: recoil, knees, collapse, heap (seedream-5.5 from each enemy's art as reference, white keyed, upright poses at the live figure's scale) (the riot officer's attack and pain are drawn without the shield the game models)
