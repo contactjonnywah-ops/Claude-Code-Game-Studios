@@ -9,7 +9,7 @@ time, names defined in files above it. Calls inside functions can reach any file
 |---|---|---|---|
 | 1 | `config.js` | **every tuning number**, difficulty, saved options | `CFG`, `DIFF`, `OPT` |
 | 1b | `models.js` | set-piece 3D models from assets/models.js: `model(key)` builds and shares one, `placeModel` fits one to a box | `model`, `placeModel` |
-| 2 | `scene.js` | renderer, camera, studio walls, signs, TV screens, enemy hatches and their warning lamps, the 9 arena layouts (big sets: loops, lanes, walkways, cover crates) and the run path | `LAYOUTS`, `plat`, `stairs`, `addWall`, `RUN`, `roomAt`, `floorAt` |
+| 2 | `scene.js` | renderer, camera, studio walls, signs, TV screens, enemy hatches and their warning lamps, builds the 9 sets from `assets/levels.js` (a saved editor draft wins; `?set=NAME` starts on that set) and the run path | `LAYOUTS`, `plat`, `stairs`, `addWall`, `RUN`, `roomAt`, `floorAt` |
 | 3 | `gore.js` | particle pools (gibs, blood, flames), floor splats and pools, flying meat | `emit`, `splat`, `blood`, `sparks`, `flingMeat` |
 | 4 | `enemy-art.js` | enemy drawings, AI art slicing, voxel templates, per-part sprites, poses, wounds | `ART`, `enemyArt`, `template`, `spriteParts`, `attachSprite`, `ownSprite`, `wound`, `setFrame` |
 | 5 | `enemies.js` | spawning, limb loss, kills and death types (fall, gib, zap, burn, ash), damage | `spawnEnemy`, `detach`, `killEnemy`, `updateDying`, `damageBody` |
@@ -36,7 +36,7 @@ time, names defined in files above it. Calls inside functions can reach any file
 |---|---|
 | speeds, health, damage, spawn rates, timers | `config.js` (`CFG`) |
 | health drain, kill heals, frenzy, glory kills | `config.js` (`CFG.aggro`), `combat.js` (`updateAggro`, `tryGlory`) |
-| an arena's layout | `scene.js` (`LAYOUTS`; `inner` sizes its traps, `tex` picks its wall art) |
+| an arena's layout | `assets/levels.js`, or the set editor (`editor.html` + `src/editor.js`, from the title screen: pieces, traps, props, hatches, set size/look/trap choice, new sets, reach and spawn-path overlays, a 3D preview); `inner` sizes its traps, `tex` picks its wall art. Check with `node tools/levels-check.cjs`, draw with `node tools/levels-map.cjs` (PNGs in `tools/maps/`) |
 | which enemies appear in which set | `sets.js` (`WAVE_MIX`, `pickEnemy`) |
 | a weapon's stats | `config.js` (`CFG.weapons`) |
 | a weapon's on-screen animation | `viewmodel.js` (`VMCFG`, `drawAnimatedGun`) |

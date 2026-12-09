@@ -15,7 +15,7 @@ function addScore(base, label) {
 const hud = { hp: $('hHp'), w: $('hWep'), a: $('hAmmo'), s: $('hScore'), r: $('hRoom') }, last = {};
 function setTxt(k, v) { if (last[k] !== v) { last[k] = v; hud[k].textContent = v; } }
 let voSrc = null, voQueue = null; // the announcer line playing, and the one waiting behind it
-function updateHud(dt) {
+function updateHud(dt = 0) { // also called with no time step (a weapon swap): timers then just hold
   if (state === 'play' && !voSrc && gt > (updateHud.spon || (updateHud.spon = gt + CFG.vo.sponsor[0]))) { updateHud.spon = gt + CFG.vo.sponsor[0] + Math.random() * (CFG.vo.sponsor[1] - CFG.vo.sponsor[0]); sayOne('sponsor'); } // a sponsor break now and then, when he is not already talking
   { const A = CFG.weapons[player.w].alt, el = $('altcd'), k = A && player.altCd ? Math.min(1, (gt - (player.altT || -99)) / player.altCd) : 1; // alt-fire charge under the crosshair; fades out once ready
     el.style.opacity = !A || state !== 'play' ? 0 : k < 1 ? 1 : Math.max(0, 1 - (gt - player.altT - player.altCd) * 2) || 0; el.firstChild.style.width = k * 100 + '%'; el.classList.toggle('ready', k >= 1); }

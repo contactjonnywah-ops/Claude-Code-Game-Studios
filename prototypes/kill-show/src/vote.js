@@ -8,7 +8,7 @@ const MODS = {
   gore: { name: 'EXTRA GORE', col: '#ff2030' },
   lowgrav: { name: 'LOW GRAVITY', col: '#60c0ff' },
 };
-const LINEUPS = { grunt: 'GRUNT HORDE', gunner: 'GUNNER SQUAD', crawler: 'CRAWLER SWARM', bloater: 'BLOATER PARTY', riot: 'RIOT LINE' };
+const LINEUPS = { grunt: 'GRUNT HORDE', gunner: 'GUNNER SQUAD', crawler: 'CRAWLER SWARM', bloater: 'BLOATER PARTY', riot: 'RIOT LINE', bomber: 'SUICIDE SQUAD' };
 let MOD = null; // the bonus feature running in the current set
 const VOTE_START = "It's time to vote! Audience, you decide what happens next!", VOTE_END = 'The audience has spoken!';
 const gridNbrs = (id) => { const g = CFG.grid, x = id % g, z = (id / g) | 0; return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => [x + dx, z + dz]).filter(([a, b]) => a >= 0 && b >= 0 && a < g && b < g).map(([a, b]) => b * g + a); };
@@ -52,7 +52,7 @@ function startVote(r) {
 function applyVote(r, polls) {
   const [A, E, T2, B] = polls.map((P) => P.opts[P.win] && P.opts[P.win].key);
   if (A !== undefined) { const done = RUN.slice(0, clearedN), todo = rooms.map((q) => q.id).filter((id) => !done.includes(id)), path = pathFrom(A, todo); if (path) RUN.splice(clearedN, RUN.length, ...path); } // re-plan the rest of the run
-  const nr = rooms[RUN[clearedN]]; nr.voteMix = E; nr.mod = B; if (T2 && nr.hzKind !== T2) swapHazard(nr, T2);
+  const nr = rooms[RUN[clearedN]]; nr.voteMix = E; nr.mod = B; if (T2 && nr.hzKind !== T2 && !nr.lay.trap && !(nr.lay.ban || []).includes(T2)) swapHazard(nr, T2); // a set's own trap choice outranks the vote
   openNext(r); sfx.door(); state = 'play'; if (document.pointerLockElement !== cv) go();
   setTimeout(() => { if (state === 'play' && !active) spawnWheel(r); }, 1200); // the Wheel of Fate drops into the set you are standing in
   setTimeout(() => { if (state === 'play' && !active) sayOne('between'); }, 9000); // a word while you head for the next door

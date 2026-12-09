@@ -13,7 +13,7 @@ const CFG = {
   // aggression loop: kills buy health back; a long combo sends you into FRENZY; a badly hurt enemy staggers and can be finished with a glory kill
   aggro: { heal: { body: 4, head: 8, boom: 10, burn: 6, zap: 6, ash: 6 }, frenzyAt: 5, frenzyDmg: 1.35, frenzySpeed: 1.18,
     staggerAt: 0.18, staggerChance: 0.4, staggerT: 2.6, gloryRange: 3.2, gloryHeal: 25, gloryAmmo: 1, slow: 0.25, slowMs: 380 },
-  spectacle: { throwEvery: 11, flight: 1.1, giftAt: 60, bottleAt: 40, bottles: 3, bottleR: 1.4, bottleDmg: 9, champScale: 1.9, champHp: 12, champHit: 4, champBoom: 45, champGoreAt: 0.2, twistChance: 0.5, suddenT: 25, suddenKill: 1.5, suddenExtra: 6 }, // crowd throws, champions, mid-set twists
+  spectacle: { throwEvery: 11, flight: 1.1, giftAt: 60, bottleAt: 40, bottles: 3, bottleR: 1.4, bottleDmg: 9, champScale: 1.9, champHp: 25, champHit: 4, champBoom: 45, champGoreAt: 0.2, twistChance: 0.5, suddenT: 25, suddenKill: 1.5, suddenExtra: 6 }, // crowd throws, champions, mid-set twists
   vote: { rise: 1.6, stagger: 0.55, hold: 1.4, lowGrav: 7, popK: 0.6 }, // audience vote: bar rise seconds, stagger between polls, hold on the result; low gravity; exploding-enemy blast size
   move: { slideSpeed: 14, slideTime: 0.7, slideCd: 0.9, slideEye: 0.75, slideDrop: 0, slideFlat: 0, dashSpeed: 24, dashTime: 0.16, dashCd: 1.1, dashIframes: 0.28, comboSpeed: 0.025, padsPerSet: 4, padPush: 7, legsH: 0.5, legsSink: 0.12, gunDip: 0.6, legsFrom: 1.05, legsFull: 1.35 }, // dash, combo speed bonus per step, jump pads; the legs you see looking down: height as a share of the view, and how much of them sinks below the HUD; how far the gun drops (share of screen height) when you look down; the pitch (radians below level) where the legs start to show and where they are fully in view
   juice: { markMs: 110, killMarkMs: 260, stopKill: 22, killCamMs: 1100, stopHead: 70, stopGib: 70, stopMulti: 90, droneDist: 7, droneOrbit: 0.25, droneRange: 22, droneFov: 0.42 }, // hit marker flash ms on a hit / a kill; hit-stop ms (any kill, head, gib, multi), kill-cam, camera drone (fov: half-angle, radians)
@@ -21,7 +21,7 @@ const CFG = {
   light: { spots: 4, spot: 4, spotRange: 16, muzzle: 4.5, muzzleT: 0.06, kill: 3.5, gib: 7, killT: 0.35, ambient: 0.45, hemi: 0.35, room: 2.0, roomTint: 0.38, fogNear: 30, fogFar: 150, exposure: 1.25 }, // fill light, set light strength and how much of the set colour it carries, fog range, tone-map exposure
   theme: { wall: 0.3, floor: 0.22 }, // how strongly each set's colour tints its walls and floor
   vm: { miniR: 16, miniH: 46 }, // viewmodel: half-width and height (px) of the minigun barrel cluster that shows the spin
-  shock: { cycle: 4.2, warn: 1.6, live: 1.4, share: 0.3, dmg: 6 }, // Live Wire floor: s per cycle, warning flash, live time; share of tiles picked each cycle; damage per 0.2 s
+  shock: { cycle: 3.6, warn: 1, live: 2, share: 0.45, dmg: 9 }, // Live Wire floor: s per cycle, warning flash, live time; share of tiles picked each cycle; damage per 0.2 s
   deaths: { seq: { die: 0.09, zap: 0.1, ash: 0.12, gib: 0.16 }, swell: 0.18, gibRange: 3, frames: [0.14, 0.34, 0.56], fall: 0.95, crawlFall: 0.45, corpse: 12, sink: 1.2, zapShake: 0.9, zapHold: 0.45, ashChar: 0.9, ashCrumble: 0.7 }, // seconds: electrocution convulse / charred pause, burn-to-charcoal / crumble
   power: { dropMin: 6, dropRand: 12 }, // power-gun drop: seconds into the first wave
   spawnSafe: { dist: 10, behind: 0.64 }, // no hatch within dist m, or inside the ~100° cone behind you (cos of half-angle)
@@ -57,6 +57,8 @@ const CFG = {
   ],
   dome: { lift: 0, over: 1.5, h: 10, ribs: 12, ribR: 0.35, rings: [0.35, 0.68], tint: 0x8a8890, lit: 0x18161c, lamp: 0.55, red: 0.3, blink: 1.6 }, // the domed roof over each set: rises from the top of the stands (lift m), reaches over m past them, h m high; girder ribs and rings (rings at fractions of the rise); lamps where they cross (size m, share that blink red, s per blink)
   models: { selfLit: 0x3a3a3a, stageD: 12.8, stageH: 0.3, trussK: 2.8, jumboScreen: [0, -0.3, 1.32, 0.92, 0.8] }, // 3D set pieces: emissive self-light; stage diameter/height m; truss model-to-metre scale; jumbotron screen centre x,y, w,h and face z in model units
+  traps: { saw: { speed: 1.6, r: 1.3, dmg: 18 }, flame: { cycle: 3, warn: 0.5, fire: 1.2, r: 1.6, dmg: 10 }, crusher: { cycle: 3.4, pad: 0.35, dmg: 80 }, sweeper: { spin: 1.1, cd: 0.5, dmg: 28, push: 2.5 } }, // set hazards: saw lane speed, hit radius m, damage per 0.25 s; flame vent cycle/warning/fire s, reach m, damage per 0.2 s; press s per slam, crush zone overhang m, damage; sweeper rad/s, hit cooldown s, damage, knockback m
+  press: { post: 0.45, beam: 0.5, above: 1.6, rod: 0.28, sleeve: 1.2 }, // the crusher frame: corner post and beam thickness m, frame height above the raised head, piston rod radius, cylinder sleeve length
   trapdoor: { size: 2.2, chance: 0.4, open: 2.4, max: 4, spots: [[0.42, 0.62], [-0.42, -0.62], [-0.62, 0.42], [0.62, -0.42], [0.25, -0.75], [-0.25, 0.75], [0.75, 0.25], [-0.75, -0.25]] }, // floor trapdoors: m square; share of spawns that rise through one; s it stays open; per set; spots as fractions of the inner half-size
   wheel: { size: 5.5, drop: 14, reach: 3.5, paint: ['speed', 'health', 'health', 'pistol', 'fast', 'low', 'swarm', 'nohealth', 'nohealth', 'chicken', 'damage', 'prizes'], descend: 4.6, bulbZ: 0.02, bulbSize: 0.07, confettiPop: 90, spin: [9, 14], friction: 0.9, // the Wheel of Fate: size m, drop height, E reach m; paint: the model's painted segments, clockwise from the pointer; spin rad/s; friction; s it stays after
     health: 50, healthCap: 1.5, fastK: 2, swarmDelay: 3, swarm: 8, lowHp: 25, chickenSize: 1.3, chickenHp: 0.6, chickenSpeed: 1.25, chickenBlast: 0.5, cashN: 3, cashLife: 9, confetti: 60, prizeDrop: 0.4,
@@ -68,6 +70,7 @@ const CFG = {
     gunner: { scale: 1.05, fireFrame: 4, speed: [2.4, 3.2], melee: 8, hp: 36, holdArms: true, fire: 2.1, burst: 3, burstGap: 0.1, spread: 0.035, shotSpeed: 30, shotDmg: 5, score: 150 },
     crawler: { scale: 1.35, speed: [3.3, 3.9], melee: 6, hp: 12, reach: 1.2, strafe: 1.2, score: 80, cadence: 3.6 }, // cadence: steps/s, scuttles faster than walkers
     bloater: { scale: 2.4, speed: [1.6, 2], melee: 15, hp: 90, score: 250 }, // a lumbering hulk, half again the grunts' size
+    bomber: { scale: 1.05, speed: [6.4, 7.4], melee: 0, hp: 14, score: 140, bomb: { r: 2.2, fuse: 0.45, blast: 1.3 } }, // suicide bomber: sprints in, lights its fuse within r m and blows (blast vs a rocket's); shot first, it blows where it falls
     riot:   { scale: 1.08, speed: [2.4, 2.8], melee: 14, hp: 40, shield: 40, turn: 1.4, holdArms: true, score: 300 }, // shield: hits it takes
     boss:   { scale: 2.6, speed: [2.6, 2.6], melee: 30, hp: 380, fire: 1.4, shotSpeed: 16, shotDmg: 15, score: 5000 },
   },

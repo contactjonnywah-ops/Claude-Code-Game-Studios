@@ -71,6 +71,9 @@ function updateEnemies(dt) {
   const pp = player.pos;
   for (const e of enemies) {
     const r = e.root, def = e.def, dx = pp.x - r.position.x, dz = pp.z - r.position.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
+    if (def.bomb && !player.dead && !(e.rise > 0)) { const B = def.bomb; // suicide bomber: close enough, the fuse lights; it beeps and flashes, then blows
+      if (!e.fuseT && dist < B.r) { e.fuseT = gt + B.fuse; e.speed *= 0.4; sfx.beep(); }
+      if (e.fuseT) { if (Math.sin(gt * 40) > 0) e.hitT = 0.05; if (gt >= e.fuseT) { killEnemy(e, _v.set(nx, 0, nz).clone(), 6, 'boom'); continue; } } }
     if (e.rise > 0) { e.rise -= dt; r.position.y = -5 * Math.max(0, e.rise / 1.6) ** 2; r.rotation.y = Math.atan2(dx, dz); continue; } // boss stage lift
     if (e.wait > 0) { e.wait -= dt; r.rotation.y = Math.atan2(dx, dz); continue; } // stepping out of a hatch
     if (e.stunT > gt) { e.cd = Math.max(e.cd, 0.3); setFrame(e, 2); r.position.x += (Math.random() - 0.5) * 0.03; r.position.z += (Math.random() - 0.5) * 0.03; tintEnemy(e, dt); continue; } // tesla-stunned: frozen and twitching

@@ -347,9 +347,9 @@ function explode(p, k = 1) { // k scales the blast (exploding enemies use a smal
 
 // ---------- pickups ----------
 const PICK = { health: 0x30ff40, shells: 0xffb000, molotovs: 0xff8a00, nails: 0xc0c8d0, rockets: 0xff3020 };
-function dropPickup(x, z) {
-  if (Math.random() < CFG.drops.weapon) { const un = [2, 3, 4, 5].filter((i) => !owned.has(i)); if (un.length) return dropGun(x, z, un[Math.random() * un.length | 0]); }
-  const types = Object.keys(PICK).filter((t) => (t === 'health' && !WHEEL.noHealth) || CFG.weapons.some((w, i) => w.pick === t && owned.has(i))), type = types[Math.random() * types.length | 0]; if (!type) return;
+function dropPickup(x, z, force) { // force: 'health' or 'ammo' for a set's own pickup spots
+  if (!force && Math.random() < CFG.drops.weapon) { const un = [2, 3, 4, 5].filter((i) => !owned.has(i)); if (un.length) return dropGun(x, z, un[Math.random() * un.length | 0]); }
+  const types = Object.keys(PICK).filter((t) => (t === 'health' && !WHEEL.noHealth) || CFG.weapons.some((w, i) => w.pick === t && owned.has(i))), ammo = types.filter((t) => t !== 'health'), type = force === 'health' ? 'health' : force === 'ammo' ? ammo[Math.random() * ammo.length | 0] || 'health' : types[Math.random() * types.length | 0]; if (!type) return;
   const tx = PROPT.prize[type === 'health' ? 'health' : 'ammo'], m = tx ? propSprite(tx, 0.8) : new T.Mesh(new T.BoxGeometry(0.5, 0.5, 0.5), new T.MeshBasicMaterial({ color: PICK[type] })); m.position.set(x, 0.5, z); m.userData.fy = floorAt(x, z); scene.add(m);
   pickups.push({ m, type });
 }
@@ -359,13 +359,16 @@ function dropGun(x, z, wi, y) {
   const w = CFG.weapons[wi], tx = PROPT.wp[GUN_ART[wi]], m = tx ? propSprite(tx, 1.3) : new T.Mesh(new T.BoxGeometry(0.9, 0.3, 0.3), new T.MeshBasicMaterial({ color: 0xffd040 }));
   m.position.set(x, 0.5, z); m.userData.fy = y ?? floorAt(x, z); scene.add(m); pickups.push({ m, type: 'gun', wi });
 }
-function zoneGuns() { RUN.forEach((id, k) => { if (k < 1) return; const r = rooms[id], wi = CFG.zoneGuns[k - 1] ?? [2, 3, 4, 5][Math.random() * 4 | 0];
+function zoneGuns() { RUN.forEach((id, k) => { const r = rooms[id], own = placed(r, 'pickup').find((p) => p[2] === 'gun'); if (k < 1 && !own) return; const wi = CFG.zoneGuns[k - 1] ?? [2, 3, 4, 5][Math.random() * 4 | 0];
+  if (own) return dropGun(own[0], own[1], wi); // a set's own gun spot (editor)
   const ledges = r.plats.filter((q) => q.h >= 1 && (q.x1 - q.x0) * (q.z1 - q.z0) > 4), q = ledges[Math.random() * ledges.length | 0];
   if (q) dropGun((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, wi, q.h);
   else { const a = Math.random() * 6.283, d = Math.min(r.hx, r.hz) * 0.6; dropGun(r.cx + Math.cos(a) * d, r.cz + Math.sin(a) * d, wi); } }); }
+// a set's own health / ammo spots (editor), stocked each time the set starts
+function placePickups(r) { for (const [x, z, t] of placed(r, 'pickup')) if (t !== 'gun') dropPickup(x, z, t === 'ammo' ? 'ammo' : 'health'); }
 function takePickup(p) {
   const D = CFG.drops;
-  if (p.type === 'gun') { const w = CFG.weapons[p.wi], had = owned.has(p.wi); owned.add(p.wi); player.ammo[p.wi] += had ? w.pickN : w.give;
+  if (p.type === 'gun') { const w = CFG.weapons[p.wi], had = owned.has(p.wi); owned.add(p.wi); cheatGuns.delete(p.wi); // picked up for real: it stays when the cheat goes off player.ammo[p.wi] += had ? w.pickN : w.give;
     pop(had ? '+' + w.pick.toUpperCase() : 'YOU GOT THE ' + w.name + '!', '#ffd040'); sfx.gunpick(); if (!had) { announce(w.name + '!'); setWeapon(p.wi); sfx.roar2(); say(GUN_VO[p.wi], true); } }
   if (p.type === 'health') { player.hp = Math.min(CFG.player.hp, player.hp + D.health); pop('+HEALTH', '#30ff40'); healEl.style.opacity = 0.9; } // a green flash
   const wi = CFG.weapons.findIndex((w) => w.pick === p.type);

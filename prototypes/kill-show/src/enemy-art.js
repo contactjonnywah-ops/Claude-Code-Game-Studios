@@ -243,6 +243,7 @@ const ART = {
     stroke(g, [[-0.15, 1.7], [0.15, 1.7]], plate, 2);
   },
 };
+ART.bomber = ART.grunt; // the suicide bomber wears the old painted grunt art for now (no AI sprites for it)
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 function finish(cv) { // hard alpha, ordered dither + posterise (Doom palette feel), darkened rim, grain
   const g = cv.getContext('2d'), im = g.getImageData(0, 0, SW, SH), d = im.data, a = new Uint8Array(SW * SH);

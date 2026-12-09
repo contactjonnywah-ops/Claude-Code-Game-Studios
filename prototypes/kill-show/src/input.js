@@ -64,8 +64,10 @@ function go() { initAudio(); ov.style.display = 'none'; if (state === 'menu') { 
 // ---------- menus & options ----------
 const TITLE_HTML = ov.innerHTML;
 function showTitle() { ov.innerHTML = TITLE_HTML; bindMenu(); renderTitleScores(); }
-function showPause() { ov.innerHTML = '<h1>PAUSED</h1><p>We\'ll be right back after these messages.</p><div><button id="go">RESUME</button><button id="optb" class="sec">OPTIONS</button></div>'; bindMenu(); }
-function bindMenu() { $('go').onclick = go; $('optb').onclick = showOptions; $('go').focus(); }
+function showPause() { ov.innerHTML = '<h1>PAUSED</h1><p>We\'ll be right back after these messages.</p><div><button id="go">RESUME</button><button id="optb" class="sec">OPTIONS</button><button id="mm" class="sec">MAIN MENU</button></div>'; bindMenu();
+  if (typeof TEST !== 'undefined' && TEST) { const b = document.createElement('button'); b.className = 'sec'; b.textContent = 'BACK TO EDITOR'; b.onclick = () => { location.href = 'editor.html?set=' + encodeURIComponent(TEST.name); }; $('mm').after(b); } // a test run from the set editor goes straight back
+  $('mm').onclick = () => { if ($('mm').dataset.sure) location.href = location.pathname; else { $('mm').dataset.sure = 1; $('mm').textContent = 'QUIT THIS RUN?'; } }; } // a second click confirms; reloading starts clean on the title
+function bindMenu() { $('go').onclick = go; $('optb').onclick = showOptions; if ($('edb')) $('edb').onclick = () => { location.href = 'editor.html'; }; $('go').focus(); }
 const sel = (name, label, opts) => `<label for="o-${name}">${label}</label><select id="o-${name}" name="${name}">${opts.map(([v, t]) => `<option value="${v}"${OPT[name] === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
 const rng = (k, label, min, max, step, u) => `<label for="o-${k}">${label}</label><span class="rng"><input id="o-${k}" type="range" name="${k}" min="${min}" max="${max}" step="${step}" value="${OPT[k]}" data-u="${u}" aria-valuetext="${OPT[k]}${u}"><output>${OPT[k]}${u}</output></span>`;
 function showOptions() {
@@ -95,7 +97,9 @@ function applyOpts() {
   try { localStorage.setItem('killshow-options', JSON.stringify(OPT)); } catch (e) {}
   resize(); setVolumes(); applyCheats();
 }
-function applyCheats() { // all weapons: every gun (not the Rampage chainsaw) in hand with a full load; unlimited ammo keeps it there
-  if (!OPT.allGuns) return; CFG.weapons.forEach((w, i) => { if (i === 0 || w.ammo === Infinity) return; owned.add(i); player.ammo[i] = Math.max(player.ammo[i], w.give || w.pickN || 20); }); updateHud();
+const cheatGuns = new Set(); // guns the cheat handed out that you had not found yourself
+function applyCheats() { // all weapons: every gun (not the Rampage chainsaw) in hand with a full load; unlimited ammo keeps it there. Off again: those guns go back
+  if (!OPT.allGuns) { if (!cheatGuns.size) return; for (const i of cheatGuns) { owned.delete(i); player.ammo[i] = 0; } cheatGuns.clear(); if (player.ammo[player.w] <= 0) setWeapon(1); updateHud(); return; }
+  CFG.weapons.forEach((w, i) => { if (i === 0 || w.ammo === Infinity) return; if (!(player.ammo[i] > 0)) cheatGuns.add(i); owned.add(i); player.ammo[i] = Math.max(player.ammo[i], w.give || w.pickN || 20); }); updateHud();
 }
 bindMenu();

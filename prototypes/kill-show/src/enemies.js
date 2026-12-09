@@ -38,6 +38,7 @@ function killEnemy(e, dir, force, how) {
   const throes = (how === 'zap' || how === 'burn' || how === 'ash') && e.type !== 'boss';
   _v.copy(e.root.position); _v.y = e.root.position.y + 1.2 * e.scale; killFlash(e.root.position, how === 'boom');
   const sqd = e.type !== 'boss' && how !== 'boom' && e.list.find((p) => p.spr && p.spr.seq)?.spr.seq; // a full animation set draws its deaths itself; explosives still blow it apart
+  if (e.def.bomb && !e.blown) { e.blown = true; const p = e.root.position.clone().setY(1); queueMicrotask(() => explode(p, e.def.bomb.blast)); } // a bomber always goes off, fuse or bullet
   if (WHEEL.prizes) prizePop(e); // Wheel of Fate: every kill bursts with confetti, money and maybe a pickup
   if (e.chicken) chickenPop(e);
   else if (sqd) seqDeath(e, sqd, how, dir, force);

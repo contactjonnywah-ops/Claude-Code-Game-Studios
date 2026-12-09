@@ -29,7 +29,7 @@ function bulletHole(h) {
 }
 
 // --- enemy glows: each type has its own lit feature, so you can tell them apart across a big set ---
-const GLOW = { riot: [0x40a0ff, 'visor'], boss: [0xd040ff, 'eyes'] };
+const GLOW = { bomber: [0xff2010, 'belly'], riot: [0x40a0ff, 'visor'], boss: [0xd040ff, 'eyes'] };
 const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); })();
 function addGlow(e) {

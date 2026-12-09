@@ -50,10 +50,12 @@ for (const r of rooms) {
     led.position.set(r.cx + nx * (half + 0.45), W + 0.06, r.cz + nz * (half + 0.45)); scene.add(led);
   }
   // 1b. corner dressing: a pyro mortar where the pyro jets fire and a speaker stack beside it, each on a hidden box collider
-  const freeAt = (x, z, m) => !walls.some((b) => b.x0 < x + m && b.x1 > x - m && b.z0 < z + m && b.z1 > z - m) && !r.plats.some((b) => b.x0 < x + m && b.x1 > x - m && b.z0 < z + m && b.z1 > z - m) && floorIn(r, x, z) < 0.01;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const face = Math.atan2(-sx, -sz), solid = (x, z, w, h) => { addWall(x, z, w, w, h); wallMeshes[wallMeshes.length - 1].visible = false; };
-    const mx = r.cx + sx * (r.hx - 3), mz = r.cz + sz * (r.hz - 3); if (freeAt(mx, mz, 1.3) && placeModel('mortar', mx, 0, mz, 1.5, 1.8, null, face)) solid(mx, mz, 1.2, 1.6);
-    const px = r.cx + sx * (r.hx - 1.6), pz = r.cz + sz * (r.hz - 7); if (freeAt(px, pz, 1.3) && placeModel('speaker', px, 0, pz, 1.8, 3.2, null, face)) solid(px, pz, 1.5, 3.2); }
+  const solid = (x, z, w, h) => { addWall(x, z, w, w, h); wallMeshes[wallMeshes.length - 1].visible = false; }, OM = placed(r, 'mortar'), OS = placed(r, 'speaker'); // a set's own mortars / speakers replace the corner pairs
+  for (const [x, z, ry] of OM) if (placeModel('mortar', x, 0, z, 1.5, 1.8, null, ry ?? Math.atan2(r.cx - x, r.cz - z))) solid(x, z, 1.2, 1.6);
+  for (const [x, z, ry] of OS) if (placeModel('speaker', x, 0, z, 1.8, 3.2, null, ry ?? Math.atan2(r.cx - x, r.cz - z))) solid(x, z, 1.5, 3.2);
+  if (!OM.length && !OS.length) for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const face = Math.atan2(-sx, -sz);
+    const M = propSpot(r, r.cx + sx * (r.hx - 3), r.cz + sz * (r.hz - 3), 1.3); if (M && placeModel('mortar', M[0], 0, M[1], 1.5, 1.8, null, face)) solid(M[0], M[1], 1.2, 1.6);
+    const P = propSpot(r, r.cx + sx * (r.hx - 1.6), r.cz + sz * (r.hz - 7), 1.3); if (P && placeModel('speaker', P[0], 0, P[1], 1.8, 3.2, null, face)) solid(P[0], P[1], 1.5, 3.2); } // moved in off any ledge, ramp or platform
   // 1c. the domed roof: a half-ellipsoid from the top of the stands, with girder ribs and rings, lamps where they cross; it stops shots (wallMeshes)
   { const DM = CFG.dome, base = W + D.standRise + DM.lift, rx = r.hx + D.standDepth + DM.over, rz = r.hz + D.standDepth + DM.over, H = DM.h;
     const t = ceilTex.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(Math.round((rx + rz) / 4), Math.round(H / 3)); t.needsUpdate = true;
@@ -149,7 +151,7 @@ function confettiBurst() { // a drop from the rigging over the player
     confetti[i] = { x: player.pos.x + Math.cos(a) * d, y: D.trussY - Math.random() * 2, z: player.pos.z + Math.sin(a) * d, vy: -1 - Math.random(), ph: Math.random() * 6, spin: 2 + Math.random() * 6, t: 0, c: CONF_COLS[i % CONF_COLS.length] }; }
   sfx.applause(); }
 const pyros = [];
-function pyro(r, dur = D.pyroT) { for (const sx of [-1, 1]) for (const sz of [-1, 1]) pyros.push({ x: r.cx + sx * (r.hx - 3), z: r.cz + sz * (r.hz - 3), t: dur }); sfx.whoosh(); }
+function pyro(r, dur = D.pyroT) { const M = placed(r, 'mortar'); if (M.length) for (const [x, z] of M) pyros.push({ x, z, t: dur }); else for (const sx of [-1, 1]) for (const sz of [-1, 1]) pyros.push({ x: r.cx + sx * (r.hx - 3), z: r.cz + sz * (r.hz - 3), t: dur }); sfx.whoosh(); } // jets fire from the set's own mortars, else its corners
 function updateFx2(dt) {
   for (const l of domeLamps) if (l.red) l.material.opacity = 0.2 + 0.8 * Math.max(0, Math.sin(gt * 6.283 / CFG.dome.blink + l.ph)) ** 4; // the red ones blink
   let n = 0;
@@ -167,23 +169,26 @@ function updateFx2(dt) {
 // Four slabs per set sit on open floor in the diagonal quarters (clear of doors, walls, pillars and platforms). Risen, a slab is
 // cover and blocks movement (its box joins `walls`); sunk, it is gone. Each wave raises a new random mix; a cleared set sinks them all.
 const barMat = new T.MeshLambertMaterial({ map: (() => { const t = doorTex.clone(); t.needsUpdate = true; t.repeat.set(2, 0.6); return t; })() });
-for (const r of rooms) { r.barriers = [];
-  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (const at of D.barAt) { // the first spot in this quarter that is open floor
+function barrierAt(r, x, z, horiz, fixed) { const w = horiz ? D.barL : 0.8, d = horiz ? 0.8 : D.barL; // one pop-up slab, sunk until a wave raises it
+  const mesh = new T.Mesh(new T.BoxGeometry(w, D.barH, d), model('barrier') ? HIDDEN : barMat); mesh.position.set(x, -D.barH / 2 - 0.05, z); scene.add(mesh); modelIn('barrier', mesh, D.barL, D.barH, 0.9, horiz ? 0 : Math.PI / 2);
+  r.barriers.push({ mesh, box: { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }, up: false, k: 0, solid: false, fixed }); }
+for (const r of rooms) { r.barriers = []; const own = placed(r, 'popup'); // a set's own pop-up spots (editor): 'up' ones rise every wave, the rest join the shuffle
+  for (const [x, z, axis, mode] of own) barrierAt(r, x, z, axis !== 'z', mode === 'up');
+  if (!own.length) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (const at of D.barAt) { // the first spot in this quarter that is open floor
     const horiz = sx * sz > 0, w = horiz ? D.barL : 0.8, d = horiz ? 0.8 : D.barL, x = r.cx + sx * r.ihx * at, z = r.cz + sz * r.ihz * at, m = 1.5;
     const hit = (b) => b.x0 < x + w / 2 + m && b.x1 > x - w / 2 - m && b.z0 < z + d / 2 + m && b.z1 > z - d / 2 - m;
     if (walls.some(hit) || r.plats.some(hit) || floorIn(r, x, z) > 0.01) continue;
-    const mesh = new T.Mesh(new T.BoxGeometry(w, D.barH, d), model('barrier') ? HIDDEN : barMat); mesh.position.set(x, -D.barH / 2 - 0.05, z); scene.add(mesh); modelIn('barrier', mesh, D.barL, D.barH, 0.9, horiz ? 0 : Math.PI / 2); // the 3D barricade rides its (invisible) box
-    r.barriers.push({ mesh, box: { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }, up: false, k: 0, solid: false }); break;
+    barrierAt(r, x, z, horiz, false); break;
   } }
 const _bb = new T.Box3();
 function inTrapPath(r, b) { // moving traps need their paths clear: the sweeper's circle, saw lanes, press heads, flame jets (the Live Wire floor is fine)
   const k = r.hzKind; if (!k || k === 'shock') return false;
   const x = (b.box.x0 + b.box.x1) / 2, z = (b.box.z0 + b.box.z1) / 2;
-  if (k === 'sweeper') return Math.hypot(x - r.cx, z - r.cz) < Math.min(r.ihx, r.ihz) * 0.55 + D.barL / 2 + 1;
+  if (k === 'sweeper') return (placed(r, 'sweeper').length ? placed(r, 'sweeper') : [[r.cx, r.cz]]).some(([hx, hz, len]) => Math.hypot(x - hx, z - hz) < (len || Math.min(r.ihx, r.ihz) * 0.55) + D.barL / 2 + 1);
   return (r.hzObjs || []).some((o) => { _bb.setFromObject(o); return _bb.min.x < b.box.x1 + 0.6 && _bb.max.x > b.box.x0 - 0.6 && _bb.min.z < b.box.z1 + 0.6 && _bb.max.z > b.box.z0 - 0.6; });
 }
 function barriersShuffle(r) { // a new mix each wave: at least one rises (if any is clear of the trap)
-  const ok = r.barriers.filter((b) => !inTrapPath(r, b)); for (const b of r.barriers) b.up = ok.includes(b) && Math.random() < 0.5;
+  const ok = r.barriers.filter((b) => !inTrapPath(r, b)); for (const b of r.barriers) b.up = ok.includes(b) && (b.fixed || Math.random() < 0.5);
   if (!ok.length) return; if (!ok.some((b) => b.up)) ok[Math.random() * ok.length | 0].up = true; sfx.hzcrush(0.5); shake = Math.max(shake, 0.08);
 }
 function barriersDown(r) { for (const b of r.barriers || []) b.up = false; }

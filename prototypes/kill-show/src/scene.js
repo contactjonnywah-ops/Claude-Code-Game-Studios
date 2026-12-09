@@ -118,7 +118,7 @@ const stairMat = new T.MeshLambertMaterial({ color: 0x5a4a44 }), edgeMat = new T
 function plat(r, x0, x1, z0, z1, h, mat = platMat) {
   const m = new T.Mesh(new T.BoxGeometry(x1 - x0, h, z1 - z0), mat); m.position.set(r.cx + (x0 + x1) / 2, h / 2, r.cz + (z0 + z1) / 2); scene.add(m); wallMeshes.push(m);
   r.plats.push({ x0: r.cx + x0, x1: r.cx + x1, z0: r.cz + z0, z1: r.cz + z1, h });
-  if (mat === platMat) { const e = new T.Mesh(new T.BoxGeometry(x1 - x0 + 0.04, 0.08, z1 - z0 + 0.04), edgeMat); e.position.set(m.position.x, h - 0.03, m.position.z); scene.add(e); } // lit lip so ledges read
+  if (mat === platMat) { const e = new T.Mesh(new T.BoxGeometry(x1 - x0 + 0.04, 0.08, z1 - z0 + 0.04), edgeMat); e.position.set(m.position.x, h - 0.03, m.position.z); scene.add(e); m.userData.lip = e; } // lit lip so ledges read
 }
 function stairs(r, x0, x1, z0, z1, h, axis, dir) { // rises toward +axis (dir 1) or -axis (dir -1), steps <= 0.4 m
   const n = Math.ceil(h / 0.4);
@@ -153,42 +153,35 @@ function spiral(r, lx, lz, r1, r2, H, a0, sweep) { // a ramp winding round a col
   const ct = wallTex.clone(); ct.needsUpdate = true; ct.repeat.set(2, 1); const col = new T.Mesh(new T.CylinderGeometry(r1, r1, CFG.wallH, 20), new T.MeshLambertMaterial({ map: ct })); col.position.set(sx, CFG.wallH / 2, sz); scene.add(col); wallMeshes.push(col);
   walls.push({ x0: sx - r1 * 0.8, x1: sx + r1 * 0.8, z0: sz - r1 * 0.8, z1: sz + r1 * 0.8 });
 }
+function ring(r, R, y, h) { const m = new T.Mesh(new T.CylinderGeometry(R, R, h, 120, 1, true), new T.MeshLambertMaterial({ color: 0x8a7060, side: T.DoubleSide })); m.position.set(r.cx, y, r.cz); scene.add(m); } // an open band round the set centre (decor)
 const crate = (r, x, z, w = 2.6, h = 1.3) => { const M = model('crate'); plat(r, x - w / 2, x + w / 2, z - w / 2, z + w / 2, h, M ? HIDDEN : platMat); if (M) modelIn('crate', wallMeshes[wallMeshes.length - 1], w, h, w, (x * 7 + z) % 4 * Math.PI / 2); }; // a cover island you can also hop onto
-const LAYOUTS = [ // sets are big enough to kite: an outer loop to run, cover in the outer band, raised walkways reached by stairs or jump pads
-  { name: 'STUDIO A', tex: 'foam', col: 0xff3355, hx: 34, hz: 34, build(r) { for (const s of [-1, 1]) for (const t of [-1, 1]) { crate(r, s * 26, t * 14); crate(r, s * 14, t * 26); pillar(r, s * 24, t * 24, 2); } } },
-  { name: 'THE LONG HALL', tex: 'marble', col: 0x3388ff, hx: 22, hz: 52, build(r) { // two pillar rows split the hall into three running lanes
-    for (const x of [-14, 14]) for (let z = -45; z <= 45; z += 10) if (Math.abs(z) > 5) pillar(r, x, z, 1.8);
-    for (const xs of [-1, 1]) for (const zs of [-1, 1]) plat(r, xs > 0 ? 8 : -22, xs > 0 ? 22 : -8, zs > 0 ? 44 : -52, zs > 0 ? 52 : -44, 2.2); } },
-  { name: 'THE COLOSSEUM', col: 0xffaa22, hx: 46, hz: 46, inner: 26, tex: 'stone', build(r) { // inner: traps fit inside the arcade // a round arena inside an arcade of curved walls; spiral ramps in two corners climb to balconies over it
-    const R = 36, deg = Math.PI / 180, gw = 3.2 / R, open = [0, 16.7, 31.8, 58.2, 73.3, 90]; // openings face the doors and every hatch, so enemies walk straight in
-    for (let q = 0; q < 4; q++) for (let i = 0; i < open.length - 1; i++) arcWall(r, R, (q * 90 + open[i]) * deg + gw, (q * 90 + open[i + 1]) * deg - gw);
-    const band = new T.Mesh(new T.CylinderGeometry(R, R, 0.5, 120, 1, true), new T.MeshLambertMaterial({ color: 0x8a7060, side: T.DoubleSide })); band.position.set(r.cx, 2.95, r.cz); scene.add(band); // the lintel that turns the gaps into arches
-    for (const s of [-1, 1]) { const A = (a, b) => (s > 0 ? [a, b] : [-b, -a]); // corners (+,+) and (-,-)
-      spiral(r, s * 36, s * 36, 1.2, 4.2, 3, (s > 0 ? 70 : 250) * deg, 310 * deg);
-      plat(r, ...A(31, 46), ...A(41, 46), 3); plat(r, ...A(41, 46), ...A(31, 46), 3); plat(r, ...A(38, 41.5), ...A(38, 41.5), 3); } } }, // the L-shaped balcony and the bridge from the ramp's landing
-  { name: 'THE RING', tex: 'cage', col: 0x22ffaa, hx: 36, hz: 36, build(r) { // a raised walkway round the walls, broken at the doors, over a running track
-    for (const zs of [-1, 1]) for (const xs of [-1, 1]) {
-      plat(r, xs > 0 ? 7.5 : -36, xs > 0 ? 36 : -7.5, zs > 0 ? 30 : -36, zs > 0 ? 36 : -30, 1.6); stairs(r, xs > 0 ? 4 : -7.5, xs > 0 ? 7.5 : -4, zs > 0 ? 30 : -36, zs > 0 ? 36 : -30, 1.6, 'x', xs);
-      plat(r, xs > 0 ? 30 : -36, xs > 0 ? 36 : -30, zs > 0 ? 7.5 : -30, zs > 0 ? 30 : -7.5, 1.6); stairs(r, xs > 0 ? 30 : -36, xs > 0 ? 36 : -30, zs > 0 ? 4 : -7.5, zs > 0 ? 7.5 : -4, 1.6, 'z', zs);
-      pillar(r, xs * 22, zs * 22, 2.2); } } },
-  { name: 'THE MAZE', col: 0x9955ff, hx: 38, hz: 38, tex: 'pad', build(r) { // corridors of set walls round a central killing floor
-    for (const s of [-1, 1]) for (const o of [-1, 1]) { const a = o > 0 ? 9 : -22, b = o > 0 ? 22 : -9, mid = (a + b) / 2;
-      addWall(r.cx + mid, r.cz + s * 25, b - a, 1, 4.5); addWall(r.cx + s * 25, r.cz + mid, 1, b - a, 4.5);
-      addWall(r.cx + o * 15.5, r.cz + s * 31, 1, 7, 4.5); addWall(r.cx + s * 31, r.cz + o * 15.5, 7, 1, 4.5); } } },
-  { name: 'THE CATWALKS', col: 0x44ddff, hx: 46, hz: 28, tex: 'metal', build(r) { // high walkways along both long walls
-    for (const zs of [-1, 1]) for (const xs of [-1, 1]) { const x0 = xs > 0 ? 7 : -40, x1 = xs > 0 ? 40 : -7, z0 = zs > 0 ? 21 : -28, z1 = zs > 0 ? 28 : -21;
-      plat(r, x0, x1, z0, z1, 2.2); stairs(r, xs > 0 ? 3 : -7, xs > 0 ? 7 : -3, z0, z1, 2.2, 'x', xs); crate(r, xs * 40, zs * 12); } } },
-  { name: 'THE BLEACHERS', tex: 'concrete', col: 0xff7722, hx: 50, hz: 26, build(r) { // tiered seating along one wall, crates along the other
-    for (const xs of [-1, 1]) { const x0 = xs > 0 ? 7 : -45, x1 = xs > 0 ? 45 : -7;
-      plat(r, x0, x1, -26, -23, 1.5); plat(r, x0, x1, -23, -20, 1.0, stairMat); plat(r, x0, x1, -20, -17, 0.5, stairMat); }
-    for (const x of [-38, -22, 22, 38]) crate(r, x, 18, 3, 1.3); } },
-  { name: 'THE PILLAR FOREST', tex: 'jungle', col: 0x66ff44, hx: 38, hz: 38, build(r) {
-    for (let x = -33; x <= 33; x += 6) for (let z = -33; z <= 33; z += 6) { const m = Math.max(Math.abs(x), Math.abs(z));
-      if (m < 24 || (Math.abs(x) < 5 && Math.abs(z) > 23) || (Math.abs(z) < 5 && Math.abs(x) > 23)) continue; pillar(r, x, z, 1.4); } } },
-  { name: 'THE MAIN STAGE', tex: 'velvet', col: 0xff0033, hx: 44, hz: 44, build(r) { // four corner risers for the finale, cover between them
-    for (const xs of [-1, 1]) for (const zs of [-1, 1]) { const x0 = xs > 0 ? 28 : -44, x1 = xs > 0 ? 44 : -28, z0 = zs > 0 ? 28 : -44, z1 = zs > 0 ? 44 : -28;
-      plat(r, x0, x1, z0, z1, 1.4); stairs(r, x0, x1, zs > 0 ? 24 : -28, zs > 0 ? 28 : -24, 1.4, 'z', zs); crate(r, xs * 34, zs * 14); crate(r, xs * 14, zs * 34); } } },
-];
+// The sets come from data (assets/levels.js, edited by hand or in the level editor; a saved editor draft overrides a set in this browser).
+// cover props: a hazard-striped oil drum you can hop onto, a static barricade (the pop-up barrier's model) and a studio camera on its pedestal, each on a hidden collider
+const propMats = { drum: new T.MeshLambertMaterial({ color: 0xb02018, emissive: 0x200404 }), band: new T.MeshLambertMaterial({ color: 0xffc020, emissive: 0x302000 }), dark: new T.MeshLambertMaterial({ color: 0x24262c }), lens: new T.MeshBasicMaterial({ color: 0x4060a0 }), tally: new T.MeshBasicMaterial({ color: 0xff1010 }) };
+function barrel(r, x, z) { plat(r, x - 0.45, x + 0.45, z - 0.45, z + 0.45, 1.1, HIDDEN); const X = r.cx + x, Z = r.cz + z, d = new T.Mesh(new T.CylinderGeometry(0.45, 0.45, 1.1, 14), propMats.drum); d.position.set(X, 0.55, Z); scene.add(d);
+  for (const y of [0.3, 0.8]) { const b = new T.Mesh(new T.CylinderGeometry(0.47, 0.47, 0.12, 14), propMats.band); b.position.set(X, y, Z); scene.add(b); } }
+function barricade(r, x, z, axis = 'x') { const L = CFG.dress.barL, H = CFG.dress.barH, along = axis !== 'z'; addWall(r.cx + x, r.cz + z, along ? L : 0.9, along ? 0.9 : L, H); const m = wallMeshes[wallMeshes.length - 1];
+  if (model('barrier')) { m.material = HIDDEN; modelIn('barrier', m, L, H, 0.9, along ? 0 : Math.PI / 2); } }
+function studioCam(r, x, z, rot) { const X = r.cx + x, Z = r.cz + z, ry = rot ?? Math.atan2(-x, -z); addWall(X, Z, 1.1, 1.1, 2.2); wallMeshes[wallMeshes.length - 1].material = HIDDEN; // faces the centre unless turned
+  const g = new T.Group(); g.position.set(X, 0, Z); g.rotation.y = ry; scene.add(g); const add = (geo, mat, px, py, pz, rx = 0) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.x = rx; g.add(m); };
+  add(new T.CylinderGeometry(0.55, 0.65, 0.2, 10), propMats.dark, 0, 0.1, 0); add(new T.CylinderGeometry(0.1, 0.12, 1.3, 8), propMats.dark, 0, 0.85, 0); add(new T.BoxGeometry(0.6, 0.55, 0.95), propMats.dark, 0, 1.7, 0);
+  add(new T.CylinderGeometry(0.2, 0.24, 0.45, 12), propMats.dark, 0, 1.7, 0.66, Math.PI / 2); add(new T.CircleGeometry(0.17, 12), propMats.lens, 0, 1.7, 0.89); add(new T.BoxGeometry(0.12, 0.08, 0.06), propMats.tally, 0.18, 2.02, 0.4); }
+// an image prop (set editor): a flat standing picture, a sign, poster or cut-out (transparent PNGs keep their shape), w x h m, its bottom y m up, facing rot (default: the centre)
+function imageProp(r, x, z, w = 2, h = 2, rot, img, y = 0) { const src = imgSrc(img); if (!src) return; const t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace;
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.4, side: T.DoubleSide })); m.position.set(r.cx + x, y + h / 2, r.cz + z); m.rotation.y = rot ?? Math.atan2(-x, -z); scene.add(m); }
+const PIECES = { crate, plat, stairs, pillar, arcWall, spiral, ring, barrel, barricade, camera: studioCam, image: imageProp, wall: (r, x, z, sx, sz, h) => addWall(r.cx + x, r.cz + z, sx, sz, h ?? undefined) };
+const MATS = { '@stairMat': stairMat };
+function buildSet(r, items) { for (const [k, ...a] of items) { const f = PIECES[k]; if (f) f(r, ...a.map((v) => (v === null ? undefined : MATS[v] || v))); } }
+// The pool: the file's sets plus any made in the editor ('killshow-custom-sets'); a saved draft's items and set options (trap, ban) win
+const lsJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const IMGS = Object.assign({}, window.LEVEL_IMAGES || {}, lsJSON('killshow-images') || {}), imgSrc = (id) => (IMGS[id] || {}).src; // the editor's image library (and images an exported levels.js carries)
+const POOL = [...(window.LEVELS || []), ...(lsJSON('killshow-custom-sets') || [])].map((L) => { const d = lsJSON('killshow-level-' + L.name) || {};
+  const items = d.items || L.items || []; return Object.assign({}, L, d.props || {}, { items, build(r) { buildSet(r, items); } }); });
+// A run uses grid² sets: all of them when the pool holds no more; otherwise the first and the finale (the file's last set) and a random pick of the rest, in pool order
+const LAYOUTS = (() => { const N = CFG.grid ** 2, fin = POOL[(window.LEVELS || []).length - 1]; let list = POOL.slice();
+  if (list.length > N) { const mid = list.slice(1).filter((L) => L !== fin).map((L) => [Math.random(), L]).sort((a, b) => a[0] - b[0]).slice(0, N - 2).map((p) => p[1]); list = [list[0], ...POOL.filter((L) => mid.includes(L)), fin]; }
+  const q = new URLSearchParams(location.search).get('set'), L = POOL.find((P) => P.name === q); // ?set=NAME (the editor's Play button) makes that set the first one
+  if (L) { list = list.filter((P) => P !== L); if (list.length >= N) list.splice(list.length - 2, 1); list.unshift(L); } return list; })();
 // A random path from set 1 that visits every set once, moving only between neighbours; each set takes the layout for its place in the run
 function runPath() {
   const N = CFG.grid, path = [0], seen = new Set(path);
@@ -201,6 +194,15 @@ function runPath() {
 const RUN = runPath(), LAY = []; RUN.forEach((id, k) => { LAY[id] = LAYOUTS[k]; });
 function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / CFG.gap); return gx >= 0 && gz >= 0 && gx < CFG.grid && gz < CFG.grid ? rooms[gz * CFG.grid + gx] : null; }
 function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (h < CFG.models.stageH && (x - r.cx) ** 2 + (z - r.cz) ** 2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = CFG.models.stageH; } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
+// A spot for a prop of half-width m: the whole footprint on open floor (no wall or platform box, no raised or ramped floor anywhere under it).
+// Starting at (x, z) it steps toward the set centre until clear; null if it never is.
+function placed(r, kind) { return (r.lay.items || []).filter((i) => i[0] === kind).map(([, x, z, ...a]) => [r.cx + x, r.cz + z, ...a]); } // the trap and prop spots a set lists for itself (assets/levels.js), in world space; none = the default layout
+function propSpot(r, x, z, m, steps = 8) {
+  const clear = (px, pz) => !walls.some((b) => b.x0 < px + m && b.x1 > px - m && b.z0 < pz + m && b.z1 > pz - m) && !r.plats.some((b) => b.x0 < px + m && b.x1 > px - m && b.z0 < pz + m && b.z1 > pz - m)
+    && [-1, 0, 1].every((a) => [-1, 0, 1].every((b) => floorIn(r, px + a * m, pz + b * m) < 0.01));
+  for (let k = 0; k <= steps; k++) { const d = Math.hypot(r.cx - x, r.cz - z) || 1, px = x + (r.cx - x) / d * k, pz = z + (r.cz - z) / d * k; if (clear(px, pz)) return [px, pz]; }
+  return null;
+}
 const floorAt = (x, z) => floorIn(roomAt(x, z), x, z);
 const HATCH = { w: 2.2, h: 3 };
 const hatchHoleGeo = new T.PlaneGeometry(HATCH.w, HATCH.h), hatchHoleMat = new T.MeshBasicMaterial({ color: 0x050202 });
@@ -255,13 +257,19 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
   for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i]; if (m.material !== stairMat && m.material !== platMat) m.material.color.multiply(tint); }
   const st = setTex(lay.tex); if (st) for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i], old = m.material.map; if (!old || m.material === stairMat || m.material === platMat) continue; // this set's own wall art (square tiles, 4 m)
     const t = st.clone(); t.needsUpdate = true; t.repeat.set(old.repeat.x, m.geometry.type === 'ExtrudeGeometry' ? 0.25 : old.repeat.y * 1.5); m.material.map = t; }
-  const ft = floorTex.clone(); ft.needsUpdate = true; ft.repeat.set(r.hx / 6, r.hz / 6);
-  const fl = new T.Mesh(new T.PlaneGeometry(r.hx * 2, r.hz * 2), new T.MeshLambertMaterial({ map: ft, color: new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.floor) }));
+  // imported surface images (set editor, lay.skin: { floor, wall, plat: { src, m } }, m = metres per tile) replace the set's look, untinted
+  const SK = lay.skin || {}, SKT = {}, skin = (k, w, h) => { const S = SK[k], src = S && (S.src || imgSrc(S.img)); if (!src) return null;
+    if (!SKT[k]) { SKT[k] = new T.TextureLoader().load(src); SKT[k].colorSpace = T.SRGBColorSpace; SKT[k].wrapS = SKT[k].wrapT = T.RepeatWrapping; } const t = SKT[k].clone(); t.repeat.set(Math.max(w, 0.1) / (S.m || 4), Math.max(h, 0.1) / (S.m || 4)); return t; };
+  for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i], g = m.geometry.parameters, isP = m.material === platMat || m.material === stairMat; if (!m.material.visible || m.geometry.type !== 'BoxGeometry') continue;
+    const t = isP ? skin('plat', g.width, g.depth) : skin('wall', Math.max(g.width, g.depth), g.height); if (t) { m.material = new T.MeshLambertMaterial({ map: t }); if (m.userData.lip) m.userData.lip.position.y = g.height - 0.05; } } // a textured top keeps its lit lip only as a rim round the edge
+  const ft = skin('floor', r.hx * 2, r.hz * 2) || floorTex.clone(); ft.needsUpdate = true; if (!SK.floor) ft.repeat.set(r.hx / 6, r.hz / 6);
+  const fl = new T.Mesh(new T.PlaneGeometry(r.hx * 2, r.hz * 2), new T.MeshLambertMaterial({ map: ft, color: SK.floor ? 0xffffff : new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.floor) }));
   fl.rotation.x = -Math.PI / 2; fl.position.set(cx, 0.004, cz); scene.add(fl);
   // enemy hatches: four small drop-panel doors in every wall, two either side of the main door
   r.hatches = [];
-  for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) for (const k of [-0.62, -0.3, 0.3, 0.62]) {
-    const x = cx - nx * r.hx + (nz ? k * r.hx : 0), z = cz - nz * r.hz + (nx ? k * r.hz : 0), ry = Math.atan2(nx, nz);
+  const HP = placed(r, 'hatch').map(([x, z]) => { const dx = (x - cx) / r.hx, dz = (z - cz) / r.hz; return Math.abs(dx) >= Math.abs(dz) ? [-Math.sign(dx), 0, cx + Math.sign(dx) * r.hx, z] : [0, -Math.sign(dz), x, cz + Math.sign(dz) * r.hz]; }); // a set's own hatches, each moved onto its nearest wall
+  for (const [nx, nz, x, z] of HP.length ? HP : [[0, 1], [0, -1], [1, 0], [-1, 0]].flatMap(([nx, nz]) => [-0.62, -0.3, 0.3, 0.62].map((k) => [nx, nz, cx - nx * r.hx + (nz ? k * r.hx : 0), cz - nz * r.hz + (nx ? k * r.hz : 0)]))) {
+    const ry = Math.atan2(nx, nz);
     const fx = x + nx * 1.6, fz = z + nz * 1.6, near = (b) => b.x0 < fx + 1.3 && b.x1 > fx - 1.3 && b.z0 < fz + 1.3 && b.z1 > fz - 1.3;
     if (r.plats.some(near) || floorIn(r, fx, fz) > 0.01) continue; // a platform or seating stands in front of it: no hatch here (pillars are fine, enemies walk round them)
     const hole = new T.Mesh(hatchHoleGeo, hatchHoleMat); hole.position.set(x + nx * 0.02, HATCH.h / 2, z + nz * 0.02); hole.rotation.y = ry; scene.add(hole);
