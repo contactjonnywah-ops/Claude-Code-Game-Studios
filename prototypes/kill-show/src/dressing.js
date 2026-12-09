@@ -53,7 +53,7 @@ for (const r of rooms) {
   const solid = (x, z, w, h) => { addWall(x, z, w, w, h); wallMeshes[wallMeshes.length - 1].visible = false; }, OM = placed(r, 'mortar'), OS = placed(r, 'speaker'); // a set's own mortars / speakers replace the corner pairs
   for (const [x, z, ry] of OM) if (placeModel('mortar', x, 0, z, 1.5, 1.8, null, ry ?? Math.atan2(r.cx - x, r.cz - z))) solid(x, z, 1.2, 1.6);
   for (const [x, z, ry] of OS) if (placeModel('speaker', x, 0, z, 1.8, 3.2, null, ry ?? Math.atan2(r.cx - x, r.cz - z))) solid(x, z, 1.5, 3.2);
-  if (!OM.length && !OS.length) for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const face = Math.atan2(-sx, -sz);
+  if (!owns(r, 'mortar') && !owns(r, 'speaker')) for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const face = Math.atan2(-sx, -sz);
     const M = propSpot(r, r.cx + sx * (r.hx - 3), r.cz + sz * (r.hz - 3), 1.3); if (M && placeModel('mortar', M[0], 0, M[1], 1.5, 1.8, null, face)) solid(M[0], M[1], 1.2, 1.6);
     const P = propSpot(r, r.cx + sx * (r.hx - 1.6), r.cz + sz * (r.hz - 7), 1.3); if (P && placeModel('speaker', P[0], 0, P[1], 1.8, 3.2, null, face)) solid(P[0], P[1], 1.5, 3.2); } // moved in off any ledge, ramp or platform
   // 1c. the domed roof: a half-ellipsoid from the top of the stands, with girder ribs and rings, lamps where they cross; it stops shots (wallMeshes)
@@ -174,7 +174,7 @@ function barrierAt(r, x, z, horiz, fixed) { const w = horiz ? D.barL : 0.8, d = 
   r.barriers.push({ mesh, box: { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }, up: false, k: 0, solid: false, fixed }); }
 for (const r of rooms) { r.barriers = []; const own = placed(r, 'popup'); // a set's own pop-up spots (editor): 'up' ones rise every wave, the rest join the shuffle
   for (const [x, z, axis, mode] of own) barrierAt(r, x, z, axis !== 'z', mode === 'up');
-  if (!own.length) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (const at of D.barAt) { // the first spot in this quarter that is open floor
+  if (!owns(r, 'popup')) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (const at of D.barAt) { // the first spot in this quarter that is open floor
     const horiz = sx * sz > 0, w = horiz ? D.barL : 0.8, d = horiz ? 0.8 : D.barL, x = r.cx + sx * r.ihx * at, z = r.cz + sz * r.ihz * at, m = 1.5;
     const hit = (b) => b.x0 < x + w / 2 + m && b.x1 > x - w / 2 - m && b.z0 < z + d / 2 + m && b.z1 > z - d / 2 - m;
     if (walls.some(hit) || r.plats.some(hit) || floorIn(r, x, z) > 0.01) continue;
@@ -184,7 +184,7 @@ const _bb = new T.Box3();
 function inTrapPath(r, b) { // moving traps need their paths clear: the sweeper's circle, saw lanes, press heads, flame jets (the Live Wire floor is fine)
   const k = r.hzKind; if (!k || k === 'shock') return false;
   const x = (b.box.x0 + b.box.x1) / 2, z = (b.box.z0 + b.box.z1) / 2;
-  if (k === 'sweeper') return (placed(r, 'sweeper').length ? placed(r, 'sweeper') : [[r.cx, r.cz]]).some(([hx, hz, len]) => Math.hypot(x - hx, z - hz) < (len || Math.min(r.ihx, r.ihz) * 0.55) + D.barL / 2 + 1);
+  if (k === 'sweeper') return (owns(r, 'sweeper') ? placed(r, 'sweeper') : [[r.cx, r.cz]]).some(([hx, hz, len]) => Math.hypot(x - hx, z - hz) < (len || Math.min(r.ihx, r.ihz) * 0.55) + D.barL / 2 + 1);
   return (r.hzObjs || []).some((o) => { _bb.setFromObject(o); return _bb.min.x < b.box.x1 + 0.6 && _bb.max.x > b.box.x0 - 0.6 && _bb.min.z < b.box.z1 + 0.6 && _bb.max.z > b.box.z0 - 0.6; });
 }
 function barriersShuffle(r) { // a new mix each wave: at least one rises (if any is clear of the trap)

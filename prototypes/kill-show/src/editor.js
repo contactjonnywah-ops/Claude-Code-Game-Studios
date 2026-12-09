@@ -8,15 +8,15 @@ let SNAP = (() => { try { const v = localStorage.getItem('killshow-editor-snap')
 // field names and defaults per piece, in the order the game's builder takes them (assets/levels.js header)
 const FIELDS = {
   crate: [['x'], ['z'], ['w', 2.6], ['h', 1.3]], plat: [['x0'], ['x1'], ['z0'], ['z1'], ['h'], ['mat', null]], stairs: [['x0'], ['x1'], ['z0'], ['z1'], ['h'], ['axis', 'x'], ['dir', 1]],
-  pillar: [['x'], ['z'], ['w', 1.4], ['h', CFG.wallH]], image: [['x'], ['z'], ['w', 2], ['h', 2], ['rot', null], ['img', null], ['y', 0]], barrel: [['x'], ['z']], barricade: [['x'], ['z'], ['axis', 'x']], camera: [['x'], ['z'], ['rot', null]], wall: [['x'], ['z'], ['sx'], ['sz'], ['h', CFG.wallH]],
+  pillar: [['x'], ['z'], ['w', 1.4], ['h', CFG.wallH]], image: [['x'], ['z'], ['w', 2], ['h', 2], ['rot', null], ['img', null], ['y', 0]], barrel: [['x'], ['z']], barricade: [['x'], ['z'], ['axis', 'x']], camera: [['x'], ['z'], ['rot', null]], wall: [['x'], ['z'], ['sx'], ['sz'], ['h', CFG.wallH], ['angle', 0]],
   saw: [['x'], ['z'], ['axis', 'x'], ['L', null], ['speed', CFG.traps.saw.speed], ['dmg', CFG.traps.saw.dmg]], vent: [['x'], ['z'], ['cycle', CFG.traps.flame.cycle], ['dmg', CFG.traps.flame.dmg]],
   press: [['x'], ['z'], ['cycle', CFG.traps.crusher.cycle], ['dmg', CFG.traps.crusher.dmg]], sweeper: [['x'], ['z'], ['len', null], ['spin', CFG.traps.sweeper.spin], ['dmg', CFG.traps.sweeper.dmg]], // trap tuning: blank = the game's value (src/config.js traps) // traps: used only when the run deals that trap to the set
   hatch: [['x'], ['z']], popup: [['x'], ['z'], ['axis', 'x'], ['mode', 'shuffle']], pickup: [['x'], ['z'], ['kind', 'health']], pylon: [['x'], ['z'], ['rot', null]], trapdoor: [['x'], ['z']], mortar: [['x'], ['z'], ['rot', null]], speaker: [['x'], ['z'], ['rot', null]], // props; null rot faces the centre
-  arcWall: [['R'], ['a0'], ['a1'], ['h', 3.2], ['t', 1]], spiral: [['x'], ['z'], ['r1'], ['r2'], ['H'], ['a0'], ['sweep']], ring: [['R'], ['y'], ['h']],
+  arcWall: [['R'], ['a0'], ['a1'], ['h', 3.2], ['t', 1], ['x', 0], ['z', 0]], spiral: [['x'], ['z'], ['r1'], ['r2'], ['H'], ['a0'], ['sweep']], ring: [['R'], ['y'], ['h']], // arcWall: a curved wall round its own centre (x, z); angles in radians, 0 = east, turning south
 };
 const TRAPS = ['saw', 'vent', 'press', 'sweeper', 'pylon', 'hatch', 'trapdoor', 'popup', 'mortar', 'speaker'], HAZ = new Set(['saw', 'vent', 'press', 'sweeper', 'pylon']); // a set either lists its own of a kind or gets the game's default spots
 const NEW = { saw: (x, z) => ['saw', x, z, 'x', 20], vent: (x, z) => ['vent', x, z], press: (x, z) => ['press', x, z], sweeper: (x, z) => ['sweeper', x, z, 12], pylon: (x, z) => ['pylon', x, z], hatch: (x, z) => wallSnap(['hatch', x, z]), popup: (x, z) => ['popup', x, z, 'x', 'shuffle'], pickup: (x, z) => ['pickup', x, z, 'health'], trapdoor: (x, z) => ['trapdoor', x, z], mortar: (x, z) => ['mortar', x, z], speaker: (x, z) => ['speaker', x, z], crate: (x, z) => ['crate', x, z], plat: (x, z) => ['plat', x - 3, x + 3, z - 2, z + 2, 1.2], stairs: (x, z) => ['stairs', x - 3, x + 3, z - 1.5, z + 1.5, 1.2, 'x', 1],
-  pillar: (x, z) => ['pillar', x, z, 1.4], barrel: (x, z) => ['barrel', x, z], image: (x, z) => ['image', x, z, 2, 2, null, null, 0], barricade: (x, z) => ['barricade', x, z, 'x'], camera: (x, z) => ['camera', x, z], wall: (x, z) => ['wall', x, z, 6, 1, 3.2] };
+  pillar: (x, z) => ['pillar', x, z, 1.4], arcWall: (x, z) => ['arcWall', 6, -Math.PI / 2, 0, CFG.wallH, 1, x, z], barrel: (x, z) => ['barrel', x, z], image: (x, z) => ['image', x, z, 2, 2, null, null, 0], barricade: (x, z) => ['barricade', x, z, 'x'], camera: (x, z) => ['camera', x, z], wall: (x, z) => ['wall', x, z, 6, 1, 3.2] };
 const COL = { image: '#c0c8ff', popup: '#d07020', pickup: '#30ff60', barrel: '#b02018', barricade: '#c89030', camera: '#9098a8', hatch: '#ff3030', saw: '#ffb000', vent: '#ff6020', press: '#d8d040', sweeper: '#ff4080', pylon: '#50b0ff', trapdoor: '#ffd040', mortar: '#c06040', speaker: '#58606c', crate: '#b07a3a', plat: '#5a6a80', stairs: '#7a8aa0', pillar: '#8a8070', wall: '#9a8a7a', arcWall: '#6a6058', spiral: '#6a7058', ring: '#000' };
 const ih = () => [L.inner || L.hx, L.inner || L.hz], DYN = { L: (it) => (val(it, 'axis') === 'z' ? ih()[1] : ih()[0]) * 1.2, len: () => Math.min(...ih()) * 0.55, rot: (it) => Math.atan2(-val(it, 'x'), -val(it, 'z')) }; // defaults that depend on the set, as the game works them out
 const val = (it, k) => { const i = FIELDS[it[0]].findIndex((f) => f[0] === k); if (i < 0) return undefined; const v = it[i + 1]; return v === null || v === undefined ? (DYN[k] && FIELDS[it[0]][i][1] === null ? DYN[k](it) : FIELDS[it[0]][i][1]) : v; };
@@ -44,17 +44,27 @@ let customs = lsGet('killshow-custom-sets') || [], levels = [...(window.LEVELS |
 function draftObj(n) { const d = lsGet(KEY(n)); return d && Array.isArray(d.items) ? d : null; }
 function draft(n) { const d = draftObj(n); return d && d.items; }
 function load(i) { V3.tx = V3.tz = 0; base = levels[i]; const d = draftObj(base.name); props = (d && d.props) || {}; L = Object.assign({}, base, props); items = JSON.parse(JSON.stringify((d && d.items) || base.items)); sel = new Set(); undo = []; redo = []; fit(); check(); reachMap(); panel(); setPanel(); draw(); if (V3.on) build3d(); }
-function save() { const same = JSON.stringify(items) === JSON.stringify(base.items) && !Object.keys(props).length; if (!lsSet(KEY(base.name), same ? null : { items, props })) note('Not saved: this browser\'s storage is full. Use smaller images or Save this set as a file.'); }
+// a kind the set decides itself (props.own): its placed pieces, even none once the last is removed; otherwise the game's default spots
+const isOwn = (k) => items.some((it) => it[0] === k) || (L.own || []).includes(k);
+function setOwn(k, on) { const o = new Set(L.own || []); on ? o.add(k) : o.delete(k); if (o.size) props.own = [...o].sort(); else delete props.own; L = Object.assign({}, base, props); }
+function save() { for (const k of TRAPS) if (items.some((it) => it[0] === k) && !(L.own || []).includes(k)) setOwn(k, true);
+  const same = JSON.stringify(items) === JSON.stringify(base.items) && !Object.keys(props).length; if (!lsSet(KEY(base.name), same ? null : { items, props })) note('Not saved: this browser\'s storage is full. Use smaller images or Save this set as a file.'); }
 function push(before = JSON.stringify(items)) { undo.push(before); if (undo.length > 100) undo.shift(); redo = []; } // every edit clears the redo list
 function edited() { save(); check(); reachMap(); panel(); draw(); if (V3.on) build3d(); }
 
 // footprints: boxes and circles in set coordinates (ring has none: it hangs above the floor)
+function slantBoxes(x, z, len, t, a) { const st = Math.min(0.9, t * 0.9), e = t * 0.55, out = []; for (let s = -len / 2; s <= len / 2 + 1e-6; s += st) { const px = x + Math.cos(a) * s, pz = z + Math.sin(a) * s; out.push({ x0: px - e, x1: px + e, z0: pz - e, z1: pz + e }); } return out; }
+// the room's own corner walls (Set tab: corners cut or round), as wall / curved-wall pieces in the game's places (src/scene.js roomCorners)
+function roomPieces() { const C = L.corners; if (!C || (C.style !== 'cut' && C.style !== 'round')) return []; const c = Math.max(2, Math.min(C.size || 8, L.hx - 5, L.hz - 5));
+  return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => { if (C.style === 'round') { const a0 = sx > 0 ? (sz > 0 ? 0 : -Math.PI / 2) : sz > 0 ? Math.PI / 2 : Math.PI; return ['arcWall', c, a0, a0 + Math.PI / 2, CFG.wallH, 1, sx * (L.hx - c), sz * (L.hz - c)]; }
+    const ax = sx * L.hx, az = sz * (L.hz - c), bx = sx * (L.hx - c), bz = sz * L.hz; return ['wall', (ax + bx) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az) + 1, 1, CFG.wallH, Math.atan2(bz - az, bx - ax)]; }); }
 function shape(it) {
   const t = it[0], B = (x0, x1, z0, z1) => ({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1) });
   if (t === 'crate' || t === 'pillar') { const w = val(it, 'w') / 2, x = val(it, 'x'), z = val(it, 'z'); return { boxes: [B(x - w, x + w, z - w, z + w)], circles: [] }; }
   if (t === 'plat' || t === 'stairs') return { boxes: [B(val(it, 'x0'), val(it, 'x1'), val(it, 'z0'), val(it, 'z1'))], circles: [] };
+  if (t === 'wall' && val(it, 'angle')) return { boxes: slantBoxes(val(it, 'x'), val(it, 'z'), val(it, 'sx'), val(it, 'sz'), val(it, 'angle')), circles: [] }; // at an angle: a chain of boxes, as the game collides it
   if (t === 'wall') { const x = val(it, 'x'), z = val(it, 'z'), a = val(it, 'sx') / 2, b = val(it, 'sz') / 2; return { boxes: [B(x - a, x + a, z - b, z + b)], circles: [] }; }
-  if (t === 'arcWall') { const R = val(it, 'R'), t2 = val(it, 't') * 0.55, bx = []; for (let a = val(it, 'a0'); a <= val(it, 'a1') + 1e-6; a += 0.9 / R) { const x = Math.cos(a) * R, z = Math.sin(a) * R; bx.push(B(x - t2, x + t2, z - t2, z + t2)); } return { boxes: bx, circles: [] }; }
+  if (t === 'arcWall') { const R = val(it, 'R'), t2 = val(it, 't') * 0.55, ox = val(it, 'x'), oz = val(it, 'z'), bx = []; for (let a = val(it, 'a0'); a <= val(it, 'a1') + 1e-6; a += Math.min(0.9, val(it, 't') * 0.9) / R) { const x = ox + Math.cos(a) * R, z = oz + Math.sin(a) * R; bx.push(B(x - t2, x + t2, z - t2, z + t2)); } return { boxes: bx, circles: [] }; }
   if (t === 'saw') { const x = val(it, 'x'), z = val(it, 'z'), h = val(it, 'L') / 2; return { boxes: [val(it, 'axis') === 'z' ? B(x - 0.95, x + 0.95, z - h, z + h) : B(x - h, x + h, z - 0.95, z + 0.95)], circles: [] }; }
   const SQ = { vent: 2.1, press: 3.9, trapdoor: 2.8, mortar: 1.2, speaker: 1.5 }; if (SQ[t]) { const w = SQ[t] / 2, x = val(it, 'x'), z = val(it, 'z'); return { boxes: [B(x - w, x + w, z - w, z + w)], circles: [] }; }
   if (t === 'barrel') return { boxes: [], circles: [{ x: val(it, 'x'), z: val(it, 'z'), r: 0.45 }] };
@@ -79,17 +89,22 @@ const pairs = (a, b) => a !== 'image' && b !== 'image' && (a === 'pickup' || b =
 function lanes() { const w = CFG.doorW / 2, hx = L.hx, hz = L.hz; return [{ n: 'north door', b: { x0: -w, x1: w, z0: -hz, z1: -hz + LANE } }, { n: 'south door', b: { x0: -w, x1: w, z0: hz - LANE, z1: hz } },
   { n: 'west door', b: { x0: -hx, x1: -hx + LANE, z0: -w, z1: w } }, { n: 'east door', b: { x0: hx - LANE, x1: hx, z0: -w, z1: w } }]; }
 // what the editor sees: each piece's overlaps (solid pieces against anything), doorway, out-of-room and on-stage problems (stairs meeting a platform edge-on are fine)
+function setWarnings() { const w = [], hk = isOwn('hatch'), tk = isOwn('trapdoor'), nh = items.filter((it) => it[0] === 'hatch').length, nt = items.filter((it) => it[0] === 'trapdoor').length;
+  if (hk && tk && !nh && !nt) w.push('No spawn points: enemies will climb out of the open floor. Add a hatch or trapdoor, or use the defaults (Selected panel of any spawn, or Build tab).');
+  return w; }
 function check() {
   problems = new Map(); const S = items.map(shape), add = (i, m) => { if (!problems.has(i)) problems.set(i, []); problems.get(i).push(m); };
-  const stage = { boxes: [], circles: [{ x: 0, z: 0, r: CFG.models.stageD / 2 }] }, room = { x0: -L.hx, x1: L.hx, z0: -L.hz, z1: L.hz };
+  const RP = roomPieces(), stage = { boxes: [], circles: [{ x: 0, z: 0, r: CFG.models.stageD / 2 }] }, room = { x0: -L.hx, x1: L.hx, z0: -L.hz, z1: L.hz };
   items.forEach((it, i) => { const s = S[i]; if (!s.boxes.length && !s.circles.length) return;
     for (let j = i + 1; j < items.length; j++) if (pairs(it[0], items[j][0]) && touch(s, S[j])) { add(i, `overlaps #${j + 1} ${items[j][0]}`); add(j, `overlaps #${i + 1} ${it[0]}`); }
     for (const l of lanes()) if (touch(s, { boxes: [l.b], circles: [] })) add(i, `in the ${l.n} doorway`);
+    if (pairs(it[0], 'wall') && !/^(hatch|image)$/.test(it[0]) && RP.some((q) => touch(s, shape(q)))) add(i, 'hits a corner wall of the room');
     if (s.boxes.some((b) => b.x0 < room.x0 - EPS || b.x1 > room.x1 + EPS || b.z0 < room.z0 - EPS || b.z1 > room.z1 + EPS) || s.circles.some((c) => Math.abs(c.x) + c.r > L.hx + EPS || Math.abs(c.z) + c.r > L.hz + EPS)) add(i, 'leaves the room');
     if (!/^(arcWall|sweeper|hatch|pickup|image)$/.test(it[0]) && touch(s, stage)) add(i, 'on the stage');
     if (it[0] === 'trapdoor') { const x = val(it, 'x'), z = val(it, 'z'); if (Math.abs(x) <= 3 || Math.abs(z) <= 3) add(i, 'on a centre line (the game skips it: keep 3 m off)'); if (Math.hypot(x, z) <= CFG.models.stageD / 2 + 2) add(i, 'too near the stage (the game skips it)'); } });
-  const ul = $('probs'); ul.className = problems.size ? '' : 'none';
-  ul.innerHTML = problems.size ? [...problems].map(([i, m]) => `<li><a href="#" data-i="${i}" style="color:inherit">#${i + 1} ${items[i][0]}</a>: ${[...new Set(m)].join(', ')}</li>`).join('') : '<li>None found.</li>';
+  const ul = $('probs'), pb = $('pbadge'); ul.className = problems.size ? '' : 'none'; pb.textContent = problems.size ? `⚠ ${problems.size} problem${problems.size > 1 ? 's' : ''}` : '✓ No problems'; pb.className = problems.size ? 'bad' : 'ok';
+  const warn = setWarnings(); if (warn.length) { pb.textContent = `⚠ ${problems.size + warn.length} problem${problems.size + warn.length > 1 ? 's' : ''}`; pb.className = 'bad'; ul.className = ''; }
+  ul.innerHTML = warn.map((w) => `<li>${w}</li>`).join('') + (problems.size || warn.length ? '' : '<li>None found.</li>') + [...problems].map(([i, m]) => `<li><a href="#" data-i="${i}" style="color:inherit">#${i + 1} ${items[i][0]}</a>: ${[...new Set(m)].join(', ')}</li>`).join('');
   ul.querySelectorAll('a').forEach((a) => (a.onclick = (e) => { e.preventDefault(); sel = new Set([+a.dataset.i]); panel(); draw(); }));
 }
 
@@ -106,7 +121,7 @@ function heightAt(it, x, z) { const t = it[0];
 function reachMap() {
   if (!showReach && !showPaths) { reach = null; $('reachInfo').textContent = ''; return; }
   const G = 0.5, nx = Math.round(L.hx * 2 / G), nz = Math.round(L.hz * 2 / G), N = nx * nz, h = new Float32Array(N), solid = new Uint8Array(N), RAD = CFG.player.radius;
-  const STEP = CFG.player.step, JUMP = CFG.player.jump ** 2 / (2 * 22) + STEP, floors = items.filter((it) => /^(crate|plat|stairs|spiral|barrel)$/.test(it[0])), walls = items.filter((it) => SOLID.has(it[0])).flatMap((it) => shape(it).boxes);
+  const STEP = CFG.player.step, JUMP = CFG.player.jump ** 2 / (2 * 22) + STEP, floors = items.filter((it) => /^(crate|plat|stairs|spiral|barrel)$/.test(it[0])), walls = [...items, ...roomPieces()].filter((it) => SOLID.has(it[0])).flatMap((it) => shape(it).boxes);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = -L.hx + (i + 0.5) * G + 0.013, z = -L.hz + (j + 0.5) * G + 0.013, c = j * nx + i; // nudged off exact piece edges
     solid[c] = walls.some((b) => b.x0 < x + RAD && b.x1 > x - RAD && b.z0 < z + RAD && b.z1 > z - RAD) ? 1 : 0;
     let y = Math.hypot(x, z) < CFG.models.stageD / 2 - 0.2 ? CFG.models.stageH : 0; for (const it of floors) y = Math.max(y, heightAt(it, x, z)); h[c] = y; }
@@ -117,7 +132,7 @@ function reachMap() {
   // spawn paths: a breadth-first search out from the stage over floor an enemy can walk (up or down one step at a time), traced back from every spawn the game would use
   const mid = Math.floor(nz / 2) * nx + Math.floor(nx / 2), par = new Int32Array(N).fill(-2); par[mid] = -1; { const q = [mid]; for (let k = 0; k < q.length; k++) { const c = q[k], i = c % nx, j = (c / nx) | 0;
     for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { if (a < 0 || b < 0 || a >= nx || b >= nz) continue; const n = b * nx + a; if (par[n] !== -2 || solid[n] || Math.abs(h[n] - h[c]) > STEP) continue; par[n] = c; q.push(n); } } }
-  const cellAt = (x, z) => Math.max(0, Math.min(nz - 1, Math.floor((z + L.hz) / G))) * nx + Math.max(0, Math.min(nx - 1, Math.floor((x + L.hx) / G))), D = defaults(), own = (k) => { const l = items.filter((it) => it[0] === k); return l.length ? l : D[k]; };
+  const cellAt = (x, z) => Math.max(0, Math.min(nz - 1, Math.floor((z + L.hz) / G))) * nx + Math.max(0, Math.min(nx - 1, Math.floor((x + L.hx) / G))), D = defaults(), own = (k) => (isOwn(k) ? items.filter((it) => it[0] === k) : D[k]);
   const spawns = [...own('hatch').map((it) => { const [a, b] = hatchN(it); return [val(it, 'x') + a * 1.5, val(it, 'z') + b * 1.5, 'hatch']; }).filter(([x, z]) => h[cellAt(x, z)] < 0.01),
     ...own('trapdoor').map((it) => [val(it, 'x'), val(it, 'z'), 'trapdoor']).filter(([x, z]) => Math.abs(x) > 3 && Math.abs(z) > 3 && Math.hypot(x, z) > CFG.models.stageD / 2 + 2 && h[cellAt(x, z)] < 0.01)];
   const paths = spawns.map(([x, z, k]) => { let c = cellAt(x, z); if (par[c] === -2) return { x, z, k, pts: null }; const pts = []; while (c >= 0) { pts.push([-L.hx + (c % nx + 0.5) * G, -L.hz + (((c / nx) | 0) + 0.5) * G]); c = par[c]; } return { x, z, k, pts }; });
@@ -142,9 +157,10 @@ function draw() {
   for (const [x0, z0, x1, z1] of [[-L.hx, -L.hz, L.hx, -L.hz], [-L.hx, L.hz, L.hx, L.hz], [-L.hx, -L.hz, -L.hx, L.hz], [L.hx, -L.hz, L.hx, L.hz]]) { const hz = z0 === z1, m = 0;
     const p = hz ? [[x0, z0, m - w, z1], [m + w, z0, x1, z1]] : [[x0, z0, x1, m - w], [x0, m + w, x1, z1]]; for (const [a, b, c, d] of p) { const [A, B] = toS(a, b), [C, D] = toS(c, d); cx.moveTo(A, B); cx.lineTo(C, D); } }
   cx.stroke(); for (const l of lanes()) rect(l.b, '#60ff8018', '#60ff8060');
+  for (const q of roomPieces()) { cx.strokeStyle = '#d8c8b8'; cx.lineWidth = 4; cx.beginPath(); if (q[0] === 'arcWall') { const [a, b] = toS(q[6], q[7]); cx.arc(a, b, q[1] * s, q[2], q[3]); } else { const hl = (q[3] - 1) / 2, [a, b] = toS(q[1] - Math.cos(q[6]) * hl, q[2] - Math.sin(q[6]) * hl), [c2, d2] = toS(q[1] + Math.cos(q[6]) * hl, q[2] + Math.sin(q[6]) * hl); cx.moveTo(a, b); cx.lineTo(c2, d2); } cx.stroke(); } // the room's corner walls
   if (L.inner) rect({ x0: -L.inner, x1: L.inner, z0: -L.inner, z1: L.inner }, null, '#ffffff30');
   circ(0, 0, CFG.models.stageD / 2, '#ffffff10', '#ffffff40', 1, [4, 4]);
-  const D = defaults(); cx.setLineDash([3, 4]); if (shown('__default')) for (const k of TRAPS) if (!items.some((it) => it[0] === k)) for (const g of D[k]) { const sh = k === 'hatch' ? { boxes: [hatchN(g)[1] ? { x0: g[1] - 1.1, x1: g[1] + 1.1, z0: g[2] - 0.4, z1: g[2] + 0.4 } : { x0: g[1] - 0.4, x1: g[1] + 0.4, z0: g[2] - 1.1, z1: g[2] + 1.1 }], circles: [] } : shape(g); for (const b of sh.boxes) rect(b, null, COL[k] + '70'); for (const c of sh.circles) circ(c.x, c.z, c.r, null, COL[k] + '70'); cx.setLineDash([3, 4]); } cx.setLineDash([]);
+  const D = defaults(); cx.setLineDash([3, 4]); if (shown('__default')) for (const k of TRAPS) if (!isOwn(k) && shown(k)) for (const g of D[k]) { const sh = k === 'hatch' ? { boxes: [hatchN(g)[1] ? { x0: g[1] - 1.1, x1: g[1] + 1.1, z0: g[2] - 0.4, z1: g[2] + 0.4 } : { x0: g[1] - 0.4, x1: g[1] + 0.4, z0: g[2] - 1.1, z1: g[2] + 1.1 }], circles: [] } : shape(g); for (const b of sh.boxes) rect(b, null, COL[k] + '70'); for (const c of sh.circles) circ(c.x, c.z, c.r, null, COL[k] + '70'); cx.setLineDash([3, 4]); } cx.setLineDash([]);
   if (showPaths && reach) for (const p of reach.paths) { if (!p.pts) { const [a, b] = toS(p.x, p.z); cx.strokeStyle = '#ff2020'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(a - 6, b - 6); cx.lineTo(a + 6, b + 6); cx.moveTo(a + 6, b - 6); cx.lineTo(a - 6, b + 6); cx.stroke(); continue; }
     cx.strokeStyle = p.k === 'hatch' ? '#ff606090' : '#ffd04090'; cx.lineWidth = 2; cx.beginPath(); p.pts.forEach(([x, z], k) => { const [a, b] = toS(x, z); k ? cx.lineTo(a, b) : cx.moveTo(a, b); }); cx.stroke(); }
   if (showReach && reach) { const { G, nx, nz, walk, any, solid } = reach; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const c = j * nx + i; if (solid[c] || walk[c]) continue;
@@ -153,7 +169,7 @@ function draw() {
   items.forEach((it, i) => { if (!shown(it[0])) return; const t = it[0], bad = problems.has(i), on = sel.has(i), sh = shape(it), stroke = on ? '#fff' : bad ? '#ff3a2a' : '#00000080', lw = on ? 2.5 : bad ? 2 : 1, fill = bad ? '#ff3a2a90' : COL[t] + 'd0';
     if (t === 'ring') { circ(0, 0, val(it, 'R'), null, on ? '#fff' : '#ffffff50', on ? 2 : 1, [2, 6]); return; }
     if (t === 'spiral') { const x = val(it, 'x'), z = val(it, 'z'); circ(x, z, val(it, 'r2'), fill, stroke, lw); circ(x, z, val(it, 'r1'), '#0d0a0a', stroke, 1); return; }
-    if (t === 'arcWall') { const R = val(it, 'R'), [a, b] = toS(0, 0); cx.beginPath(); cx.arc(a, b, R * s, val(it, 'a0'), val(it, 'a1')); cx.lineWidth = Math.max(2, val(it, 't') * s); cx.strokeStyle = bad ? '#ff3a2a' : on ? '#fff' : COL.arcWall; cx.stroke(); return; }
+    if (t === 'arcWall') { const R = val(it, 'R'), [a, b] = toS(val(it, 'x'), val(it, 'z')); cx.beginPath(); cx.arc(a, b, R * s, val(it, 'a0'), val(it, 'a1')); cx.lineWidth = Math.max(2, val(it, 't') * s); cx.strokeStyle = bad ? '#ff3a2a' : on ? '#fff' : COL.arcWall; cx.stroke(); return; }
     if (t === 'hatch') { const [nx, nz] = hatchN(it), x = val(it, 'x'), z = val(it, 'z'), b = sh.boxes[0]; rect(b, bad ? '#ff3a2a40' : '#ff303018', on ? '#fff' : bad ? '#ff3a2a' : '#ff303060', on ? 2 : 1);
       rect(nz ? { x0: x - 1.1, x1: x + 1.1, z0: z - 0.4, z1: z + 0.4 } : { x0: x - 0.4, x1: x + 0.4, z0: z - 1.1, z1: z + 1.1 }, bad ? '#ff3a2a' : COL.hatch, on ? '#fff' : '#000', on ? 2 : 1); return; }
     if (t === 'image') { const a = val(it, 'rot'), x = val(it, 'x'), z = val(it, 'z'), hw = val(it, 'w') / 2, ux = Math.cos(a), uz = -Math.sin(a), [p1, q1] = toS(x - ux * hw, z - uz * hw), [p2, q2] = toS(x + ux * hw, z + uz * hw), [px, pz] = toS(x, z);
@@ -164,6 +180,8 @@ function draw() {
       if (t === 'saw') circ(x, z, 0.95, '#c8ced8', '#000', 1);
       if (FIELDS[t].some((f) => f[0] === 'rot')) { const a = val(it, 'rot'), q = 1.2 * s; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(px, pz); cx.lineTo(px + Math.sin(a) * q, pz + Math.cos(a) * q); cx.stroke(); }
       if (s > 4) { cx.fillStyle = '#000'; cx.font = 'bold 10px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText({ trapdoor: 'TRAP', barrel: '', barricade: 'COVER', camera: 'CAM', popup: val(it, 'mode') === 'up' ? 'UP' : 'POP', pickup: { health: '+', ammo: 'A', gun: 'G' }[val(it, 'kind')] }[t] ?? t.slice(0, 4).toUpperCase(), px, pz + (t === 'saw' ? 0 : 0)); } return; }
+    if (t === 'wall' && val(it, 'angle')) { const a = val(it, 'angle'), x = val(it, 'x'), z = val(it, 'z'), hl = val(it, 'sx') / 2, ht = val(it, 'sz') / 2, ux = Math.cos(a), uz = Math.sin(a); cx.beginPath();
+      for (const [p, q] of [[-hl, -ht], [hl, -ht], [hl, ht], [-hl, ht]]) { const [m, n] = toS(x + ux * p - uz * q, z + uz * p + ux * q); cx.lineTo(m, n); } cx.closePath(); cx.fillStyle = fill; cx.fill(); cx.lineWidth = lw; cx.strokeStyle = stroke; cx.stroke(); return; } // a wall at an angle
     const b = sh.boxes[0]; rect(b, fill, stroke, lw);
     if (t === 'stairs') { const ax = val(it, 'axis'), d = val(it, 'dir'), n = Math.ceil(val(it, 'h') / 0.4); cx.strokeStyle = '#00000060'; cx.lineWidth = 1; cx.beginPath();
       for (let k = 1; k < n; k++) { if (ax === 'x') { const [A, B] = toS(b.x0 + (b.x1 - b.x0) * k / n, b.z0), [, D] = toS(0, b.z1); cx.moveTo(A, B); cx.lineTo(A, D); } else { const [A, B] = toS(b.x0, b.z0 + (b.z1 - b.z0) * k / n), [C] = toS(b.x1, 0); cx.moveTo(A, B); cx.lineTo(C, B); } } cx.stroke();
@@ -185,7 +203,8 @@ function listPieces() { const U = $('plist'); $('pcount').textContent = items.le
   U.querySelectorAll('li').forEach((li) => (li.onclick = (e) => { const i = +li.dataset.i; if (!pickable(items[i][0])) return; if (e.shiftKey) sel.has(i) ? sel.delete(i) : sel.add(i); else sel = new Set([i]); panel(); draw(); if (V3.on) build3d(); }));
   const on = U.querySelector('.on'); if (on && on.scrollIntoViewIfNeeded) on.scrollIntoViewIfNeeded(); }
 function panel() {
-  listPieces(); const P = $('props'), i = one();
+  for (const k of [...sel]) if (!items[k]) sel.delete(k); // drop picks that no longer exist
+  listPieces(); $('selbox').hidden = !sel.size; const P = $('props'), i = one(); // the inspector shows only while something is selected
   if (sel.size > 1) { P.innerHTML = `<b style="grid-column:1/3">${sel.size} pieces selected</b><div class="row" style="grid-column:1/3"><button data-g="fx">Flip ↔</button><button data-g="fz">Flip ↕</button><button data-g="r">Turn 90°</button></div>`
       + '<div class="row" style="grid-column:1/3"><button data-g="mx">Mirror copy ↔</button><button data-g="mz">Mirror copy ↕</button></div><div class="row" style="grid-column:1/3"><button data-g="c">Copy</button><button data-g="d">Delete</button></div>';
     const list = [...sel].map((k) => items[k]), POS = /^(x|z|x0|x1|z0|z1|img|mat)$/, common = FIELDS[list[0][0]].map((f) => f[0]).filter((k) => !POS.test(k) && list.every((it) => FIELDS[it[0]].some((f) => f[0] === k)));
@@ -205,20 +224,24 @@ function panel() {
     + '<div class="row" style="grid-column:1/3"><button data-g="mx">Mirror copy ↔</button><button data-g="mz">Mirror copy ↕</button></div><button id="del" style="grid-column:1/3">Delete piece</button>';
   P.querySelectorAll('[data-k]').forEach((e) => (e.onchange = () => { const k = e.dataset.k, txt = /^(axis|mode|kind)$/.test(k), v = txt ? e.value : +e.value; if (!txt && !isFinite(v)) return; push(); setv(items[i], k, v); edited(); }));
   P.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => group(b.dataset.g)));
+  if (TRAPS.includes(it[0])) { const k = it[0], extra = document.createElement('div'); extra.className = 'row'; extra.style.gridColumn = '1/3';
+    extra.innerHTML = (k === 'hatch' ? '<button id="swap">Make it a trapdoor</button>' : k === 'trapdoor' ? '<button id="swap">Make it a wall hatch</button>' : '') + `<button id="usedef" title="Remove every ${k} you placed and let the game place them">Use the game's ${k} spots</button>`; P.insertBefore(extra, $('del'));
+    if ($('swap')) $('swap').onclick = () => { push(); const x = val(it, 'x'), z = val(it, 'z'); if (k === 'hatch') { const [a, b] = hatchN(it); items[i] = ['trapdoor', snap(x + a * 4), snap(z + b * 4)]; } else items[i] = wallSnap(['hatch', x, z]); edited(); }; // a hatch becomes a trapdoor 4 m in front of it; a trapdoor a hatch on the nearest wall
+    $('usedef').onclick = () => { push(); items = items.filter((q) => q[0] !== k); setOwn(k, false); sel = new Set(); edited(); }; }
   $('del').onclick = del; if ($('f-img')) $('f-img').onclick = async () => { const id = await pickImage(); if (id) { push(); setv(items[i], 'img', id); edited(); libPanel(); } };
 }
 function del() { if (!sel.size) return; push(); items = items.filter((_, i) => !sel.has(i)); sel = new Set(); edited(); }
 function hit(x, z) {
   for (let i = items.length - 1; i >= 0; i--) { const it = items[i], t = it[0]; if (!pickable(t)) continue;
     if (t === 'ring') { if (Math.abs(Math.hypot(x, z) - val(it, 'R')) < 0.6) return i; continue; }
-    if (t === 'arcWall') { const d = Math.hypot(x, z), a = (Math.atan2(z, x) + Math.PI * 4) % (Math.PI * 2), a0 = val(it, 'a0'), a1 = val(it, 'a1'), inA = [a, a + Math.PI * 2, a - Math.PI * 2].some((u) => u >= a0 && u <= a1);
+    if (t === 'arcWall') { const ox = x - val(it, 'x'), oz = z - val(it, 'z'), d = Math.hypot(ox, oz), a = (Math.atan2(oz, ox) + Math.PI * 4) % (Math.PI * 2), a0 = val(it, 'a0'), a1 = val(it, 'a1'), inA = [a, a + Math.PI * 2, a - Math.PI * 2].some((u) => u >= a0 && u <= a1);
       if (Math.abs(d - val(it, 'R')) < val(it, 't') / 2 + 0.3 && inA) return i; continue; }
     const s = shape(it); if (s.boxes.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) || s.circles.some((c) => Math.hypot(x - c.x, z - c.z) <= c.r)) return i; }
   return -1;
 }
 function moveBy(it, dx, dz) { const t = it[0];
   if (t === 'plat' || t === 'stairs') { setv(it, 'x0', val(it, 'x0') + dx); setv(it, 'x1', val(it, 'x1') + dx); setv(it, 'z0', val(it, 'z0') + dz); setv(it, 'z1', val(it, 'z1') + dz); }
-  else if (t !== 'arcWall' && t !== 'ring') { setv(it, 'x', val(it, 'x') + dx); setv(it, 'z', val(it, 'z') + dz); if (t === 'hatch') wallSnap(it); } }
+  else if (t !== 'ring') { setv(it, 'x', val(it, 'x') + dx); setv(it, 'z', val(it, 'z') + dz); if (t === 'hatch') wallSnap(it); } }
 // one transform for turning and flipping: f maps a point about the pivot (px, pz); kind is 'r' (90° clockwise), 'fx' (mirror east-west) or 'fz' (mirror north-south)
 function xform(it, kind, px, pz) {
   const t = it[0], f = (x, z) => (kind === 'r' ? [px - (z - pz), pz + (x - px)] : kind === 'fx' ? [2 * px - x, z] : [x, 2 * pz - z]), r6 = (v) => +v.toFixed(6);
@@ -226,10 +249,11 @@ function xform(it, kind, px, pz) {
     setv(it, 'x0', Math.min(a, c)); setv(it, 'x1', Math.max(a, c)); setv(it, 'z0', Math.min(b, d)); setv(it, 'z1', Math.max(b, d));
     if (t === 'stairs') { const ax = val(it, 'axis'), dir = val(it, 'dir'); // the way the stairs rise turns or flips with them: +x → +z → −x → −z
       if (kind === 'r') { if (ax === 'x') setv(it, 'axis', 'z'); else { setv(it, 'axis', 'x'); setv(it, 'dir', -dir); } } else if ((kind === 'fx') === (ax === 'x')) setv(it, 'dir', -dir); } return; }
-  if (t === 'arcWall' || t === 'ring') { if (Math.abs(px) > 0.01 || Math.abs(pz) > 0.01 || t === 'ring') return; const a0 = val(it, 'a0'), a1 = val(it, 'a1'); // curved walls sit on the set centre: they only turn or flip about it
+  if (t === 'arcWall' || t === 'ring') { if (t === 'ring') return; const a0 = val(it, 'a0'), a1 = val(it, 'a1'), [cxn, czn] = f(val(it, 'x'), val(it, 'z')); setv(it, 'x', r6(cxn)); setv(it, 'z', r6(czn)); // a curved wall: its centre moves, its arc turns or flips
     const [n0, n1] = kind === 'r' ? [a0 + Math.PI / 2, a1 + Math.PI / 2] : kind === 'fx' ? [Math.PI - a1, Math.PI - a0] : [-a1, -a0]; setv(it, 'a0', r6(n0)); setv(it, 'a1', r6(n1)); return; }
   const [x, z] = f(val(it, 'x'), val(it, 'z')); setv(it, 'x', r6(x)); setv(it, 'z', r6(z)); if (t === 'hatch') wallSnap(it);
-  if (t === 'wall' && kind === 'r') { const a = val(it, 'sx'); setv(it, 'sx', val(it, 'sz')); setv(it, 'sz', a); }
+  if (t === 'wall' && val(it, 'angle')) { const a = val(it, 'angle'); setv(it, 'angle', r6(kind === 'r' ? a + Math.PI / 2 : kind === 'fx' ? Math.PI - a : -a)); } // an angled wall keeps its length and turns
+  else if (t === 'wall' && kind === 'r') { const a = val(it, 'sx'); setv(it, 'sx', val(it, 'sz')); setv(it, 'sz', a); }
   if ((t === 'saw' || t === 'barricade' || t === 'popup') && kind === 'r') setv(it, 'axis', val(it, 'axis') === 'x' ? 'z' : 'x');
   if (t === 'spiral' && kind === 'r') setv(it, 'a0', r6(val(it, 'a0') + Math.PI / 2)); // a spiral keeps its winding when flipped (the game only winds one way)
   if (FIELDS[t].some((q) => q[0] === 'rot') && it[FIELDS[t].findIndex((q) => q[0] === 'rot') + 1] != null) { const a = val(it, 'rot'), [vx, vz] = f(px + Math.sin(a), pz + Math.cos(a)); setv(it, 'rot', r6(Math.atan2(vx - px, vz - pz))); } }
@@ -264,12 +288,15 @@ function drawGizmo() {
   cx.strokeStyle = '#ffffffb0'; cx.beginPath(); cx.moveTo(mx, sz0 - 4); cx.lineTo(mx, sz0 - 26); cx.stroke(); knob('rot', mx, sz0 - 30, 'c', '#60c0ff');
   knob('move', mx, mz, 'c', '#ffffff'); cx.strokeStyle = '#000'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(mx - 3, mz); cx.lineTo(mx + 3, mz); cx.moveTo(mx, mz - 3); cx.lineTo(mx, mz + 3); cx.stroke();
   const i = one(), it = items[i]; if (it) { const t = it[0];
-    if (RESIZE.has(t)) for (const [hx, hz] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]]) { if ((t === 'crate' || t === 'pillar') && (hx === 0.5 || hz === 0.5)) continue;
+    if (t === 'wall' && val(it, 'angle')) { const a = val(it, 'angle'), hl = val(it, 'sx') / 2; for (const e of [-1, 1]) { const [p, q] = toS(val(it, 'x') + Math.cos(a) * hl * e, val(it, 'z') + Math.sin(a) * hl * e); knob('wend' + e, p, q, 's', '#ffd040'); } }
+    else if (t === 'arcWall') { const ox = val(it, 'x'), oz = val(it, 'z'), R = val(it, 'R'), am = (val(it, 'a0') + val(it, 'a1')) / 2; for (const [k, a] of [['arc0', val(it, 'a0')], ['arc1', val(it, 'a1')], ['arcR', am]]) { const [p, q] = toS(ox + Math.cos(a) * R, oz + Math.sin(a) * R); knob(k, p, q, k === 'arcR' ? 'c' : 's', '#ffd040'); } }
+    else if (RESIZE.has(t)) for (const [hx, hz] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]]) { if ((t === 'crate' || t === 'pillar') && (hx === 0.5 || hz === 0.5)) continue;
       knob('r' + hx + ',' + hz, sx0 + (sx1 - sx0) * hx, sz0 + (sz1 - sz0) * hz, 's', '#ffd040'); }
     if (t === 'saw') { const ax = val(it, 'axis') !== 'z'; for (const e of [-1, 1]) { const [a, b] = toS(val(it, 'x') + (ax ? e * val(it, 'L') / 2 : 0), val(it, 'z') + (ax ? 0 : e * val(it, 'L') / 2)); knob('saw' + e, a, b, 's', '#ffd040'); } }
     if (t === 'sweeper') { const [a, b] = toS(val(it, 'x') + val(it, 'len') + 0.8, val(it, 'z')); knob('len', a, b, 's', '#ffd040'); }
     if (t === 'spiral') { const [a, b] = toS(val(it, 'x') + val(it, 'r2'), val(it, 'z')); knob('r2', a, b, 's', '#ffd040'); } }
-  const r = cv.getBoundingClientRect(); tb.style.display = 'flex'; tb.style.left = Math.max(4, Math.min(r.width - tb.offsetWidth - 4, mx - tb.offsetWidth / 2)) + 'px'; tb.style.top = Math.max(4, sz0 - 72) + 'px';
+  const r = cv.getBoundingClientRect(); tb.style.display = 'flex'; tb.style.left = Math.max(4, Math.min(r.width - tb.offsetWidth - 4, mx - tb.offsetWidth / 2)) + 'px'; const mb = $('mapbar').getBoundingClientRect(), left = parseFloat(tb.style.left), hits = sz0 - 72 < mb.bottom - r.top + 4 && left + tb.offsetWidth > mb.left - r.left && left < mb.right - r.left;
+  tb.style.top = (hits ? Math.min(r.height - 40, sz1 + 14) : Math.max(4, sz0 - 72)) + 'px'; // above the selection, or below it if that would hit the map toolbar
 }
 function gizmoDown(e, x, z) {
   const h = handles.find((q) => Math.hypot(q.x - e.offsetX, q.z - e.offsetY) < 9); if (!h) return false;
@@ -279,7 +306,9 @@ function gizmoMove(d, x, z, free) {
   if (!d.moved) { push(d.before); d.moved = true; } const fresh = () => d.orig.map(([k, o]) => { items[k] = JSON.parse(o); return items[k]; });
   if (d.handle === 'move') { const dx = snap(x - d.x, free), dz = snap(z - d.z, free); for (const it of fresh()) moveBy(it, dx, dz); }
   else if (d.handle === 'rot') { const list = fresh(), a = Math.atan2(z - d.cz, x - d.cx), a0 = Math.atan2(d.z - d.cz, d.x - d.cx);
-    if (list.length === 1 && FACING(list[0][0])) { let r = Math.atan2(x - d.cx, z - d.cz); if (!free) r = Math.round(r / (Math.PI / 12)) * Math.PI / 12; setv(list[0], 'rot', +r.toFixed(4)); } // a facing piece turns freely toward the cursor (15° steps)
+    if (list.length === 1 && list[0][0] === 'wall') { let r = Math.atan2(z - d.cz, x - d.cx) + Math.PI / 2; if (!free) r = Math.round(r / (Math.PI / 12)) * Math.PI / 12; r = +(((r % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI).toFixed(4); // a wall turns freely to any angle (15° steps)
+      if (Math.abs(r) < 1e-3 || Math.abs(Math.abs(r) - Math.PI) < 1e-3) r = 0; setv(list[0], 'angle', r); }
+    else if (list.length === 1 && FACING(list[0][0])) { let r = Math.atan2(x - d.cx, z - d.cz); if (!free) r = Math.round(r / (Math.PI / 12)) * Math.PI / 12; setv(list[0], 'rot', +r.toFixed(4)); } // a facing piece turns freely toward the cursor (15° steps)
     else { const n = ((Math.round((a - a0) / (Math.PI / 2)) % 4) + 4) % 4, px = snap(d.cx), pz = snap(d.cz); for (let k = 0; k < n; k++) for (const it of list) xform(it, 'r', px, pz); } } // boxes turn in quarter-turns
   else { const it = fresh()[0], t = it[0], sn = (v) => snap(v, free);
     if (d.handle.startsWith('r') && RESIZE.has(t)) { const [hx, hz] = d.handle.slice(1).split(',').map(Number), b = Object.assign({}, d.b);
@@ -290,6 +319,11 @@ function gizmoMove(d, x, z, free) {
         setv(it, 'w', w); setv(it, 'x', fx + (hx === 0 ? -w / 2 : w / 2)); setv(it, 'z', fz + (hz === 0 ? -w / 2 : w / 2)); } }
     else if (d.handle.startsWith('saw')) { const e = +d.handle.slice(3), ax = val(it, 'axis') !== 'z', c = ax ? val(it, 'x') : val(it, 'z'), far = c - e * val(it, 'L') / 2, near = sn(ax ? x : z), L = Math.max(2, Math.abs(near - far));
       setv(it, ax ? 'x' : 'z', (near + far) / 2); setv(it, 'L', L); }
+    else if (d.handle.startsWith('wend')) { const e = +d.handle.slice(4), a = val(it, 'angle'), hl = val(it, 'sx') / 2, fx = val(it, 'x') - Math.cos(a) * hl * e, fz = val(it, 'z') - Math.sin(a) * hl * e, nx = sn(x), nz = sn(z), L2 = Math.max(0.5, Math.hypot(nx - fx, nz - fz));
+      if (L2 > 0.5) { setv(it, 'sx', +L2.toFixed(3)); setv(it, 'x', +((nx + fx) / 2).toFixed(3)); setv(it, 'z', +((nz + fz) / 2).toFixed(3)); let na = Math.atan2((nz - fz) * e, (nx - fx) * e); if (Math.abs(na) < 1e-3) na = 1e-3; setv(it, 'angle', +na.toFixed(4)); } } // drag an end: the other end stays put
+    else if (d.handle === 'arcR') setv(it, 'R', Math.max(1, sn(Math.hypot(x - val(it, 'x'), z - val(it, 'z')))));
+    else if (d.handle === 'arc0' || d.handle === 'arc1') { const T2 = Math.PI * 2; let g = Math.atan2(z - val(it, 'z'), x - val(it, 'x')); if (!free) g = Math.round(g / (Math.PI / 12)) * Math.PI / 12; const a0 = val(it, 'a0'), a1 = val(it, 'a1'); // the arc's ends, 15° steps
+      if (d.handle === 'arc0') setv(it, 'a0', +(a1 - ((((a1 - g) % T2) + T2) % T2 || T2)).toFixed(6)); else setv(it, 'a1', +(a0 + ((((g - a0) % T2) + T2) % T2 || T2)).toFixed(6)); }
     else if (d.handle === 'len') setv(it, 'len', Math.max(2, sn(Math.hypot(x - val(it, 'x'), z - val(it, 'z')) - 0.8)));
     else if (d.handle === 'r2') setv(it, 'r2', Math.max(val(it, 'r1') + 0.5, sn(Math.hypot(x - val(it, 'x'), z - val(it, 'z'))))); }
   check(); panel(); draw();
@@ -307,6 +341,9 @@ cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); c
   if (testPick && e.button === 0) { testPick = false; save(); location.href = `index.html?set=${encodeURIComponent(L.name)}&at=${snap(x)},${snap(z)}&wave=${$('testwave').value}`; return; } // test from here
   if (gizmoDown(e, x, z)) return;
   const i = hit(x, z);
+  if (i < 0 && shown('__default')) { const D = defaults(); for (const k of TRAPS) { if (isOwn(k) || !pickable(k)) continue; const j = D[k].findIndex((g) => { const sh = k === 'hatch' ? { boxes: [hatchN(g)[1] ? { x0: g[1] - 1.1, x1: g[1] + 1.1, z0: g[2] - 0.6, z1: g[2] + 0.6 } : { x0: g[1] - 0.6, x1: g[1] + 0.6, z0: g[2] - 1.1, z1: g[2] + 1.1 }], circles: [] } : shape(g);
+      return sh.boxes.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) || sh.circles.some((c) => Math.hypot(x - c.x, z - c.z) <= c.r); });
+    if (j >= 0) { adopt(k, j); note(`The game's ${k} spots are now pieces you can move, change or delete.`); const n = [...sel][0]; drag = { x, z, orig: [[n, JSON.stringify(items[n])]], before: JSON.stringify(items), moved: false }; return; } } } // a dashed default: take that kind over, select the one clicked
   if (i < 0) { if (!e.shiftKey) sel = new Set(); drag = { box: true, x, z, x2: x, z2: z, add: e.shiftKey }; panel(); draw(); return; }
   if (e.shiftKey) { sel.has(i) ? sel.delete(i) : sel.add(i); panel(); draw(); return; }
   if (!sel.has(i)) sel = new Set([i]); panel(); draw();
@@ -328,7 +365,7 @@ cv.addEventListener('wheel', (e) => { e.preventDefault(); const [x, z] = toW(e.o
 let panMode = false, spaceDown = false; // map panning: the Pan button, or hold Space and drag (right or middle drag always pans)
 addEventListener('keyup', (e) => { if (e.code === 'Space') { spaceDown = false; cv.style.cursor = panMode ? 'grab' : ''; } });
 function zoomBy(f) { view.s = Math.max(2, Math.min(80, view.s * f)); draw(); }
-addEventListener('keydown', (e) => { if (/INPUT|SELECT/.test(document.activeElement.tagName) || !$('dlg').hidden || !$('pick').hidden || (V3.on && V3.eye)) return;
+addEventListener('keydown', (e) => { if (!$('helpdlg').hidden) { if (e.key === 'Escape') $('helpdlg').hidden = true; return; } if (/INPUT|SELECT/.test(document.activeElement.tagName) || !$('dlg').hidden || !$('pick').hidden || (V3.on && V3.eye)) return;
   if (e.code === 'Space' && !V3.on) { e.preventDefault(); spaceDown = true; cv.style.cursor = 'grab'; return; } const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); doRedo(); return; }
   if (mod && k === 'z') { e.preventDefault(); doUndo(); return; }
@@ -347,14 +384,16 @@ function rotate(it) { const t = it[0];
   if (t === 'plat' || t === 'stairs') { const mx = (val(it, 'x0') + val(it, 'x1')) / 2, mz = (val(it, 'z0') + val(it, 'z1')) / 2, hw = (val(it, 'x1') - val(it, 'x0')) / 2, hd = (val(it, 'z1') - val(it, 'z0')) / 2;
     setv(it, 'x0', mx - hd); setv(it, 'x1', mx + hd); setv(it, 'z0', mz - hw); setv(it, 'z1', mz + hw);
     if (t === 'stairs') { const ax = val(it, 'axis'), d = val(it, 'dir'); if (ax === 'x') setv(it, 'axis', 'z'); else { setv(it, 'axis', 'x'); setv(it, 'dir', -d); } } } // 90° clockwise: +x → +z → −x → −z
+  else if (t === 'wall' && val(it, 'angle')) setv(it, 'angle', +(val(it, 'angle') + Math.PI / 2).toFixed(6));
   else if (t === 'wall') { const a = val(it, 'sx'); setv(it, 'sx', val(it, 'sz')); setv(it, 'sz', a); }
+  else if (t === 'arcWall') { setv(it, 'a0', +(val(it, 'a0') + Math.PI / 2).toFixed(6)); setv(it, 'a1', +(val(it, 'a1') + Math.PI / 2).toFixed(6)); }
   else if (t === 'saw' || t === 'barricade' || t === 'popup') setv(it, 'axis', val(it, 'axis') === 'x' ? 'z' : 'x');
   else if (FIELDS[t].some((f) => f[0] === 'rot')) setv(it, 'rot', +((val(it, 'rot') + Math.PI / 2) % (Math.PI * 2)).toFixed(4));
   else if (t === 'spiral') setv(it, 'a0', +(val(it, 'a0') + Math.PI / 2).toFixed(6)); }
 addEventListener('resize', draw);
 
 // file: write a whole assets/levels.js with every set's saved edits, laid out like the original
-const HEAD = "// The nine sets as data, in run order: size, look and a list of pieces placed relative to the set centre (x east, z south, metres).\n// Pieces: ['crate', x, z, w?, h?]  ['plat', x0, x1, z0, z1, h, mat?]  ['stairs', x0, x1, z0, z1, h, axis, dir]  ['pillar', x, z, w?, h?]\n//   ['wall', x, z, sx, sz, h?]  ['arcWall', R, a0, a1, h?, t?]  ['spiral', x, z, r1, r2, H, a0, sweep]  ['ring', R, y, h]   (null = the default; '@stairMat' = stair material)\n// Traps and props (each kind replaces the game's default spots once a set lists one): ['saw', x, z, axis, length?, speed?, damage?]  ['vent', x, z, cycle?, damage?]\n//   ['press', x, z, cycle?, damage?]  ['sweeper', x, z, armLength?, spin?, damage?]   (a blank tuning value is the game's, src/config.js traps)\n//   ['pylon', x, z, rot?]  ['hatch', x, z] (enemy door, snapped to the nearest outer wall)  ['trapdoor', x, z]  ['mortar', x, z, rot?]  ['speaker', x, z, rot?]   (rot null = faces the centre)\n// Cover props: ['barrel', x, z]  ['barricade', x, z, axis]  ['camera', x, z, rot?]  ['popup', x, z, axis, 'shuffle'|'up'] (rises with the waves; replaces the default four)\n//   ['pickup', x, z, 'health'|'ammo'|'gun'] (health and ammo restocked as the set starts; a gun spot holds the set's hidden gun)\n//   ['image', x, z, w, h, rot?, imageId, y] (a flat standing picture from the editor's image library; window.LEVEL_IMAGES carries the ones these sets use)\n// A set may also carry \"trap\" (always that trap, or \"none\"), \"ban\" (traps it is never dealt), \"waves\", \"count\" (enemies \u00d7), \"champ\" (champion's wave, 0 = none),\n//   \"mix\" (its own enemy weights), \"skin\" (surface images: { floor, wall, plat: { img, m } }), and a mood: \"bright\" (light \u00d7), \"fog\" and \"spot\" (colours), \"fogFar\" (m), \"dark\" (dims the fill light).\n// Built by buildSet() in src/scene.js; checked by tools/levels-check.cjs; drawn from above by tools/levels-map.cjs. Edit in the in-game level editor or by hand.\n";
+const HEAD = "// The nine sets as data, in run order: size, look and a list of pieces placed relative to the set centre (x east, z south, metres).\n// Pieces: ['crate', x, z, w?, h?]  ['plat', x0, x1, z0, z1, h, mat?]  ['stairs', x0, x1, z0, z1, h, axis, dir]  ['pillar', x, z, w?, h?]\n//   ['wall', x, z, sx, sz, h?, angle?] (an angle turns it: sx is then its length, sz its thickness)  ['arcWall', R, a0, a1, h?, t?, x?, z?] (round its own centre)  ['spiral', x, z, r1, r2, H, a0, sweep]  ['ring', R, y, h]   (null = the default; '@stairMat' = stair material)\n// Traps and props (each kind replaces the game's default spots once a set lists one): ['saw', x, z, axis, length?, speed?, damage?]  ['vent', x, z, cycle?, damage?]\n//   ['press', x, z, cycle?, damage?]  ['sweeper', x, z, armLength?, spin?, damage?]   (a blank tuning value is the game's, src/config.js traps)\n//   ['pylon', x, z, rot?]  ['hatch', x, z] (enemy door, snapped to the nearest outer wall)  ['trapdoor', x, z]  ['mortar', x, z, rot?]  ['speaker', x, z, rot?]   (rot null = faces the centre)\n// Cover props: ['barrel', x, z]  ['barricade', x, z, axis]  ['camera', x, z, rot?]  ['popup', x, z, axis, 'shuffle'|'up'] (rises with the waves; replaces the default four)\n//   ['pickup', x, z, 'health'|'ammo'|'gun'] (health and ammo restocked as the set starts; a gun spot holds the set's hidden gun)\n//   ['image', x, z, w, h, rot?, imageId, y] (a flat standing picture from the editor's image library; window.LEVEL_IMAGES carries the ones these sets use)\n// \"own\" lists the kinds above a set decides itself even with none placed (so removing every hatch means no hatches). A set may also carry \"trap\" (always that trap, or \"none\"), \"ban\" (traps it is never dealt), \"waves\", \"count\" (enemies \u00d7), \"champ\" (champion's wave, 0 = none),\n//   \"mix\" (its own enemy weights), \"skin\" (surface images: { floor, wall, plat: { img, m } }), \"corners\" ({ style: 'cut' | 'round', size } walls across the room's corners), and a mood: \"bright\" (light \u00d7), \"fog\" and \"spot\" (colours), \"fogFar\" (m), \"dark\" (dims the fill light).\n// Built by buildSet() in src/scene.js; checked by tools/levels-check.cjs; drawn from above by tools/levels-map.cjs. Edit in the in-game level editor or by hand.\n";
 // set options: size, look and colour, and which trap the set gets (random / a fixed one / none) or never gets
 const HZ_NAMES = { saw: 'saw lanes', flame: 'flame vents', crusher: 'presses', sweeper: 'sweeper', shock: 'shock floor' }, TEXES = [...new Set((window.LEVELS || []).map((l) => l.tex))];
 // surface images: shrunk to at most 512 px and stored as JPEG in the set (props.skin), so they travel with saves, set files and Export
@@ -387,6 +426,7 @@ function setPanel() {
     + `<label for="s-tex">look</label><select id="s-tex">${TEXES.map((t) => `<option${t === L.tex ? ' selected' : ''}>${t}</option>`).join('')}</select>`
     + `<b style="grid-column:1/3;margin-top:6px">Surfaces</b>` + Object.entries(SURF).map(([k, n]) => { const S = (L.skin || {})[k];
       return `<span>${n}</span><span class="row" style="align-items:center">${S ? `<img src="${skinSrc(S)}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:3px;flex:none"><input data-skm="${k}" type="number" min="0.5" max="40" step="0.5" value="${S.m || 4}" title="metres per tile" aria-label="${n} metres per tile" style="width:56px;flex:none"><button data-skx="${k}" title="Back to the set's look">✕</button>` : ''}<button data-sk="${k}">${S ? 'Change' : 'Choose image'}</button></span>`; }).join('')
+    + `<label for="s-corner">corners</label><span class="row"><select id="s-corner">${['square', 'cut', 'round'].map((o) => `<option value="${o}"${((L.corners || {}).style || 'square') === o ? ' selected' : ''}>${{ square: 'square', cut: 'cut (diagonal)', round: 'round' }[o]}</option>`).join('')}</select><input id="s-csize" type="number" min="2" max="40" step="1" value="${(L.corners || {}).size || 8}" title="corner size, m" aria-label="corner size in metres" style="width:60px;flex:none"></span>`
     + `<label for="s-col">light</label><input id="s-col" type="color" value="#${(L.col >>> 0).toString(16).padStart(6, '0')}">`
     + `<label for="s-trap">trap</label><select id="s-trap"><option value="">random</option><option value="none"${L.trap === 'none' ? ' selected' : ''}>none</option>${Object.entries(HZ_NAMES).map(([k, n]) => `<option value="${k}"${L.trap === k ? ' selected' : ''}>always ${n}</option>`).join('')}</select>`
     + (L.trap ? '' : `<span class="help">never</span><span>${Object.entries(HZ_NAMES).map(([k, n]) => `<label style="display:block"><input type="checkbox" data-ban="${k}"${ban.includes(k) ? ' checked' : ''}> ${n}</label>`).join('')}</span>`);
@@ -408,6 +448,7 @@ function setPanel() {
   P.querySelectorAll('[data-sk]').forEach((b) => (b.onclick = async () => { const id = await pickImage(); if (id) { skinSet(b.dataset.sk, { img: id, m: ((L.skin || {})[b.dataset.sk] || {}).m || SURF_M[b.dataset.sk] }); libPanel(); } }));
   P.querySelectorAll('[data-skx]').forEach((b) => (b.onclick = () => skinSet(b.dataset.skx, null)));
   P.querySelectorAll('[data-skm]').forEach((e) => (e.onchange = () => skinSet(e.dataset.skm, Object.assign({}, L.skin[e.dataset.skm], { m: Math.max(0.5, +e.value || 4) }))));
+  const corners = () => set('corners', $('s-corner').value === 'square' ? undefined : { style: $('s-corner').value, size: Math.max(2, Math.min(40, +$('s-csize').value || 8)) }); $('s-corner').onchange = corners; $('s-csize').onchange = corners;
   $('s-tex').onchange = () => set('tex', $('s-tex').value); $('s-col').onchange = () => set('col', parseInt($('s-col').value.slice(1), 16));
   $('s-trap').onchange = () => set('trap', $('s-trap').value || undefined);
   $('s-waves').onchange = () => set('waves', +$('s-waves').value || undefined); $('s-count').onchange = () => set('count', +$('s-count').value === 1 ? undefined : +$('s-count').value || undefined);
@@ -450,21 +491,27 @@ $('setfile').onchange = async () => { const f = $('setfile').files[0]; $('setfil
   for (const [id, v] of Object.entries(d.images || {})) if (v && typeof v.src === 'string' && v.src.startsWith('data:image/') && !LIB[id]) LIB[id] = { src: v.src, name: String(v.name || 'image').slice(0, 40) }; lsSet('killshow-images', LIB); libPanel();
   let n = String(d.name || 'IMPORTED SET').toUpperCase().slice(0, 24), k = 2; while (levels.some((l) => l.name === n)) n = String(d.name).toUpperCase().slice(0, 20) + ' ' + k++;
   const c = { name: n, tex: TEXES.includes(d.tex) ? d.tex : 'concrete', col: +d.col || 0xff4040, hx: Math.min(50, Math.max(10, +d.hx)), hz: Math.min(50, Math.max(10, +d.hz)), items: [] }; if (d.inner) c.inner = +d.inner;
-  const opts = {}; for (const key of ['trap', 'ban', 'waves', 'count', 'champ', 'mix', 'bright', 'fog', 'fogFar', 'spot', 'dark', 'skin']) if (d[key] !== undefined) opts[key] = d[key];
+  const opts = {}; for (const key of ['trap', 'ban', 'waves', 'count', 'champ', 'mix', 'bright', 'fog', 'fogFar', 'spot', 'dark', 'skin', 'corners', 'own']) if (d[key] !== undefined) opts[key] = d[key];
   const ok = d.items.filter((it) => Array.isArray(it) && FIELDS[it[0]]); customs.push(c); levels.push(c); lsSet('killshow-custom-sets', customs); lsSet(KEY(n), { items: ok, props: opts }); listSets(levels.length - 1); load(levels.length - 1);
   note(`Imported ${n}: ${ok.length} pieces.`); };
 $('reachT').onchange = () => { showReach = $('reachT').checked; reachMap(); draw(); };
 $('pathT').onchange = () => { showPaths = $('pathT').checked; reachMap(); draw(); };
 $('reset').onclick = async () => { if (!(await ask(`Put ${L.name} back to the version in assets/levels.js? Your edits to this set, its options included, are lost.`, undefined, 'Reset'))) return; push(); items = JSON.parse(JSON.stringify(base.items)); props = {}; L = Object.assign({}, base); sel = new Set(); setPanel(); fit(); edited(); };
-let testPick = false; $('testat').onclick = () => { testPick = !testPick; $('testat').classList.toggle('go', testPick); note(testPick ? 'Click on the map where you want to start.' : ''); if (V3.on) show3d(false); };
+let testPick = false; $('testat').onclick = () => { testPick = !testPick; $('testat').classList.toggle('on', testPick); note(testPick ? 'Click on the map where you want to start.' : ''); if (V3.on) show3d(false); };
 $('play').onclick = () => { save(); location.href = 'index.html?set=' + encodeURIComponent(L.name); };
 $('back').onclick = () => { location.href = 'index.html'; };
-$('pal').innerHTML = Object.keys(NEW).filter((k) => !TRAPS.includes(k)).map((k) => `<button data-k="${k}">${k}</button>`).join('');
+$('pal').innerHTML = Object.keys(NEW).filter((k) => !TRAPS.includes(k)).map((k) => `<button data-k="${k}">${{ arcWall: 'curved wall', plat: 'platform' }[k] || k}</button>`).join('');
 $('pal2').innerHTML = TRAPS.map((k) => `<button data-k="${k}" style="border-color:${COL[k]}80">${k}</button>`).join('');
-$('mine').onclick = () => { const D = defaults(), add = TRAPS.filter((k) => !items.some((it) => it[0] === k)); if (!add.length) return; push(); sel = new Set(); for (const k of add) items.push(...D[k].map((g) => g.map((v) => (typeof v === 'number' ? Math.round(v * 2) / 2 : v)))); edited(); };
+function adopt(k, pick = -1) { const D = defaults(), at = items.length; push(); items.push(...D[k].map((g) => g.map((v) => (typeof v === 'number' ? Math.round(v * 2) / 2 : v)))); setOwn(k, true); sel = pick >= 0 ? new Set([at + pick]) : new Set(); edited(); }
+$('mine').onclick = () => { const add = TRAPS.filter((k) => !isOwn(k)); if (!add.length) return; for (const k of add) adopt(k); };
 document.querySelectorAll('#pal button, #pal2 button').forEach((b) => (b.onclick = async () => { const k = b.dataset.k, id = k === 'image' ? await pickImage() : null; if (k === 'image' && !id) return; push(); const it = NEW[k](snap(view.ox), snap(view.oz)); if (id) setv(it, 'img', id); items.push(it); sel = new Set([items.length - 1]); edited(); libPanel(); }));
 $('set').onchange = () => load(+$('set').value);
-{ const q = new URLSearchParams(location.search).get('set'), i = Math.max(0, levels.findIndex((l) => l.name === q)); listSets(i); layersPanel(); libPanel(); requestAnimationFrame(() => load(i)); }
+{ const q = new URLSearchParams(location.search).get('set'), i = Math.max(0, levels.findIndex((l) => l.name === q)); listSets(i); layersPanel(); libPanel();
+  // side tabs (the last one used is remembered), the problems badge opens Check, and the help window (shown once on a first visit)
+  const tab = (t) => { for (const b of document.querySelectorAll('#tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === t); for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== t; try { localStorage.setItem('killshow-editor-tab', t); } catch (e) {} };
+  document.querySelectorAll('#tabs [data-tab]').forEach((b) => (b.onclick = () => tab(b.dataset.tab))); let t0 = 'build'; try { t0 = localStorage.getItem('killshow-editor-tab') || 'build'; } catch (e) {} tab(t0);
+  $('pbadge').onclick = () => tab('check'); $('helpb').onclick = () => { $('helpdlg').hidden = false; $('helpok').focus(); }; $('helpok').onclick = () => { $('helpdlg').hidden = true; };
+  try { if (!localStorage.getItem('killshow-editor-seen')) { localStorage.setItem('killshow-editor-seen', '1'); $('helpb').click(); } } catch (e) {} requestAnimationFrame(() => load(i)); }
 
 // 3D preview: the set built from plain boxes (heights true to the game, problems in red); drag to orbit, right-drag to pan, wheel to zoom,
 // or Eye level: drag to look, WASD to walk at the player's eye height over the set's floors
@@ -481,10 +528,12 @@ function build3d() {
   const W = CFG.wallH, d = CFG.doorW / 2, wm = mat(0x6a5a50); // outer walls with their door gaps
   const wmx = skin('wall', L.hx + 1 - d, W, wm), wmz = skin('wall', L.hz - d, W, wm); for (const s of [-1, 1]) { box(-L.hx - 1, -d, 0, W, s * L.hz, s * L.hz + s, wmx); box(d, L.hx + 1, 0, W, s * L.hz, s * L.hz + s, wmx); box(s * L.hx, s * L.hx + s, 0, W, -L.hz, -d, wmz); box(s * L.hx, s * L.hx + s, 0, W, d, L.hz, wmz); }
   cyl(0, 0, CFG.models.stageD / 2, 0, CFG.models.stageH, mat(0x403838));
+  for (const q of roomPieces()) { if (q[0] === 'arcWall') { for (const b of shape(q).boxes) box(b.x0, b.x1, 0, W, b.z0, b.z1, wm); } else { const m = new T.Mesh(new T.BoxGeometry(q[3], W, 1), wm); m.position.set(q[1], W / 2, q[2]); m.rotation.y = -q[6]; S.add(m); } } // the room's corner walls
   V3.groups = []; items.forEach((it, i) => { if (!shown(it[0])) return; const t = it[0], bad = problems.has(i), c = (k) => mat(bad ? 0xff3020 : parseInt(COL[k].slice(1), 16)), sh = shape(it), b = sh.boxes[0]; tgt = new T.Group(); tgt.userData.i = i; S.add(tgt); V3.groups[i] = tgt;
     if (t === 'crate' || t === 'plat') box(b.x0, b.x1, 0, val(it, 'h'), b.z0, b.z1, t === 'plat' && !bad ? skin('plat', b.x1 - b.x0, b.z1 - b.z0, c(t)) : c(t));
     else if (t === 'stairs') { const sm = bad ? c(t) : skin('plat', b.x1 - b.x0, b.z1 - b.z0, c(t)), h = val(it, 'h'), n = Math.ceil(h / 0.4), ax = val(it, 'axis') === 'x', dir = val(it, 'dir'); for (let k = 0; k < n; k++) { let f0 = k / n, f1 = (k + 1) / n; if (dir < 0) [f0, f1] = [1 - f1, 1 - f0];
       ax ? box(b.x0 + (b.x1 - b.x0) * f0, b.x0 + (b.x1 - b.x0) * f1, 0, h * (k + 1) / n, b.z0, b.z1, sm) : box(b.x0, b.x1, 0, h * (k + 1) / n, b.z0 + (b.z1 - b.z0) * f0, b.z0 + (b.z1 - b.z0) * f1, sm); } }
+    else if (t === 'wall' && val(it, 'angle')) { const m = new T.Mesh(new T.BoxGeometry(val(it, 'sx'), val(it, 'h'), val(it, 'sz')), bad ? c(t) : skin('wall', val(it, 'sx'), val(it, 'h'), c(t))); m.position.set(val(it, 'x'), val(it, 'h') / 2, val(it, 'z')); m.rotation.y = -val(it, 'angle'); tgt.add(m); }
     else if (t === 'pillar' || t === 'wall') box(b.x0, b.x1, 0, val(it, 'h'), b.z0, b.z1, bad ? c(t) : skin('wall', Math.max(b.x1 - b.x0, b.z1 - b.z0), val(it, 'h'), c(t)));
     else if (t === 'arcWall') for (const q of sh.boxes) box(q.x0, q.x1, 0, val(it, 'h'), q.z0, q.z1, c(t));
     else if (t === 'spiral') { const x = val(it, 'x'), z = val(it, 'z'), r1 = val(it, 'r1'), r2 = val(it, 'r2'), N = 32; for (let k = 0; k < N; k++) { const u = (k + 0.5) / N * Math.PI * 2, a = val(it, 'a0') + u, rm = (r1 + r2) / 2;
@@ -523,7 +572,7 @@ function show3d(on) { V3.on = on; $('v3').style.display = on ? 'block' : 'none';
 $('t3d').onclick = () => show3d(!V3.on);
 $('snap').value = String(SNAP); $('snap').onchange = () => { SNAP = +$('snap').value; try { localStorage.setItem('killshow-editor-snap', SNAP); } catch (e) {} };
 $('zin').onclick = () => zoomBy(1.25); $('zout').onclick = () => zoomBy(0.8); $('zfit').onclick = () => { fit(); draw(); };
-$('pan').onclick = () => { panMode = !panMode; $('pan').classList.toggle('go', panMode); cv.style.cursor = panMode ? 'grab' : ''; };
+$('pan').onclick = () => { panMode = !panMode; $('pan').classList.toggle('on', panMode); cv.style.cursor = panMode ? 'grab' : ''; };
 $('eye').onclick = () => { V3.eye = !V3.eye; $('eye').textContent = V3.eye ? 'Orbit' : 'Eye level'; if (V3.eye) { V3.ex = 0; V3.ez = L.hz - 4; V3.yaw = 0; V3.pitch = -0.05; } else { V3.pitch = 0.75; V3.yaw = 0.6; } };
 { const el = $('v3'); let d = null; el.addEventListener('contextmenu', (e) => e.preventDefault());
   // orbit view: click a piece to select it (Shift adds), drag it to move it over the floor (0.5 m snap, Shift free); drag empty space to orbit

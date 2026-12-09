@@ -66,7 +66,7 @@ function legHit(e, x, z, r, dmg) { if (!e.dead) damageBody(e, new T.Vector3(e.ro
 const HAZ = {
   saw(r) {
     const blades = [];
-    const SP = placed(r, 'saw'), lanes = SP.length ? SP.map(([x, z, a, L, spd, dmg]) => { const ax = a === 'z' ? 0 : 1; return [ax, x, z, L || (ax ? r.ihx : r.ihz) * 1.2, spd, dmg]; }) // a set's own saw lanes ['saw', x, z, axis, length, speed?, damage?], else three across the floor
+    const SP = placed(r, 'saw'), lanes = owns(r, 'saw') ? SP.map(([x, z, a, L, spd, dmg]) => { const ax = a === 'z' ? 0 : 1; return [ax, x, z, L || (ax ? r.ihx : r.ihz) * 1.2, spd, dmg]; }) // a set's own saw lanes ['saw', x, z, axis, length, speed?, damage?], else three across the floor
       : [[1, -0.45], [0, 0], [1, 0.45]].map(([ax, off]) => [ax, r.cx + (ax ? 0 : off * r.ihx), r.cz + (ax ? off * r.ihz : 0), (ax ? r.ihx : r.ihz) * 1.2]);
     lanes.forEach(([ax, cx, cz, L, spd, dmg], k) => {
       const track = new T.Mesh(new T.PlaneGeometry(ax ? L : 0.4, ax ? 0.4 : L), hzDark); track.rotation.x = -Math.PI / 2;
@@ -88,7 +88,7 @@ const HAZ = {
     } };
   },
   flame(r) {
-    const VP = placed(r, 'vent'), vents = (VP.length ? VP : [[-0.5, -0.4], [0, -0.55], [0.5, -0.4], [-0.5, 0.4], [0, 0.55], [0.5, 0.4]].map(([a, b]) => [r.cx + a * r.ihx, r.cz + b * r.ihz])).map(([x, z, cyc, dmg], k) => { // ['vent', x, z, cycle?, damage?]
+    const VP = placed(r, 'vent'), vents = (owns(r, 'vent') ? VP : [[-0.5, -0.4], [0, -0.55], [0.5, -0.4], [-0.5, 0.4], [0, 0.55], [0.5, 0.4]].map(([a, b]) => [r.cx + a * r.ihx, r.cz + b * r.ihz])).map(([x, z, cyc, dmg], k) => { // ['vent', x, z, cycle?, damage?]
       const grate = new T.Mesh(new T.BoxGeometry(2.1, 0.06, 2.1), hzDark);
       const glow = new T.Mesh(new T.PlaneGeometry(1.8, 1.8), hzMat('flame', 0x702000)); glow.rotation.x = -Math.PI / 2;
       grate.position.set(x, 0.03, z); glow.position.set(x, 0.065, z); scene.add(grate, glow);
@@ -109,7 +109,7 @@ const HAZ = {
   },
   crusher(r) {
     const top = CFG.wallH - 0.8, S = 3;
-    const PP = placed(r, 'press'), cs = (PP.length ? PP : [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].map(([a, b]) => [r.cx + a * r.ihx, r.cz + b * r.ihz])).map(([x, z, cyc, dmg], k) => { // ['press', x, z, cycle?, damage?]
+    const PP = placed(r, 'press'), cs = (owns(r, 'press') ? PP : [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].map(([a, b]) => [r.cx + a * r.ihx, r.cz + b * r.ihz])).map(([x, z, cyc, dmg], k) => { // ['press', x, z, cycle?, damage?]
       const mark = new T.Mesh(new T.PlaneGeometry(S, S), hzStripeMat.clone()); mark.rotation.x = -Math.PI / 2; mark.position.set(x, 0.014, z);
       const block = new T.Mesh(new T.BoxGeometry(S - 0.1, 1.6, S - 0.1), PROPT.hz.crusher ? hzMat('crusher', 0xffffff) : hzStripeMat); block.position.set(x, top, z); scene.add(mark, block);
       if (modelIn('crushhead', block, S - 0.1, 1.6, S - 0.1)) { block.material = HIDDEN; if (placeModel('crushbase', x, 0, z, S, 0.14, S)) mark.position.y = 0.15; } // 3D press head on its box; its base plate on the floor
@@ -141,7 +141,7 @@ const HAZ = {
     } };
   },
   sweeper(r) { // one sweeper per hub the set places (else one in the middle), each starting a quarter-turn on from the last
-    const units = (placed(r, 'sweeper').length ? placed(r, 'sweeper') : [[r.cx, r.cz]]).map(([hx, hz, len, spin, dmg], k) => sweepArm(r, hx, hz, len, k * Math.PI / 2, spin, dmg)); // ['sweeper', x, z, arm?, spin?, damage?]
+    const units = (owns(r, 'sweeper') ? placed(r, 'sweeper') : [[r.cx, r.cz]]).map(([hx, hz, len, spin, dmg], k) => sweepArm(r, hx, hz, len, k * Math.PI / 2, spin, dmg)); // ['sweeper', x, z, arm?, spin?, damage?]
     return { update(dt, on) { for (const u of units) u.update(dt, on); } };
   },
   shock(r) {
@@ -151,7 +151,7 @@ const HAZ = {
       m.rotation.x = -Math.PI / 2; m.position.set(x, 0.016, z); scene.add(m); tiles.push({ x, z, m, hw: sx * 0.45, hd: sz * 0.45, pick: false });
     }
     const YP = placed(r, 'pylon'); for (const [x, z, ry] of YP) placeModel('pylon', x, 0, z, 1.2, 3.4, null, ry ?? Math.atan2(r.cx - x, r.cz - z)); // a set's own pylons, else one in each corner
-    if (!YP.length) for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const P = propSpot(r, r.cx + sx * r.ihx * 0.86, r.cz + sz * r.ihz * 0.86, 0.8); if (P) placeModel('pylon', P[0], 0, P[1], 1.2, 3.4, null, Math.atan2(-sx, -sz)); } // arc-reactor pylons guard the corners of the wired floor (decor only)
+    if (!owns(r, 'pylon')) for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const P = propSpot(r, r.cx + sx * r.ihx * 0.86, r.cz + sz * r.ihz * 0.86, 0.8); if (P) placeModel('pylon', P[0], 0, P[1], 1.2, 3.4, null, Math.atan2(-sx, -sz)); } // arc-reactor pylons guard the corners of the wired floor (decor only)
     const SH = PROPT.hz.shock ? [0xffffff, 0xd0f0ff, 0xffb040, 0x404c66] : [0x50b0ff, 0xd0f0ff, 0xffa020, 0x12284a]; // tints: live, flicker, warn (amber), idle
     const C = CFG.shock; let cyc = -1;
     return { update(dt, on) {
@@ -267,9 +267,9 @@ const trapHole = new T.MeshBasicMaterial({ color: 0x040202 }), trapLeaf = new T.
 function buildTraps(r) {
   const D = CFG.trapdoor, S = D.size, boxes = [...walls, ...r.plats, ...(r.barriers || []).map((b) => b.box)], hz = new T.Box3(); r.traps = [];
   const clear = (x, z, m) => !boxes.some((b) => b.x0 < x + m && b.x1 > x - m && b.z0 < z + m && b.z1 > z - m) && floorIn(r, x, z) < 0.01 && Math.hypot(x - r.cx, z - r.cz) > CFG.models.stageD / 2 + 2
-    && !(r.hzObjs || []).some((o) => { hz.setFromObject(o); return hz.min.x < x + m && hz.max.x > x - m && hz.min.z < z + m && hz.max.z > z - m; }) && Math.abs(x - r.cx) > 3 && Math.abs(z - r.cz) > 3; // off the door lanes
+    && !(r.hzObjs || []).some((o) => { hz.setFromObject(o); return hz.min.x < x + m && hz.max.x > x - m && hz.min.z < z + m && hz.max.z > z - m; }) && Math.abs(x - r.cx) > 3 && Math.abs(z - r.cz) > 3 && canReach(r, x, z); // off the door lanes, and where enemies can walk from it
   const own = placed(r, 'trapdoor'); // a set's own trapdoors, else up to D.max of the default spots
-  for (const [x, z] of own.length ? own : D.spots.map(([ax, az]) => [r.cx + ax * r.ihx, r.cz + az * r.ihz])) { if (!own.length && r.traps.length >= D.max) break; if (!clear(x, z, S / 2 + 0.3)) continue;
+  for (const [x, z] of owns(r, 'trapdoor') ? own : D.spots.map(([ax, az]) => [r.cx + ax * r.ihx, r.cz + az * r.ihz])) { if (!owns(r, 'trapdoor') && r.traps.length >= D.max) break; if (!clear(x, z, S / 2 + 0.3)) continue;
     const hole = new T.Mesh(new T.PlaneGeometry(S, S), trapHole); hole.rotation.x = -Math.PI / 2; hole.position.set(x, 0.012, z); scene.add(hole);
     const rim = new T.Mesh(new T.PlaneGeometry(S + 0.5, S + 0.5), hzStripeMat); rim.rotation.x = -Math.PI / 2; rim.position.set(x, 0.008, z); scene.add(rim);
     const leaf = (s) => { const p = new T.Group(), m = new T.Mesh(new T.BoxGeometry(S / 2, 0.08, S), trapLeaf); m.position.x = -s * S / 4; p.add(m); p.position.set(x + s * S / 2, 0.04, z); scene.add(p); return p; }; // hinged at its outer edge

@@ -1,15 +1,15 @@
 /* PROTOTYPE - NOT FOR PRODUCTION */
 // The nine sets as data, in run order: size, look and a list of pieces placed relative to the set centre (x east, z south, metres).
 // Pieces: ['crate', x, z, w?, h?]  ['plat', x0, x1, z0, z1, h, mat?]  ['stairs', x0, x1, z0, z1, h, axis, dir]  ['pillar', x, z, w?, h?]
-//   ['wall', x, z, sx, sz, h?]  ['arcWall', R, a0, a1, h?, t?]  ['spiral', x, z, r1, r2, H, a0, sweep]  ['ring', R, y, h]   (null = the default; '@stairMat' = stair material)
+//   ['wall', x, z, sx, sz, h?, angle?] (an angle turns it: sx is then its length, sz its thickness)  ['arcWall', R, a0, a1, h?, t?, x?, z?] (round its own centre)  ['spiral', x, z, r1, r2, H, a0, sweep]  ['ring', R, y, h]   (null = the default; '@stairMat' = stair material)
 // Traps and props (each kind replaces the game's default spots once a set lists one): ['saw', x, z, axis, length?, speed?, damage?]  ['vent', x, z, cycle?, damage?]
 //   ['press', x, z, cycle?, damage?]  ['sweeper', x, z, armLength?, spin?, damage?]   (a blank tuning value is the game's, src/config.js traps)
 //   ['pylon', x, z, rot?]  ['hatch', x, z] (enemy door, snapped to the nearest outer wall)  ['trapdoor', x, z]  ['mortar', x, z, rot?]  ['speaker', x, z, rot?]   (rot null = faces the centre)
 // Cover props: ['barrel', x, z]  ['barricade', x, z, axis]  ['camera', x, z, rot?]  ['popup', x, z, axis, 'shuffle'|'up'] (rises with the waves; replaces the default four)
 //   ['pickup', x, z, 'health'|'ammo'|'gun'] (health and ammo restocked as the set starts; a gun spot holds the set's hidden gun)
 //   ['image', x, z, w, h, rot?, imageId, y] (a flat standing picture from the editor's image library; window.LEVEL_IMAGES carries the ones these sets use)
-// A set may also carry "trap" (always that trap, or "none"), "ban" (traps it is never dealt), "waves", "count" (enemies ×), "champ" (champion's wave, 0 = none),
-//   "mix" (its own enemy weights), "skin" (surface images: { floor, wall, plat: { img, m } }), and a mood: "bright" (light ×), "fog" and "spot" (colours), "fogFar" (m), "dark" (dims the fill light).
+// "own" lists the kinds above a set decides itself even with none placed (so removing every hatch means no hatches). A set may also carry "trap" (always that trap, or "none"), "ban" (traps it is never dealt), "waves", "count" (enemies ×), "champ" (champion's wave, 0 = none),
+//   "mix" (its own enemy weights), "skin" (surface images: { floor, wall, plat: { img, m } }), "corners" ({ style: 'cut' | 'round', size } walls across the room's corners), and a mood: "bright" (light ×), "fog" and "spot" (colours), "fogFar" (m), "dark" (dims the fill light).
 // Built by buildSet() in src/scene.js; checked by tools/levels-check.cjs; drawn from above by tools/levels-map.cjs. Edit in the in-game level editor or by hand.
 window.LEVELS = [
   {"name": "STUDIO A", "tex": "foam", "col": 16724821, "hx": 34, "hz": 34, "items": [

@@ -132,13 +132,29 @@ function setTex(k) { const uri = k && (window.AI_SETTEX || {})[k]; if (!uri) ret
 const pillar = (r, x, z, w = 1.4, h = CFG.wallH) => { addWall(r.cx + x, r.cz + z, w, w, h); if (placeModel('pillar', r.cx + x, 0, r.cz + z, w * 1.15, h, w * 1.15, (r.cx + x + z) % 4 * Math.PI / 2)) wallMeshes[wallMeshes.length - 1].visible = false; }; // the 3D pillar; its box stays as the (hidden) collider and bullet stop
 // curved pieces: drawn as true curves; they collide as a chain of small boxes along the curve, and ramps set the floor height through r.floorFns
 // Angles are in radians in the floor plane: 0 points along +x, and they turn toward +z.
-function arcWall(r, R, a0, a1, h = 3.2, t = 1) { // a wall of thickness t along a circle of radius R round the set centre
+function arcWall(r, R, a0, a1, h = 3.2, t = 1, ox = 0, oz = 0) { // a wall of thickness t along a circle of radius R round (ox, oz) from the set centre
   const sh = new T.Shape(); sh.absarc(0, 0, R + t / 2, -a0, -a1, true); sh.absarc(0, 0, R - t / 2, -a1, -a0, false); // shape y becomes world -z
   const tex = wallTex.clone(); tex.needsUpdate = true; tex.repeat.set(0.25, 1 / h);
   const m = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: Math.ceil((a1 - a0) * R / 1.2) }), new T.MeshLambertMaterial({ map: tex }));
-  m.rotation.x = -Math.PI / 2; m.position.set(r.cx, 0, r.cz); scene.add(m); wallMeshes.push(m);
-  for (let a = a0; a <= a1 + 1e-6; a += 0.9 / R) { const x = r.cx + Math.cos(a) * R, z = r.cz + Math.sin(a) * R; walls.push({ x0: x - t * 0.55, x1: x + t * 0.55, z0: z - t * 0.55, z1: z + t * 0.55 }); }
+  m.rotation.x = -Math.PI / 2; m.position.set(r.cx + ox, 0, r.cz + oz); scene.add(m); wallMeshes.push(m);
+  for (let a = a0; a <= a1 + 1e-6; a += Math.min(0.9, t * 0.9) / R) { const x = r.cx + ox + Math.cos(a) * R, z = r.cz + oz + Math.sin(a) * R; walls.push({ x0: x - t * 0.55, x1: x + t * 0.55, z0: z - t * 0.55, z1: z + t * 0.55 }); }
 }
+// a straight wall at any angle rot (0 runs along +x, turning toward +z): drawn as one turned box, it collides as a chain of small boxes along its line
+function slantWall(r, x, z, len, t = 1, h = CFG.wallH, rot = 0) { const tex = wallTex.clone(); tex.needsUpdate = true; tex.repeat.set(len / 4, h / CFG.wallH);
+  const m = new T.Mesh(new T.BoxGeometry(len, h, t), new T.MeshLambertMaterial({ map: tex })); m.position.set(r.cx + x, h / 2, r.cz + z); m.rotation.y = -rot; scene.add(m); wallMeshes.push(m);
+  const st = Math.min(0.9, t * 0.9), e = t * 0.55; for (let s = -len / 2; s <= len / 2 + 1e-6; s += st) { const px = r.cx + x + Math.cos(rot) * s, pz = r.cz + z + Math.sin(rot) * s; walls.push({ x0: px - e, x1: px + e, z0: pz - e, z1: pz + e }); } }
+// the set's corners (editor, lay.corners: { style: 'cut' | 'round', size }): a diagonal or a quarter-round wall across each corner of the room
+function roomCorners(r) { const C = r.lay.corners; if (!C || (C.style !== 'cut' && C.style !== 'round')) return; const c = Math.max(2, Math.min(C.size || 8, r.hx - 5, r.hz - 5)), H = CFG.wallH;
+  for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { if (C.style === 'round') { const a0 = sx > 0 ? (sz > 0 ? 0 : -Math.PI / 2) : sz > 0 ? Math.PI / 2 : Math.PI; arcWall(r, c, a0, a0 + Math.PI / 2, H, 1, sx * (r.hx - c), sz * (r.hz - c)); }
+    else { const ax = sx * r.hx, az = sz * (r.hz - c), bx = sx * (r.hx - c), bz = sz * r.hz; slantWall(r, (ax + bx) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az) + 1, 1, H, Math.atan2(bz - az, bx - ax)); } } }
+// where enemies can walk from the middle of a set (1 m cells; walls and anything above a step block): spawns cut off by the set's own walls are not used
+function reachGrid(r) { if (r.reachG) return r.reachG; const G = 1, nx = Math.ceil(r.hx * 2 / G), nz = Math.ceil(r.hz * 2 / G), x0 = r.cx - r.hx, z0 = r.cz - r.hz, N = nx * nz, block = new Uint8Array(N), ok = new Uint8Array(N);
+  const W = walls.filter((b) => b.x1 > x0 && b.x0 < r.cx + r.hx && b.z1 > z0 && b.z0 < r.cz + r.hz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (i + 0.5) * G, z = z0 + (j + 0.5) * G; block[j * nx + i] = W.some((b) => b.x0 < x + 0.45 && b.x1 > x - 0.45 && b.z0 < z + 0.45 && b.z1 > z - 0.45) || floorIn(r, x, z) > CFG.player.step ? 1 : 0; }
+  const q = []; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const c = j * nx + i; if (!block[c] && Math.hypot(x0 + (i + 0.5) * G - r.cx, z0 + (j + 0.5) * G - r.cz) < 5) { ok[c] = 1; q.push(c); } }
+  for (let k = 0; k < q.length; k++) { const c = q[k], i = c % nx, j = (c / nx) | 0; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { if (a < 0 || b < 0 || a >= nx || b >= nz) continue; const n = b * nx + a; if (!ok[n] && !block[n]) { ok[n] = 1; q.push(n); } } }
+  return (r.reachG = { G, nx, nz, x0, z0, ok }); }
+function canReach(r, x, z) { const g = reachGrid(r), i = Math.floor((x - g.x0) / g.G), j = Math.floor((z - g.z0) / g.G); return i >= 0 && j >= 0 && i < g.nx && j < g.nz && !!g.ok[j * g.nx + i]; }
 function spiral(r, lx, lz, r1, r2, H, a0, sweep) { // a ramp winding round a column at (lx, lz) from angle a0, rising H over sweep, then a landing for the rest of the turn
   const sx = r.cx + lx, sz = r.cz + lz, TAU = Math.PI * 2, hAt = (u) => (u < sweep ? H * u / sweep : H);
   r.floorFns.push((x, z) => { const dx = x - sx, dz = z - sz, d = Math.hypot(dx, dz); if (d < r1 || d > r2) return 0; return hAt(((Math.atan2(dz, dx) - a0) % TAU + TAU) % TAU); });
@@ -169,14 +185,14 @@ function studioCam(r, x, z, rot) { const X = r.cx + x, Z = r.cz + z, ry = rot ??
 // an image prop (set editor): a flat standing picture, a sign, poster or cut-out (transparent PNGs keep their shape), w x h m, its bottom y m up, facing rot (default: the centre)
 function imageProp(r, x, z, w = 2, h = 2, rot, img, y = 0) { const src = imgSrc(img); if (!src) return; const t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace;
   const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.4, side: T.DoubleSide })); m.position.set(r.cx + x, y + h / 2, r.cz + z); m.rotation.y = rot ?? Math.atan2(-x, -z); scene.add(m); }
-const PIECES = { crate, plat, stairs, pillar, arcWall, spiral, ring, barrel, barricade, camera: studioCam, image: imageProp, wall: (r, x, z, sx, sz, h) => addWall(r.cx + x, r.cz + z, sx, sz, h ?? undefined) };
+const PIECES = { crate, plat, stairs, pillar, arcWall, spiral, ring, barrel, barricade, camera: studioCam, image: imageProp, wall: (r, x, z, sx, sz, h, rot) => (rot ? slantWall(r, x, z, sx, sz, h ?? undefined, rot) : addWall(r.cx + x, r.cz + z, sx, sz, h ?? undefined)) }; // rot: a wall at an angle (sx its length, sz its thickness)
 const MATS = { '@stairMat': stairMat };
 function buildSet(r, items) { for (const [k, ...a] of items) { const f = PIECES[k]; if (f) f(r, ...a.map((v) => (v === null ? undefined : MATS[v] || v))); } }
 // The pool: the file's sets plus any made in the editor ('killshow-custom-sets'); a saved draft's items and set options (trap, ban) win
 const lsJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
 const IMGS = Object.assign({}, window.LEVEL_IMAGES || {}, lsJSON('killshow-images') || {}), imgSrc = (id) => (IMGS[id] || {}).src; // the editor's image library (and images an exported levels.js carries)
 const POOL = [...(window.LEVELS || []), ...(lsJSON('killshow-custom-sets') || [])].map((L) => { const d = lsJSON('killshow-level-' + L.name) || {};
-  const items = d.items || L.items || []; return Object.assign({}, L, d.props || {}, { items, build(r) { buildSet(r, items); } }); });
+  const items = d.items || L.items || []; return Object.assign({}, L, d.props || {}, { items, build(r) { buildSet(r, items); roomCorners(r); } }); });
 // A run uses grid² sets: all of them when the pool holds no more; otherwise the first and the finale (the file's last set) and a random pick of the rest, in pool order
 const LAYOUTS = (() => { const N = CFG.grid ** 2, fin = POOL[(window.LEVELS || []).length - 1]; let list = POOL.slice();
   if (list.length > N) { const mid = list.slice(1).filter((L) => L !== fin).map((L) => [Math.random(), L]).sort((a, b) => a[0] - b[0]).slice(0, N - 2).map((p) => p[1]); list = [list[0], ...POOL.filter((L) => mid.includes(L)), fin]; }
@@ -196,6 +212,7 @@ function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / 
 function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (h < CFG.models.stageH && (x - r.cx) ** 2 + (z - r.cz) ** 2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = CFG.models.stageH; } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
 // A spot for a prop of half-width m: the whole footprint on open floor (no wall or platform box, no raised or ramped floor anywhere under it).
 // Starting at (x, z) it steps toward the set centre until clear; null if it never is.
+function owns(r, kind) { return placed(r, kind).length > 0 || (r.lay.own || []).includes(kind); } // the set decides this kind itself (editor): its own spots, even none
 function placed(r, kind) { return (r.lay.items || []).filter((i) => i[0] === kind).map(([, x, z, ...a]) => [r.cx + x, r.cz + z, ...a]); } // the trap and prop spots a set lists for itself (assets/levels.js), in world space; none = the default layout
 function propSpot(r, x, z, m, steps = 8) {
   const clear = (px, pz) => !walls.some((b) => b.x0 < px + m && b.x1 > px - m && b.z0 < pz + m && b.z1 > pz - m) && !r.plats.some((b) => b.x0 < px + m && b.x1 > px - m && b.z0 < pz + m && b.z1 > pz - m)
@@ -268,10 +285,10 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
   // enemy hatches: four small drop-panel doors in every wall, two either side of the main door
   r.hatches = [];
   const HP = placed(r, 'hatch').map(([x, z]) => { const dx = (x - cx) / r.hx, dz = (z - cz) / r.hz; return Math.abs(dx) >= Math.abs(dz) ? [-Math.sign(dx), 0, cx + Math.sign(dx) * r.hx, z] : [0, -Math.sign(dz), x, cz + Math.sign(dz) * r.hz]; }); // a set's own hatches, each moved onto its nearest wall
-  for (const [nx, nz, x, z] of HP.length ? HP : [[0, 1], [0, -1], [1, 0], [-1, 0]].flatMap(([nx, nz]) => [-0.62, -0.3, 0.3, 0.62].map((k) => [nx, nz, cx - nx * r.hx + (nz ? k * r.hx : 0), cz - nz * r.hz + (nx ? k * r.hz : 0)]))) {
+  for (const [nx, nz, x, z] of owns(r, 'hatch') ? HP : [[0, 1], [0, -1], [1, 0], [-1, 0]].flatMap(([nx, nz]) => [-0.62, -0.3, 0.3, 0.62].map((k) => [nx, nz, cx - nx * r.hx + (nz ? k * r.hx : 0), cz - nz * r.hz + (nx ? k * r.hz : 0)]))) {
     const ry = Math.atan2(nx, nz);
     const fx = x + nx * 1.6, fz = z + nz * 1.6, near = (b) => b.x0 < fx + 1.3 && b.x1 > fx - 1.3 && b.z0 < fz + 1.3 && b.z1 > fz - 1.3;
-    if (r.plats.some(near) || floorIn(r, fx, fz) > 0.01) continue; // a platform or seating stands in front of it: no hatch here (pillars are fine, enemies walk round them)
+    if (r.plats.some(near) || floorIn(r, fx, fz) > 0.01 || !canReach(r, fx, fz)) continue; // a platform or seating stands in front of it: no hatch here (pillars are fine, enemies walk round them)
     const hole = new T.Mesh(hatchHoleGeo, hatchHoleMat); hole.position.set(x + nx * 0.02, HATCH.h / 2, z + nz * 0.02); hole.rotation.y = ry; scene.add(hole);
     const frame = new T.Mesh(hatchFrameGeo, hatchFrameMat); frame.position.set(x + nx * 0.03, HATCH.h + 0.12, z + nz * 0.03); frame.rotation.y = ry; scene.add(frame);
     const panel = new T.Mesh(hatchPanelGeo, hatchMat); panel.position.set(x + nx * 0.1, HATCH.h / 2, z + nz * 0.1); panel.rotation.y = ry; scene.add(panel);
