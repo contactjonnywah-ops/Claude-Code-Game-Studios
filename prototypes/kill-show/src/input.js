@@ -2,7 +2,7 @@
 'use strict';
 // ---------- input ----------
 const cv = renderer.domElement;
-addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyE' && !e.repeat) tryWheel(); if (e.code === 'KeyF' && !e.repeat) tryGlory(); if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) tryDash(); if ((e.code === 'ControlLeft' || e.code === 'KeyC') && !e.repeat) { e.preventDefault(); trySlide(); } if (state === 'tally' && (e.code === 'Space' || e.code === 'Enter')) endTally(); if (e.code.startsWith('Digit')) { const i = +e.code.slice(5) - 1; if (CFG.weapons[i] && player.ammo[i] > 0) setWeapon(i); } });
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyE' && !e.repeat) { tryWheel(); tryLocker(); } if (e.code === 'KeyF' && !e.repeat) tryGlory(); if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) tryDash(); if ((e.code === 'ControlLeft' || e.code === 'KeyC') && !e.repeat) { e.preventDefault(); trySlide(); } if (state === 'tally' && (e.code === 'Space' || e.code === 'Enter')) endTally(); if (e.code.startsWith('Digit')) { const i = +e.code.slice(5) - 1; if (CFG.weapons[i] && player.ammo[i] > 0) setWeapon(i); } });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('mousemove', (e) => { if (state !== 'play' || document.pointerLockElement !== cv) return; player.yaw -= e.movementX * 0.0022 * OPT.sens / 100; player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0022 * OPT.sens / 100)); });
 addEventListener('mousedown', (e) => { if (state === 'tally') return endTally(); if (e.button === 0 && state === 'play') mouseFire = true; if (e.button === 2) { altHeld = true; fireAlt(); } });

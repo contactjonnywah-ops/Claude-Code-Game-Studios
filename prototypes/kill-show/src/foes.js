@@ -46,10 +46,10 @@ function foeRig(e, R, M, mat) { // a skinned body in place of the split parts
     if (!M.props) M.props = {}; if (!M.props[k]) { const g = new T.BufferGeometry(); for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, M.g.getAttribute(a)); g.setIndex(new T.BufferAttribute(b64(R.props[k], Uint16Array), 1)); g.computeBoundingSphere(); M.props[k] = g; }
     const m = new T.Mesh(M.props[k], mat); m.position.set(-at[0], -at[1], -at[2]); hb.add(m); G.held[n] = m; }
 }
-function dropGun(e, G) { const Gn = G.gun; if (!Gn || G.gunDropped) return; G.gunDropped = true; const m = Gn.mesh; scene.attach(m); const r = () => (Math.random() - 0.5);
+function foeDropGun(e, G) { const Gn = G.gun; if (!Gn || G.gunDropped) return; G.gunDropped = true; const m = Gn.mesh; scene.attach(m); const r = () => (Math.random() - 0.5);
   FOE.flying.push({ g: m, v: new T.Vector3(r() * 3, 2 + Math.random() * 2, r() * 3), spin: new T.Vector3(r() * 6, r() * 6, r() * 6), t: e.def.corpseLife || 10, lie: 0.06, flat: (g) => g.rotation.set(0, Math.random() * 6.3, Math.PI / 2) }); } // it lies on its side
 function foePop(e, how, dir, force = 4) { // killEnemy hands its model enemies here (a bomber's blast itself comes from killEnemy)
-  if (e.gb) dropGun(e, e.gb); const G = e.gb, p = e.root.position, s = e.root.scale.x * G.o.scale.x, yaw = e.root.rotation.y;
+  if (e.gb) foeDropGun(e, e.gb); const G = e.gb, p = e.root.position, s = e.root.scale.x * G.o.scale.x, yaw = e.root.rotation.y;
   if (!e.def.bomb && !e.def.burstDeath && how !== 'boom' && G.B) { scene.attach(G.o); scene.remove(e.root); G.mat.emissive.copy(G.em0); if (how === 'burn' || how === 'ash' || how === 'zap') { G.mat.color.setHex(how === 'zap' ? 0x302830 : 0x2a2018); fxSprite(_v.copy(p).setY(p.y + 1.2), 0.6, 3, 2.4, false, 0x302820, 1); if (how === 'zap') sparks(_v.copy(p).setY(p.y + 1.2), 20, 0x80c0ff); } /* fire, the microwave and the tesla leave him charred */ blood(_v.copy(p).setY(p.y + 1.2), _v2.set(0, 1, 0), 16, 4); sfx.splat(); FOE.corpses.push(ragdoll(e, G, dir, force)); return; } // a skinned body goes limp and drops as a ragdoll
   if (!e.def.bomb && !e.def.burstDeath && how !== 'boom') { // an ordinary kill: falls flat on its back and lies there
     scene.attach(G.o); scene.remove(e.root); G.o.rotation.reorder('YXZ'); G.o.rotation.z = 0; blood(_v.copy(p).setY(p.y + 1.2), _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (G.piv) for (const n in G.piv) G.piv[n].rotation.set(0, 0, 0); if (G.B) { for (const n in G.B) G.B[n].rotation.set(0, 0, 0); G.B['upper.L'].rotation.z = -0.5; G.B['upper.R'].rotation.z = 0.5; G.B.head.rotation.z = 0.5; } G.mat.emissive.copy(G.em0);
@@ -178,9 +178,12 @@ function foePose(e, G, run, s, dt) { // the skinned body, bone by bone: walk, kn
   if (kn) { const w = e.windT ? 1 - Math.max(0, e.windT - gt) / CFG.meleeWindup : 0, sl = !e.windT && e.atkT > gt ? 1 - (e.atkT - gt) / 0.15 : 0, U = B['upper.' + kn], F = B['fore.' + kn], sg = kn === 'R' ? 1 : -1;
     if (w > 0) { U.rotation.set(-0.9 * w, 0, sg * (1.9 * w - dn * (1 - w))); F.rotation.z = sg * 0.9 * w; B.spine.rotation.y += -sg * 0.45 * w; B.chest.rotation.x -= 0.2 * w; } // knife raised high, body wound back
     else if (sl > 0) { const q = 1 - sl; U.rotation.set(-0.9 * q + 0.8 * sl, 0, sg * (1.9 * q - (0.5 + dn * 0.6) * sl)); F.rotation.z = sg * 0.9 * q; B.spine.rotation.y += sg * (0.5 * sl - 0.45 * q); B.chest.rotation.x += 0.35 * sl; } } // and hacked down across
+  if (e.def.frantic) { const f = e.fuseT ? 1.6 : 1, q = gt * 1.7 + e.t; B.spine.rotation.z += Math.sin(q * 7.6) * 0.09 * f; B.chest.rotation.y += Math.sin(q * 5.3) * 0.12 * f; B.head.rotation.x += Math.sin(q * 9.1) * 0.18 * f; B.head.rotation.z += Math.sin(q * 6.7) * 0.25 * f; // a maniac's lurch and twitch, wilder once the fuse is lit
+    B['thigh.L'].rotation.x *= 1.25; B['thigh.R'].rotation.x *= 1.25; B['shin.L'].rotation.x *= 1.3; B['shin.R'].rotation.x *= 1.3; } /* high knees */
   if (G.gun) gunPose(e, G); const A = G.thr; if (A) throwPose(e, G, A); // the throw, blended over the walk
   if (h > 0) { const d = G.hs; B.spine.rotation.x -= 0.45 * h; B.chest.rotation.x -= 0.35 * h; B.spine.rotation.z += 0.3 * h * d; B.head.rotation.x -= 0.6 * h; B.head.rotation.z += 0.4 * h * d; // snapped back by the hit
     B['upper.L'].rotation.z -= 0.8 * h; B['upper.R'].rotation.z += 0.8 * h; B['thigh.L'].rotation.x -= 0.2 * h * d; }
+  if (e.def.armless) for (const n of ['upper.L', 'upper.R', 'fore.L', 'fore.R', 'hand.L', 'hand.R']) B[n].rotation.set(0, 0, 0); // arms bound in the jacket: they ride the chest
 }
 // Ragdoll: a point at every bone's head, held apart by sticks (each bone, plus braces that keep the torso and hips in one piece),
 // moved by Verlet integration under gravity and stopped by the floor; each frame every bone is turned to point at its child's point.

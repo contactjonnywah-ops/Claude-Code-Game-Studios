@@ -153,7 +153,7 @@ function roomCorners(r) { const C = r.lay.corners; if (!C || (C.style !== 'cut' 
 function reachGrid(r) { if (r.reachG) return r.reachG; const G = 1, nx = Math.ceil(r.hx * 2 / G), nz = Math.ceil(r.hz * 2 / G), x0 = r.cx - r.hx, z0 = r.cz - r.hz, N = nx * nz, block = new Uint8Array(N), ok = new Uint8Array(N);
   const W = walls.filter((b) => b.x1 > x0 && b.x0 < r.cx + r.hx && b.z1 > z0 && b.z0 < r.cz + r.hz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + (i + 0.5) * G, z = z0 + (j + 0.5) * G; block[j * nx + i] = W.some((b) => b.x0 < x + 0.45 && b.x1 > x - 0.45 && b.z0 < z + 0.45 && b.z1 > z - 0.45) || floorIn(r, x, z) > CFG.player.step ? 1 : 0; }
-  const q = []; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const c = j * nx + i; if (!block[c] && Math.hypot(x0 + (i + 0.5) * G - r.cx, z0 + (j + 0.5) * G - r.cz) < 5) { ok[c] = 1; q.push(c); } }
+  const q = []; for (let R = 5; !q.length && R < Math.max(r.hx, r.hz) * 1.5; R += 3) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const c = j * nx + i; if (!block[c] && !ok[c] && Math.hypot(x0 + (i + 0.5) * G - r.cx, z0 + (j + 0.5) * G - r.cz) < R) { ok[c] = 1; q.push(c); } } // start from the open floor nearest the middle (a raised stage can fill the middle)
   for (let k = 0; k < q.length; k++) { const c = q[k], i = c % nx, j = (c / nx) | 0; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { if (a < 0 || b < 0 || a >= nx || b >= nz) continue; const n = b * nx + a; if (!ok[n] && !block[n]) { ok[n] = 1; q.push(n); } } }
   return (r.reachG = { G, nx, nz, x0, z0, ok }); }
 function canReach(r, x, z) { const g = reachGrid(r), i = Math.floor((x - g.x0) / g.G), j = Math.floor((z - g.z0) / g.G); return i >= 0 && j >= 0 && i < g.nx && j < g.nz && !!g.ok[j * g.nx + i]; }
@@ -267,6 +267,7 @@ function runPath() {
 }
 const RUN = runPath(), LAY = []; RUN.forEach((id, k) => { LAY[id] = LAYOUTS[k]; });
 function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / CFG.gap); return gx >= 0 && gz >= 0 && gx < CFG.grid && gz < CFG.grid ? rooms[gz * CFG.grid + gx] : null; }
+const HALLS = []; // the corridors between sets: [along z?, x, z, start, end, wall offset]
 const stageTop = (lay) => lay.stageH ?? CFG.models.stageH; // the centre stage's height: the set's own (editor), else the default
 function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (r.lay.stage !== false) { const top = stageTop(r.lay), d2 = (x - r.cx) ** 2 + (z - r.cz) ** 2; if (h < top && d2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = top; else if (top > CFG.player.step && h < top / 2 && d2 < (CFG.models.stageD / 2 + CFG.models.stageStep) ** 2) h = top / 2; } } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
 // A spot for a prop of half-width m: the whole footprint on open floor (no wall or platform box, no raised or ramped floor anywhere under it).
@@ -311,7 +312,7 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     if (dx > 0 || dz > 0) { // corridor to the +x / +z neighbour
       const nl = LAY[nz * CFG.grid + nx], a = horiz ? cz + r.hz + 1 : cx + r.hx + 1, b = horiz ? cz + CFG.gap - nl.hz - 1 : cx + CFG.gap - nl.hx - 1; // corridor length follows both sets' sizes
       const len = b - a, mid = (a + b) / 2, o = CFG.doorW / 2 + 0.5;
-      horiz ? (addWall(cx - o, mid, 1, len), addWall(cx + o, mid, 1, len)) : (addWall(mid, cz - o, len, 1), addWall(mid, cz + o, len, 1));
+      horiz ? (addWall(cx - o, mid, 1, len), addWall(cx + o, mid, 1, len)) : (addWall(mid, cz - o, len, 1), addWall(mid, cz + o, len, 1)); HALLS.push([horiz, cx, cz, a, b, o]); // its Wonder Wall (src/wonder.js)
     }
   }
   // set dressing: signs, stage, light rig, room light

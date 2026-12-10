@@ -58,6 +58,7 @@ function killEnemy(e, dir, force, how) {
   if (e.type === 'boss') { bossEnd(); announce('THE MASCOT IS DOWN!'); say('The mascot is down!', true); }
   if (e.type === 'bloater' && !(sqd && e.burstF != null)) acidBurst(e.root.position.clone(), e.scale); // a drawn burst sprays the acid on its burst frame instead
   if (Math.random() < CFG.drops.chance || e.type === 'boss') dropPickup(e.root.position.x, e.root.position.z);
+  if (Math.random() < CFG.wonder.killCash) cashOut(e.root.position.clone().setY(1.2)); // a little cash for the wallet (src/wonder.js)
 }
 // Death throes keep the body standing for a moment instead of gibbing it at once.
 // zap: convulses, flickers between x-ray white and black, sparks and arcs, ends charred black and falls apart.

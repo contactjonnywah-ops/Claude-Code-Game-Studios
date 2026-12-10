@@ -371,7 +371,7 @@ function zoneGuns() { RUN.forEach((id, k) => { const r = rooms[id], own = placed
 function placePickups(r) { for (const [x, z, t] of placed(r, 'pickup')) if (t !== 'gun') dropPickup(x, z, t === 'ammo' ? 'ammo' : 'health'); }
 function takePickup(p) {
   const D = CFG.drops;
-  if (p.type === 'gun') { const w = CFG.weapons[p.wi], had = owned.has(p.wi); owned.add(p.wi); cheatGuns.delete(p.wi); // picked up for real: it stays when the cheat goes off player.ammo[p.wi] += had ? w.pickN : w.give;
+  if (p.type === 'gun') { const w = CFG.weapons[p.wi], had = owned.has(p.wi); owned.add(p.wi); cheatGuns.delete(p.wi); /* picked up for real: it stays when the cheat goes off */ player.ammo[p.wi] += had ? w.pickN : w.give;
     pop(had ? '+' + w.pick.toUpperCase() : 'YOU GOT THE ' + w.name + '!', '#ffd040'); sfx.gunpick(); if (!had) { announce(w.name + '!'); setWeapon(p.wi); sfx.roar2(); say(GUN_VO[p.wi], true); } }
   if (p.type === 'health') { player.hp = Math.min(CFG.player.hp, player.hp + D.health); pop('+HEALTH', '#30ff40'); healEl.style.opacity = 0.9; } // a green flash
   const wi = CFG.weapons.findIndex((w) => w.pick === p.type);

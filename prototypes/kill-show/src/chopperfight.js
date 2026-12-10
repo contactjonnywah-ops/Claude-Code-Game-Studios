@@ -24,7 +24,7 @@ function chopperBlast(p, R) { if (!CH.up || CH.dead) return; const c = CH.rig.ro
 function chopperDie() {
   CH.dead = true; CH.rig.set('die'); $('bossfill').style.width = '0%'; setTimeout(() => { $('bossbar').hidden = true; }, 1500);
   announce("BIG CHOPPER'S BEEN CHOPPED!"); say('Big Chopper is done! Somebody call the health inspector!', true); sfx.roar2(); sfx.applause(); sfx.cheer();
-  crumbleCake(CH.r); CH.rig.opts.sink = false; CH.fall = 0; dropGun();
+  crumbleCake(CH.r); CH.rig.opts.sink = false; CH.fall = 0; chopperDropGun();
   addScore(CFG.chopper.score, 'BIG CHOPPER'); confettiBurst(); pyro(CH.r); killFlash(CH.rig.root.position, true); explode(CH.rig.root.position.clone().setY(CH.rig.root.position.y + 0.5), 1.4);
 }
 function chopperEmerge() {
@@ -48,7 +48,7 @@ function crumbleCake(r) { const K = r && r.cake; if (!K) return; r.cake = null; 
     s.scale.set(sz, sz, 1); s.position.set(c.x + Math.cos(a) * R * 0.5, c.y + Math.random() * K.h, c.z + Math.sin(a) * R * 0.5); scene.add(s); CH.cake.push({ s, v: new T.Vector3(Math.cos(a) * v, 4 + Math.random() * 8, Math.sin(a) * v), t: 8 + Math.random() * 4, sz }); }
   sfx.boom(); shake = Math.max(shake, 0.5); }
 // he lets go of the flamethrower: it drops to the floor and lies flat
-function dropGun() { if (!CH.rig) return; const g = CH.rig.gun, q0 = g.getWorldQuaternion(new T.Quaternion()), f = new T.Vector3(0, 0, 1).applyQuaternion(q0); scene.attach(g);
+function chopperDropGun() { if (!CH.rig) return; const g = CH.rig.gun, q0 = g.getWorldQuaternion(new T.Quaternion()), f = new T.Vector3(0, 0, 1).applyQuaternion(q0); scene.attach(g);
   const qF = new T.Quaternion().setFromEuler(new T.Euler(0, Math.atan2(f.x, f.z), 0)); g.quaternion.copy(qF); g.updateMatrixWorld(true); const lift = g.position.y - new T.Box3().setFromObject(g).min.y; g.quaternion.copy(q0);
   CH.gun = { g, q0, qF, lift, v: 0, k: 0 }; }
 function chopperUpdate(dt) {

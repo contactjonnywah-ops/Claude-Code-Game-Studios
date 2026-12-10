@@ -235,7 +235,7 @@ function updateBonus(dt) {
     m.visible = it.t > 1.5 || Math.sin(gt * 30) > 0; // blinks before it vanishes
     const got = Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < 1.3 && Math.abs(it.fy - player.pos.y) < 1;
     if (got || it.t <= 0) { scene.remove(m); b.items.splice(i, 1);
-      if (got) { const v = B.value[it.kind]; score += v; b.got += v; pop('+$' + v, it.kind === 'gem' ? '#80e0ff' : '#ffd040'); sfx.kaching(); if (it.kind === 'gem') sfx.roar2(); } } }
+      if (got) { const v = B.value[it.kind]; score += v; addCash(v); b.got += v; pop('+$' + v, it.kind === 'gem' ? '#80e0ff' : '#ffd040'); sfx.kaching(); if (it.kind === 'gem') sfx.roar2(); } } }
   $('bonusHud').textContent = 'BONUS ROUND  0:' + String(Math.max(0, Math.ceil(b.t))).padStart(2, '0') + '  \u00b7  $' + b.got.toLocaleString();
   if (b.t <= 0) { // time is up: clear the floor, bank it, open the way on
     for (const it of b.items) scene.remove(it.m); $('bonusHud').hidden = true;

@@ -20,9 +20,12 @@ function spawnWheel(r) {
   wheel = { r, m, disc, bulbs, segs: W.paint, y, a: (Math.floor(Math.random() * W.paint.length) + 0.5) * 6.2832 / W.paint.length, v: 0, state: 'drop', tick: 0 }; disc.rotation.z = -wheel.a;
   announce('THE WHEEL OF FATE!'); say('The Wheel of Fate!', true); // the intro line plays while it is lowered from the rigging
 }
+const respinCost = () => CFG.wheel.respin[Math.min((wheel.n || 1) - 1, CFG.wheel.respin.length - 1)]; // the first spin is free; each one after costs more
 function tryWheel() {
-  if (!wheel || wheel.state !== 'ready' || state !== 'play') return;
+  if (!wheel || state !== 'play' || !(wheel.state === 'ready' || (wheel.state === 'done' && !wheel.closed))) return;
   if (Math.hypot(player.pos.x - wheel.m.position.x, player.pos.z - wheel.m.position.z) > CFG.wheel.reach) return;
+  if (wheel.state === 'done') { const c = respinCost(); if (WONDER.cash < c) { pop('NEED $' + c.toLocaleString() + ' TO SPIN AGAIN', '#ff6040'); return; } addCash(-c); sfx.kaching(); announce('SPIN AGAIN!'); }
+  wheel.n = (wheel.n || 0) + 1;
   wheel.state = 'spin'; wheel.v = CFG.wheel.spin[0] + Math.random() * (CFG.wheel.spin[1] - CFG.wheel.spin[0]); wheel.spinSrc = play('wheel_spin', 1, true); crowdHype(0.4); $('wheelp').hidden = true;
 }
 function wheelResult() {
@@ -55,15 +58,15 @@ function updateWheel(dt) {
   w.bulbs.forEach((b, i) => { const on = w.state === 'spin' ? (Math.floor(gt * 14) + i) % 3 === 0 : w.state === 'done' && gt - w.doneT < 3 ? Math.sin(gt * 20) > 0 : (Math.floor(gt * 4) + i) % 2 === 0; // chase, faster while it spins, all flashing on a win
     b.material.opacity = (on ? 1 : 0.2) * (Math.random() < 0.06 ? 0.3 : 1); b.scale.setScalar(W.bulbSize * (on ? 1 : 0.7)); });
   if (w.state === 'drop') { m.position.y = Math.max(w.y, m.position.y - W.drop / W.descend * dt); if (m.position.y <= w.y) { play('wheel_land'); shake = Math.max(shake, 0.4); shockRing(m.position.clone().setY(0.15), 4, 0xffd060); w.state = 'ready'; } return; }
-  const near = w.state === 'ready' && state === 'play' && Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < W.reach, el = $('wheelp');
+  const near = (w.state === 'ready' || (w.state === 'done' && !w.closed && gt - w.doneT > 1.5)) && state === 'play' && Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < W.reach, el = $('wheelp');
   if (w.state === 'spin') { const n = w.segs.length, k = Math.floor((((-w.a) % 6.2832) + 6.2832) % 6.2832 / (6.2832 / n)); el.hidden = false; el.textContent = '\u25B6 ' + W.prizes.find((p) => p.id === w.segs[k]).name.toUpperCase(); } // what the pointer is on, big enough to read
-  else { el.hidden = !near; el.textContent = 'E \u2014 SPIN THE WHEEL OF FATE'; }
+  else { el.hidden = !near; el.textContent = w.state === 'ready' ? 'E \u2014 SPIN THE WHEEL OF FATE' : 'E \u2014 SPIN AGAIN ($' + respinCost().toLocaleString() + ')' + (WONDER.cash < respinCost() ? ' \u2014 NOT ENOUGH CASH' : ''); }
   if (w.state === 'spin') { const a0 = w.a; w.a += w.v * dt; w.v *= Math.exp(-W.friction * dt); w.disc.rotation.z = -w.a;
     const s = 6.2832 / w.segs.length; if (Math.floor(w.a / s) !== Math.floor(a0 / s)) sfx.hitmark(); // a click each time a peg passes
     if (w.v < 0.15) wheelResult(); }
   // once spun it stays standing, lights flashing, until a new wheel replaces it
 }
-function wheelLeave() { if (wheel && wheel.state !== 'done') { wheel.state = 'done'; wheel.doneT = gt; $('wheelp').hidden = true; } } // the next set starts: an unspun wheel can no longer be spun
+function wheelLeave() { if (wheel) { wheel.closed = true; if (wheel.state !== 'done') { wheel.state = 'done'; wheel.doneT = gt; } $('wheelp').hidden = true; } } // the next set starts: an unspun wheel can no longer be spun
 function wheelSwarm(r) { if (active !== r) return; announce('ENEMY SWARM!'); for (let i = 0; i < CFG.wheel.swarm; i++) { const a = Math.random() * 6.283; spawnEnemy(Math.random() < 0.6 ? 'crawler' : 'grunt', r.cx + Math.cos(a) * (r.hx - 3), r.cz + Math.sin(a) * (r.hz - 3)); } }
 function chickenify(e) { // Chicken Round: every enemy is a giant exploding chicken; the body stays (hidden) as its hitbox
   for (const p of e.list) { if (p.plane) p.plane.visible = false; if (p.skel) p.skel.visible = false; } glowsOff(e);
@@ -83,7 +86,7 @@ function updateCash(dt) {
     if (c.v) { c.v.y -= 18 * dt; m.position.addScaledVector(c.v, dt); if (m.position.y <= fy) { m.position.y = fy; c.v = null; } } else m.position.y = fy + Math.sin(gt * 5 + i) * 0.08;
     m.visible = c.t > 1.5 || Math.sin(gt * 30) > 0;
     const got = !c.v && Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < 1.3 && Math.abs(fy - player.pos.y) < 1.5;
-    if (got || c.t <= 0) { scene.remove(m); cash.splice(i, 1); if (got) { const v = CFG.bonus.value[c.kind]; score += v; pop('+$' + v, c.kind === 'gem' ? '#80e0ff' : '#ffd040'); sfx.kaching(); } } }
+    if (got || c.t <= 0) { scene.remove(m); cash.splice(i, 1); if (got) { const v = CFG.bonus.value[c.kind]; score += v; addCash(v); pop('+$' + v, c.kind === 'gem' ? '#80e0ff' : '#ffd040'); sfx.kaching(); } } }
 }
 Object.assign(VO_KEY, { 'the wheel of fate!': 'wheel_intro', 'bonus health': 'wheel_health', 'double speed': 'wheel_speed', 'double damage': 'wheel_damage', 'pistol only': 'wheel_pistol', 'no health drops': 'wheel_nohealth', 'fast enemies': 'wheel_fast', 'enemy swarm': 'wheel_swarm', 'chicken round!': 'wheel_chicken', 'low health': 'wheel_low', 'prize explosion!': 'wheel_prizes' }); // the announcer's call per outcome (assets/wheelaudio.js)
 function wheelEnd() { // the set is over: what the wheel gave wears off and the wheel goes

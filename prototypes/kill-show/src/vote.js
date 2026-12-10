@@ -25,7 +25,7 @@ function startVote(r) {
   const polls = [
     { title: 'NEXT ARENA', opts: arenas.map((id) => ({ key: id, name: LAY[id].name })) },
     { title: 'ENEMIES', opts: pick(Object.keys(LINEUPS), 3).map((k) => ({ key: k, name: LINEUPS[k] })) },
-    { title: 'TRAP', opts: pick(HZ_ORDER, 3).map((k) => ({ key: k, name: HZ[k] })) },
+    ...(CFG.traps.random ? [{ title: 'TRAP', opts: pick(HZ_ORDER, 3).map((k) => ({ key: k, name: HZ[k] })) }] : []), // no trap vote while each set's traps are its own
     { title: 'BONUS', opts: pick(Object.keys(MODS), 3).map((k) => ({ key: k, name: MODS[k].name })) },
   ];
   for (const P of polls) { // final shares: a clear-ish winner, the rest split what is left
@@ -50,7 +50,7 @@ function startVote(r) {
   setTimeout(tick, 400);
 }
 function applyVote(r, polls) {
-  const [A, E, T2, B] = polls.map((P) => P.opts[P.win] && P.opts[P.win].key);
+  const won = (t) => { const P = polls.find((q) => q.title === t); return P && P.opts[P.win] && P.opts[P.win].key; }, A = won('NEXT ARENA'), E = won('ENEMIES'), T2 = won('TRAP'), B = won('BONUS');
   if (A !== undefined) { const done = RUN.slice(0, clearedN), todo = rooms.map((q) => q.id).filter((id) => !done.includes(id)), path = pathFrom(A, todo); if (path) RUN.splice(clearedN, RUN.length, ...path); } // re-plan the rest of the run
   const nr = rooms[RUN[clearedN]]; nr.voteMix = E; nr.mod = B; if (T2 && nr.hzKind !== T2 && !nr.lay.trap && !(nr.lay.ban || []).includes(T2)) swapHazard(nr, T2); // a set's own trap choice outranks the vote
   openNext(r); sfx.door(); state = 'play'; if (document.pointerLockElement !== cv) go();

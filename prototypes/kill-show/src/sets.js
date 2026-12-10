@@ -189,7 +189,7 @@ const HZ_RUN = HZ_ORDER.slice(); for (let i = HZ_RUN.length - 1; i > 0; i--) { c
 const PIECE_HZ = { saw: 'saw', vent: 'flame', press: 'crusher', sweeper: 'sweeper', pylon: 'shock' }; // trap pieces a set places in the editor, and the trap each belongs to
 let hzP = 0; const dealHz = (r, k) => { const t = r.lay.trap, ban = r.lay.ban || []; if (t) return t === 'none' ? null : t; // a set's own trap choice wins
   const mine = [...new Set((r.lay.items || []).map((i) => PIECE_HZ[i[0]]).filter((h) => h && !ban.includes(h)))]; if (mine.length) return mine[Math.random() * mine.length | 0]; // a set with placed traps gets one of those, even as the first set
-  if (k === 0) return null; // else the next dealt trap it does not ban (the first set is a warm-up)
+  if (k === 0 || !CFG.traps.random) return null; // else (random traps on) the next dealt trap it does not ban; the first set is a warm-up
   for (let n = 0; n < HZ_RUN.length; n++) { const h = HZ_RUN[(hzP + n) % HZ_RUN.length]; if (!ban.includes(h)) { hzP += n + 1; return h; } } return null; };
 for (const id of RUN) { const r = rooms[id]; r.hzKind = dealHz(r, RUN.indexOf(id)); }
 for (const r of rooms) { r.hzObjs = []; const add0 = scene.add; scene.add = function (...o) { r.hzObjs.push(...o); return add0.apply(scene, o); }; // remember the trap's meshes so a vote can swap it
