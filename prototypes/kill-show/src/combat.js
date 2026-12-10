@@ -120,7 +120,7 @@ function targets() {
   for (const c of chunks) t.push(c.part.im);
   for (const e of enemies) if (e.shield) t.push(e.shield.mesh);
   for (const r of rooms) for (const d of r.doors) if (!d.open) t.push(d.mesh);
-  return t.concat(wallMeshes);
+  chopperTargets(t); return t.concat(wallMeshes);
 }
 const _v3 = new T.Vector3(), _v4 = new T.Vector3();
 function castFirst(origin, dir, far, tg) {
@@ -133,9 +133,10 @@ function hitscan(origin, dir, w, tg) {
   if (!w.melee) tracer(vmMuzzle(camera.localToWorld(_v3.set(0.08, -0.22, -0.7))), h ? h.point : _v4.copy(origin).addScaledVector(dir, w.range || 90), w.color);
   if (!h) return;
   const sh = h.object.userData.shieldOf; if (sh) { if (sh.shield) hitShield(sh, h.point); return false; }
+  if (h.object.userData.chopper) { chopperHit((w.dmg || CFG.chopper.hitDmg) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1), h.point); return true; } // Big Chopper
   const part = h.object.userData.part;
   // melee sprays back at the player instead of through the target
-  if (part) part.body.painT = gt + 0.22;
+  if (part) { part.body.painT = gt + 0.22; if (part.body.gb) foeWound(part.body, origin, dir); }
   if (part && tick(part.body, 'pain', 0.35)) sfx.epain();
   if (part && w.pellets > 1 && h.distance < CFG.deaths.gibRange) part.body.gibT = gt; // point-blank shotgun: this kill gibs
   const boost = ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), small = w.dmg && !part?.body.c && !(w.pellets > 1 && h.distance < CFG.deaths.gibRange); // small arms wound; the point-blank boomstick still tears
@@ -226,7 +227,8 @@ function updateNails(dt) {
     if (!h) { n.m.position.addScaledVector(n.d, step); if (n.life <= 0) { scene.remove(n.m); nails.splice(i, 1); } continue; }
     nails.splice(i, 1); const sh = h.object.userData.shieldOf, part = h.object.userData.part;
     if (sh) { if (sh.shield) hitShield(sh, h.point); stickNail(n.m, h.object, h.point, n.d); sfx.nailhit(near(h.point.x, h.point.z)); continue; }
-    if (part) { part.body.painT = gt + 0.22; if (tick(part.body, 'pain', 0.35)) sfx.epain(); { audHit(); if (STATS) STATS.hits++; };
+    if (h.object.userData.chopper) { chopperHit(w.dmg || CFG.chopper.hitDmg, h.point); scene.remove(n.m); continue; } // Big Chopper
+    if (part) { part.body.painT = gt + 0.22; if (part.body.gb) foeWound(part.body, h.point.clone().addScaledVector(n.d, -1), n.d); if (tick(part.body, 'pain', 0.35)) sfx.epain(); { audHit(); if (STATS) STATS.hits++; };
       const boost = ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1);
       if (!part.body.c && !w.tear) shotWound(part, h.point, n.d, w.dmg * boost); else damageBody(part.body, h.point, w.radius * boost, n.d, w.force, false); // a nail wounds; it only tears severed chunks
       if (!part.body.dead && part.alive) stickNail(n.m, part.im || h.object, h.point, n.d); else scene.remove(n.m);
@@ -342,6 +344,7 @@ function explode(p, k = 1) { // k scales the blast (exploding enemies use a smal
     if (d < R + 0.6 * e.scale) { damageBody(e, p, R, _v2.copy(e.root.position).sub(p).setY(0.5).normalize(), 16, true); audHit(); }
   }
   for (const c of chunks.slice()) if (c.part.pivot.position.distanceTo(p) < R + 0.6) damageBody(c.body, p, R, _v2.copy(c.part.pivot.position).sub(p).normalize(), 12, true);
+  chopperBlast(p, R);
   const pd = _v.set(player.pos.x, player.pos.y + 1, player.pos.z).distanceTo(p); if (pd < R) hurt((R - pd) * 14 * k, p);
 }
 

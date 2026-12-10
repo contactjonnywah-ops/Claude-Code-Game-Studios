@@ -71,6 +71,15 @@ details{border:1px solid var(--line);border-radius:4px;padding:6px 8px}summary{c
     <div class="pal" id="pal"></div>
     <h2>Traps &amp; props</h2>
     <div class="pal" id="pal2"></div>
+    <h2>Detail</h2>
+    <div class="pal" id="pal3"></div>
+    <h2>Prefabs</h2>
+    <button id="pfsave" title="Save the selected pieces as a reusable group">Save selection as a prefab</button>
+    <div id="prefabs" style="display:flex;flex-direction:column;gap:4px"></div>
+    <h2>Scatter brush</h2>
+    <div class="grid"><label for="scKind">piece</label><select id="scKind"></select><label for="scN">per click</label><input id="scN" type="number" min="1" max="20" value="3"><label for="scR">radius m</label><input id="scR" type="number" min="0.5" max="20" step="0.5" value="3"><label for="scH">size m</label><input id="scH" type="number" min="0.1" max="10" step="0.1" value="0.8"></div>
+    <button id="scOn">Scatter brush: off</button>
+    <p class="help">Clutter, decals and debris: click or drag on the map to paint; Shift-click clears that piece inside the brush. Each stroke is one undo.</p>
     <p class="help">Faint dashed shapes are the game's default spots. Click one to make that kind editable: you can then move, change or delete each one.</p>
     <button id="mine" title="Turn the faint dashed default spots into pieces you can move">Copy the default traps &amp; props in</button>
     <details><summary>How traps and props work</summary><p class="help">Faint dashed shapes are where the game puts traps and props when the set lists none of that kind; once you place one of a kind, only yours are used. A set gets one trap per run: one of the kinds you placed (saw, vent = flamer, press, sweeper; pylons = shock floor), even as the first set. Set the trap to "always" on the Set tab to choose. Hatches snap to the nearest outer wall; keep the floor in front clear or the game drops them.</p></details>
@@ -122,5 +131,7 @@ details{border:1px solid var(--line);border-radius:4px;padding:6px 8px}summary{c
 <script src="vendor/three.min.js"></script>
 <script src="src/config.js"></script>
 <script src="assets/levels.js"></script>
+<script src="assets/modeldims.js"></script>
+<script src="src/drafts.js"></script><script src="src/decals.js"></script>
 <script src="src/editor.js"></script>
 </body></html>

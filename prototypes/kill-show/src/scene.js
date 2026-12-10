@@ -134,8 +134,10 @@ const pillar = (r, x, z, w = 1.4, h = CFG.wallH) => { addWall(r.cx + x, r.cz + z
 // Angles are in radians in the floor plane: 0 points along +x, and they turn toward +z.
 function arcWall(r, R, a0, a1, h = 3.2, t = 1, ox = 0, oz = 0) { // a wall of thickness t along a circle of radius R round (ox, oz) from the set centre
   const sh = new T.Shape(); sh.absarc(0, 0, R + t / 2, -a0, -a1, true); sh.absarc(0, 0, R - t / 2, -a1, -a0, false); // shape y becomes world -z
-  const tex = wallTex.clone(); tex.needsUpdate = true; tex.repeat.set(0.25, 1 / h);
-  const m = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: Math.ceil((a1 - a0) * R / 1.2) }), new T.MeshLambertMaterial({ map: tex }));
+  const tex = wallTex.clone(); tex.needsUpdate = true; tex.repeat.set(0.25, 1 / CFG.wallH);
+  const g = new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: Math.ceil((a1 - a0) * R / 1.2) }), P = g.getAttribute('position'), U = g.getAttribute('uv');
+  for (let i = 0; i < P.count; i++) { const d = ((-Math.atan2(P.getY(i), P.getX(i)) - a0) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2); U.setXY(i, d * R, P.getZ(i)); } // UVs in metres: along the curve and up, so it tiles like the straight walls
+  const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: tex })); m.userData.arc = true;
   m.rotation.x = -Math.PI / 2; m.position.set(r.cx + ox, 0, r.cz + oz); scene.add(m); wallMeshes.push(m);
   for (let a = a0; a <= a1 + 1e-6; a += Math.min(0.9, t * 0.9) / R) { const x = r.cx + ox + Math.cos(a) * R, z = r.cz + oz + Math.sin(a) * R; walls.push({ x0: x - t * 0.55, x1: x + t * 0.55, z0: z - t * 0.55, z1: z + t * 0.55 }); }
 }
@@ -185,16 +187,71 @@ function studioCam(r, x, z, rot) { const X = r.cx + x, Z = r.cz + z, ry = rot ??
 // an image prop (set editor): a flat standing picture, a sign, poster or cut-out (transparent PNGs keep their shape), w x h m, its bottom y m up, facing rot (default: the centre)
 function imageProp(r, x, z, w = 2, h = 2, rot, img, y = 0) { const src = imgSrc(img); if (!src) return; const t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace;
   const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.4, side: T.DoubleSide })); m.position.set(r.cx + x, y + h / 2, r.cz + z); m.rotation.y = rot ?? Math.atan2(-x, -z); scene.add(m); }
-const PIECES = { crate, plat, stairs, pillar, arcWall, spiral, ring, barrel, barricade, camera: studioCam, image: imageProp, wall: (r, x, z, sx, sz, h, rot) => (rot ? slantWall(r, x, z, sx, sz, h ?? undefined, rot) : addWall(r.cx + x, r.cz + z, sx, sz, h ?? undefined)) }; // rot: a wall at an angle (sx its length, sz its thickness)
+// a 3D set piece from assets/models.js (set editor 'model' piece): h m tall, turned rot, its bottom y m up; solid 'block' (a wall box),
+// 'round' (a ring wall up to its top tier, 84% of h, so whatever stands on top can be shot), 'plat' (a box you can stand on) or 'none'
+function modelPiece(r, x, z, key, h = 2, rot = 0, solid = 'block', y = 0, wide, anim = 'none', speed = 1) { const M = model(key); if (!M) return; const k = h / M.size[1], kw = wide ? wide / M.size[0] : k, w = M.size[0] * kw, d = M.size[2] * kw, X = r.cx + x, Z = r.cz + z; // wide: its width in m (squashes or stretches it against h)
+  if (solid === 'shell') return shellPiece(r, M, X, y, Z, w, h, d, rot);
+  const o = placeModel(key, X, y, Z, w, h, d, rot); if (o && anim !== 'none') animate(r, o, anim, speed, X, y + h, Z, h); const c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot)), bw = w * c + d * s, bd = w * s + d * c;
+  if (solid === 'block') { addWall(X, Z, bw, bd, y + h); wallMeshes[wallMeshes.length - 1].material = HIDDEN; }
+  else if (solid === 'plat') plat(r, x - bw / 2, x + bw / 2, z - bd / 2, z + bd / 2, y + h, HIDDEN);
+  else if (solid === 'round') { arcWall(r, Math.max(w, d) / 2 * 0.92 - 0.5, 0, Math.PI * 2, y + h * 0.84, 1, x, z); wallMeshes.pop().material = HIDDEN; // you walk into its base
+    for (const [y0, y1, rad] of modelProfile(M, 14, 0.84)) { const c = new T.Mesh(new T.CylinderGeometry(rad * k, rad * k, (y1 - y0) * k, 24), HIDDEN); c.position.set(X, y + (y0 + y1) / 2 * k, Z); scene.add(c); wallMeshes.push(c); } } return o; } // shots stop at its real outline, tier by tier
+// ---------- detail pieces (set editor): lights, floor decals, effect emitters, animated models; decoration only, none of them collide ----------
+// A placed light gets a glow sprite; the real lights are a small fixed pool (CFG.decor.lights) handed to the placed lights nearest the player
+// each frame (a constant light count avoids shader recompiles). updateDecor (src/sets.js) runs the pool, the flicker, the emitters and the motion.
+const DECOR = { pool: Array.from({ length: CFG.decor.lights }, () => { const l = new T.PointLight(0xffffff, 0, 10, 1.4); scene.add(l); return l; }), glow: null };
+function lightPiece(r, x, z, y = 3, color = 0xffb060, power = 2, range = 10, flicker = 0) {
+  if (!DECOR.glow) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); DECOR.glow = new T.CanvasTexture(c); }
+  const s = new T.Sprite(new T.SpriteMaterial({ map: DECOR.glow, color, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); s.scale.setScalar(0.6 + power * 0.25); s.position.set(r.cx + x, y, r.cz + z); scene.add(s);
+  (r.lights = r.lights || []).push({ x: r.cx + x, y, z: r.cz + z, color, power, range, flicker, glow: s }); }
+let decalN = 0;
+function decalPiece(r, x, z, w = 3, rot = 0, img = 'gen:blood', opacity = 0.85) { const src = decalSrc(img) || imgSrc(img); if (!src) return; const t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace;
+  const m = new T.Mesh(new T.PlaneGeometry(w, w), new T.MeshLambertMaterial({ map: t, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+  m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(r.cx + x, 0.02 + (decalN++ % 20) * 0.001, r.cz + z); scene.add(m); } // laid in order, each a hair above the last
+function fxPiece(r, x, z, y = 0.2, effect = 'steam', rate = 1) { (r.fx = r.fx || []).push({ x: r.cx + x, y, z: r.cz + z, effect, rate, t: Math.random() }); }
+function animate(r, o, kind, speed, X, topY, Z, h) { let t = o; // swinging hangs from its top; the rest turn or float where they stand
+  if (kind === 'swing') { t = new T.Group(); t.position.set(X, topY, Z); scene.add(t); scene.remove(o); o.position.set(0, -h, 0); t.add(o); }
+  (r.anims = r.anims || []).push({ o: t, kind, speed, y0: t.position.y, r0: t.rotation.y, ph: Math.random() * 6 }); }
+// a whole-arena model (solid 'shell'): doorways are cut through it at the set's four doors, shots hit its own mesh, and walking collision
+// comes from a height map on a 0.5 m grid - per cell the lowest overhead surface (an archway's underside) and the highest floor under it;
+// floor above 1.2 m is wall, a step to 1.2 m is a ledge, and anything outside the model's footprint is wall (doorways excepted)
+function shellPiece(r, M, X, y, Z, w, h, d, rot) {
+  const kx = w / M.size[0], ky = h / M.size[1], kz = d / M.size[2], P = M.g.getAttribute('position'), Nm = M.g.getAttribute('normal'), I = M.g.getIndex().array;
+  const o = new T.Group(), m = new T.Mesh(M.g, M.mat); o.position.set(X, y, Z); o.rotation.y = rot; m.scale.set(kx, ky, kz); m.position.set(-(M.min[0] + M.size[0] / 2) * kx, -M.min[1] * ky, -(M.min[2] + M.size[2] / 2) * kz); o.add(m); o.updateMatrixWorld(true);
+  const W = new Float32Array(P.count * 3), v = new T.Vector3(); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+  const hw = CFG.doorW / 2 + 0.4, L = 8, lanes = [[r.cx, r.cz - r.hz, 0, 1], [r.cx, r.cz + r.hz, 0, -1], [r.cx - r.hx, r.cz, 1, 0], [r.cx + r.hx, r.cz, -1, 0]].map(([dx, dz, ix, iz]) => (iz
+    ? { x0: dx - hw, x1: dx + hw, z0: Math.min(dz, dz + iz * L), z1: Math.max(dz, dz + iz * L) } : { x0: Math.min(dx, dx + ix * L), x1: Math.max(dx, dx + ix * L), z0: dz - hw, z1: dz + hw }));
+  const inLane = (x, z) => lanes.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1), keep = [];
+  for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3; if (inLane((W[a] + W[b] + W[c]) / 3, (W[a + 2] + W[b + 2] + W[c + 2]) / 3) && Math.max(W[a + 1], W[b + 1], W[c + 1]) > 0.6) continue; keep.push(I[t], I[t + 1], I[t + 2]); } // the doorways
+  const g = new T.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, M.g.getAttribute(k)); g.setIndex(keep); g.computeBoundingSphere(); m.geometry = g; m.userData.keep = true; scene.add(o); wallMeshes.push(m);
+  const G = 0.5, nx = Math.ceil(r.hx * 2 / G), nz = Math.ceil(r.hz * 2 / G), x0 = r.cx - r.hx, z0 = r.cz - r.hz, N = nx * nz, top = new Float32Array(N).fill(1e9), ground = new Float32Array(N).fill(-1);
+  const raster = (pass) => { for (let t = 0; t < keep.length; t += 3) { const ia = keep[t], ib = keep[t + 1], ic = keep[t + 2], up = Nm.getY(ia) + Nm.getY(ib) + Nm.getY(ic) > 0; if ((pass === 0) === up) continue;
+    const ax = W[ia * 3], ay = W[ia * 3 + 1], az = W[ia * 3 + 2], bx = W[ib * 3], by = W[ib * 3 + 1], bz = W[ib * 3 + 2], cx2 = W[ic * 3], cy = W[ic * 3 + 1], cz2 = W[ic * 3 + 2], dd = (bz - cz2) * (ax - cx2) + (cx2 - bx) * (az - cz2); if (Math.abs(dd) < 1e-9) continue;
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx2) - x0) / G)), i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx2) - x0) / G)), j0 = Math.max(0, Math.floor((Math.min(az, bz, cz2) - z0) / G)), j1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz2) - z0) / G));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = x0 + (i + 0.5) * G, pz = z0 + (j + 0.5) * G, l1 = ((bz - cz2) * (px - cx2) + (cx2 - bx) * (pz - cz2)) / dd, l2 = ((cz2 - az) * (px - cx2) + (ax - cx2) * (pz - cz2)) / dd, l3 = 1 - l1 - l2;
+      if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue; const hh = l1 * ay + l2 * by + l3 * cy, c = j * nx + i;
+      if (pass === 0) { if (hh > 0.6) top[c] = Math.min(top[c], hh); } else if (hh < top[c]) ground[c] = Math.max(ground[c], hh); } } };
+  raster(0); raster(1); // overhead undersides first, then the floor under them
+  const kind = (c) => { const i = c % nx, j = (c / nx) | 0; if (inLane(x0 + (i + 0.5) * G, z0 + (j + 0.5) * G)) return 0; return ground[c] < -0.5 || ground[c] > 1.2 ? 2 : ground[c] > CFG.player.step ? 1 : 0; };
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx;) { const c = j * nx + i, k = kind(c); let e = i + 1; // runs along each row: walls, and ledges of about one height
+    while (e < nx && kind(j * nx + e) === k && (k !== 1 || Math.abs(ground[j * nx + e] - ground[c]) < 0.1)) e++;
+    const b = { x0: x0 + i * G, x1: x0 + e * G, z0: z0 + j * G, z1: z0 + (j + 1) * G }; if (k === 2) walls.push(b); else if (k === 1) r.plats.push(Object.assign(b, { h: ground[c] })); i = e; }
+}
+// a round model's outline from the side: n bands up to `top` of its height, each with the widest radius in it (model units), for a stepped shot collider
+function modelProfile(M, n, top) { const P = M.g.getAttribute('position'), cx = M.min[0] + M.size[0] / 2, cz = M.min[2] + M.size[2] / 2, R = new Float32Array(n), H = M.size[1] * top;
+  for (let i = 0; i < P.count; i++) { const v = P.getY(i) - M.min[1]; if (v >= H) continue; const b = Math.min(n - 1, Math.floor(v / H * n)); R[b] = Math.max(R[b], Math.hypot(P.getX(i) - cx, P.getZ(i) - cz)); }
+  return [...R].map((rad, b) => [b * H / n, (b + 1) * H / n, rad]).filter((q) => q[2] > 0); }
+const PIECES = { crate, plat, stairs, pillar, arcWall, spiral, ring, barrel, barricade, camera: studioCam, image: imageProp, model: (r, ...a) => { const w0 = walls.length, m0 = wallMeshes.length, o = modelPiece(r, ...a); if (a[2] === 'cake' && o) r.cake = { o, w0, w1: walls.length, m0, m1: wallMeshes.length, h: a[3] ?? 2 }; }, light: lightPiece, decal: decalPiece, fx: fxPiece, wall: (r, x, z, sx, sz, h, rot) => (rot ? slantWall(r, x, z, sx, sz, h ?? undefined, rot) : addWall(r.cx + x, r.cz + z, sx, sz, h ?? undefined)) }; // rot: a wall at an angle (sx its length, sz its thickness)
 const MATS = { '@stairMat': stairMat };
 function buildSet(r, items) { for (const [k, ...a] of items) { const f = PIECES[k]; if (f) f(r, ...a.map((v) => (v === null ? undefined : MATS[v] || v))); } }
 // The pool: the file's sets plus any made in the editor ('killshow-custom-sets'); a saved draft's items and set options (trap, ban) win
 const lsJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
 const IMGS = Object.assign({}, window.LEVEL_IMAGES || {}, lsJSON('killshow-images') || {}), imgSrc = (id) => (IMGS[id] || {}).src; // the editor's image library (and images an exported levels.js carries)
-const POOL = [...(window.LEVELS || []), ...(lsJSON('killshow-custom-sets') || [])].map((L) => { const d = lsJSON('killshow-level-' + L.name) || {};
+// a test set ("test": true) plays only when asked for by name (?set=NAME)
+const POOL = [...(window.LEVELS || []), ...(lsJSON('killshow-custom-sets') || [])].filter((L) => !L.test || L.name === new URLSearchParams(location.search).get('set')).map((L) => { const d = fitDraft(lsJSON('killshow-level-' + L.name), L) || {};
   const items = d.items || L.items || []; return Object.assign({}, L, d.props || {}, { items, build(r) { buildSet(r, items); roomCorners(r); } }); });
 // A run uses grid² sets: all of them when the pool holds no more; otherwise the first and the finale (the file's last set) and a random pick of the rest, in pool order
-const LAYOUTS = (() => { const N = CFG.grid ** 2, fin = POOL[(window.LEVELS || []).length - 1]; let list = POOL.slice();
+const LAYOUTS = (() => { const N = CFG.grid ** 2, last = (window.LEVELS || []).filter((L) => !L.test).slice(-1)[0], fin = POOL.find((P) => last && P.name === last.name); let list = POOL.slice();
   if (list.length > N) { const mid = list.slice(1).filter((L) => L !== fin).map((L) => [Math.random(), L]).sort((a, b) => a[0] - b[0]).slice(0, N - 2).map((p) => p[1]); list = [list[0], ...POOL.filter((L) => mid.includes(L)), fin]; }
   const q = new URLSearchParams(location.search).get('set'), L = POOL.find((P) => P.name === q); // ?set=NAME (the editor's Play button) makes that set the first one
   if (L) { list = list.filter((P) => P !== L); if (list.length >= N) list.splice(list.length - 2, 1); list.unshift(L); } return list; })();
@@ -209,7 +266,7 @@ function runPath() {
 }
 const RUN = runPath(), LAY = []; RUN.forEach((id, k) => { LAY[id] = LAYOUTS[k]; });
 function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / CFG.gap); return gx >= 0 && gz >= 0 && gx < CFG.grid && gz < CFG.grid ? rooms[gz * CFG.grid + gx] : null; }
-function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (h < CFG.models.stageH && (x - r.cx) ** 2 + (z - r.cz) ** 2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = CFG.models.stageH; } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
+function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (r.lay.stage !== false && h < CFG.models.stageH && (x - r.cx) ** 2 + (z - r.cz) ** 2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = CFG.models.stageH; } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
 // A spot for a prop of half-width m: the whole footprint on open floor (no wall or platform box, no raised or ramped floor anywhere under it).
 // Starting at (x, z) it steps toward the set centre until clear; null if it never is.
 function owns(r, kind) { return placed(r, kind).length > 0 || (r.lay.own || []).includes(kind); } // the set decides this kind itself (editor): its own spots, even none
@@ -262,7 +319,7 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     const s = new T.Mesh(new T.PlaneGeometry(4, 1), new T.MeshBasicMaterial({ map: signTex(txt, fg, bg), fog: false }));
     s.position.set(cx + off, 4.2, cz + side * (r.hz - 0.02)); if (side > 0) s.rotation.y = Math.PI; scene.add(s);
   }
-  if (!placeModel('stage', cx, 0, cz, CFG.models.stageD, CFG.models.stageH, null)) { // the 3D stage model; the old disc if it is missing
+  if (lay.stage !== false && !placeModel('stage', cx, 0, cz, CFG.models.stageD, CFG.models.stageH, null)) { // the 3D stage model; the old disc if it is missing
     const stage = new T.Mesh(new T.CylinderGeometry(6, 6.4, CFG.models.stageH, 24), new T.MeshLambertMaterial({ color: 0x30343c, emissive: 0x08090c }));
     stage.position.set(cx, CFG.models.stageH / 2, cz); scene.add(stage); }
   for (const [lx, lz] of [-0.5, 0, 0.5].flatMap((a) => [-0.5, 0.5].map((b) => [a * r.hx, b * r.hz]))) {
@@ -271,14 +328,14 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
   }
   studioProps(r);
   const tint = new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.wall); // this set's walls, pillars and platforms take its colour
-  for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i]; if (m.material !== stairMat && m.material !== platMat) m.material.color.multiply(tint); }
-  const st = setTex(lay.tex); if (st) for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i], old = m.material.map; if (!old || m.material === stairMat || m.material === platMat) continue; // this set's own wall art (square tiles, 4 m)
-    const t = st.clone(); t.needsUpdate = true; t.repeat.set(old.repeat.x, m.geometry.type === 'ExtrudeGeometry' ? 0.25 : old.repeat.y * 1.5); m.material.map = t; }
+  for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i]; if (m.userData.keep) continue; if (m.material !== stairMat && m.material !== platMat) m.material.color.multiply(tint); }
+  const st = setTex(lay.tex); if (st) for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i], old = m.material.map; if (m.userData.keep || !old || m.material === stairMat || m.material === platMat) continue; // this set's own wall art (square tiles, 4 m)
+    const t = st.clone(); t.needsUpdate = true; t.repeat.set(old.repeat.x, old.repeat.y * 1.5); m.material.map = t; }
   // imported surface images (set editor, lay.skin: { floor, wall, plat: { src, m } }, m = metres per tile) replace the set's look, untinted
   const SK = lay.skin || {}, SKT = {}, skin = (k, w, h) => { const S = SK[k], src = S && (S.src || imgSrc(S.img)); if (!src) return null;
     if (!SKT[k]) { SKT[k] = new T.TextureLoader().load(src); SKT[k].colorSpace = T.SRGBColorSpace; SKT[k].wrapS = SKT[k].wrapT = T.RepeatWrapping; } const t = SKT[k].clone(); t.repeat.set(Math.max(w, 0.1) / (S.m || 4), Math.max(h, 0.1) / (S.m || 4)); return t; };
-  for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i], g = m.geometry.parameters, isP = m.material === platMat || m.material === stairMat; if (!m.material.visible || m.geometry.type !== 'BoxGeometry') continue;
-    const t = isP ? skin('plat', g.width, g.depth) : skin('wall', Math.max(g.width, g.depth), g.height); if (t) { m.material = new T.MeshLambertMaterial({ map: t }); if (m.userData.lip) m.userData.lip.position.y = g.height - 0.05; } } // a textured top keeps its lit lip only as a rim round the edge
+  for (let i = wm0; i < wallMeshes.length; i++) { const m = wallMeshes[i], g = m.geometry.parameters, isP = m.material === platMat || m.material === stairMat; if (!m.material.visible || (m.geometry.type !== 'BoxGeometry' && !m.userData.arc)) continue;
+    const t = m.userData.arc ? skin('wall', 1, 1) : isP ? skin('plat', g.width, g.depth) : skin('wall', Math.max(g.width, g.depth), g.height); if (t) { m.material = new T.MeshLambertMaterial({ map: t }); if (m.userData.lip) m.userData.lip.position.y = g.height - 0.05; } } // a textured top keeps its lit lip only as a rim round the edge
   const ft = skin('floor', r.hx * 2, r.hz * 2) || floorTex.clone(); ft.needsUpdate = true; if (!SK.floor) ft.repeat.set(r.hx / 6, r.hz / 6);
   const fl = new T.Mesh(new T.PlaneGeometry(r.hx * 2, r.hz * 2), new T.MeshLambertMaterial({ map: ft, color: SK.floor ? 0xffffff : new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.floor) }));
   fl.rotation.x = -Math.PI / 2; fl.position.set(cx, 0.004, cz); scene.add(fl);

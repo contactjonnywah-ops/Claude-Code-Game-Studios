@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Big Chopper Rig</title>
+<style>html,body{margin:0;height:100%;background:#141012;color:#f2e8e0;font:13px system-ui,sans-serif;overflow:hidden}canvas{display:block}
+#ui{position:fixed;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}button{font:inherit;color:inherit;background:#2a1c1c;border:1px solid #4a3030;border-radius:4px;padding:6px 10px;cursor:pointer}button.on{background:#ff3a2a;border-color:#ff3a2a}
+#tip{position:fixed;left:10px;bottom:10px;color:#a8968a}</style></head><body>
+<div id="ui"><b>BIG CHOPPER</b><button data-m="idle" class="on">Idle</button><button data-m="fire">Attack 1: aimed flame</button><button data-m="sweep">Attack 2: sweeping wall</button><button data-m="emerge">Emerge</button><button data-m="die">Die</button><button id="mv">Target: moving</button><button id="skel">Show bones</button></div>
+<div id="tip">Drag to orbit, wheel to zoom. The red ball is the player he aims at.</div>
+<script src="../vendor/three.min.js"></script><script src="../assets/chopper.js"></script><script src="../src/chopper.js"></script>
+<script>
+// a test bench for the rig: Big Chopper on top of a cake, aiming at a moving target, with placeholder flames from his muzzle
+const T = THREE, R = new T.WebGLRenderer({ antialias: true }); R.setPixelRatio(devicePixelRatio); R.outputColorSpace = T.SRGBColorSpace; document.body.appendChild(R.domElement);
+const S = new T.Scene(); S.background = new T.Color(0x1a1416); S.add(new T.HemisphereLight(0xfff0e0, 0x302020, 2.2)); const sun = new T.DirectionalLight(0xffffff, 1.5); sun.position.set(5, 10, 6); S.add(sun);
+const floor = new T.Mesh(new T.CircleGeometry(16, 48), new T.MeshLambertMaterial({ color: 0x3a3436 })); floor.rotation.x = -Math.PI / 2; S.add(floor);
+const cake = new T.Mesh(new T.CylinderGeometry(2.2, 2.6, 2.4, 32), new T.MeshLambertMaterial({ color: 0xe8b0c0 })); cake.position.y = 1.2; S.add(cake);
+const ch = makeChopper(2.6); ch.root.position.set(0, 2.4 + 0.48 * 2.6, 0); S.add(ch.root);
+const target = new T.Mesh(new T.SphereGeometry(0.35, 16, 12), new T.MeshBasicMaterial({ color: 0xff2020 })); S.add(target);
+const helper = new T.SkeletonHelper(ch.root); helper.visible = false; S.add(helper);
+// flames: additive sprites thrown from the muzzle along the gun
+const fl = [], puff = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(0.4, '#ffb040'); r.addColorStop(1, 'rgba(255,60,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })(), fm = new T.SpriteMaterial({ map: puff, color: 0xffffff, blending: T.AdditiveBlending, transparent: true, depthWrite: false });
+function flame(dt) { for (const f of fl) { f.age += dt; f.s.position.addScaledVector(f.v, dt); f.v.y -= 2 * dt; const k = f.age / f.life; f.s.scale.setScalar(0.3 + k * 2.2); f.s.material.opacity = 1 - k; }
+  for (let i = fl.length - 1; i >= 0; i--) if (fl[i].age > fl[i].life) { S.remove(fl[i].s); fl.splice(i, 1); }
+  if (!ch.firing) return; for (let k = 0; k < 6; k++) { const s = new T.Sprite(fm.clone()), v = ch.forward().multiplyScalar(14 + Math.random() * 4).add(new T.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2));
+    s.position.copy(ch.muzzle()); S.add(s); fl.push({ s, v, age: 0, life: 0.6 + Math.random() * 0.3 }); } }
+// camera orbit
+let yaw = 0.7, pitch = 0.35, dist = 22, drag = null, moving = true; const cam = new T.PerspectiveCamera(50, 1, 0.1, 200);
+addEventListener('pointerdown', (e) => { if (e.target === R.domElement) drag = [e.clientX, e.clientY]; }); addEventListener('pointerup', () => (drag = null));
+addEventListener('pointermove', (e) => { if (!drag) return; yaw -= (e.clientX - drag[0]) * 0.008; pitch = Math.max(0.05, Math.min(1.4, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; });
+addEventListener('wheel', (e) => { dist = Math.max(6, Math.min(60, dist * (e.deltaY < 0 ? 0.9 : 1.1))); });
+document.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { ch.set(b.dataset.m); document.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b)); }));
+document.getElementById('mv').onclick = (e) => { moving = !moving; e.target.textContent = 'Target: ' + (moving ? 'moving' : 'still'); };
+document.getElementById('skel').onclick = (e) => { helper.visible = !helper.visible; e.target.classList.toggle('on', helper.visible); };
+let last = performance.now(), tt = 0;
+function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (moving) tt += dt;
+  target.position.set(Math.cos(tt * 0.6) * 10, 0.9, Math.sin(tt * 0.6) * 10); ch.aimAt(target.position); ch.update(dt); flame(dt);
+  const w = innerWidth, h = innerHeight; R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix();
+  cam.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, 3 + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist); cam.lookAt(0, 3.5, 0); R.render(S, cam); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+</script></body></html>

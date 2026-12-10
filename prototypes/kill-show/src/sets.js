@@ -41,7 +41,8 @@ function acidBurst(p, sc) {
 }
 const WAVE_MIX = (c) => ({ grunt: 1, gunner: 0.18 + c * 0.035, crawler: c >= 1 ? Math.min(0.3, 0.12 + (c - 1) * 0.05) : 0, bloater: c >= 2 ? 0.16 : 0, riot: c >= 3 ? 0.16 : 0, bomber: c >= 1 ? Math.min(0.22, 0.1 + (c - 1) * 0.03) : 0 });
 function pickEnemy() {
-  const w = active && active.lay.mix ? Object.assign({}, active.lay.mix) : WAVE_MIX(clearedN), vm = active && active.voteMix; // a set's own line-up (editor) replaces the run's mix if (vm) w[vm] = Math.max(w[vm] || 0, 0.5) * 4; // the audience's line-up dominates
+  const w = active && active.lay.mix ? Object.assign({}, active.lay.mix) : WAVE_MIX(clearedN), vm = active && active.voteMix; // a set's own line-up (editor) replaces the run's mix
+  if (vm) w[vm] = Math.max(w[vm] || 0, 0.5) * 4; // the audience's line-up dominates
   let x = Math.random() * Object.values(w).reduce((a, b) => a + b, 0);
   for (const k in w) if ((x -= w[k]) < 0) return k; return 'grunt';
 }
@@ -220,11 +221,23 @@ function updateRoomLights() {
   CONE_LIGHTS.forEach((l, i) => { const c = cones[i]; if (!c) { l.intensity = 0; return; } l.position.set(c.x, CFG.wallH - 0.4, c.z); l.target.position.set(c.x, 0, c.z); l.target.updateMatrixWorld(); l.intensity = CFG.light.spot * (near[0].lay.bright || 1); l.color.copy(MOOD.spot); });
   killLight.intensity = killPeak * Math.max(0, 1 - (gt - killT) / CFG.light.killT);
 }
+// detail pieces in the set you are in (or nearest): the light pool goes to the nearest placed lights (with their flicker), emitters puff, models move
+function updateDecor(dt) { const r = roomAt(player.pos.x, player.pos.z) || active; DECOR.pool.forEach((l) => (l.intensity = 0)); if (!r) return; const near = (q) => Math.hypot(q.x - player.pos.x, q.z - player.pos.z);
+  (r.lights || []).slice().sort((a, b) => near(a) - near(b)).slice(0, DECOR.pool.length).forEach((q, i) => { const l = DECOR.pool[i], f = q.flicker ? 1 - q.flicker * (Math.random() < 0.06 ? 0.95 : Math.random() * 0.35) : 1;
+    l.position.set(q.x, q.y, q.z); l.color.setHex(q.color); l.distance = q.range; l.intensity = q.power * f; q.glow.material.opacity = Math.min(1, 0.35 + 0.65 * f); });
+  for (const q of r.lights || []) if (q.flicker && !DECOR.pool.some((l) => l.position.x === q.x && l.position.z === q.z)) q.glow.material.opacity = 0.35 + 0.65 * (1 - q.flicker * Math.random() * 0.35);
+  for (const a of r.anims || []) { const o = a.o, t = gt * a.speed;
+    if (a.kind === 'spin') o.rotation.y += a.speed * dt; else if (a.kind === 'bob') o.position.y = a.y0 + Math.sin(t * 2 + a.ph) * 0.25; else if (a.kind === 'swing') o.rotation.z = Math.sin(t * 2 + a.ph) * 0.35; else if (a.kind === 'sway') o.rotation.y = a.r0 + Math.sin(t + a.ph) * 0.25; }
+  for (const f of r.fx || []) { if (Math.hypot(f.x - player.pos.x, f.z - player.pos.z) > CFG.decor.fxRange) continue; f.t -= dt * f.rate; if (f.t > 0) continue; const p = _v.set(f.x, f.y, f.z), j = () => (Math.random() - 0.5) * 0.4;
+    if (f.effect === 'steam') { f.t = 0.12; fxSprite(_v.set(f.x + j(), f.y, f.z + j()), 0.35, 2.2, 1.6, false, 0xd8d8d8, 1.6); }
+    else if (f.effect === 'smoke') { f.t = 0.22; fxSprite(_v.set(f.x + j(), f.y, f.z + j()), 0.5, 3, 2.6, false, 0x302820, 1); }
+    else if (f.effect === 'fire') { f.t = 0.03; emit(FLAMES, f.x + j(), f.y, f.z + j(), j(), 2 + Math.random() * 2.5, j(), 0.3 + Math.random() * 0.35, _c.setRGB(1, 0.3 + Math.random() * 0.4, 0.05), -(0.35 + Math.random() * 0.3)); }
+    else if (f.effect === 'sparks') { f.t = 0.3 + Math.random() * 1.2; sparks(p, 10 + (Math.random() * 10 | 0), 0xffc060); } } }
 function updateHazards(dt) { for (const r of rooms) r.hazard.update(dt, r === active); }
 function startRoom(r) {
   active = r; r.wave = 0; r.waves = r.lay.waves || 2 + Math.floor(clearedN / 3); placePickups(r); if (TEST && TEST.wave > 1 && clearedN === 0) { r.waves = Math.max(r.waves, TEST.wave); r.wave = TEST.wave - 1; } r.waveT = 1.5; r.q = []; audienceVerdict(r); modStart(r); planTwist(r);
   for (const rr of rooms) for (const d of rr.doors) { d.open = false; d.sign.visible = false; } sfx.door();
-  STATS = { room: r, kills: 0, decaps: 0, limbs: 0, shots: 0, hits: 0, best: 0, prizes: 0, t0: gt, score0: score };
+  chopperStart(r); STATS = { room: r, kills: 0, decaps: 0, limbs: 0, shots: 0, hits: 0, best: 0, prizes: 0, t0: gt, score0: score };
   const fin = clearedN === CFG.grid * CFG.grid - 1;
   const hz = r.hzKind && HZ[r.hzKind];
   announce(fin ? `FINAL SET — ${r.lay.name} — MEET THE MASCOT!` : `SET ${clearedN + 1}: ${r.lay.name}${hz ? ' · ' + hz : ''}`); say(fin ? 'Final set. Meet the mascot!' : hz ? `Welcome to ${hz.toLowerCase()}. Fight!` : 'Fight!', true);
@@ -283,7 +296,7 @@ function updateRooms(dt) {
     if (r.q.length) { r.spawnT -= dt; if (r.spawnT <= 0 && (r.q[0] === 'boss' || alive().length < CFG.aliveCap + (clearedN >> 1))) { spawnFromQueue(r); const B = CFG.burst; r.spawnT = ++r.burstN % B.n ? B.gap : B.lull * Math.max(B.lullMin, 1 - B.lullDrop * clearedN); } } // they come in bursts with a lull between; the rest wait until the floor thins
     else if (!enemies.length) {
       if (r.wave < r.waves) { r.waveT -= dt; if (r.waveT <= 0) { startWave(r); r.waveT = 1.6; } }
-      else {
+      else if (!chopperHolds(r)) { // a boss set waits for its boss after the last wave
         r.cleared = true; active = null; for (const h of r.hatches) h.lamp.visible = false; confettiBurst(); pyro(r); barriersDown(r); clearedN++; killCam(); modEnd(); if (CFG.bonus.after.includes(clearedN) && clearedN < rooms.length) pendingBonus = r; else pendingVote = r; sfx.door(); sfx.cheer(); sfx.applause(); // the door waits for the audience vote; set cleared: the crowd goes wild
         dropPickup(r.cx - 1.5, r.cz); dropPickup(r.cx + 1.5, r.cz);
         announce('SET CLEARED!'); sayOne('round', true); crowdHype(1); setTimeout(queueTally, 1500);

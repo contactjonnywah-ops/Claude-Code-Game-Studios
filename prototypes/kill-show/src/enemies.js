@@ -11,7 +11,7 @@ function spawnEnemy(type, x, z) {
   template(type).forEach((tp, k) => { const p = makePart(tp, sps[k]); p.body = e; parts[p.name] = p; e.list.push(p); root.add(p.pivot); });
   attachSkeleton(parts.torso, skeletonSprite(type));
   if (def.shield) attachShield(e);
-  addGlow(e); scene.add(root); enemies.push(e); if (WHEEL.chicken && type !== 'boss') chickenify(e); return e;
+  addGlow(e); scene.add(root); enemies.push(e); if (WHEEL.chicken && type !== 'boss') chickenify(e); else if (def.model) foeify(e); return e;
 }
 function detach(e, part, dir, force) {
   part.attached = false; e.list.splice(e.list.indexOf(part), 1);
@@ -20,7 +20,7 @@ function detach(e, part, dir, force) {
   _v.set(0, 0, 0); let k = 0; for (let i = 0; i < part.total; i++) if (part.alive[i]) { _v.x += part.loc[i * 3]; _v.y += part.loc[i * 3 + 1]; _v.z += part.loc[i * 3 + 2]; k++; }
   if (k) _v.divideScalar(k);
   scene.attach(pv); const wc = im.localToWorld(_v.clone()); im.position.sub(_v); pv.position.copy(wc);
-  spriteToChunk(part);
+  spriteToChunk(part); if (e.gb) foeLimb(e, part); // a model enemy's limb flies off with it
   if (!e.dead) e.stumps.push({ p: part.joint, t: 2.5 });
   const c = { head: part.name === 'head', body: { list: [part], scale: e.scale, chunk: true }, part, vel: new T.Vector3(dir.x * force * 0.5 + (Math.random() - .5) * 4, 3 + Math.random() * 5, dir.z * force * 0.5 + (Math.random() - .5) * 4),
     ang: new T.Vector3((Math.random() - .5) * 14, (Math.random() - .5) * 14, (Math.random() - .5) * 14), bleed: 2 + Math.random() * 2, rest: false };
@@ -41,6 +41,7 @@ function killEnemy(e, dir, force, how) {
   if (e.def.bomb && !e.blown) { e.blown = true; const p = e.root.position.clone().setY(1); queueMicrotask(() => explode(p, e.def.bomb.blast)); } // a bomber always goes off, fuse or bullet
   if (WHEEL.prizes) prizePop(e); // Wheel of Fate: every kill bursts with confetti, money and maybe a pickup
   if (e.chicken) chickenPop(e);
+  else if (e.gb) foePop(e, how, dir, force);
   else if (sqd) seqDeath(e, sqd, how, dir, force);
   else if (throes) startDeath(e, how, dir);
   else if (how !== 'boom' && e.type !== 'boss') { // ordinary kill: the body topples over whole, so a gib stays special

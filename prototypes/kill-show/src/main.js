@@ -9,7 +9,7 @@ function frame() {
   if (AC) { const [m, lv] = musicFor(); setMusic(m, lv); updateCrowd(Math.min(0.05, lastDt || 0.016)); }
   const dt = Math.min(0.05, clock.getDelta()) * timeScale(); // hit-stop, glory kills and the kill-cam bend time
   if (state === 'play' || state === 'over') {
-    if (state === 'play') { gt += dt; updateJuice(dt); updatePlayer(dt); updateRooms(dt); updateEnemies(dt); updatePrizes(dt); updateHazards(dt); }
+    if (state === 'play') { gt += dt; updateJuice(dt); updatePlayer(dt); updateRooms(dt); updateEnemies(dt); updatePrizes(dt); updateHazards(dt); updateDecor(dt); chopperUpdate(dt); foeUpdate(dt); }
     lastDt = dt;
     updateProjectiles(dt); updateNails(dt); updatePower(dt); updateDying(dt); updateBonus(dt); updateFires(dt); updatePools(dt); updateMeat(dt); updateFx(dt); updateBoss(dt); updateCombo(); updateHitDir(dt); updateHud(dt);
   }

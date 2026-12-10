@@ -47,3 +47,5 @@ time, names defined in files above it. Calls inside functions can reach any file
 | a sound's volume | `audio.js` (`SFX_GAIN`) |
 | HUD look | `index.html` (CSS) and `show.js` |
 | art and audio themselves | `assets/*.js`; see `provenance.yaml` |
+
+| Big Chopper (Bake-Off champion) | `src/chopper.js` (rig, arm IK onto the flamethrower, modes idle / fire / sweep / emerge / die), data `assets/chopper.js` from `tools/rig-chopper.py`; preview `tools/chopper.html`. His fight: `src/chopperfight.js` (emerge, attack cycle, damage hooks in combat.js, clear check in sets.js), tuning `CFG.chopper`; arena BIG CHOPPER'S COOKOFF in `assets/levels.js` (a test set: `?set=` only). |

@@ -132,7 +132,7 @@ const jumbo = new T.Group(); {
 }
 let feedN = 0;
 function renderFeeds() { // every other frame, re-shoot the drone's view into the jumbotron (the jumbotron itself hidden for the shot)
-  const r = active; jumbo.visible = !!r && state === 'play'; if (!jumbo.visible) return;
+  const r = active; jumbo.visible = !!r && state === 'play' && !r.lay.boss; if (!jumbo.visible) return; // a boss set's centre belongs to the boss
   jumbo.position.set(r.cx, D.jumboY, r.cz); jumbo.rotation.y += 0.004; jumbo.live.visible = Math.sin(gt * 6) > 0; // it turns slowly so every side of the set sees it
   if (++feedN % 2 || !drone.visible) return;
   feedCam.position.copy(drone.position).addScaledVector(droneFwd, 0.9); // just ahead of the lens feedCam.lookAt(player.pos.x, player.pos.y + 1.1, player.pos.z);
