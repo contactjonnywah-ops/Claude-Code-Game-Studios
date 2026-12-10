@@ -35,6 +35,7 @@ function wheelResult() {
   const m = w.m, fx = Math.sin(m.rotation.y), fz = Math.cos(m.rotation.y), h = m.position.y + W.size * 0.55; // confetti pops out from behind the wheel
   for (const side of [-1, 1]) confettiAt(_v.set(m.position.x - fx * 0.8 + fz * side * 1.2, h, m.position.z - fz * 0.8 - fx * side * 1.2), W.confettiPop);
   WHEEL.pending = P; // it takes effect when you enter the next set (applyWheel, from modStart)
+  if (doorHeld) { const r = doorHeld; doorHeld = null; setTimeout(() => { openNext(r); sfx.door(); }, 1200); } // the result is in: the way on opens
 }
 function applyWheel(r) {
   const P = WHEEL.pending, W = CFG.wheel; if (!P) return; WHEEL.pending = null; announce('WHEEL OF FATE: ' + P.name.toUpperCase().replace(/!*$/, '!'));
@@ -66,6 +67,12 @@ function updateWheel(dt) {
     if (w.v < 0.15) wheelResult(); }
   // once spun it stays standing, lights flashing, until a new wheel replaces it
 }
+// the door on from a cleared set is held shut while the Wheel is on (applyVote); walking up to it and pressing E opens it, forfeiting the wheel
+let doorHeld = null;
+function heldDoor() { if (!doorHeld) return null; const nxt = RUN[clearedN]; return doorHeld.doors.find((d) => d.to === nxt) || null; }
+function doorNear() { const d = heldDoor(); return d && Math.hypot(player.pos.x - (d.box.x0 + d.box.x1) / 2, player.pos.z - (d.box.z0 + d.box.z1) / 2) < CFG.wheel.doorReach ? d : null; }
+function tryDoor() { if (state !== 'play' || !doorNear() || (wheel && wheel.state === 'spin')) return; const r = doorHeld; doorHeld = null;
+  if (wheel && wheel.state !== 'done') { announce('WHEEL FORFEITED!'); sfx.boo(); } wheelLeave(); openNext(r); sfx.door(); }
 function wheelLeave() { if (wheel) { wheel.closed = true; if (wheel.state !== 'done') { wheel.state = 'done'; wheel.doneT = gt; } $('wheelp').hidden = true; } } // the next set starts: an unspun wheel can no longer be spun
 function wheelSwarm(r) { if (active !== r) return; announce('ENEMY SWARM!'); for (let i = 0; i < CFG.wheel.swarm; i++) { const a = Math.random() * 6.283; spawnEnemy(Math.random() < 0.6 ? 'crawler' : 'grunt', r.cx + Math.cos(a) * (r.hx - 3), r.cz + Math.sin(a) * (r.hz - 3)); } }
 function chickenify(e) { // Chicken Round: every enemy is a giant exploding chicken; the body stays (hidden) as its hitbox

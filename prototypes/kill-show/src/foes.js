@@ -23,8 +23,9 @@ function foeSplit(def) { // -> { parts: { body, armL, armR, legL, legR }, chunks
   return (FOE.split[key] = { parts, chunks, M }); }
 function foeify(e) {
   const D = e.def, F = foeSplit(D); if (!F) return; for (const p of e.list) { if (p.plane) p.plane.visible = false; if (p.skel) p.skel.visible = false; } glowsOff(e);
-  const M = F.M, J = D.joints, k = D.height / M.size[1], o = new T.Group(), mat = retroMat(M.mat.clone()), piv = {}; // its own material, so a fuse or a hit can flash it
+  const M = F.M, J = D.joints, k = D.height / M.size[1], o = new T.Group(), mat = retroMat(M.mat.clone(), CFG.retro.charSmooth), piv = {}; // its own material, so a fuse or a hit can flash it
   o.scale.setScalar(k); o.position.y = -M.min[1] * k;
+  { const V = CFG.variety; mat.color.multiply(new T.Color().setHSL(Math.random(), V.tintSat, 1 - Math.random() * V.shade)); } /* a slight tint and shade of its own, so a crowd of one kind does not look cloned */
   for (const n in F.parts) { const side = n.endsWith('L') ? -1 : 1, at = n === 'body' ? [0, 0] : n.startsWith('leg') ? [side * J.hipX, J.hip] : [side * J.shoulderX, J.shoulderY];
     const g = new T.Group(), m = new T.Mesh(F.parts[n], mat); g.position.set(at[0], at[1], 0); m.position.set(-at[0], -at[1], 0); g.add(m); o.add(g); piv[n] = g; }
   e.root.add(o); e.gb = { o, piv, mat, F, y0: o.position.y, em0: mat.emissive.clone(), ph: Math.random() * 6, last: e.root.position.clone(), hurt: 0, hs: 1, pain0: 0, wounds: 0 };

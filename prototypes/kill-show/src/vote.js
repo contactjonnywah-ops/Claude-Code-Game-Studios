@@ -53,7 +53,7 @@ function applyVote(r, polls) {
   const won = (t) => { const P = polls.find((q) => q.title === t); return P && P.opts[P.win] && P.opts[P.win].key; }, A = won('NEXT ARENA'), E = won('ENEMIES'), T2 = won('TRAP'), B = won('BONUS');
   if (A !== undefined) { const done = RUN.slice(0, clearedN), todo = rooms.map((q) => q.id).filter((id) => !done.includes(id)), path = pathFrom(A, todo); if (path) RUN.splice(clearedN, RUN.length, ...path); } // re-plan the rest of the run
   const nr = rooms[RUN[clearedN]]; nr.voteMix = E; nr.mod = B; if (T2 && nr.hzKind !== T2 && !nr.lay.trap && !(nr.lay.ban || []).includes(T2)) swapHazard(nr, T2); // a set's own trap choice outranks the vote
-  openNext(r); sfx.door(); state = 'play'; if (document.pointerLockElement !== cv) go();
+  if (wheelModel) { doorHeld = r; streamNext(); } else { openNext(r); sfx.door(); } state = 'play'; if (document.pointerLockElement !== cv) go(); // the door stays shut for the Wheel (it opens on its result, or at the door, forfeiting it)
   setTimeout(() => { if (state === 'play' && !active) spawnWheel(r); }, 1200); // the Wheel of Fate drops into the set you are standing in
   setTimeout(() => { if (state === 'play' && !active) sayOne('between'); }, 9000); // a word while you head for the next door
 }

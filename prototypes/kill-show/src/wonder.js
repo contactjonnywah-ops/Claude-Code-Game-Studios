@@ -12,7 +12,7 @@ const walletEl = (() => { const d = document.createElement('div'); d.id = 'walle
 function walletHud() { walletEl.textContent = '$' + WONDER.cash.toLocaleString() + '   •   KEYS ' + WONDER.keys; walletEl.style.visibility = state === 'play' ? '' : 'hidden'; }
 function addCash(v) { WONDER.cash = Math.max(0, WONDER.cash + v); walletHud(); }
 const usePrompt = (() => { const d = document.createElement('div'); d.id = 'usep'; d.hidden = true; d.style.cssText = 'position:fixed;left:50%;top:calc(50% + 100px);transform:translateX(-50%);z-index:30;font:22px Impact,sans-serif;letter-spacing:2px;color:#fff;text-shadow:0 0 8px #40ffc0,2px 2px 0 #000;cursor:pointer;text-align:center';
-  d.addEventListener('click', () => tryLocker()); d.addEventListener('touchstart', (e) => { e.preventDefault(); tryLocker(); }, { passive: false }); document.body.appendChild(d); return d; })(); // tap it on a phone
+  d.addEventListener('click', () => { tryLocker(); tryDoor(); }); d.addEventListener('touchstart', (e) => { e.preventDefault(); tryLocker(); tryDoor(); }, { passive: false }); document.body.appendChild(d); return d; })(); // tap it on a phone
 
 // ---------- textures ----------
 const lockerTex = (() => { const mk = (door, seed) => { const c = document.createElement('canvas'); c.width = 64; c.height = 160; const g = c.getContext('2d'); let s = seed; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
@@ -92,7 +92,8 @@ function updateWonder(dt) { walletHud(); const W = CFG.wonder;
   for (const h of WONDER.halls) { h.bulbs.forEach((b, i) => { b.material.opacity = 0.45 + 0.55 * (Math.sin(gt * 3 + i * 1.7) > -0.3 ? 1 : 0.2); }); }
   if (WONDER.gas) { const G = WONDER.gas; G.t -= dt; if (Math.random() < dt * 14) fxSprite(_v.set(G.at.x + (Math.random() - 0.5) * 2, 0.6 + Math.random(), G.at.z + (Math.random() - 0.5) * 2), 0.8, 3, 2, false, 0x60a020, 0.8);
     if (Math.hypot(player.pos.x - G.at.x, player.pos.z - G.at.z) < 3 && tick(G, 'cough', 0.5)) hurt(W.gas, G.at); if (G.t <= 0) WONDER.gas = null; }
-  const L = state === 'play' && lockerNear(); usePrompt.hidden = !L || !!(wheel && $('wheelp') && !$('wheelp').hidden);
+  const L = state === 'play' && lockerNear(), D = !L && state === 'play' && doorNear(); usePrompt.hidden = !(L || D) || !!(wheel && $('wheelp') && !$('wheelp').hidden);
+  if (D) usePrompt.textContent = wheel && wheel.state !== 'done' ? 'E \u2014 OPEN THE DOOR (FORFEIT THE WHEEL)' : 'E \u2014 OPEN THE DOOR';
   if (L) usePrompt.textContent = WONDER.keys > 0 ? 'E — OPEN LOCKER (USE A KEY)' : WONDER.cash >= keyPrice() ? 'E — BUY A KEY ($' + keyPrice().toLocaleString() + ') & OPEN' : 'LOCKED — KEY $' + keyPrice().toLocaleString();
 }
 

@@ -9,6 +9,10 @@ const ROWS = [[0, 0.36], [0.36, 0.64], [0.64, 1]]; // the three seat rows in the
 
 // canvas textures
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return t; }
+// the crowd: dimmed (crowdShade) and drained of colour (crowdSat) so the stands sit back and the arena floor and the enemies lead the eye
+function crowdMat(tex, D) { const m = new T.MeshBasicMaterial({ map: tex, color: new T.Color(D.crowdShade, D.crowdShade, D.crowdShade) });
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))), diffuseColor.rgb, ${D.crowdSat.toFixed(2)});`); }; m.customProgramCacheKey = () => 'crowd' + D.crowdSat; return m; }
 const domeLamps = [], girderMat = new T.MeshLambertMaterial({ color: 0x3a3c42, emissive: 0x141416 }), lampGlow = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); })();
 const trussTex = canvasTex(64, 16, (g, w, h) => { g.strokeStyle = '#9aa0a8'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2); g.beginPath(); for (let x = 0; x < w; x += 16) { g.moveTo(x, 1); g.lineTo(x + 8, h - 1); g.lineTo(x + 16, 1); } g.stroke(); });
 trussTex.wrapS = T.RepeatWrapping;
@@ -33,6 +37,12 @@ function rowGeo(L, len, n) { // a row of n separate quads side by side, so each 
     P.push(x0, -len / 2, 0, x1, -len / 2, 0, x1, len / 2, 0, x0, len / 2, 0); UV.push(i / n, 0, (i + 1) / n, 0, (i + 1) / n, 1, i / n, 1); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.setIndex(I); return g;
 }
+const domeGlow = canvasTex(4, 64, (g) => { const gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(0.18, '#666'); gr.addColorStop(0.5, '#181818'); gr.addColorStop(1, '#080808'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); }); // the dome's glow: bright at the rim, dark at the crown
+// the LED ad ribbon round the top of each set's wall: sponsor names crawling past (one shared texture, drawn once, scrolled in updateDressing)
+const RIBBON = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 32; const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.RepeatWrapping; t.magFilter = T.NearestFilter; return { c, t, mat: new T.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }) }; })();
+function ribbon(r, nx, nz, half, L, ry) { const W = CFG.wallH, H = D.ribbonH, y = W - H / 2 - 0.12, gap = r.doors.some((d) => Math.abs(((d.box.x0 + d.box.x1) / 2 - r.cx) * nx + ((d.box.z0 + d.box.z1) / 2 - r.cz) * nz - half - 0.5) < 1) ? CFG.doorW / 2 + 0.7 : 0;
+  for (const [a, b] of gap ? [[-L / 2 + 0.3, -gap], [gap, L / 2 - 0.3]] : [[-L / 2 + 0.3, L / 2 - 0.3]]) { const len = b - a, g = new T.PlaneGeometry(len, H), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) * len + a) / D.ribbonTile);
+    const m = new T.Mesh(g, RIBBON.mat), c = (a + b) / 2, tx = Math.cos(ry), tz = -Math.sin(ry); m.position.set(r.cx + nx * (half - 0.02) + tx * c, y, r.cz + nz * (half - 0.02) + tz * c); m.rotation.y = ry; scene.add(m); } }
 for (const r of rooms) {
   const col = new T.Color(r.lay.col), css = '#' + col.clone().lerp(new T.Color(0xffffff), 0.35).getHexString(), W = CFG.wallH;
   // 1. stands: three tiers of the audience rise back from the top of each wall
@@ -41,14 +51,14 @@ for (const r of rooms) {
     for (let k = 0; k < 3; k++) {
       const [v0, v1] = ROWS[k], d0 = half + 0.5 + D.standDepth * k / 3, d1 = half + 0.5 + D.standDepth * (k + 1) / 3, y0 = W + D.standRise * k / 3, y1 = W + D.standRise * (k + 1) / 3;
       const tex = crowdTex.clone(); tex.needsUpdate = true; tex.repeat.set(L / D.crowdTile, v1 - v0); tex.offset.set(Math.random(), v0);
-      const len = Math.hypot(d1 - d0, y1 - y0), n = Math.max(2, Math.round(L / D.chunk)), m = new T.Mesh(rowGeo(L, len, n), new T.MeshBasicMaterial({ map: tex, color: new T.Color(D.crowdShade, D.crowdShade, D.crowdShade) }));
+      const len = Math.hypot(d1 - d0, y1 - y0), n = Math.max(2, Math.round(L / D.chunk)), m = new T.Mesh(rowGeo(L, len, n), crowdMat(tex, D));
       const g = new T.Group(); g.position.set(r.cx + nx * (d0 + d1) / 2, (y0 + y1) / 2, r.cz + nz * (d0 + d1) / 2); g.rotation.y = ry; g.add(m); m.rotation.x = -(Math.PI / 2 - Math.atan2(y1 - y0, d1 - d0)); scene.add(g); // tilted back, away from the set
       const c = Math.cos(ry), sn = Math.sin(ry), ang = [], ph = []; // each knot's angle round the set (for the Mexican wave) and its own beat
       for (let i = 0; i < n; i++) { const xc = -L / 2 + L * (i + 0.5) / n; ang.push(Math.atan2(g.position.z - sn * xc - r.cz, g.position.x + c * xc - r.cx)); ph.push(Math.random() * 6.283); }
       stands.push({ r, m, base: m.geometry.attributes.position.array.slice(), n, ang, ph, row: k });
     }
     const led = new T.Mesh(new T.BoxGeometry(nx ? 0.12 : L, 0.12, nx ? L : 0.12), new T.MeshBasicMaterial({ color: col })); // a light strip along the wall top
-    led.position.set(r.cx + nx * (half + 0.45), W + 0.06, r.cz + nz * (half + 0.45)); scene.add(led);
+    led.position.set(r.cx + nx * (half + 0.45), W + 0.06, r.cz + nz * (half + 0.45)); scene.add(led); ribbon(r, nx, nz, half, L, ry);
   }
   // 1b. corner dressing: a pyro mortar where the pyro jets fire and a speaker stack beside it, each on a hidden box collider
   const solid = (x, z, w, h) => { addWall(x, z, w, w, h); wallMeshes[wallMeshes.length - 1].visible = false; }, OM = placed(r, 'mortar'), OS = placed(r, 'speaker'); // a set's own mortars / speakers replace the corner pairs
@@ -60,11 +70,12 @@ for (const r of rooms) {
   // 1c. the domed roof: a half-ellipsoid from the top of the stands, with girder ribs and rings, lamps where they cross; it stops shots (wallMeshes)
   { const DM = CFG.dome, base = W + D.standRise + DM.lift, rx = r.hx + D.standDepth + DM.over, rz = r.hz + D.standDepth + DM.over, H = DM.h;
     const t = ceilTex.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(Math.round((rx + rz) / 4), Math.round(H / 3)); t.needsUpdate = true;
-    const dome = new T.Mesh(new T.SphereGeometry(1, 48, 14, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshLambertMaterial({ map: t, color: DM.tint, emissiveMap: t, emissive: DM.lit, side: T.BackSide }));
+    const dome = new T.Mesh(new T.SphereGeometry(1, 48, 14, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshLambertMaterial({ map: t, color: DM.tint, emissiveMap: domeGlow, emissive: col.clone().multiplyScalar(DM.glow).add(new T.Color(DM.lit)), side: T.BackSide })); // the set's colour glows up the dome from the rim, fading into the dark
     dome.scale.set(rx, H, rz); dome.position.set(r.cx, base, r.cz); scene.add(dome); wallMeshes.push(dome);
     const at = (a, f, k = 0.985) => new T.Vector3(r.cx + Math.cos(a) * rx * Math.cos(f) * k, base + H * Math.sin(f) * k, r.cz + Math.sin(a) * rz * Math.cos(f) * k); // a point just inside the dome
     for (let i = 0; i < DM.ribs; i++) { const a = i / DM.ribs * 6.283, pts = []; for (let j = 0; j <= 12; j++) pts.push(at(a, j / 12 * Math.PI / 2));
       scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, DM.ribR, 6), girderMat)); }
+    { const pts = []; for (let j = 0; j < 64; j++) pts.push(at(j / 64 * 6.283, 0.015, 0.99)); scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), 128, DM.rimR, 6, true), new T.MeshBasicMaterial({ color: col.clone().lerp(new T.Color(0xffffff), 0.3), fog: false, toneMapped: false }))); } // an LED ring round the rim
     for (const fr of DM.rings) { const f = fr * Math.PI / 2, pts = []; for (let j = 0; j < 48; j++) pts.push(at(j / 48 * 6.283, f));
       scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), 96, DM.ribR * 0.8, 6, true), girderMat));
       for (let i = 0; i < DM.ribs; i++) { const red = Math.random() < DM.red, l = new T.Sprite(new T.SpriteMaterial({ map: lampGlow, color: red ? 0xff2010 : 0xffe0b0, blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
@@ -92,7 +103,7 @@ for (const r of rooms) {
   if (GORE_T.pool.length) for (let i = 0; i < D.stains; i++) { const s = 2 + Math.random() * 3; decal(r, GORE_T.pool[i % GORE_T.pool.length], (Math.random() * 2 - 1) * r.hx * 0.85, (Math.random() * 2 - 1) * r.hz * 0.85, s, s * (0.6 + Math.random() * 0.6), 0.5, 0x6a3a30, Math.random() * 6.283); }
 }
 let waveT = -99, lastLvl = 0;
-function updateDressing() { updateBarriers(Math.min(0.05, lastDt || 0.016)); updateHaze(); updateShadows(); updateFx2(Math.min(0.05, lastDt || 0.016)); updateCrowdRows(); }
+function updateDressing() { RIBBON.t.offset.x = (performance.now() / 1000 * D.ribbonSpeed) % 1; updateBarriers(Math.min(0.05, lastDt || 0.016)); updateHaze(); updateShadows(); updateFx2(Math.min(0.05, lastDt || 0.016)); updateCrowdRows(); }
 function updateCrowdRows() { // knots of people bounce to their own beat, sway and jump harder as the crowd gets louder; a big cheer sends a Mexican wave round the set
   if (crowdLvl > 0.9 && lastLvl <= 0.9 && gt - waveT > D.waveGap) waveT = gt; lastLvl = crowdLvl;
   const wa = (gt - waveT) * D.waveSpeed, waving = wa < 6.6;
@@ -110,18 +121,36 @@ const shadowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(3
 shadowTex.magFilter = T.LinearFilter;
 const SHADOWS = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 160);
 SHADOWS.frustumCulled = false; SHADOWS.count = 0; scene.add(SHADOWS);
+const SHADOW_UP = new T.Vector3(0, 1, 0);
 function updateShadows() {
-  let n = 0; const put = (x, z, s) => { if (n >= 160) return; SHADOWS.setMatrixAt(n++, _m.compose(_v.set(x, floorAt(x, z) + 0.03, z), _q.identity(), _s.set(s, 1, s))); };
+  let n = 0; const put = (x, z, s, l = s, yaw = 0) => { if (n >= 160) return; SHADOWS.setMatrixAt(n++, _m.compose(_v.set(x, floorAt(x, z) + 0.03, z), _q.setFromAxisAngle(SHADOW_UP, yaw), _s.set(s, 1, l))); };
+  for (const c of FOE.corpses) { const P = c.P; if (P && P.hips && P.neck) { const a = P.hips.p, b = P.neck.p, dx = b.x - a.x, dz = b.z - a.z; if (Math.min(a.y, b.y) - floorAt(a.x, a.z) < 1) put((a.x + b.x) / 2, (a.z + b.z) / 2, D.shadow * 0.75, D.shadow * 0.75 + Math.hypot(dx, dz) * 1.6, Math.atan2(dx, dz)); } /* a body lying on the floor: a long shadow under it */
+    else if (!P) put(c.o.position.x, c.o.position.z, D.shadow); }
   for (const e of enemies) if (!e.dead && e.root.visible && e.root.position.y > -1) put(e.root.position.x, e.root.position.z, D.shadow * e.scale);
   for (const p of pickups) put(p.m.position.x, p.m.position.z, 0.9);
   SHADOWS.count = n; SHADOWS.instanceMatrix.needsUpdate = true;
 }
 
 // ---------- jumbotron: a four-sided screen over the stage shows the camera drone's live feed ----------
-const feedRT = new T.WebGLRenderTarget(D.feedW, D.feedH, { magFilter: T.NearestFilter, minFilter: T.NearestFilter });
-const feedCam = new T.PerspectiveCamera(55, D.feedW / D.feedH, 0.1, 120);
+// the jumbotron's sponsors: canvas ads, one after another, each with a scrolling ticker (it used to re-shoot the whole scene for a live
+// feed every other frame; nobody watched it, and it doubled the cost of a frame)
+const SPON = (() => { const c = document.createElement('canvas'); c.width = D.feedW * 2; c.height = D.feedH * 2; const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return { c, g: c.getContext('2d'), t, i: 0, at: 0, drawn: -1 }; })();
+const SPONSORS = [['MEAT SWEATS CO.', 'SWEAT LIKE YOU MEAN IT', '#3a0a06', '#ff5030', '\u{1F969}'], ['GUTWALKER ENERGY', '100% TOXIC \u2022 0% REGRET', '#0c2a06', '#80ff40', '\u2623'], ['CHOP CHOP KNIVES', 'NOW 30% SHARPER', '#1a1a22', '#e0e8ff', '\u{1F52A}'],
+  ["BIG CHOPPER'S CAKES", 'TO DIE FOR', '#3a0a24', '#ff80c0', '\u{1F382}'], ['BONEZ PROTEIN', 'GAINS FROM REMAINS', '#2a2008', '#ffd040', '\u{1F480}'], ['LAWYERS 4 LESS', 'DIED ON TV? CALL US!', '#081a3a', '#60c0ff', '\u2696'], ['LIVE GRENADE COLA', "IT'S A BLAST!", '#3a1206', '#ff9020', '\u{1F4A3}']];
+{ const c = RIBBON.c, g = c.getContext('2d'); g.fillStyle = '#050403'; g.fillRect(0, 0, c.width, c.height); let x = 8; g.font = 'bold 22px Impact, sans-serif'; g.textBaseline = 'middle'; // the ribbon's artwork: every sponsor in its own colour, LED dots over the top
+  for (const s of SPONSORS) { g.fillStyle = s[3]; g.fillText(s[0], x, 17); x += g.measureText(s[0]).width + 14; g.fillStyle = '#ffd040'; g.fillText('\u2605', x, 17); x += 30; if (x > c.width - 40) break; }
+  g.fillStyle = 'rgba(0,0,0,0.45)'; for (let y = 0; y < c.height; y += 2) g.fillRect(0, y, c.width, 1); for (let xx = 0; xx < c.width; xx += 2) g.fillRect(xx, 0, 1, c.height); RIBBON.t.needsUpdate = true; }
+function drawSponsor() { const S = SPON, g = S.g, W = S.c.width, H = S.c.height, now = performance.now() / 1000;
+  if (now - S.at > D.sponsorTime) { S.at = now; S.i = (S.i + 1) % SPONSORS.length; } const [name, tag, bg, fg, icon] = SPONSORS[S.i], k = Math.min(1, (now - S.at) * 3);
+  g.fillStyle = bg; g.fillRect(0, 0, W, H); g.globalAlpha = 0.15; g.fillStyle = fg; for (let x = -H; x < W; x += 28) { g.beginPath(); g.moveTo(x + (now * 40) % 28, 0); g.lineTo(x + 14 + (now * 40) % 28, 0); g.lineTo(x + 14 + H + (now * 40) % 28, H); g.lineTo(x + H + (now * 40) % 28, H); g.fill(); } g.globalAlpha = 1; // moving stripes
+  g.textAlign = 'center'; g.fillStyle = fg; g.font = `${Math.round(H * 0.3)}px sans-serif`; g.fillText(icon, W / 2, H * 0.36);
+  g.font = `bold ${Math.round(H * 0.17 * (0.6 + 0.4 * k))}px Impact, sans-serif`; g.lineWidth = 6; g.strokeStyle = '#000'; g.strokeText(name, W / 2, H * 0.62); g.fillText(name, W / 2, H * 0.62);
+  g.font = `bold ${Math.round(H * 0.08)}px sans-serif`; g.fillStyle = '#fff'; g.fillText(tag, W / 2, H * 0.75);
+  g.fillStyle = '#000'; g.fillRect(0, H * 0.84, W, H * 0.16); g.fillStyle = '#ffd040'; g.textAlign = 'left'; g.font = `bold ${Math.round(H * 0.09)}px monospace`; // the ticker
+  const tick = 'KILL SHOW LIVE IS BROUGHT TO YOU BY ' + SPONSORS.map((s) => s[0]).join(' \u2022 ') + ' \u2022 '; const tw = g.measureText(tick).width, x0 = -((now * 90) % tw); g.fillText(tick, x0, H * 0.955); g.fillText(tick, x0 + tw, H * 0.955);
+  S.t.needsUpdate = true; }
 const jumbo = new T.Group(); {
-  const S = D.jumboW, H = S * D.feedH / D.feedW, scr = new T.MeshBasicMaterial({ map: feedRT.texture, fog: false }), frame = new T.MeshLambertMaterial({ color: 0x18161a });
+  const S = D.jumboW, H = S * D.feedH / D.feedW, scr = new T.MeshBasicMaterial({ map: SPON.t, fog: false }), frame = new T.MeshLambertMaterial({ color: 0x18161a });
   const JM = model('jumbo'), [jx, jy, jw, jh, jz] = CFG.models.jumboScreen; // the 3D jumbotron: the feed is laid on its four screens
   if (JM) { const k = S / jw, body = new T.Mesh(JM.g, JM.mat); body.scale.setScalar(k); body.position.y = -jy * k; jumbo.add(body);
     for (let i = 0; i < 4; i++) { const f = new T.Mesh(new T.PlaneGeometry(S, jh * k), scr), a = i * Math.PI / 2; f.position.set(Math.sin(a) * (jz + 0.012) * k, 0, Math.cos(a) * (jz + 0.012) * k); f.rotation.y = a; jumbo.add(f); } }
@@ -135,9 +164,7 @@ let feedN = 0;
 function renderFeeds() { // every other frame, re-shoot the drone's view into the jumbotron (the jumbotron itself hidden for the shot)
   const r = active; jumbo.visible = !!r && state === 'play' && !r.lay.boss; if (!jumbo.visible) return; // a boss set's centre belongs to the boss
   jumbo.position.set(r.cx, D.jumboY, r.cz); jumbo.rotation.y += 0.004; jumbo.live.visible = Math.sin(gt * 6) > 0; // it turns slowly so every side of the set sees it
-  if (++feedN % 2 || !drone.visible) return;
-  feedCam.position.copy(drone.position).addScaledVector(droneFwd, 0.9); // just ahead of the lens feedCam.lookAt(player.pos.x, player.pos.y + 1.1, player.pos.z);
-  jumbo.visible = false; renderer.setRenderTarget(feedRT); renderer.render(scene, feedCam); renderer.setRenderTarget(null); jumbo.visible = true;
+  if (++feedN % 3) return; drawSponsor(); // the ads redraw every third frame (a 2D canvas, no 3D render)
 }
 
 // ---------- confetti (set clears, champion kills) and pyro jets (wave starts) ----------

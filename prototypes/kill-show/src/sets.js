@@ -199,7 +199,7 @@ zoneGuns();
 const TEST = (() => { const q = new URLSearchParams(location.search), at = (q.get('at') || '').split(',').map(Number); return q.get('set') ? { name: q.get('set'), at: at.length === 2 && at.every(isFinite) ? at : null, wave: +q.get('wave') || 0 } : null; })();
 if (TEST && TEST.at) { const r = rooms[RUN[0]], [x, z] = TEST.at; player.pos.set(r.cx + x, floorIn(r, r.cx + x, r.cz + z), r.cz + z); player.yaw = Math.atan2(x, z); }
 function openNext(r) { // only the door to the next set on this run's path opens, with its NEXT SET sign lit
-  const nxt = RUN[clearedN]; if (nxt === undefined) return;
+  const nxt = RUN[clearedN]; if (nxt === undefined) return; if (typeof streamNext === 'function') streamNext();
   for (const d of r.doors) if (d.to === nxt) { d.open = true; d.sign.visible = true; }
   for (const d of rooms[nxt].doors) if (d.to === r.id) d.open = true;
 }

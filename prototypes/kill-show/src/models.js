@@ -9,7 +9,7 @@ function retroTex(uri, flipY = false, size = CFG.retro.texSize) { const R = CFG.
   const c = document.createElement('canvas'); c.width = c.height = size; const t = new T.CanvasTexture(c); t.flipY = flipY; t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; t.minFilter = T.NearestFilter; t.generateMipmaps = false;
   const im = new Image(); im.onload = () => { const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height), a = d.data, q = 255 / (R.levels - 1);
     for (let k = 0; k < a.length; k += 4) for (let j = 0; j < 3; j++) a[k + j] = Math.round(a[k + j] / q) * q; g.putImageData(d, 0, 0); t.needsUpdate = true; }; im.src = uri; return t; }
-function retroMat(m) { const R = CFG.retro; if (!R.on) return m; const lit = m.isMeshLambertMaterial;
+function retroMat(m, smooth = false) { const R = CFG.retro; if (!R.on) return m; const lit = m.isMeshLambertMaterial && !smooth; // smooth: no light bands (rigged characters, whose faces the bands blotch)
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       gl_Position.xy = floor(gl_Position.xy / gl_Position.w * vec2(${R.snap[0].toFixed(1)}, ${R.snap[1].toFixed(1)}) + 0.5) / vec2(${R.snap[0].toFixed(1)}, ${R.snap[1].toFixed(1)}) * gl_Position.w;`);

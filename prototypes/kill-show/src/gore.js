@@ -71,7 +71,16 @@ function blood(p, dir, n, spd = 6) {
   }
 }
 function sparks(p, n, col) { for (let k = 0; k < n; k++) emit(DROPS, p.x, p.y, p.z, (Math.random() - .5) * 8, Math.random() * 6, (Math.random() - .5) * 8, 0.04, _c.set(col), -0.35); } // negative life = no splat
-function updatePools(dt) {
+// a corpse bleeds out: a pool that spreads under the body over a few seconds and stays, so the floor builds up over a fight (CFG.bleed)
+const bleeding = [];
+function corpsePool(x, z) { const B = CFG.bleed; if (!POOLS.length || Math.random() >= GORE()) return; bleeding.push({ x, z, t: -B.delay, size: B.size[0] + Math.random() * (B.size[1] - B.size[0]), rot: Math.random() * 6, SP: null, i: 0, sy: 0.7 + Math.random() * 0.5 }); }
+function updateBleed(dt) { const B = CFG.bleed;
+  for (let k = bleeding.length - 1; k >= 0; k--) { const b = bleeding[k]; b.t += dt; if (b.t < 0) continue;
+    if (!b.SP) { b.SP = POOLS[Math.random() * POOLS.length | 0]; b.i = b.SP.i; b.SP.i = (b.SP.i + 1) % b.SP.n; b.SP.im.setColorAt(b.i, _c.setRGB(0.42 + Math.random() * 0.15, 0.4, 0.4)); b.SP.im.instanceColor.needsUpdate = true; splatY = (splatY + 1) % 50; b.y = floorAt(b.x, b.z) + 0.012 + splatY * 0.0003; }
+    const f = Math.min(1, b.t / B.grow), s = b.size * (1 - (1 - f) ** 2.2); _q.setFromEuler(_e.set(-Math.PI / 2, 0, b.rot));
+    b.SP.im.setMatrixAt(b.i, _m.compose(_v.set(b.x, b.y, b.z), _q, _s.set(s, s * b.sy, 1))); b.SP.im.instanceMatrix.needsUpdate = true; if (f >= 1) bleeding.splice(k, 1); }
+}
+function updatePools(dt) { updateBleed(dt);
   for (const P of [GIBS, DROPS, FLAMES]) {
     const gib = P === GIBS;
     for (let i = 0; i < P.n; i++) {

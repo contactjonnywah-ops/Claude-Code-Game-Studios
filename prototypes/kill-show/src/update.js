@@ -43,7 +43,7 @@ function updatePlayer(dt) {
   gun.position.z += (-0.55 - gun.position.z) * Math.min(1, dt * 14);
   gun.position.y += (-0.3 + Math.abs(Math.sin(bob)) * -0.025 - gun.position.y) * Math.min(1, dt * 10);
   gun.position.x = 0.32 + Math.cos(bob) * 0.02;
-  flashT -= dt; if (flashT <= 0) { flash.visible = false; flashLight.intensity = 0; }
+  updateFoeFlash(dt); flashT -= dt; if (flashT <= 0) { flash.visible = false; flashLight.intensity = 0; }
   drawGun(); drawLegs();
   boomLight.intensity *= Math.exp(-dt * 8);
   dmgEl.style.opacity = Math.max(0, (+dmgEl.style.opacity || 0) - dt * 1.5); healEl.style.opacity = Math.max(0, (+healEl.style.opacity || 0) - dt * 1.8);

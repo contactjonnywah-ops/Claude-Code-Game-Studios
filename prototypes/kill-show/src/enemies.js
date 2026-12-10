@@ -3,9 +3,9 @@
 // ---------- enemies, chunks ----------
 const enemies = [], chunks = [], shots = [], rockets = [], pickups = [];
 function spawnEnemy(type, x, z) {
-  const def = CFG.enemy[type], root = new T.Group(), parts = {};
-  root.position.set(x, 0, z); root.scale.setScalar(def.scale);
-  const e = { type, def, root, parts, list: [], speed: def.speed[0] + Math.random() * (def.speed[1] - def.speed[0]), scale: def.scale,
+  const def = CFG.enemy[type], root = new T.Group(), parts = {}, sc = def.scale * (1 + (Math.random() * 2 - 1) * CFG.variety.scale); /* no two of a kind quite the same size */
+  root.position.set(x, 0, z); root.scale.setScalar(sc);
+  const e = { type, def, root, parts, list: [], speed: def.speed[0] + Math.random() * (def.speed[1] - def.speed[0]), scale: sc,
     t: Math.random() * 6, cd: 1 + Math.random(), kb: new T.Vector3(), stumps: [], room: active, dead: false };
   const sps = spriteParts(type);
   template(type).forEach((tp, k) => { const p = makePart(tp, sps[k]); p.body = e; parts[p.name] = p; e.list.push(p); root.add(p.pivot); });
@@ -32,6 +32,7 @@ function killEnemy(e, dir, force, how) {
   e.dead = true; enemies.splice(enemies.indexOf(e), 1);
   if (how !== 'boom' && e.zapT && gt - e.zapT < 0.35) how = 'zap'; // the tesla had it last: electrocution
   if (how !== 'boom' && e.gibT === gt) how = 'boom';
+  if (how !== 'boom' && how !== 'burn' && how !== 'ash' && how !== 'zap' && !e.def.bomb) corpsePool(e.root.position.x + (dir ? dir.x : 0) * 0.5, e.root.position.z + (dir ? dir.z : 0) * 0.5); /* bleeds out where it falls */
   if (MOD && e.type !== 'boss' && how !== 'zap' && how !== 'burn' && how !== 'ash' && (MOD === 'boom' || MOD === 'gore')) how = 'boom'; // voted bonus: every kill bursts
   if (MOD === 'boom' && e.type !== 'boss') { const bp = e.root.position.clone().setY(1); setTimeout(() => { if (state === 'play') explode(bp, CFG.vote.popK); }, 140); } // ...and blows up, chaining into its neighbours
   if (MOD === 'gore') { blood(e.root.position.clone().setY(1.2), new T.Vector3(0, 1, 0), 80, 9); flingMeat(e.root.position.clone().setY(1.2), 10, 10); }
