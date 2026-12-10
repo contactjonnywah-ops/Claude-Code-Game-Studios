@@ -41,7 +41,8 @@ function acidBurst(p, sc) {
 }
 const WAVE_MIX = (c) => ({ grunt: 1, gunner: 0.18 + c * 0.035, crawler: c >= 1 ? Math.min(0.3, 0.12 + (c - 1) * 0.05) : 0, bloater: c >= 2 ? 0.16 : 0, riot: c >= 3 ? 0.16 : 0, bomber: c >= 1 ? Math.min(0.22, 0.1 + (c - 1) * 0.03) : 0 });
 function pickEnemy() {
-  const w = active && active.lay.mix ? Object.assign({}, active.lay.mix) : WAVE_MIX(clearedN), vm = active && active.voteMix; // a set's own line-up (editor) replaces the run's mix
+  const L = active && active.lay, wm = L && L.waveMix && L.waveMix[Math.max(0, Math.min(L.waveMix.length, active.wave) - 1)]; // a set may name a line-up per wave
+  const w = wm ? Object.assign({}, wm) : L && L.mix ? Object.assign({}, L.mix) : WAVE_MIX(clearedN), vm = active && active.voteMix; // a set's own line-up (editor) replaces the run's mix
   if (vm) w[vm] = Math.max(w[vm] || 0, 0.5) * 4; // the audience's line-up dominates
   let x = Math.random() * Object.values(w).reduce((a, b) => a + b, 0);
   for (const k in w) if ((x -= w[k]) < 0) return k; return 'grunt';
@@ -232,7 +233,21 @@ function updateDecor(dt) { const r = roomAt(player.pos.x, player.pos.z) || activ
     if (f.effect === 'steam') { f.t = 0.12; fxSprite(_v.set(f.x + j(), f.y, f.z + j()), 0.35, 2.2, 1.6, false, 0xd8d8d8, 1.6); }
     else if (f.effect === 'smoke') { f.t = 0.22; fxSprite(_v.set(f.x + j(), f.y, f.z + j()), 0.5, 3, 2.6, false, 0x302820, 1); }
     else if (f.effect === 'fire') { f.t = 0.03; emit(FLAMES, f.x + j(), f.y, f.z + j(), j(), 2 + Math.random() * 2.5, j(), 0.3 + Math.random() * 0.35, _c.setRGB(1, 0.3 + Math.random() * 0.4, 0.05), -(0.35 + Math.random() * 0.3)); }
-    else if (f.effect === 'sparks') { f.t = 0.3 + Math.random() * 1.2; sparks(p, 10 + (Math.random() * 10 | 0), 0xffc060); } } }
+    else if (f.effect === 'sparks') { f.t = 0.3 + Math.random() * 1.2; sparks(p, 10 + (Math.random() * 10 | 0), 0xffc060); }
+    else if (f.effect === 'blast') ovenBlast(r, f); } }
+// an oven blast (effect 'blast', CFG.decor.blast): an oven's own fire flickers in its mouth; every few seconds it rumbles and spits sparks
+// (the warning), then roars a jet of flame out toward the middle of the set that burns whoever stands in it
+function ovenBlast(r, f) { const B = CFG.decor.blast, j = () => (Math.random() - 0.5) * 0.4; f.t = 0.03;
+  if (f.next == null) { f.next = gt + B.every[0] + Math.random() * (B.every[1] - B.every[0]); f.dx = r.cx - f.x; f.dz = r.cz - f.z; const l = Math.hypot(f.dx, f.dz) || 1; f.dx /= l; f.dz /= l; }
+  const k = gt - f.next, warn = k > -B.warn && k < 0, on = k >= 0 && k < B.dur, loud = near(f.x, f.z);
+  if (!on) emit(FLAMES, f.x + j(), f.y, f.z + j(), j() + f.dx * (warn ? 1.5 : 0), 2 + Math.random() * 2.5, j() + f.dz * (warn ? 1.5 : 0), 0.3 + Math.random() * 0.35, _c.setRGB(1, 0.3 + Math.random() * 0.4, 0.05), -(0.35 + Math.random() * 0.3));
+  if (warn && !f.warned) { f.warned = true; sfx.hzflame(0.4 * loud); }
+  if (warn && Math.random() < 0.25) sparks(_v.set(f.x + f.dx * 0.6, f.y + 0.3, f.z + f.dz * 0.6), 4, 0xffa040);
+  if (on) { if (!f.roared) { f.roared = true; sfx.hzflame(1.2 * loud); sfx.whoosh && sfx.whoosh(); shake = Math.max(shake, 0.25 * loud); }
+    for (let n = 0; n < 6; n++) { const s = B.speed * (0.7 + Math.random() * 0.5), sp = (Math.random() - 0.5) * B.width; emit(FLAMES, f.x + j(), f.y + 0.2, f.z + j(), f.dx * s - f.dz * sp, 0.6 + Math.random() * 1.6, f.dz * s + f.dx * sp, 0.6 + Math.random() * 0.6, _c.setRGB(1, 0.25 + Math.random() * 0.45, 0.04), -(0.55 + Math.random() * 0.3)); }
+    const rx = player.pos.x - f.x, rz = player.pos.z - f.z, along = rx * f.dx + rz * f.dz, off = Math.abs(rx * f.dz - rz * f.dx);
+    if (along > 0 && along < B.len && off < B.width * (0.35 + 0.65 * along / B.len) && player.pos.y < f.y + 2.5 && tick(f, 'burn', B.tick)) hurt(B.dmg, _v.set(f.x, 0, f.z).clone()); }
+  if (k >= B.dur) { f.next = gt + B.every[0] + Math.random() * (B.every[1] - B.every[0]); f.warned = f.roared = false; } }
 function updateHazards(dt) { for (const r of rooms) r.hazard.update(dt, r === active); }
 function startRoom(r) {
   active = r; r.wave = 0; r.waves = r.lay.waves || 2 + Math.floor(clearedN / 3); placePickups(r); if (TEST && TEST.wave > 1 && clearedN === 0) { r.waves = Math.max(r.waves, TEST.wave); r.wave = TEST.wave - 1; } r.waveT = 1.5; r.q = []; audienceVerdict(r); modStart(r); planTwist(r);

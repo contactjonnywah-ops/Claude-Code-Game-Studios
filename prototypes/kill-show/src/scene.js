@@ -78,14 +78,14 @@ function addWall(cx, cz, sx, sz, h = CFG.wallH) {
   const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(Math.max(sx, sz) / 4, h / CFG.wallH);
   const m = new T.Mesh(new T.BoxGeometry(sx, h, sz), new T.MeshLambertMaterial({ map: t }));
   m.position.set(cx, h / 2, cz); scene.add(m); wallMeshes.push(m);
-  walls.push({ x0: cx - sx / 2, x1: cx + sx / 2, z0: cz - sz / 2, z1: cz + sz / 2 });
+  walls.push({ x0: cx - sx / 2, x1: cx + sx / 2, z0: cz - sz / 2, z1: cz + sz / 2, h }); // h: its height, for baked shadows
 }
 const SIGNS = [['ON AIR', '#ff2a2a', '#200'], ['KILL FOR CASH', '#ffd000', '#210'], ['APPLAUSE', '#ff60ff', '#202'], ['STAY TUNED', '#40e0ff', '#022'], ['BIG MONEY', '#60ff60', '#020'], ['NO REFUNDS', '#ff8020', '#210']];
 const LIGHTS = [0xff3355, 0x3388ff, 0xffaa22, 0xff22cc, 0x22ffaa, 0xff5511, 0x8844ff, 0xffee44, 0xff0000];
 const rooms = [];
 // studio dressing shared by every set
 const coneGeo = new T.CylinderGeometry(0.5, 3.2, CFG.wallH - 0.45, 16, 1, true);
-const coneMat = (c) => (coneMat[c] = coneMat[c] || new T.MeshBasicMaterial({ color: new T.Color(c).lerp(new T.Color(0xfff0d0), 0.6), transparent: true, opacity: 0.13, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+const coneMat = (c) => (CFG.vol.on ? volMat(c, 1.6) : (coneMat[c] = coneMat[c] || new T.MeshBasicMaterial({ color: new T.Color(c).lerp(new T.Color(0xfff0d0), 0.6), transparent: true, opacity: 0.13, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }))); // the studio spots' shafts (src/atmos.js)
 const tvCanvas = document.createElement('canvas'); tvCanvas.width = 48; tvCanvas.height = 36;
 const tvTex = new T.CanvasTexture(tvCanvas); tvTex.magFilter = tvTex.minFilter = T.NearestFilter; tvTex.generateMipmaps = false; tvTex.colorSpace = T.SRGBColorSpace;
 function drawTV() { // static with a LIVE bug and the ratings ticker
@@ -139,12 +139,12 @@ function arcWall(r, R, a0, a1, h = 3.2, t = 1, ox = 0, oz = 0) { // a wall of th
   for (let i = 0; i < P.count; i++) { const d = ((-Math.atan2(P.getY(i), P.getX(i)) - a0) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2); U.setXY(i, d * R, P.getZ(i)); } // UVs in metres: along the curve and up, so it tiles like the straight walls
   const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: tex })); m.userData.arc = true;
   m.rotation.x = -Math.PI / 2; m.position.set(r.cx + ox, 0, r.cz + oz); scene.add(m); wallMeshes.push(m);
-  for (let a = a0; a <= a1 + 1e-6; a += Math.min(0.9, t * 0.9) / R) { const x = r.cx + ox + Math.cos(a) * R, z = r.cz + oz + Math.sin(a) * R; walls.push({ x0: x - t * 0.55, x1: x + t * 0.55, z0: z - t * 0.55, z1: z + t * 0.55 }); }
+  for (let a = a0; a <= a1 + 1e-6; a += Math.min(0.9, t * 0.9) / R) { const x = r.cx + ox + Math.cos(a) * R, z = r.cz + oz + Math.sin(a) * R; walls.push({ h, x0: x - t * 0.55, x1: x + t * 0.55, z0: z - t * 0.55, z1: z + t * 0.55 }); }
 }
 // a straight wall at any angle rot (0 runs along +x, turning toward +z): drawn as one turned box, it collides as a chain of small boxes along its line
 function slantWall(r, x, z, len, t = 1, h = CFG.wallH, rot = 0) { const tex = wallTex.clone(); tex.needsUpdate = true; tex.repeat.set(len / 4, h / CFG.wallH);
   const m = new T.Mesh(new T.BoxGeometry(len, h, t), new T.MeshLambertMaterial({ map: tex })); m.position.set(r.cx + x, h / 2, r.cz + z); m.rotation.y = -rot; scene.add(m); wallMeshes.push(m);
-  const st = Math.min(0.9, t * 0.9), e = t * 0.55; for (let s = -len / 2; s <= len / 2 + 1e-6; s += st) { const px = r.cx + x + Math.cos(rot) * s, pz = r.cz + z + Math.sin(rot) * s; walls.push({ x0: px - e, x1: px + e, z0: pz - e, z1: pz + e }); } }
+  const st = Math.min(0.9, t * 0.9), e = t * 0.55; for (let s = -len / 2; s <= len / 2 + 1e-6; s += st) { const px = r.cx + x + Math.cos(rot) * s, pz = r.cz + z + Math.sin(rot) * s; walls.push({ h, x0: px - e, x1: px + e, z0: pz - e, z1: pz + e }); } }
 // the set's corners (editor, lay.corners: { style: 'cut' | 'round', size }): a diagonal or a quarter-round wall across each corner of the room
 function roomCorners(r) { const C = r.lay.corners; if (!C || (C.style !== 'cut' && C.style !== 'round')) return; const c = Math.max(2, Math.min(C.size || 8, r.hx - 5, r.hz - 5)), H = CFG.wallH;
   for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { if (C.style === 'round') { const a0 = sx > 0 ? (sz > 0 ? 0 : -Math.PI / 2) : sz > 0 ? Math.PI / 2 : Math.PI; arcWall(r, c, a0, a0 + Math.PI / 2, H, 1, sx * (r.hx - c), sz * (r.hz - c)); }
@@ -203,6 +203,7 @@ const DECOR = { pool: Array.from({ length: CFG.decor.lights }, () => { const l =
 function lightPiece(r, x, z, y = 3, color = 0xffb060, power = 2, range = 10, flicker = 0) {
   if (!DECOR.glow) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); DECOR.glow = new T.CanvasTexture(c); }
   const s = new T.Sprite(new T.SpriteMaterial({ map: DECOR.glow, color, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); s.scale.setScalar(0.6 + power * 0.25); s.position.set(r.cx + x, y, r.cz + z); scene.add(s);
+  volCone(r.cx + x, y, r.cz + z, color, power); // its shaft of light down to the floor
   (r.lights = r.lights || []).push({ x: r.cx + x, y, z: r.cz + z, color, power, range, flicker, glow: s }); }
 let decalN = 0;
 function decalPiece(r, x, z, w = 3, rot = 0, img = 'gen:blood', opacity = 0.85) { const src = decalSrc(img) || imgSrc(img); if (!src) return; const t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace;
@@ -338,7 +339,7 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     const t = m.userData.arc ? skin('wall', 1, 1) : isP ? skin('plat', g.width, g.depth) : skin('wall', Math.max(g.width, g.depth), g.height); if (t) { m.material = new T.MeshLambertMaterial({ map: t }); if (m.userData.lip) m.userData.lip.position.y = g.height - 0.05; } } // a textured top keeps its lit lip only as a rim round the edge
   const ft = skin('floor', r.hx * 2, r.hz * 2) || floorTex.clone(); ft.needsUpdate = true; if (!SK.floor) ft.repeat.set(r.hx / 6, r.hz / 6);
   const fl = new T.Mesh(new T.PlaneGeometry(r.hx * 2, r.hz * 2), new T.MeshLambertMaterial({ map: ft, color: SK.floor ? 0xffffff : new T.Color(0xffffff).lerp(new T.Color(lay.col), CFG.theme.floor) }));
-  fl.rotation.x = -Math.PI / 2; fl.position.set(cx, 0.004, cz); scene.add(fl);
+  fl.rotation.x = -Math.PI / 2; fl.position.set(cx, 0.004, cz); scene.add(fl); r.floor = fl; bakeFloor(r, fl); // its light and shadow, baked now the set's pieces are all in (src/atmos.js)
   // enemy hatches: four small drop-panel doors in every wall, two either side of the main door
   r.hatches = [];
   const HP = placed(r, 'hatch').map(([x, z]) => { const dx = (x - cx) / r.hx, dz = (z - cz) / r.hz; return Math.abs(dx) >= Math.abs(dz) ? [-Math.sign(dx), 0, cx + Math.sign(dx) * r.hx, z] : [0, -Math.sign(dz), x, cz + Math.sign(dz) * r.hz]; }); // a set's own hatches, each moved onto its nearest wall

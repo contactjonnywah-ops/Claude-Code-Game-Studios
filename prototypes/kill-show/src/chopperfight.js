@@ -28,7 +28,7 @@ function chopperDie() {
   addScore(CFG.chopper.score, 'BIG CHOPPER'); confettiBurst(); pyro(CH.r); killFlash(CH.rig.root.position, true); explode(CH.rig.root.position.clone().setY(CH.rig.root.position.y + 0.5), 1.4);
 }
 function chopperEmerge() {
-  const r = CH.r, top = chopperTop(r); CH.up = true; CH.rig.root.visible = true; CH.rig.set('emerge'); CH.step = -1; CH.stepT = gt + 1.6;
+  const r = CH.r, top = chopperTop(r); CH.up = true; CH.upAt = gt; CH.otT = 0; CH.rig.root.visible = true; CH.rig.set('emerge'); CH.step = -1; CH.stepT = gt + 1.6;
   $('bossbar').hidden = false; $('bossbar').querySelector('span').textContent = 'BIG CHOPPER'; $('bossfill').style.width = '100%';
   announce("BIG CHOPPER'S CRAZY COOKOFF!"); say("Ladies and gentlemen, he's the head chef, he's the meat sweats, he's... Big Chopper!", true); sfx.boom(); sfx.roar2(); sfx.applause(); shake = Math.max(shake, 0.6);
   pyro(r); confettiBurst(); // fireworks off the mortars, confetti from the rigging, and cake everywhere
@@ -62,6 +62,12 @@ function chopperUpdate(dt) {
   if (!CH.up && !CH.dead) { if (active !== r) return; if (!CH.startAt && r.wave >= r.waves && !enemies.length && !(r.q && r.q.length)) CH.startAt = gt + C.delay; if (CH.startAt && gt >= CH.startAt) chopperEmerge(); return; } // he bursts out once the final wave is dead
   if (CH.flashT > 0) { CH.flashT -= dt; rig.gun.material.color.setHex(CH.flashT > 0 ? 0xff7060 : 0xe0dcd8); }
   rig.aimAt(new T.Vector3(player.pos.x, player.pos.y + 1, player.pos.z)); { const stp = RETRO_STEP(); CH.acc = (CH.acc || 0) + dt; if (!stp || CH.acc >= stp) { rig.update(CH.acc); CH.acc = 0; } } // poses step at the retro frame rate if (CH.dead) { const p = rig.root.position, f = floorAt(p.x, p.z) + C.lie; if (p.y > f) { CH.fall += 22 * dt; p.y = Math.max(f, p.y - CH.fall * dt); } return; } // he drops to the floor with the cake gone
+  if (gt - CH.upAt > C.overtime && gt >= CH.otT) { // overtime: a long fight sends in gingerbread bombers now and then
+    if (!CH.otT) { announce('OVERTIME! GINGERBREAD RUSH!'); say("He's taking too long, folks! Release the gingerbread!", true); }
+    CH.otT = gt + C.otGap[0] + Math.random() * (C.otGap[1] - C.otGap[0]); const n = C.otN[0] + Math.floor(Math.random() * (C.otN[1] - C.otN[0] + 1)); for (let k = 0; k < n; k++) r.q.push('ginger'); r.spawnT = 0; }
+  if (gt - CH.upAt > C.overtime && gt >= CH.otT) { // overtime: a long fight sends in gingerbread bombers now and then
+    if (!CH.otT) { announce('OVERTIME! GINGERBREAD RUSH!'); say("He's taking too long, folks! Release the gingerbread!", true); }
+    CH.otT = gt + C.otGap[0] + Math.random() * (C.otGap[1] - C.otGap[0]); const n = C.otN[0] + Math.floor(Math.random() * (C.otN[1] - C.otN[0] + 1)); for (let k = 0; k < n; k++) r.q.push('ginger'); r.spawnT = 0; }
   $('bossfill').style.width = (Math.max(0, CH.hp / C.hp) * 100).toFixed(1) + '%';
   // the attack cycle
   if (gt >= CH.stepT) { CH.step = (CH.step + 1) % CH_SEQ.length; const m = CH_SEQ[CH.step]; CH.stepT = gt + (m === 'fire' ? C.fire : m === 'rest' ? C.rest : m === 'windup' ? C.windup : Math.PI * 2 / C.sweep);

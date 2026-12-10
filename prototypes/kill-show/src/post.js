@@ -18,13 +18,44 @@ function pass(m, target) { postQuad.material = m; renderer.setRenderTarget(targe
 function renderFrame() {
   renderFrame2();
 }
+// ---------- the grade (CFG.post): god rays, colour grade, vignette, grain, fringe ----------
+// Rays: the bright pass is blurred radially toward the strongest light in view (screen space), so light streams out past whatever
+// stands in front of it. The composite then draws the frame once more with bloom and rays added, graded (saturation, contrast, a cool
+// lift in the shadows and a warm gain in the highlights), a vignette, a little film grain and a slight colour fringe toward the edges.
+const PP = CFG.post, rtR = new T.WebGLRenderTarget(1, 1, rtOpt);
+const raysMat = mat(`uniform sampler2D tex; uniform vec2 c; uniform float dens; uniform float decay; varying vec2 vUv;
+  void main() { vec2 d = (vUv - c) * dens / 32.0, uv = vUv; float w = 1.0; vec3 sum = vec3(0.0);
+    for (int i = 0; i < 32; i++) { uv -= d; sum += texture2D(tex, uv).rgb * w; w *= decay; } gl_FragColor = vec4(sum / 12.0, 1.0); }`, { uniforms: { tex: { value: null }, c: { value: new T.Vector2() }, dens: { value: 0 }, decay: { value: 0 } } });
+const compMat = mat(`uniform sampler2D scn; uniform sampler2D bloom; uniform sampler2D rays; uniform float kB; uniform float kR; uniform float sat; uniform float con;
+  uniform vec3 lift; uniform vec3 gain; uniform float vig; uniform float grain; uniform float ca; uniform float t; uniform vec2 res; varying vec2 vUv;
+  float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  void main() { vec2 d = vUv - 0.5; float r2 = dot(d, d);
+    vec3 c = vec3(texture2D(scn, vUv + d * ca * r2).r, texture2D(scn, vUv).g, texture2D(scn, vUv - d * ca * r2).b);
+    c += texture2D(bloom, vUv).rgb * kB + texture2D(rays, vUv).rgb * kR;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, sat); c = (c - 0.5) * con + 0.5;
+    c = c * mix(vec3(1.0), gain, smoothstep(0.3, 1.0, l)) + lift * (1.0 - smoothstep(0.0, 0.45, l));
+    c *= 1.0 - vig * smoothstep(0.08, 0.5, r2);
+    c += (h(floor(vUv * res) + t) - 0.5) * grain; gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); }`,
+  { uniforms: { scn: { value: null }, bloom: { value: null }, rays: { value: null }, kB: { value: 0 }, kR: { value: 0 }, sat: { value: 1 }, con: { value: 1 }, lift: { value: new T.Vector3() }, gain: { value: new T.Vector3() }, vig: { value: 0 }, grain: { value: 0 }, ca: { value: 0 }, t: { value: 0 }, res: { value: new T.Vector2() } } });
+const _lp = new T.Vector3(), _cd = new T.Vector3();
+function rayLight() { // the strongest light in front of the camera, on screen or just off it: { x, y, k } in uv, or null
+  const r = (typeof roomAt === 'function' && roomAt(camera.position.x, camera.position.z)) || active; if (!r) return null; camera.getWorldDirection(_cd);
+  let best = null, bk = 0; const cand = (x, y, z, p) => { _lp.set(x, y, z); const dist = _lp.distanceTo(camera.position); if (dist < 1) return; if (_lp.clone().sub(camera.position).normalize().dot(_cd) < 0.25) return;
+    _lp.project(camera); if (Math.abs(_lp.x) > 1.3 || Math.abs(_lp.y) > 1.3) return; const k = p / (1 + dist * 0.06) * (1.3 - Math.max(Math.abs(_lp.x), Math.abs(_lp.y))); if (k > bk) { bk = k; best = { x: _lp.x * 0.5 + 0.5, y: _lp.y * 0.5 + 0.5, k: Math.min(1, k) }; } };
+  for (const l of r.lights || []) cand(l.x, l.y, l.z, l.power); for (const c of r.cones || []) cand(c.x, CFG.wallH, c.z, 2.5); return best; }
+let _pt = performance.now();
 function renderFrame2() {
-  renderer.render(scene, camera); if (!BL.on) return;
+  const now = performance.now(), rdt = Math.min(0.1, (now - _pt) / 1000); _pt = now; if (typeof updateAtmos === 'function') updateAtmos(rdt);
+  renderer.render(scene, camera); if (!BL.on && !PP.on) return;
   renderer.getDrawingBufferSize(_sz); const w = Math.max(1, _sz.x), h = Math.max(1, _sz.y), qw = Math.max(1, w >> 2), qh = Math.max(1, h >> 2);
-  if (!fbTex || fbTex.image.width !== w || fbTex.image.height !== h) { if (fbTex) fbTex.dispose(); fbTex = new T.FramebufferTexture(w, h); rtA.setSize(qw, qh); rtB.setSize(qw, qh); }
+  if (!fbTex || fbTex.image.width !== w || fbTex.image.height !== h) { if (fbTex) fbTex.dispose(); fbTex = new T.FramebufferTexture(w, h); rtA.setSize(qw, qh); rtB.setSize(qw, qh); rtR.setSize(qw, qh); }
   renderer.copyFramebufferToTexture(_zero, fbTex);
   brightMat.uniforms.tex.value = fbTex; brightMat.uniforms.th.value = BL.threshold; pass(brightMat, rtA);
+  let rays = 0; const R = PP.rays; if (PP.on && R.on) { const L = rayLight(); if (L) { raysMat.uniforms.tex.value = rtA.texture; raysMat.uniforms.c.value.set(L.x, L.y); raysMat.uniforms.dens.value = R.density; raysMat.uniforms.decay.value = R.decay; pass(raysMat, rtR); rays = R.strength * L.k; } }
   for (let i = 0; i < BL.passes; i++) { blurMat.uniforms.tex.value = rtA.texture; blurMat.uniforms.dir.value.set(BL.radius / qw, 0); pass(blurMat, rtB);
     blurMat.uniforms.tex.value = rtB.texture; blurMat.uniforms.dir.value.set(0, BL.radius / qh); pass(blurMat, rtA); }
-  const ac = renderer.autoClear; renderer.autoClear = false; addMat.uniforms.glow.value = rtA.texture; addMat.uniforms.k.value = BL.strength; pass(addMat, null); renderer.autoClear = ac;
+  if (!PP.on) { const ac = renderer.autoClear; renderer.autoClear = false; addMat.uniforms.glow.value = rtA.texture; addMat.uniforms.k.value = BL.strength; pass(addMat, null); renderer.autoClear = ac; return; }
+  const U = compMat.uniforms, G = PP.grade; U.scn.value = fbTex; U.bloom.value = rtA.texture; U.rays.value = rtR.texture; U.kB.value = BL.on ? BL.strength : 0; U.kR.value = rays;
+  U.sat.value = G.saturation; U.con.value = G.contrast; U.lift.value.fromArray(G.lift); U.gain.value.fromArray(G.gain); U.vig.value = PP.vignette; U.grain.value = PP.grain; U.ca.value = PP.fringe; U.t.value = (now / 1000) % 100; U.res.value.set(w, h);
+  pass(compMat, null);
 }
