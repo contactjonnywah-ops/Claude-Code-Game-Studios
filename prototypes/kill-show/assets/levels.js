@@ -32,7 +32,7 @@ window.LEVELS = [
     ["crate", 14, 26],
     ["pillar", 24, 24, 2],
   ]},
-  {"name": "THE LONG HALL", "tex": "marble", "col": 3377407, "hx": 22, "hz": 52, "items": [
+  {"name": "THE LONG HALL", "bright": 1.35, "tex": "marble", "col": 3377407, "hx": 22, "hz": 52, "items": [
     ["pillar", -14, -45, 1.8],
     ["pillar", -14, -35, 1.8],
     ["pillar", -14, -25, 1.8],
@@ -54,7 +54,7 @@ window.LEVELS = [
     ["plat", 8, 22, -52, -44, 2.2],
     ["plat", 8, 22, 44, 52, 2.2],
   ]},
-  {"name": "THE COLOSSEUM", "col": 16755234, "hx": 46, "hz": 46, "inner": 26, "tex": "stone", "items": [
+  {"name": "THE COLOSSEUM", "bright": 2.4, "col": 16755234, "hx": 46, "hz": 46, "inner": 26, "tex": "stone", "items": [
     ["arcWall", 36, 0.088889, 0.202581],
     ["arcWall", 36, 0.380359, 0.466126],
     ["arcWall", 36, 0.643904, 0.926893],
@@ -85,7 +85,7 @@ window.LEVELS = [
     ["plat", 41, 46, 31, 46, 3],
     ["plat", 38, 41.5, 38, 41.5, 3],
   ]},
-  {"name": "THE RING", "tex": "cage", "col": 2293674, "hx": 36, "hz": 36, "items": [
+  {"name": "THE RING", "bright": 1.2, "tex": "cage", "col": 2293674, "hx": 36, "hz": 36, "items": [
     ["plat", -36, -7.5, -36, -30, 1.6],
     ["stairs", -7.5, -4, -36, -30, 1.6, "x", -1],
     ["plat", -36, -30, -30, -7.5, 1.6],
@@ -107,7 +107,7 @@ window.LEVELS = [
     ["stairs", 30, 36, 4, 7.5, 1.6, "z", 1],
     ["pillar", 22, 22, 2.2],
   ]},
-  {"name": "THE MAZE", "col": 10049023, "hx": 38, "hz": 38, "tex": "pad", "items": [
+  {"name": "THE MAZE", "bright": 1.2, "col": 10049023, "hx": 38, "hz": 38, "tex": "pad", "items": [
     ["wall", -15.5, -25, 13, 1, 4.5],
     ["wall", -25, -15.5, 1, 13, 4.5],
     ["wall", -15.5, -31, 1, 7, 4.5],
@@ -151,7 +151,7 @@ window.LEVELS = [
     ["crate", 22, 18, 3, 1.3],
     ["crate", 38, 18, 3, 1.3],
   ]},
-  {"name": "THE PILLAR FOREST", "tex": "jungle", "col": 6750020, "hx": 38, "hz": 38, "items": [
+  {"name": "THE PILLAR FOREST", "bright": 1.25, "tex": "jungle", "col": 6750020, "hx": 38, "hz": 38, "items": [
     ["pillar", -33, -33, 1.4],
     ["pillar", -33, -27, 1.4],
     ["pillar", -33, -21, 1.4],

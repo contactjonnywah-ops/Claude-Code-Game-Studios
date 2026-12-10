@@ -25,15 +25,22 @@ function volCone(x, y, z, color, power, top = 0.25, k = 1) { // a shaft from a l
 let DUST; // made on the first frame, once the scene exists
 const makeDust = () => { const V = CFG.vol; if (!V.on || !V.dust) return null; const n = V.dust, p = new Float32Array(n * 3), B = V.dustBox;
   for (let i = 0; i < n; i++) { p[i * 3] = (Math.random() - 0.5) * B; p[i * 3 + 1] = Math.random() * 6; p[i * 3 + 2] = (Math.random() - 0.5) * B; }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3));
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 3), 3)); // each speck's own brightness: lit in a shaft, faint elsewhere
   const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'), gr = x.createRadialGradient(8, 8, 0, 8, 8, 8); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 16, 16);
-  const pts = new T.Points(g, new T.PointsMaterial({ map: new T.CanvasTexture(c), size: V.dustSize, color: 0xffe2c0, transparent: true, opacity: V.dustA, blending: T.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+  const pts = new T.Points(g, new T.PointsMaterial({ map: new T.CanvasTexture(c), size: V.dustSize, vertexColors: true, transparent: true, opacity: 1, blending: T.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
   pts.frustumCulled = false; scene.add(pts); return { pts, p, B, ph: new Float32Array(n).map(() => Math.random() * 6.3) }; };
 function updateAtmos(dt) {
   VOL.t.value += dt; if (DUST === undefined) DUST = makeDust(); if (!DUST) return; const { p, B, ph, pts } = DUST, cx = camera.position.x, cz = camera.position.z, t = VOL.t.value;
   for (let i = 0; i < ph.length; i++) { const j = i * 3; p[j] += Math.sin(t * 0.3 + ph[i]) * dt * 0.12 + dt * 0.05; p[j + 1] += Math.sin(t * 0.5 + ph[i] * 2) * dt * 0.08 - dt * 0.02; p[j + 2] += Math.cos(t * 0.27 + ph[i]) * dt * 0.12;
     if (p[j] - cx > B / 2) p[j] -= B; else if (cx - p[j] > B / 2) p[j] += B; if (p[j + 2] - cz > B / 2) p[j + 2] -= B; else if (cz - p[j + 2] > B / 2) p[j + 2] += B; if (p[j + 1] < 0) p[j + 1] += 6; else if (p[j + 1] > 6) p[j + 1] -= 6; }
-  pts.geometry.attributes.position.needsUpdate = true; }
+  pts.geometry.attributes.position.needsUpdate = true;
+  // light on the dust: a speck inside a light's shaft (below it, within the shaft's width at that height) catches that light's colour
+  const V = CFG.vol, r = (typeof roomAt === 'function' && roomAt(cx, cz)) || active, C = pts.geometry.attributes.color.array, src = DUST.src || (DUST.src = []), cc = DUST.cc || (DUST.cc = new T.Color());
+  if (DUST.room !== r) { DUST.room = r; src.length = 0; if (r) { for (const l of r.lights || []) src.push([l.x, l.z, l.y, cc.setHex(l.color).toArray(), V.spread, 0.25]); for (const s of r.cones || []) src.push([s.x, s.z, CFG.wallH - 0.45, cc.set(r.lay.spot ?? 0xfff0d8).toArray(), 2.7 / (CFG.wallH - 0.45), 0.5]); } }
+  for (let i = 0; i < ph.length; i++) { const j = i * 3, x = p[j], y = p[j + 1], z = p[j + 2]; let R = V.dustBase, G = V.dustBase * 0.9, Bc = V.dustBase * 0.8;
+    for (const [lx, lz, ly, c, sp, top] of src) { if (y >= ly) continue; const w = top + sp * (ly - y), d = Math.hypot(x - lx, z - lz); if (d >= w) continue; const k = V.dustLit * (1 - d / w) * (0.6 + 0.4 * Math.sin(t * 2 + ph[i] * 5)); R += c[0] * k; G += c[1] * k; Bc += c[2] * k; } // twinkles as it turns
+    C[j] = R; C[j + 1] = G; C[j + 2] = Bc; }
+  pts.geometry.attributes.color.needsUpdate = true; }
 // ---------- baked floor light (CFG.bake) ----------
 // Each set's floor gets a light map worked out once when the set is built: a warm pool under every placed light, studio spot and fire,
 // falling off with distance, with hard 2D shadows cast by the walls and solid props between the light and the floor (then softened),

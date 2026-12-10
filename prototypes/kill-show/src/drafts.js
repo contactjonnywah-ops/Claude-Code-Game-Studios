@@ -6,7 +6,8 @@
 // ignores drafts saved against another rev.
 'use strict';
 function fitDraft(d, L) {
-  if (!d || !Array.isArray(d.items) || !L) return d; if (L.rev && d.rev !== L.rev) return null; // the file's layout was redone since: an older draft no longer applies const P = d.props || {}, hx = P.hx || L.hx, hz = P.hz || L.hz, at = (it) => (it[0] === 'arcWall' ? [6, 7] : it[0] === 'ring' ? null : [1, 2]);
+  if (!d || !Array.isArray(d.items) || !L) return d; if (L.rev && d.rev !== L.rev) return null; /* the file's layout was redone since: an older draft no longer applies */
+  const P = d.props || {}, hx = P.hx || L.hx, hz = P.hz || L.hz, at = (it) => (it[0] === 'arcWall' ? [6, 7] : it[0] === 'ring' ? null : [1, 2]);
   let [ox, oz] = d.size || [0, 0];
   if (!d.size) { for (const it of d.items) { const k = at(it); if (k && typeof it[k[0]] === 'number') { ox = Math.max(ox, Math.abs(it[k[0]])); oz = Math.max(oz, Math.abs(it[k[1]] || 0)); } }
     const o = Math.max(ox - hx, oz - hz) > 0 ? Math.ceil(Math.max(ox, oz) / 5) * 5 : 0; ox = o ? o * hx / Math.max(hx, hz) : hx; oz = o ? o * hz / Math.max(hx, hz) : hz; } // one old size for both sides

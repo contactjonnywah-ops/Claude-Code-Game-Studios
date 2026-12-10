@@ -61,7 +61,8 @@ function chopperUpdate(dt) {
   if (!CH.r || !CH.rig) return; const r = CH.r, C = CFG.chopper, rig = CH.rig;
   if (!CH.up && !CH.dead) { if (active !== r) return; if (!CH.startAt && r.wave >= r.waves && !enemies.length && !(r.q && r.q.length)) CH.startAt = gt + C.delay; if (CH.startAt && gt >= CH.startAt) chopperEmerge(); return; } // he bursts out once the final wave is dead
   if (CH.flashT > 0) { CH.flashT -= dt; rig.gun.material.color.setHex(CH.flashT > 0 ? 0xff7060 : 0xe0dcd8); }
-  rig.aimAt(new T.Vector3(player.pos.x, player.pos.y + 1, player.pos.z)); { const stp = RETRO_STEP(); CH.acc = (CH.acc || 0) + dt; if (!stp || CH.acc >= stp) { rig.update(CH.acc); CH.acc = 0; } } // poses step at the retro frame rate if (CH.dead) { const p = rig.root.position, f = floorAt(p.x, p.z) + C.lie; if (p.y > f) { CH.fall += 22 * dt; p.y = Math.max(f, p.y - CH.fall * dt); } return; } // he drops to the floor with the cake gone
+  rig.aimAt(new T.Vector3(player.pos.x, player.pos.y + 1, player.pos.z)); { const stp = RETRO_STEP(); CH.acc = (CH.acc || 0) + dt; if (!stp || CH.acc >= stp) { rig.update(CH.acc); CH.acc = 0; } } // poses step at the retro frame rate
+  if (CH.dead) { const p = rig.root.position, f = floorAt(p.x, p.z) + C.lie; if (p.y > f) { CH.fall += 22 * dt; p.y = Math.max(f, p.y - CH.fall * dt); } return; } // he drops to the floor with the cake gone
   if (gt - CH.upAt > C.overtime && gt >= CH.otT) { // overtime: a long fight sends in gingerbread bombers now and then
     if (!CH.otT) { announce('OVERTIME! GINGERBREAD RUSH!'); say("He's taking too long, folks! Release the gingerbread!", true); }
     CH.otT = gt + C.otGap[0] + Math.random() * (C.otGap[1] - C.otGap[0]); const n = C.otN[0] + Math.floor(Math.random() * (C.otN[1] - C.otN[0] + 1)); for (let k = 0; k < n; k++) r.q.push('ginger'); r.spawnT = 0; }
