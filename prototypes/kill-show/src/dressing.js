@@ -20,7 +20,8 @@ const ringTex = (col) => canvasTex(256, 256, (g, w) => { // the show's logo, pai
 });
 const decal = (r, map, x, z, sx, sz, opacity = 0.85, color = 0xffffff, rot = 0) => {
   const m = new T.Mesh(new T.PlaneGeometry(sx, sz), new T.MeshLambertMaterial({ map, color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
-  m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(r.cx + x, floorIn(r, r.cx + x, r.cz + z) + 0.035, r.cz + z); scene.add(m); return m;
+  let y = Infinity; for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) y = Math.min(y, floorIn(r, r.cx + x + u * sx / 2, r.cz + z + v * sz / 2)); // the lowest floor under it: a wide decal round a raised stage lies on the ground, not on the stage top
+  m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(r.cx + x, y + 0.035, r.cz + z); scene.add(m); return m;
 };
 const sandTex = canvasTex(64, 64, (g) => { for (let y = 0; y < 64; y += 2) for (let x = 0; x < 64; x += 2) { const v = 150 + Math.random() * 50 | 0; g.fillStyle = `rgb(${v + 30},${v},${v - 60})`; g.fillRect(x, y, 2, 2); } }); // raked arena sand
 sandTex.wrapS = sandTex.wrapT = T.RepeatWrapping; sandTex.repeat.set(14, 14);
