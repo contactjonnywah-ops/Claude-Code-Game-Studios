@@ -5,8 +5,8 @@
 // retroTex: the texture shrunk to retro.texSize and posterised to retro.levels per channel, drawn with hard nearest pixels.
 // retroMat: vertices snapped to a coarse screen grid (they jitter as they move, PS1 style), light in hard bands and darkened
 // in steps with distance (Doom's light falloff). With retro.on false both leave things as they were.
-function retroTex(uri, flipY = false) { const R = CFG.retro; if (!R.on) { const t = new T.TextureLoader().load(uri); t.flipY = flipY; t.colorSpace = T.SRGBColorSpace; return t; }
-  const c = document.createElement('canvas'); c.width = c.height = R.texSize; const t = new T.CanvasTexture(c); t.flipY = flipY; t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; t.minFilter = T.NearestFilter; t.generateMipmaps = false;
+function retroTex(uri, flipY = false, size = CFG.retro.texSize) { const R = CFG.retro; if (!R.on) { const t = new T.TextureLoader().load(uri); t.flipY = flipY; t.colorSpace = T.SRGBColorSpace; return t; }
+  const c = document.createElement('canvas'); c.width = c.height = size; const t = new T.CanvasTexture(c); t.flipY = flipY; t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; t.minFilter = T.NearestFilter; t.generateMipmaps = false;
   const im = new Image(); im.onload = () => { const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height), a = d.data, q = 255 / (R.levels - 1);
     for (let k = 0; k < a.length; k += 4) for (let j = 0; j < 3; j++) a[k + j] = Math.round(a[k + j] / q) * q; g.putImageData(d, 0, 0); t.needsUpdate = true; }; im.src = uri; return t; }
 function retroMat(m) { const R = CFG.retro; if (!R.on) return m; const lit = m.isMeshLambertMaterial;
@@ -26,7 +26,7 @@ function model(k) {
   if (R) for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, R.g.getAttribute(a));
   else { g.setAttribute('position', new T.BufferAttribute(b(D.pos, Float32Array), 3)); g.setAttribute('normal', new T.BufferAttribute(b(D.nrm, Float32Array), 3)); g.setAttribute('uv', new T.BufferAttribute(b(D.uv, Float32Array), 2)); }
   g.setIndex(new T.BufferAttribute(b(D.idx, D.idx32 ? Uint32Array : Uint16Array), 1)); g.computeBoundingSphere();
-  let mat = R && R.mat; if (!mat) { const t = retroTex(D.tex);
+  let mat = R && R.mat; if (!mat) { const t = retroTex(D.tex, false, D.bones ? CFG.retro.charTex : CFG.retro.texSize); // characters keep a finer texture
     mat = retroMat(new T.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: CFG.models.selfLit, side: T.DoubleSide })); } // a little self-lit so they read in the dark studios
   return (MODELS[k] = { g, mat, min: D.min, max: D.max, size: D.max.map((v, i) => v - D.min[i]) });
 }

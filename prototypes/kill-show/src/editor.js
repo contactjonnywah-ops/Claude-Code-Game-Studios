@@ -131,7 +131,7 @@ function reachMap() {
   const STEP = CFG.player.step, JUMP = CFG.player.jump ** 2 / (2 * 22) + STEP, floors = items.filter((it) => /^(crate|plat|stairs|spiral|barrel)$/.test(it[0]) || (it[0] === 'model' && val(it, 'solid') === 'plat')), walls = [...items, ...roomPieces()].filter((it) => SOLID.has(it[0]) || (it[0] === 'model' && /^(block|round)$/.test(val(it, 'solid')))).flatMap((it) => shape(it).boxes.length ? shape(it).boxes : shape(it).circles.map((c) => ({ x0: c.x - c.r * 0.8, x1: c.x + c.r * 0.8, z0: c.z - c.r * 0.8, z1: c.z + c.r * 0.8 })));
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = -L.hx + (i + 0.5) * G + 0.013, z = -L.hz + (j + 0.5) * G + 0.013, c = j * nx + i; // nudged off exact piece edges
     solid[c] = walls.some((b) => b.x0 < x + RAD && b.x1 > x - RAD && b.z0 < z + RAD && b.z1 > z - RAD) ? 1 : 0;
-    let y = Math.hypot(x, z) < CFG.models.stageD / 2 - 0.2 ? CFG.models.stageH : 0; for (const it of floors) y = Math.max(y, heightAt(it, x, z)); h[c] = y; }
+    let y = Math.hypot(x, z) < CFG.models.stageD / 2 - 0.2 ? (L.stageH ?? CFG.models.stageH) : 0; for (const it of floors) y = Math.max(y, heightAt(it, x, z)); h[c] = y; }
   const seeds = []; for (const l of lanes()) for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = -L.hx + (i + 0.5) * G, z = -L.hz + (j + 0.5) * G, c = j * nx + i; if (!solid[c] && h[c] < 0.01 && x > l.b.x0 && x < l.b.x1 && z > l.b.z0 && z < l.b.z1) seeds.push(c); }
   const flood = (lim) => { const seen = new Uint8Array(N), q = seeds.slice(); q.forEach((c) => (seen[c] = 1));
     for (let k = 0; k < q.length; k++) { const c = q[k], i = c % nx, j = (c / nx) | 0; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { if (a < 0 || b < 0 || a >= nx || b >= nz) continue; const n = b * nx + a; if (seen[n] || solid[n] || h[n] - h[c] > lim) continue; seen[n] = 1; q.push(n); } } return seen; };
@@ -476,7 +476,7 @@ function setPanel() {
     + `<label for="s-champ">champion</label><select id="s-champ">${op(L.champ, [['', 'auto (every third set)'], [0, 'none'], ...[1, 2, 3, 4, 5, 6].map((n) => [n, 'on wave ' + n])])}</select>`
     + `<label for="s-mixon">line-up</label><select id="s-mixon"><option value="">auto (grows over the run)</option><option value="1"${mix ? ' selected' : ''}>this set's own</option></select>`
     + (mix ? MIX.map((k) => `<label for="m-${k}">${k}</label><input id="m-${k}" data-mix="${k}" type="number" min="0" max="10" step="0.1" value="${mix[k] || 0}">`).join('') : '')
-    + `<b style="grid-column:1/3;margin-top:6px">Mood</b><label for="s-bright">brightness</label><input id="s-bright" type="range" min="0.2" max="2" step="0.1" value="${L.bright || 1}">`
+    + `<label for="s-stageh">stage height m</label><input id="s-stageh" type="number" min="0.3" max="3" step="0.1" value="${L.stageH ?? CFG.models.stageH}">` + `<b style="grid-column:1/3;margin-top:6px">Mood</b><label for="s-bright">brightness</label><input id="s-bright" type="range" min="0.2" max="2" step="0.1" value="${L.bright || 1}">`
     + `<label for="s-fog">fog colour</label><input id="s-fog" type="color" value="#${((L.fog ?? 0x070303) >>> 0).toString(16).padStart(6, '0')}">`
     + `<label for="s-fogfar">fog reach m</label><input id="s-fogfar" type="number" min="30" max="300" step="10" value="${L.fogFar || CFG.light.fogFar}">`
     + `<label for="s-spot">spotlights</label><input id="s-spot" type="color" value="#${((L.spot ?? 0xfff0d8) >>> 0).toString(16).padStart(6, '0')}">`
@@ -495,6 +495,7 @@ function setPanel() {
   $('s-champ').onchange = () => set('champ', $('s-champ').value === '' ? undefined : +$('s-champ').value);
   $('s-mixon').onchange = () => set('mix', $('s-mixon').value ? { grunt: 1, gunner: 0.3, crawler: 0.2, bloater: 0.15, riot: 0.15, bomber: 0.15 } : undefined);
   P.querySelectorAll('[data-mix]').forEach((e) => (e.onchange = () => { const m = Object.assign({}, L.mix); m[e.dataset.mix] = Math.max(0, +e.value || 0); set('mix', m); }));
+  if ($('s-stageh')) $('s-stageh').onchange = () => { const v = Math.max(0.3, Math.min(3, +$('s-stageh').value)); set('stageH', v === CFG.models.stageH ? undefined : v); };
   $('s-bright').onchange = () => set('bright', +$('s-bright').value === 1 ? undefined : +$('s-bright').value); $('s-fogfar').onchange = () => set('fogFar', +$('s-fogfar').value === CFG.light.fogFar ? undefined : +$('s-fogfar').value);
   $('s-fog').onchange = () => set('fog', parseInt($('s-fog').value.slice(1), 16)); $('s-spot').onchange = () => set('spot', parseInt($('s-spot').value.slice(1), 16)); $('s-dark').onchange = () => set('dark', $('s-dark').checked || undefined);
   P.querySelectorAll('[data-ban]').forEach((c) => (c.onchange = () => set('ban', [...P.querySelectorAll('[data-ban]:checked')].map((e) => e.dataset.ban))));
@@ -531,7 +532,7 @@ $('setfile').onchange = async () => { const f = $('setfile').files[0]; $('setfil
   for (const [id, v] of Object.entries(d.images || {})) if (v && typeof v.src === 'string' && v.src.startsWith('data:image/') && !LIB[id]) LIB[id] = { src: v.src, name: String(v.name || 'image').slice(0, 40) }; lsSet('killshow-images', LIB); libPanel();
   let n = String(d.name || 'IMPORTED SET').toUpperCase().slice(0, 24), k = 2; while (levels.some((l) => l.name === n)) n = String(d.name).toUpperCase().slice(0, 20) + ' ' + k++;
   const c = { name: n, tex: TEXES.includes(d.tex) ? d.tex : 'concrete', col: +d.col || 0xff4040, hx: Math.min(50, Math.max(10, +d.hx)), hz: Math.min(50, Math.max(10, +d.hz)), items: [] }; if (d.inner) c.inner = +d.inner;
-  const opts = {}; for (const key of ['trap', 'ban', 'waves', 'count', 'champ', 'mix', 'bright', 'fog', 'fogFar', 'spot', 'dark', 'skin', 'corners', 'own']) if (d[key] !== undefined) opts[key] = d[key];
+  const opts = {}; for (const key of ['trap', 'ban', 'waves', 'count', 'champ', 'mix', 'bright', 'stageH', 'fog', 'fogFar', 'spot', 'dark', 'skin', 'corners', 'own']) if (d[key] !== undefined) opts[key] = d[key];
   const ok = d.items.filter((it) => Array.isArray(it) && FIELDS[it[0]]); customs.push(c); levels.push(c); lsSet('killshow-custom-sets', customs); lsSet(KEY(n), { items: ok, props: opts }); listSets(levels.length - 1); load(levels.length - 1);
   note(`Imported ${n}: ${ok.length} pieces.`); };
 $('reachT').onchange = () => { showReach = $('reachT').checked; reachMap(); draw(); };
@@ -568,7 +569,7 @@ function build3d() {
   box(-L.hx, L.hx, -0.1, 0, -L.hz, L.hz, skin('floor', L.hx * 2, L.hz * 2, mat(0x2a2426))); const grid = new T.GridHelper(Math.max(L.hx, L.hz) * 2, Math.max(L.hx, L.hz) * 2 / 2, 0x554444, 0x332828); grid.position.y = 0.01; S.add(grid);
   const W = CFG.wallH, d = CFG.doorW / 2, wm = mat(0x6a5a50); // outer walls with their door gaps
   const wmx = skin('wall', L.hx + 1 - d, W, wm), wmz = skin('wall', L.hz - d, W, wm); for (const s of [-1, 1]) { box(-L.hx - 1, -d, 0, W, s * L.hz, s * L.hz + s, wmx); box(d, L.hx + 1, 0, W, s * L.hz, s * L.hz + s, wmx); box(s * L.hx, s * L.hx + s, 0, W, -L.hz, -d, wmz); box(s * L.hx, s * L.hx + s, 0, W, d, L.hz, wmz); }
-  if (L.stage !== false) cyl(0, 0, CFG.models.stageD / 2, 0, CFG.models.stageH, mat(0x403838));
+  if (L.stage !== false) cyl(0, 0, CFG.models.stageD / 2, 0, L.stageH ?? CFG.models.stageH, mat(0x403838));
   for (const q of roomPieces()) { if (q[0] === 'arcWall') { for (const b of shape(q).boxes) box(b.x0, b.x1, 0, W, b.z0, b.z1, wm); } else { const m = new T.Mesh(new T.BoxGeometry(q[3], W, 1), wm); m.position.set(q[1], W / 2, q[2]); m.rotation.y = -q[6]; S.add(m); } } // the room's corner walls
   V3.groups = []; items.forEach((it, i) => { if (!shown(it[0])) return; const t = it[0], bad = problems.has(i), c = (k) => mat(bad ? 0xff3020 : parseInt(COL[k].slice(1), 16)), sh = shape(it), b = sh.boxes[0]; tgt = new T.Group(); tgt.userData.i = i; S.add(tgt); V3.groups[i] = tgt;
     if (t === 'crate' || t === 'plat') box(b.x0, b.x1, 0, val(it, 'h'), b.z0, b.z1, t === 'plat' && !bad ? skin('plat', b.x1 - b.x0, b.z1 - b.z0, c(t)) : c(t));
@@ -602,7 +603,7 @@ function build3d() {
   for (const i of sel) if (V3.groups[i] && V3.groups[i].children.length) { const h = new T.BoxHelper(V3.groups[i], 0xffffff); h.userData.sel = i; S.add(h); V3.groups[i].userData.helper = h; } // the selection, outlined
   V3.S = S;
 }
-function floorH(x, z) { let y = L.stage !== false && Math.hypot(x, z) < CFG.models.stageD / 2 - 0.2 ? CFG.models.stageH : 0; for (const it of items) if (/^(crate|plat|stairs|spiral|barrel)$/.test(it[0]) || (it[0] === 'model' && val(it, 'solid') === 'plat')) y = Math.max(y, heightAt(it, x, z)); return y; }
+function floorH(x, z) { let y = L.stage !== false && Math.hypot(x, z) < CFG.models.stageD / 2 - 0.2 ? (L.stageH ?? CFG.models.stageH) : 0; for (const it of items) if (/^(crate|plat|stairs|spiral|barrel)$/.test(it[0]) || (it[0] === 'model' && val(it, 'solid') === 'plat')) y = Math.max(y, heightAt(it, x, z)); return y; }
 function frame3d() {
   if (!V3.on) return; requestAnimationFrame(frame3d); const T = THREE, el = $('v3'), w = el.clientWidth, h = el.clientHeight;
   if (!V3.R) { V3.R = new T.WebGLRenderer({ canvas: el, antialias: true }); V3.cam = new T.PerspectiveCamera(60, 1, 0.1, 600); }

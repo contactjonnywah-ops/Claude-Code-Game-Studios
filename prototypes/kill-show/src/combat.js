@@ -56,7 +56,7 @@ const tracerGlow = new T.SpriteMaterial({ map: (() => { const c = document.creat
   g.addColorStop(0, 'rgba(255,250,200,1)'); g.addColorStop(0.35, 'rgba(255,200,60,0.7)'); g.addColorStop(1, 'rgba(255,140,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); })(),
   blending: T.AdditiveBlending, transparent: true, depthWrite: false }); // halo, so a round coming straight at you still reads
 function tracerShot(e, r, nx, nz, pp, def) {
-  const m = new T.Mesh(tracerGeo, tracerMat), gl = new T.Sprite(tracerGlow); gl.scale.set(0.45, 0.45, 1); m.add(gl); m.position.set(r.position.x + nx * 0.5 * e.scale, r.position.y + 1.35 * e.scale, r.position.z + nz * 0.5 * e.scale); scene.add(m);
+  const m = new T.Mesh(tracerGeo, tracerMat), gl = new T.Sprite(tracerGlow); gl.scale.set(0.45, 0.45, 1); m.add(gl); m.position.set(r.position.x + nx * 0.5 * e.scale, r.position.y + 1.35 * e.scale, r.position.z + nz * 0.5 * e.scale); { const mz = gunMuzzle(e); if (mz) { m.position.copy(mz); e.gb.gun.kick = 1; } } /* a modelled gun fires from its muzzle */ scene.add(m);
   _v.set(pp.x, pp.y + 1.2, pp.z).sub(m.position).normalize(); _v.x += (Math.random() - .5) * 2 * def.spread; _v.y += (Math.random() - .5) * def.spread; _v.z += (Math.random() - .5) * 2 * def.spread; _v.normalize();
   m.lookAt(_v2.copy(m.position).add(_v)); sparks(m.position, 5, 0xffd040);
   shots.push({ m, v: _v.clone().multiplyScalar(def.shotSpeed), dmg: def.shotDmg, life: 2, tracer: true });

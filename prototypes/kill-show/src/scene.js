@@ -267,7 +267,8 @@ function runPath() {
 }
 const RUN = runPath(), LAY = []; RUN.forEach((id, k) => { LAY[id] = LAYOUTS[k]; });
 function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / CFG.gap); return gx >= 0 && gz >= 0 && gx < CFG.grid && gz < CFG.grid ? rooms[gz * CFG.grid + gx] : null; }
-function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (r.lay.stage !== false && h < CFG.models.stageH && (x - r.cx) ** 2 + (z - r.cz) ** 2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = CFG.models.stageH; } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
+const stageTop = (lay) => lay.stageH ?? CFG.models.stageH; // the centre stage's height: the set's own (editor), else the default
+function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (r.lay.stage !== false) { const top = stageTop(r.lay), d2 = (x - r.cx) ** 2 + (z - r.cz) ** 2; if (h < top && d2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = top; else if (top > CFG.player.step && h < top / 2 && d2 < (CFG.models.stageD / 2 + CFG.models.stageStep) ** 2) h = top / 2; } } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
 // A spot for a prop of half-width m: the whole footprint on open floor (no wall or platform box, no raised or ramped floor anywhere under it).
 // Starting at (x, z) it steps toward the set centre until clear; null if it never is.
 function owns(r, kind) { return placed(r, kind).length > 0 || (r.lay.own || []).includes(kind); } // the set decides this kind itself (editor): its own spots, even none
@@ -320,7 +321,10 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     const s = new T.Mesh(new T.PlaneGeometry(4, 1), new T.MeshBasicMaterial({ map: signTex(txt, fg, bg), fog: false }));
     s.position.set(cx + off, 4.2, cz + side * (r.hz - 0.02)); if (side > 0) s.rotation.y = Math.PI; scene.add(s);
   }
-  if (lay.stage !== false && !placeModel('stage', cx, 0, cz, CFG.models.stageD, CFG.models.stageH, null)) { // the 3D stage model; the old disc if it is missing
+  const top = stageTop(lay), plinth = Math.max(0, top - CFG.models.stageH); // a set may raise its stage (lay.stageH): the stage model sits on a plinth, with a step round it when too high to walk up
+  if (lay.stage !== false && plinth > 0) { const pm = new T.MeshLambertMaterial({ color: 0x22252c }), pc = new T.Mesh(new T.CylinderGeometry(CFG.models.stageD / 2 * 0.97, CFG.models.stageD / 2 * 0.97, plinth, 32), pm); pc.position.set(cx, plinth / 2, cz); scene.add(pc);
+    if (top > CFG.player.step) { const st = new T.Mesh(new T.CylinderGeometry(CFG.models.stageD / 2 + CFG.models.stageStep, CFG.models.stageD / 2 + CFG.models.stageStep, top / 2, 40), pm); st.position.set(cx, top / 4, cz); scene.add(st); } }
+  if (lay.stage !== false && !placeModel('stage', cx, plinth, cz, CFG.models.stageD, CFG.models.stageH, null)) { // the 3D stage model; the old disc if it is missing
     const stage = new T.Mesh(new T.CylinderGeometry(6, 6.4, CFG.models.stageH, 24), new T.MeshLambertMaterial({ color: 0x30343c, emissive: 0x08090c }));
     stage.position.set(cx, CFG.models.stageH / 2, cz); scene.add(stage); }
   for (const [lx, lz] of [-0.5, 0, 0.5].flatMap((a) => [-0.5, 0.5].map((b) => [a * r.hx, b * r.hz]))) {
