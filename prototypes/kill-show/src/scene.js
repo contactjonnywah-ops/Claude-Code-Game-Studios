@@ -11,7 +11,11 @@ scene.fog = new T.Fog(0x070303, CFG.light.fogNear, CFG.light.fogFar);
 const camera = new T.PerspectiveCamera(75, 1, 0.05, 170);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-function resize() { renderer.setPixelRatio(PIXEL[OPT.pixel]); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+// dynamic resolution (CFG.drs): when frames run slow the render scale drops a step, and creeps back up once there is headroom
+const DRS = { k: 1, avg: 1 / 60, t: 0 };
+function updateDRS(dt) { const C = CFG.drs; if (!C.on || !(dt > 0) || dt > 0.25) return; DRS.avg += (dt - DRS.avg) * 0.05; if ((DRS.t += dt) < C.every) return; DRS.t = 0;
+  const goal = 1 / C.fps, k = DRS.avg > goal * 1.12 ? Math.max(C.min, DRS.k - C.step) : DRS.avg < goal * 0.8 ? Math.min(1, DRS.k + C.step) : DRS.k; if (k !== DRS.k) { DRS.k = k; resize(); } }
+function resize() { renderer.setPixelRatio(PIXEL[OPT.pixel] * DRS.k); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 const AMB = new T.AmbientLight(0x9a9290, CFG.light.ambient); scene.add(AMB); // neutral fill, so colours read true in the shadows
 const HEMI = new T.HemisphereLight(0x9a8a80, 0x2a1210, CFG.light.hemi); scene.add(HEMI); // light from above, dark bounce from the floor: gives shapes a top and a bottom
@@ -146,7 +150,12 @@ function slantWall(r, x, z, len, t = 1, h = CFG.wallH, rot = 0) { const tex = wa
   const m = new T.Mesh(new T.BoxGeometry(len, h, t), new T.MeshLambertMaterial({ map: tex })); m.position.set(r.cx + x, h / 2, r.cz + z); m.rotation.y = -rot; scene.add(m); wallMeshes.push(m);
   const st = Math.min(0.9, t * 0.9), e = t * 0.55; for (let s = -len / 2; s <= len / 2 + 1e-6; s += st) { const px = r.cx + x + Math.cos(rot) * s, pz = r.cz + z + Math.sin(rot) * s; walls.push({ h, x0: px - e, x1: px + e, z0: pz - e, z1: pz + e }); } }
 // the set's corners (editor, lay.corners: { style: 'cut' | 'round', size }): a diagonal or a quarter-round wall across each corner of the room
-function roomCorners(r) { const C = r.lay.corners; if (!C || (C.style !== 'cut' && C.style !== 'round')) return; const c = Math.max(2, Math.min(C.size || 8, r.hx - 5, r.hz - 5)), H = CFG.wallH;
+const CORNER_LID = new T.MeshLambertMaterial({ color: 0x141214, side: T.DoubleSide });
+function cornerSize(r) { const C = r.lay.corners || CFG.arena.corners; if (!C || (C.style !== 'cut' && C.style !== 'round')) return 0; return Math.max(2, Math.min(C.size || 8, r.hx - 5, r.hz - 5, r.lay.corners ? 99 : Math.min(r.hx, r.hz) * CFG.arena.cornerShare)); } // a set without its own corners gets the stadium's rounded ones
+function roomCorners(r) { const C = r.lay.corners || CFG.arena.corners; if (!C || (C.style !== 'cut' && C.style !== 'round')) return; const c = cornerSize(r), H = CFG.wallH; r.corner = { style: C.style, c };
+  if (C.style === 'round') for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { const sh = new T.Shape(), ox = sx * (r.hx - c), oz = sz * (r.hz - c); // a lid over the dead pocket behind each curve, flush with the wall top
+    sh.moveTo(sx * (r.hx + 1), sz * (r.hz + 1)); sh.lineTo(sx * (r.hx + 1), oz); for (let k = 0; k <= 16; k++) { const a = k / 16 * Math.PI / 2; sh.lineTo(ox + sx * Math.cos(a) * c, oz + sz * Math.sin(a) * c); } sh.lineTo(ox, sz * (r.hz + 1));
+    const lid = new T.Mesh(new T.ShapeGeometry(sh).rotateX(Math.PI / 2), CORNER_LID); lid.position.set(r.cx, H + 0.02, r.cz); scene.add(lid); }
   for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { if (C.style === 'round') { const a0 = sx > 0 ? (sz > 0 ? 0 : -Math.PI / 2) : sz > 0 ? Math.PI / 2 : Math.PI; arcWall(r, c, a0, a0 + Math.PI / 2, H, 1, sx * (r.hx - c), sz * (r.hz - c)); }
     else { const ax = sx * r.hx, az = sz * (r.hz - c), bx = sx * (r.hx - c), bz = sz * r.hz; slantWall(r, (ax + bx) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az) + 1, 1, H, Math.atan2(bz - az, bx - ax)); } } }
 // where enemies can walk from the middle of a set (1 m cells; walls and anything above a step block): spawns cut off by the set's own walls are not used

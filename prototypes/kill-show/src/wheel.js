@@ -10,6 +10,17 @@ const wheelModel = (() => { const D = window.AI_WHEEL3D; if (!D) return null; //
   g.setIndex(new T.BufferAttribute(b(D.idx, I), 1)); f.setIndex(new T.BufferAttribute(b(D.fidx, I), 1)); // the painted wheel face is split off so it can turn
   const t = new T.TextureLoader().load(D.tex); t.flipY = false; t.colorSpace = T.SRGBColorSpace;
   return { g, f, fc: D.fc, bulbs: D.bulbs || [], mat: new T.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: 0x555555, side: T.DoubleSide }), h: D.max[1] - D.min[1], y0: D.min[1] }; })();
+// spotlights on the wheel: they find it as it comes down and stay on it; while it spins they cycle colours (lights made up front: a constant light count)
+const WSPOT = (() => { const W = CFG.wheel.spot, geo = new T.CylinderGeometry(0.2, W.beamR, 1, 20, 1, true).translate(0, -0.5, 0);
+  return Array.from({ length: W.n }, () => { const l = new T.SpotLight(0xffffff, 0, 40, W.angle, 0.45, 1), mat = CFG.vol.on ? volMat(0xffffff, W.beam).clone() : new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }), beam = new T.Mesh(geo, mat);
+    beam.visible = false; scene.add(l, l.target, beam); return { l, beam, mat }; }); })();
+function wheelSpots(w, dt) { const S = CFG.wheel.spot, here = roomAt(player.pos.x, player.pos.z) === w.r, on = here ? Math.min(1, (w.spotK = (w.spotK || 0) + dt / S.fade)) : 0, p = w.m.position;
+  WSPOT.forEach((s, i) => { const a = i / WSPOT.length * 6.2832 + 0.4, sx = p.x + Math.cos(a) * S.r, sz = p.z + Math.sin(a) * S.r, sy = w.y + S.h;
+    s.l.position.set(sx, sy, sz); s.l.target.position.set(p.x, p.y + CFG.wheel.size * 0.45, p.z); s.l.intensity = S.power * on; s.beam.visible = on > 0;
+    const c = w.state === 'spin' ? _wc.setHSL(((gt * S.cycle | 0) / 6 + i / WSPOT.length) % 1, 1, 0.55) : w.state === 'done' && gt - w.doneT < 3 ? _wc.setHSL((gt * 3) % 1, 1, 0.6) : _wc.set(S.col); s.l.color.copy(c);
+    if (s.mat.uniforms) s.mat.uniforms.col.value.copy(c).multiplyScalar(on); else { s.mat.color.copy(c); s.mat.opacity = 0.12 * on; }
+    const d = _wd.copy(s.l.target.position).sub(s.l.position), L = d.length(); s.beam.position.copy(s.l.position); s.beam.scale.set(1, L, 1); s.beam.quaternion.setFromUnitVectors(_wu, d.normalize().negate()); }); }
+const _wc = new T.Color(), _wd = new T.Vector3(), _wu = new T.Vector3(0, 1, 0);
 function spawnWheel(r) {
   if (!wheelModel) return; const W = CFG.wheel, M = wheelModel, [fx, fy] = M.fc; if (wheel) { if (wheel.spinSrc) wheel.spinSrc.stop(); scene.remove(wheel.m); } // a new wheel replaces the last one
   const m = new T.Group(); m.scale.setScalar(W.size / M.h); const body = new T.Mesh(M.g, M.mat); body.position.y = -M.y0; m.add(body);
@@ -55,12 +66,12 @@ function updateWheel(dt) {
   if (WHEEL.swarmAt && gt >= WHEEL.swarmAt.t) { const r = WHEEL.swarmAt.r; WHEEL.swarmAt = null; wheelSwarm(r); }
   updateCash(dt);
   for (const e of enemies) if (e.chicken && !e.dead) e.chicken.material.map = chickTex[Math.floor(gt * 10 + e.speed * 3) % 2] || null; // flapping
-  const w = wheel; if (!w) return; const W = CFG.wheel, m = w.m;
+  const w = wheel; if (!w) return; const W = CFG.wheel, m = w.m; wheelSpots(w, dt);
   w.bulbs.forEach((b, i) => { const on = w.state === 'spin' ? (Math.floor(gt * 14) + i) % 3 === 0 : w.state === 'done' && gt - w.doneT < 3 ? Math.sin(gt * 20) > 0 : (Math.floor(gt * 4) + i) % 2 === 0; // chase, faster while it spins, all flashing on a win
     b.material.opacity = (on ? 1 : 0.2) * (Math.random() < 0.06 ? 0.3 : 1); b.scale.setScalar(W.bulbSize * (on ? 1 : 0.7)); });
   if (w.state === 'drop') { m.position.y = Math.max(w.y, m.position.y - W.drop / W.descend * dt); if (m.position.y <= w.y) { play('wheel_land'); shake = Math.max(shake, 0.4); shockRing(m.position.clone().setY(0.15), 4, 0xffd060); w.state = 'ready'; } return; }
   const near = (w.state === 'ready' || (w.state === 'done' && !w.closed && gt - w.doneT > 1.5)) && state === 'play' && Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < W.reach, el = $('wheelp');
-  if (w.state === 'spin') { const n = w.segs.length, k = Math.floor((((-w.a) % 6.2832) + 6.2832) % 6.2832 / (6.2832 / n)); el.hidden = false; el.textContent = '\u25B6 ' + W.prizes.find((p) => p.id === w.segs[k]).name.toUpperCase(); } // what the pointer is on, big enough to read
+  if (w.state === 'spin') { const n = w.segs.length, k = Math.floor((((-w.a) % 6.2832) + 6.2832) % 6.2832 / (6.2832 / n)); el.hidden = true; void k; } // no on-screen readout: the wheel itself shows where it lands
   else { el.hidden = !near; el.textContent = w.state === 'ready' ? 'E \u2014 SPIN THE WHEEL OF FATE' : 'E \u2014 SPIN AGAIN ($' + respinCost().toLocaleString() + ')' + (WONDER.cash < respinCost() ? ' \u2014 NOT ENOUGH CASH' : ''); }
   if (w.state === 'spin') { const a0 = w.a; w.a += w.v * dt; w.v *= Math.exp(-W.friction * dt); w.disc.rotation.z = -w.a;
     const s = 6.2832 / w.segs.length; if (Math.floor(w.a / s) !== Math.floor(a0 / s)) sfx.hitmark(); // a click each time a peg passes

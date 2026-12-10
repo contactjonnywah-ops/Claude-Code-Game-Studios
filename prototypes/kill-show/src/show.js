@@ -3,7 +3,7 @@
 // ---------- HUD / messaging ----------
 const $ = (id) => document.getElementById(id), puEl = $('pu'), tallyEl = $('tally'), tallyCard = $('tallyCard'), dmgEl = $('dmg'), healEl = $('heal'), msgEl = $('msg'), popsEl = $('pops'), ov = $('ov');
 let msgT = 0;
-function announce(t) { msgEl.textContent = t; msgT = 2.2; msgEl.classList.remove('hit'); void msgEl.offsetWidth; msgEl.classList.add('hit'); } // re-triggers the slam-in
+function announce(t) { msgEl.textContent = t; msgT = 2.2; showEvent(t); } // events show in the world (jumbotron, wall ribbon); the hidden #msg keeps them for screen readers // re-triggers the slam-in
 function pop(t, color = '#f2e6d8') { const d = document.createElement('div'), m = /^(.*?)( \+\d.*)?$/.exec(t); d.textContent = m[1]; if (m[2]) { const b = document.createElement('b'); b.textContent = m[2].trim(); d.append(b); } d.style.color = color; popsEl.prepend(d); setTimeout(() => d.remove(), 1600); while (popsEl.children.length > 5) popsEl.lastChild.remove(); }
 const HYPE = ['THE CROWD GOES WILD!', 'RATINGS SPIKE!', 'MEAT PARADE!', 'SPONSORS LOVE IT!'];
 // the style rank (juice.js) multiplies every kill's score

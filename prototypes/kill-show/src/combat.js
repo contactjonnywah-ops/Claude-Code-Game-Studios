@@ -153,6 +153,7 @@ function fire(wo) { // wo: an alt-fire variant of the current weapon
   player.cd = w.rate * (PU.rapid > 0 ? 0.45 : 1); if (!OPT.infAmmo) player.ammo[player.w]--; shake = Math.max(shake, w.shake); gun.position.z = -0.55 + w.kick;
   camera.getWorldPosition(_s); camera.getWorldDirection(_v2); sfx[w.sfx](); if (w.sfx === 'shotgun') setTimeout(sfx.sgreload, 260); if (w.rocket) setTimeout(sfx.rlreload, 320);
   if (w.altKind) return altEffect(w);
+  if (w.voodoo) return voodooStab(w);
   if (w.throw) { VM.t0 = performance.now() / 1000; VM.cThrow = w.power === 'chick'; return w.power === 'chick' ? throwChicken(w) : throwMolotov(w); }
   if (!w.melee) { flash.visible = true; flashLight.color.setHex(w.color || 0xffaa44); flashLight.intensity = CFG.light.muzzle * (w.pellets > 1 || w.rocket || w.nails > 1 ? 1.6 : 1); flashT = CFG.light.muzzleT * (w.pellets > 1 || w.rocket || w.nails > 1 ? 1.6 : 1); } // muzzle flash lights the room; heavier guns flash harder
   if (!w.melee) vmFired(w);
@@ -171,7 +172,7 @@ function fire(wo) { // wo: an alt-fire variant of the current weapon
 const rocketMesh = (s = 0.55) => PROPT.prj.rocket ? propSprite(PROPT.prj.rocket, s) : new T.Mesh(rocketGeo, rocketMat);
 // ---------- alt fire (right click / left trigger): each weapon's second mode, set by its .alt in CFG.weapons ----------
 function fireAlt() {
-  const i = player.w, w = CFG.weapons[i], A = w.alt; if (!A || player.cd > 0 || player.dead || state !== 'play') return;
+  const i = player.w, w = CFG.weapons[i], A = w.alt; if (!A || player.cd > 0 || player.dead || state !== 'play') return; if (w.voodoo && !voodooPay(A.hpCost)) return;
   if (player.ammo[i] < A.cost && !OPT.infAmmo) { sfx.empty(); return; }
   if (!OPT.infAmmo) player.ammo[i] -= A.cost - 1; // fire() takes the last one
   player.altT = gt; player.altCd = A.cd + A.n * A.gap;
@@ -180,8 +181,21 @@ function fireAlt() {
   fire(v); player.cd = A.cd; player.altT = gt; player.altCd = A.cd;
   if (A.kind === 'scatter') { sfx.nail(); sfx.punch(); aberrate(0.25); pitchKick += 0.06; sparks(vmMuzzle(camera.localToWorld(new T.Vector3(0.08, -0.22, -0.7))), 24, 0xffd080); } // a slam, a spray of sparks at the barrel
 }
+// ---------- Dr Shakala's voodoo doll: paid for in your own blood ----------
+const VOO = { stabT: -9, waveT: -9 };
+function voodooPay(c) { if (player.hp <= c + 1) { sfx.empty(); pop('TOO WEAK FOR VOODOO', '#b080ff'); return false; } player.hp -= c; dmgEl.style.opacity = 0.35; return true; } // never kills you
+function voodooStab(w) { if (!voodooPay(w.hpCost)) { player.cd = 0.3; return; } VOO.stabT = performance.now() / 1000; flashT = 0.14; sfx.punch(); sfx.splat();
+  camera.getWorldPosition(_s); camera.getWorldDirection(_v2); let best = null, ba = w.aim; // the enemy nearest your aim, walls or not: it is the doll that is hurt
+  for (const e of alive()) { const c = chest(e); _v.copy(c).sub(_s); const d = _v.length(); if (d > w.range) continue; const a = _v.angleTo(_v2); if (a < ba) { ba = a; best = e; } }
+  if (STATS) STATS.shots++; if (!best) { audShot(false); return; } const c = chest(best).clone(), dir = c.clone().sub(_s).setY(0).normalize(); if (STATS) STATS.hits++; audShot(true);
+  best.painT = gt + 0.3; if (best.gb) foeHit(best, Math.random() < 0.5 ? 'chest' : 'spine', dir, null, 1.4); blood(c, dir.clone().negate().setY(0.3), 14, 5); sparks(c, 6, 0xb080ff); fxSprite(c, 0.25, 1.4, 0.35, true, 0x9060ff, 1);
+  best.dmg = (best.dmg || 0) + w.dmg * (PU.double > 0 ? 2 : 1) * (WHEEL.dmg || 1); if (best.dmg >= best.def.hp) killEnemy(best, dir, 3, 'shot'); else audHit(); }
+function voodooHex(w) { const A = w.alt; VOO.waveT = performance.now() / 1000; sfx.whoosh(); sfx.hzshock && sfx.hzshock(0.6); aberrate(0.4); shake = Math.max(shake, 0.3); shockRing(player.pos.clone().setY(0.2), A.r, 0x9060ff); // a hand passed over the doll: everything near you writhes
+  for (const e of alive()) { _v.copy(e.root.position).sub(player.pos).setY(0); const d = _v.length(); if (d > A.r) continue; const dir = _v.normalize().clone(), c = chest(e);
+    fxSprite(c, 0.3, 1.2, 0.5, true, 0x8040ff, 1); e.kb.addScaledVector(dir, A.push * (1 - d / A.r * 0.5)); e.painT = gt + 0.4; if (!e.champ) e.stunT = gt + A.stun; if (e.gb) foeHit(e, 'chest', dir, null, 1.6);
+    e.dmg = (e.dmg || 0) + (e.def.baseHp || e.def.hp) * A.dmg; if (e.dmg >= e.def.hp) killEnemy(e, dir, 5, 'shot'); else audHit(); } }
 function altEffect(w) { // the alt modes that are not a variant of the primary shot
-  const A = w.alt, i = player.w; VM.t0 = performance.now() / 1000;
+  const A = w.alt, i = player.w; VM.t0 = performance.now() / 1000; if (A.kind === 'hex') return voodooHex(w);
   if (A.kind === 'flock') { VM.cThrow = true; for (let n = 0; n < A.n; n++) setTimeout(() => throwChicken(w, (Math.random() - 0.5) * 2 * A.spreadYaw, Math.random() * A.up, 0.5 + Math.random() * 0.7), n * 70); return; }
   flash.visible = true; flashLight.color.setHex(w.color || 0xffaa44); flashLight.intensity = CFG.light.muzzle * 2; flashT = CFG.light.muzzleT * 2; vmFired(w); shake = Math.max(shake, 0.3);
   const muzzle = vmMuzzle(camera.localToWorld(new T.Vector3(0.08, -0.22, -0.7)));

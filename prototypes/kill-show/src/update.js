@@ -9,6 +9,7 @@ function hurt(d, from) {
   if (from) { const dx = from.x - player.pos.x, dz = from.z - player.pos.z, L = Math.hypot(dx, dz) || 1, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const fw = (-dx * sy - dz * cy) / L, rt = (dx * cy - dz * sy) / L, k = Math.min(1, 0.45 + d / 20); // facing component and side component of the attack
     hitDir.t = Math.max(hitDir.t, fw * k); hitDir.b = Math.max(hitDir.b, -fw * k); hitDir.r = Math.max(hitDir.r, rt * k); hitDir.l = Math.max(hitDir.l, -rt * k); } d *= DIFF[OPT.difficulty].dmg; player.hp -= d; styleHurt(d); if (d >= 8) aberrate(d / 25); if (!from) dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15); if (d >= 15) sfx.boo(); // the crowd turns on you when you take a beating
+  if (player.hp <= 0 && WONDER.card) secondChance();
   if (player.hp <= 0) { player.hp = 0; player.dead = true; sfx.boo(1.3); bloodPour(); sayOne('over', true); setTimeout(() => endGame(false), 2400); }
   else if (player.hp < CFG.vo.lowHp && hp0 >= CFG.vo.lowHp) sayOne('low', true); // health just dropped into the red
   else if (d >= CFG.vo.bigHit && gt - (hurt.bigT || -99) > CFG.vo.bigGap) { hurt.bigT = gt; sayOne('bighit'); } // a big hit lands

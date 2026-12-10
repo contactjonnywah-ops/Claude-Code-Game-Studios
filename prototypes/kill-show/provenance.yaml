@@ -79,3 +79,9 @@ assets/chopper.js:
   source: the user's own Meshy AI model "Butcher Boar Chef" (Big Chopper, the Bake-Off champion), rigged by tools/rig-chopper.py - flamethrower split off as its own mesh, a 19-bone skeleton and up to 4 bone weights per vertex computed from distance to each bone; base-colour texture 1024px JPEG
   contents: window.AI_CHOPPER - skinned body, bones, flamethrower mesh with its chest mount, hand grips and muzzle; animated by src/chopper.js (preview: tools/chopper.html)
   license: supplied by the user
+assets/lockers.js:
+  source: the user's own Meshy AI models (Rusty Graffiti Lockers, and a second untitled locker bank), supplied as OBJ with 4096px textures
+  contents: window.AI_MODELS lockerA / lockerB - two locker banks, five columns by two rows each, 5.9k and 3.4k triangles as supplied, textures downscaled to 512px JPEG; lined end to end two high along a wall of every corridor (the Wonder Wall, src/wonder.js); neonWW - the Wonderwall neon sign (the user's Meshy AI model, 7.6k triangles as supplied, 1024px texture), hung over the lockers and drawn unlit
+assets/voodoo.js:
+  source: the user's own art (27848.png, the voodoo doll weapon sprite), cut from its white ground into two layers and scaled to the 320x180 weapon canvas
+  contents: window.AI_VOODOO - doll (the doll in the left hand) and pin (the pin in the right hand), PNG with hard alpha; src/viewmodel.js moves the layers for the stab and the hex

@@ -229,6 +229,39 @@ const SPRITES = [
 // our muzzle flash at its tip, reload tilts and drops it, the molotov's thrown frame is an empty hand-down (blank).
 SPRITES.splice(4, 0, { ...SPRITES[1] }); // nailer slot: borrows the SMG frames until its own art loads
 SPRITES.push(...[0, 1, 2, 3, 4].map(() => ({ ...SPRITES[1] }))); // power-gun slots until their art loads
+// Dr Shakala's voodoo doll: drawn here in 2D (placeholder art, no file): a burlap doll in your left hand, a pin stabbed in from the right, or a hand passed over it
+function voodooFrame(mode, bob = 0) { const c = document.createElement('canvas'); c.width = SPR.W; c.height = SPR.H; const g = c.getContext('2d'), X = 150, Y = 96 + bob, sq = mode === 'fire' ? 0.9 : 1; g.translate(X, Y); g.scale(1.35, 1.35); g.translate(-X, -Y);
+  const skin = (x, y, w, h, r = 0) => { g.save(); g.translate(x, y); g.rotate(r); g.fillStyle = '#c08a64'; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = '#a06e4c'; g.fillRect(-w / 2, h / 2 - 5, w, 5); g.restore(); };
+  skin(X - 6, Y + 52, 60, 34, -0.15); skin(X - 46, Y + 40, 22, 30, 0.4); // the holding hand and its thumb
+  g.save(); g.translate(X, Y); g.scale(1 / sq, sq); g.fillStyle = '#8a6a40'; g.beginPath(); g.ellipse(0, -30, 20, 18, 0, 0, 7); g.fill(); // head
+  g.fillRect(-14, -14, 28, 40); g.fillRect(-30, -10, 60, 12); g.fillRect(-14, 22, 11, 26); g.fillRect(3, 22, 11, 26); // body, arms, legs
+  g.strokeStyle = '#4a3418'; g.lineWidth = 2; for (let k = -12; k < 26; k += 6) { g.beginPath(); g.moveTo(-14, k); g.lineTo(14, k + 2); g.stroke(); } // burlap weave
+  g.strokeStyle = '#201008'; g.lineWidth = 3; for (const ex of [-8, 8]) { g.beginPath(); g.moveTo(ex - 4, -36); g.lineTo(ex + 4, -28); g.moveTo(ex + 4, -36); g.lineTo(ex - 4, -28); g.stroke(); } // button-stitch X eyes
+  g.beginPath(); g.moveTo(-9, -20); for (let k = -9; k <= 9; k += 3) g.lineTo(k, k % 6 ? -18 : -21); g.stroke(); // stitched mouth
+  g.fillStyle = '#b02010'; g.fillRect(-6, -6, 12, 10); // a red heart patch
+  for (const [px, py, col] of [[-20, -40, '#ff3050'], [16, 8, '#40c0ff'], [-10, 30, '#ffd030']]) { g.strokeStyle = '#c8c8d0'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, py); g.lineTo(px + 10, py - 12); g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(px + 11, py - 13, 4, 0, 7); g.fill(); } g.restore(); // old pins
+  if (mode === 'fire') { g.strokeStyle = '#e0e0e8'; g.lineWidth = 3; g.beginPath(); g.moveTo(X + 4, Y - 2); g.lineTo(X + 70, Y - 40); g.stroke(); g.fillStyle = '#ff2040'; g.beginPath(); g.arc(X + 72, Y - 41, 6, 0, 7); g.fill(); skin(X + 92, Y - 46, 40, 26, -0.5); // a fresh pin, driven home
+    g.fillStyle = '#c01010'; for (let k = 0; k < 6; k++) g.fillRect(X - 2 + (k * 7) % 12 - 6, Y + 2 + k * 3, 3, 3); }
+  if (mode === 'wave') { skin(X + 6, Y - 74, 70, 30, 0.1); for (let k = 0; k < 4; k++) skin(X - 20 + k * 15, Y - 94, 10, 26, 0.1); // an open hand over the doll, purple smoke curling off it
+    g.globalAlpha = 0.7; g.strokeStyle = '#a060ff'; g.lineWidth = 4; for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(X - 30 + k * 15, Y - 50); g.bezierCurveTo(X - 40 + k * 15, Y - 30, X - 10 + k * 15, Y - 20, X - 25 + k * 15, Y); g.stroke(); } g.globalAlpha = 1; }
+  post(g); return c; }
+// the user's doll art (assets/voodoo.js): two layers, the doll hand and the pin hand, moved separately for the two attacks
+const VOOART = { n: 0, parts: {}, drops: [] }; if (window.AI_VOODOO) for (const k in AI_VOODOO) { const [src, x, y, w, h] = AI_VOODOO[k], im = new Image(); im.onload = () => { VOOART.n++; }; im.src = src; VOOART.parts[k] = { im, x, y, w, h }; }
+function drawVoodoo(g, now) { const P = VOOART.parts, ox = (SPR.W - 205) / 2, oy = 4, ts = now - VOO.stabT, th = now - VOO.waveT, ease = (x) => x * x * (3 - 2 * x);
+  let dx = 0, dy = Math.sin(now * 2) * 2, sq = 1, jx = 0, px = Math.sin(now * 1.6 + 1) * 2, py = Math.sin(now * 2.3) * 2, pr = 0;
+  if (ts >= 0 && ts < 0.34) { // stab: a short draw back, a hard thrust into the doll's chest, a beat, then back
+    if (ts < 0.07) { const k = ease(ts / 0.07); px += 10 * k; py -= 8 * k; pr = 0.12 * k; }
+    else if (ts < 0.12) { const k = ease((ts - 0.07) / 0.05); px += 10 - 54 * k; py += -8 + 38 * k; pr = 0.12 - 0.2 * k; }
+    else if (ts < 0.2) { px -= 44; py += 30; pr = -0.08; sq = 0.93; jx = -3; if (!VOOART.hit) { VOOART.hit = true; for (let i = 0; i < 9; i++) VOOART.drops.push({ x: ox + 58, y: oy + 80, vx: -40 + Math.random() * 120, vy: -90 - Math.random() * 80, t: 0 }); } }
+    else { const k = ease((ts - 0.2) / 0.14); px += -44 * (1 - k); py += 30 * (1 - k); pr = -0.08 * (1 - k); sq = 0.93 + 0.07 * k; } }
+  else VOOART.hit = false;
+  if (th >= 0 && th < 0.75) { // hex: the pin hand lifts over the doll and passes back and forth above it, the doll shuddering
+    const up = th < 0.15 ? ease(th / 0.15) : th > 0.6 ? 1 - ease((th - 0.6) / 0.15) : 1; px += (-50 + Math.sin(th * 20) * 18) * up; py += -62 * up; pr = (-0.35 + Math.sin(th * 20) * 0.15) * up; jx = (Math.random() - 0.5) * 4 * up; }
+  const D = P.doll, Q = P.pin; g.save(); g.translate(ox + D.x + D.w / 2 + dx + jx, oy + D.y + D.h + dy); g.scale(1, sq); g.drawImage(D.im, -D.w / 2, -D.h); g.restore();
+  if (th >= 0 && th < 0.75) { g.save(); g.globalAlpha = 0.6; g.strokeStyle = '#a060ff'; g.lineWidth = 3; for (let k = 0; k < 4; k++) { const x0 = ox + 40 + k * 14 + Math.sin(now * 9 + k) * 5; g.beginPath(); g.moveTo(x0, oy + 60); g.bezierCurveTo(x0 - 10, oy + 40, x0 + 12, oy + 28, x0 + Math.sin(now * 7 + k) * 8, oy + 8); g.stroke(); } g.restore(); } // purple smoke rising off the doll
+  g.save(); g.translate(ox + Q.x + Q.w * 0.6 + px, oy + Q.y + Q.h + py); g.rotate(pr); g.drawImage(Q.im, -Q.w * 0.6, -Q.h); g.drawImage(Q.im, 0, Q.h - 2, Q.w, 2, -Q.w * 0.6, -1, Q.w, 90); g.restore(); // the pin hand turns about its wrist; its sleeve runs on off the bottom when it is raised
+  const dt = Math.min(0.05, lastDt || 0.016); g.fillStyle = '#9a0c0c'; for (let i = VOOART.drops.length - 1; i >= 0; i--) { const d = VOOART.drops[i]; d.t += dt; d.vy += 600 * dt; d.x += d.vx * dt; d.y += d.vy * dt; g.fillRect(d.x | 0, d.y | 0, 3, 3); if (d.t > 0.6) VOOART.drops.splice(i, 1); } } // blood flicks off the doll
+SPRITES.push({ idle: voodooFrame('idle'), idle2: voodooFrame('idle', 2), fire: voodooFrame('fire'), wave: voodooFrame('wave') }); // slot 11: the voodoo doll
 const AI_WEAPON_ORDER = ['saw', 'smg', 'sg', 'mol', 'nail', 'rl', 'mini', 'tesla', 'flame', 'micro', 'chick'];
 for (const [k, w] of Object.entries(window.AI_WEAPON || {})) {
   const alt = /2$/.test(k) && AI_WEAPON_ORDER.includes(k.slice(0, -1)), i = AI_WEAPON_ORDER.indexOf(alt ? k.slice(0, -1) : k), img = new Image(); // 'micro2': the second view
@@ -384,9 +417,11 @@ function drawGun() {
     const cx = CLIPS[AI_WEAPON_ORDER[player.w]] ? (SPR.W / 2 - AIW[player.w].mx) * gunK : 0; // clip weapons: barrel lined up under the crosshair
     gunc.style.transform = `translate(calc(-50% + ${((gun.position.x - 0.32) * 400 + cx).toFixed(1)}px), ${((-0.3 - gun.position.y) * 500 + drop + gunDip()).toFixed(1)}px)`; gunc.style.visibility = player.dead ? 'hidden' : 'visible'; return; }
   const w = CFG.weapons[player.w], S = SPRITES[player.w], t = performance.now(), sawing = w.melee && firing && !player.dead;
+  if (w.voodoo && VOOART.n >= 2) { gunKey = ''; gctx.clearRect(0, 0, SPR.W, SPR.H); drawVoodoo(gctx, t / 1000); gunc.style.transform = `translate(calc(-50% + ${((gun.position.x - 0.32) * 400).toFixed(1)}px), ${((gun.position.z + 0.55) * 300 + (-0.3 - gun.position.y) * 500 + gunDip()).toFixed(1)}px)`; gunc.style.visibility = player.dead ? 'hidden' : 'visible'; return; }
   let fr;
   if (w.melee) fr = sawing ? (t % 90 < 45 ? 'fire' : 'fire2') : (t % 220 < 110 ? 'idle' : 'idle2');
   else if (w.throw) fr = player.cd > 0 ? 'fire' : (t % 160 < 80 ? 'idle' : 'idle2');
+  else if (w.voodoo) fr = performance.now() / 1000 - VOO.waveT < 0.6 ? 'wave' : performance.now() / 1000 - VOO.stabT < 0.22 ? 'fire' : (t % 900 < 450 ? 'idle' : 'idle2');
   else fr = flashT > 0 ? 'fire' : S.reload && player.cd > 0.12 && player.cd < w.rate - 0.08 ? 'reload' : 'idle';
   const key = player.w + fr;
   if (key !== gunKey) { gunKey = key; gctx.clearRect(0, 0, SPR.W, SPR.H); gctx.drawImage(S[fr], 0, 0); }

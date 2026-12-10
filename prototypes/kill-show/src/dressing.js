@@ -38,6 +38,45 @@ function rowGeo(L, len, n) { // a row of n separate quads side by side, so each 
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.setIndex(I); return g;
 }
 const domeGlow = canvasTex(4, 64, (g) => { const gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(0.18, '#666'); gr.addColorStop(0.5, '#181818'); gr.addColorStop(1, '#080808'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); }); // the dome's glow: bright at the rim, dark at the crown
+// ---------- the stadium shell (CFG.arena): entrance tunnels, floor markings, an LED strip round the floor edge, a camera dolly on a wall rail ----------
+const tunMat = new T.MeshLambertMaterial({ color: 0x1a1a1e, emissive: 0x060608 }), hatchFloorMat = new T.MeshLambertMaterial({ map: (() => { const t = doorTex.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(2, 1); return t; })(), transparent: true, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2 }), RAILS = [], tunHazeTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
+// the curved stands round a rounded corner: the same three tiers, swept round a quarter circle from the end of one straight stand to the next
+function cornerStands(r) { const c = r.corner.c, W = CFG.wallH;
+  for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { const ox = r.cx + sx * (r.hx - c), oz = r.cz + sz * (r.hz - c);
+    for (let k = 0; k < 3; k++) { const [v0, v1] = ROWS[k], r0 = c + 0.5 + D.standDepth * k / 3, r1 = c + 0.5 + D.standDepth * (k + 1) / 3, y0 = W + D.standRise * k / 3, y1 = W + D.standRise * (k + 1) / 3, n = 10, arc = (r0 + r1) / 2 * Math.PI / 2;
+      const P = [], UV = [], I = []; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI / 2, cx = Math.cos(a) * sx, cz = Math.sin(a) * sz, u = i / n * arc / D.crowdTile; P.push(ox + cx * r0, y0, oz + cz * r0, ox + cx * r1, y1, oz + cz * r1); UV.push(u, v0, u, v1); if (i < n) { const b = i * 2; I.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.setIndex(I);
+      const tex = crowdTex.clone(); tex.needsUpdate = true; tex.offset.set(Math.random(), 0); const m = new T.Mesh(g, crowdMat(tex, D)); m.material.side = T.DoubleSide; scene.add(m); } } }
+function arenaDress(r, col) { const A = CFG.arena, H = CFG.wallH, c = r.corner ? r.corner.c : 0, led = new T.MeshBasicMaterial({ color: col.clone().lerp(new T.Color(0xffffff), 0.25), toneMapped: false }), hw = CFG.doorW / 2, T0 = A.tunnel;
+  for (const d of r.doors) { const cx = (d.box.x0 + d.box.x1) / 2, cz = (d.box.z0 + d.box.z1) / 2, horiz = d.box.x1 - d.box.x0 > d.box.z1 - d.box.z0, nx = horiz ? 0 : Math.sign(r.cx - cx), nz = horiz ? Math.sign(r.cz - cz) : 0; // nx, nz: into the set
+    const inX = cx + nx * (0.4 + T0 / 2), inZ = cz + nz * (0.4 + T0 / 2), ax = horiz ? 1 : 0, az = horiz ? 0 : 1; // the tunnel mouth stands out from the wall into the set
+    for (const s of [-1, 1]) { const px = inX + ax * s * (hw + 0.4), pz = inZ + az * s * (hw + 0.4); addWall(px, pz, horiz ? 0.8 : T0, horiz ? T0 : 0.8, H - 0.4); const w = wallMeshes[wallMeshes.length - 1]; w.material = tunMat;
+      const st = new T.Mesh(new T.BoxGeometry(0.08, H - 1.5, 0.08), led); st.position.set(px - ax * s * 0.42 + nx * T0 / 2, (H - 1.5) / 2, pz - az * s * 0.42 + nz * T0 / 2); scene.add(st); } // an LED edge up each side of the mouth
+    const lin = new T.Mesh(new T.BoxGeometry(horiz ? CFG.doorW + 1.6 : T0, 1.1, horiz ? T0 : CFG.doorW + 1.6), tunMat); lin.position.set(inX, H - 0.95, inZ); scene.add(lin);
+    const lb = new T.Mesh(new T.BoxGeometry(horiz ? CFG.doorW : 0.06, 0.08, horiz ? 0.06 : CFG.doorW), led); lb.position.set(inX + nx * T0 / 2, H - 1.5, inZ + nz * T0 / 2); scene.add(lb);
+    d.sign.position.set(inX + nx * (T0 / 2 + 0.03), H - 0.95, inZ + nz * (T0 / 2 + 0.03)); // the NEXT SET sign on the tunnel's face
+    for (let k = -3; k <= Math.ceil(T0); k++) for (const s of [-1, 1]) { const f = new T.Mesh(new T.BoxGeometry(0.25, 0.04, 0.25), led), along = cx + nx * (k + 0.5), alongZ = cz + nz * (k + 0.5); f.position.set(along + ax * s * (hw - 0.4), 0.03, alongZ + az * s * (hw - 0.4)); scene.add(f); } // floor lights leading out
+    const hz = new T.Sprite(new T.SpriteMaterial({ map: tunHazeTex, color: col.clone().lerp(new T.Color(0xffffff), 0.6), transparent: true, opacity: 0.35, depthWrite: false })); hz.position.set(cx + nx * T0, 0.9, cz + nz * T0); hz.scale.set(CFG.doorW * 1.3, 2, 1); scene.add(hz); } // smoke at the mouth
+  for (const h of r.hatches || []) { const ry = Math.atan2(h.nx, h.nz), g = new T.Group(); g.position.set(h.x, 0, h.z); g.rotation.y = ry; scene.add(g); const hw = HATCH.w / 2, d = A.hatchTunnel; // a little tunnel mouth round each enemy hatch
+    for (const s of [-1, 1]) { const p = new T.Mesh(new T.BoxGeometry(0.35, HATCH.h + 0.5, d), tunMat); p.position.set(s * (hw + 0.2), (HATCH.h + 0.5) / 2, d / 2); g.add(p); const e = new T.Mesh(new T.BoxGeometry(0.05, HATCH.h + 0.3, 0.05), led); e.position.set(s * (hw + 0.02), (HATCH.h + 0.3) / 2, d); g.add(e); }
+    const top = new T.Mesh(new T.BoxGeometry(HATCH.w + 1.1, 0.45, d), tunMat); top.position.set(0, HATCH.h + 0.5, d / 2); g.add(top); const tb = new T.Mesh(new T.BoxGeometry(HATCH.w + 0.4, 0.05, 0.05), led); tb.position.set(0, HATCH.h + 0.26, d); g.add(tb);
+    const st = new T.Mesh(new T.PlaneGeometry(HATCH.w, d), hatchFloorMat); st.rotation.x = -Math.PI / 2; st.position.set(0, 0.03, d / 2); g.add(st); } // hazard stripes on the floor of the mouth
+  // floor markings: the boundary line and the halfway line (the ring logo is laid separately)
+  const ins = 2.5; for (const s of [-1, 1]) { decal(r, null, 0, s * (r.hz - ins), (r.hx - Math.max(c, ins)) * 2, 0.3, 0.45, 0xffffff); decal(r, null, s * (r.hx - ins), 0, 0.3, (r.hz - Math.max(c, ins)) * 2, 0.45, 0xffffff); }
+  decal(r, null, 0, 0, 0.3, r.hz * 2 - ins * 2, 0.35, 0xffffff);
+  if (c && r.corner.style === 'round') for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { const R0 = c - ins + 0.5; if (R0 < 1) continue; const g = new T.RingGeometry(R0 - 0.15, R0 + 0.15, 24, 1, 0, Math.PI / 2), m = new T.Mesh(g, new T.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+    m.rotation.x = -Math.PI / 2; m.rotation.z = Math.atan2(sz, sx) - Math.PI / 4; m.position.set(r.cx + sx * (r.hx - c), 0.04, r.cz + sz * (r.hz - c)); m.scale.set(1, 1, 1); scene.add(m); } // the boundary line rounds the corners
+  if (A.floorLed) { const ed = (x, z, sx, sz) => { const m = new T.Mesh(new T.BoxGeometry(sx, 0.07, sz), led); m.position.set(r.cx + x, 0.04, r.cz + z); scene.add(m); };
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const half = nx ? r.hx : r.hz, len = (nx ? r.hz : r.hx) - c, door = r.doors.some((d) => Math.abs(((d.box.x0 + d.box.x1) / 2 - r.cx) * nx + ((d.box.z0 + d.box.z1) / 2 - r.cz) * nz - half - 0.5) < 1), g = door ? hw + 1.4 : 0;
+      for (const [a, b] of g ? [[-len, -g], [g, len]] : [[-len, len]]) { const m = (a + b) / 2, L = b - a; if (L > 0.2) ed(nx * (half - 0.12) + (nx ? 0 : m), nz * (half - 0.12) + (nz ? 0 : m), nx ? 0.08 : L, nx ? L : 0.08); } }
+    if (c && r.corner.style === 'round') for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { const pts = []; for (let k = 0; k <= 16; k++) { const a = k / 16 * Math.PI / 2; pts.push(new T.Vector3(r.cx + sx * (r.hx - c + Math.cos(a) * (c - 0.62)), 0.05, r.cz + sz * (r.hz - c + Math.sin(a) * (c - 0.62)))); }
+      scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, 0.045, 4), led)); } }
+  if (A.rail) { const nz = r.doors.some((d) => (d.box.z0 + d.box.z1) / 2 < r.cz - r.hz + 1) ? 1 : -1, z = r.cz + nz * (r.hz - 0.3), len = (r.hx - Math.max(c, 3)) * 2, y = 3.4; // a camera dolly running along a rail on a wall with no door
+    const rail = new T.Mesh(new T.BoxGeometry(len, 0.12, 0.12), propMats.dark); rail.position.set(r.cx, y, z); scene.add(rail);
+    const dolly = new T.Group(), body = new T.Mesh(new T.BoxGeometry(0.7, 0.5, 0.6), propMats.dark), lens = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 0.45, 10), propMats.dark), tally = new T.Mesh(new T.SphereGeometry(0.07, 8, 6), new T.MeshBasicMaterial({ color: 0xff2010 }));
+    body.position.y = -0.35; lens.rotation.x = Math.PI / 2; lens.position.set(0, -0.4, -nz * 0.45); tally.position.set(0.25, -0.05, -nz * 0.3); dolly.add(body, lens, tally); dolly.position.set(r.cx, y, z - nz * 0.15); scene.add(dolly); RAILS.push({ r, dolly, len, x: 0 }); }
+}
+function updateRails(dt) { for (const R of RAILS) { if (R.r !== active && roomAt(player.pos.x, player.pos.z) !== R.r) continue; const want = Math.max(-R.len / 2 + 0.5, Math.min(R.len / 2 - 0.5, player.pos.x - R.r.cx)); R.x += Math.max(-2.5 * dt, Math.min(2.5 * dt, want - R.x)); R.dolly.position.x = R.r.cx + R.x; R.dolly.lookAt(player.pos.x, R.dolly.position.y - 0.5, player.pos.z); R.dolly.rotation.x = 0; R.dolly.rotation.z = 0; } } // it follows the action
 // the LED ad ribbon round the top of each set's wall: sponsor names crawling past (one shared texture, drawn once, scrolled in updateDressing)
 const RIBBON = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 32; const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.RepeatWrapping; t.magFilter = T.NearestFilter; return { c, t, mat: new T.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }) }; })();
 function ribbon(r, nx, nz, half, L, ry) { const W = CFG.wallH, H = D.ribbonH, y = W - H / 2 - 0.12, gap = r.doors.some((d) => Math.abs(((d.box.x0 + d.box.x1) / 2 - r.cx) * nx + ((d.box.z0 + d.box.z1) / 2 - r.cz) * nz - half - 0.5) < 1) ? CFG.doorW / 2 + 0.7 : 0;
@@ -47,7 +86,7 @@ for (const r of rooms) {
   const col = new T.Color(r.lay.col), css = '#' + col.clone().lerp(new T.Color(0xffffff), 0.35).getHexString(), W = CFG.wallH;
   // 1. stands: three tiers of the audience rise back from the top of each wall
   if (crowdTex) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const L = (nx ? r.hz : r.hx) * 2 + 1, half = nx ? r.hx : r.hz, ry = Math.atan2(-nx, -nz); // ry turns each stand to face the set
+    const L0 = (nx ? r.hz : r.hx) * 2 + 1, half = nx ? r.hx : r.hz, ry = Math.atan2(-nx, -nz), cr = r.corner && r.corner.style === 'round' ? r.corner.c : 0, L = L0 - cr * 2; // ry turns each stand to face the set; rounded corners take their own curved stands
     for (let k = 0; k < 3; k++) {
       const [v0, v1] = ROWS[k], d0 = half + 0.5 + D.standDepth * k / 3, d1 = half + 0.5 + D.standDepth * (k + 1) / 3, y0 = W + D.standRise * k / 3, y1 = W + D.standRise * (k + 1) / 3;
       const tex = crowdTex.clone(); tex.needsUpdate = true; tex.repeat.set(L / D.crowdTile, v1 - v0); tex.offset.set(Math.random(), v0);
@@ -57,9 +96,11 @@ for (const r of rooms) {
       for (let i = 0; i < n; i++) { const xc = -L / 2 + L * (i + 0.5) / n; ang.push(Math.atan2(g.position.z - sn * xc - r.cz, g.position.x + c * xc - r.cx)); ph.push(Math.random() * 6.283); }
       stands.push({ r, m, base: m.geometry.attributes.position.array.slice(), n, ang, ph, row: k });
     }
-    const led = new T.Mesh(new T.BoxGeometry(nx ? 0.12 : L, 0.12, nx ? L : 0.12), new T.MeshBasicMaterial({ color: col })); // a light strip along the wall top
-    led.position.set(r.cx + nx * (half + 0.45), W + 0.06, r.cz + nz * (half + 0.45)); scene.add(led); ribbon(r, nx, nz, half, L, ry);
+    const led = new T.Mesh(new T.BoxGeometry(nx ? 0.12 : L0, 0.12, nx ? L0 : 0.12), new T.MeshBasicMaterial({ color: col })); // a light strip along the wall top
+    led.position.set(r.cx + nx * (half + 0.45), W + 0.06, r.cz + nz * (half + 0.45)); scene.add(led); ribbon(r, nx, nz, half, L0, ry);
   }
+  if (crowdTex && r.corner && r.corner.style === 'round') cornerStands(r);
+  arenaDress(r, col);
   // 1b. corner dressing: a pyro mortar where the pyro jets fire and a speaker stack beside it, each on a hidden box collider
   const solid = (x, z, w, h) => { addWall(x, z, w, w, h); wallMeshes[wallMeshes.length - 1].visible = false; }, OM = placed(r, 'mortar'), OS = placed(r, 'speaker'); // a set's own mortars / speakers replace the corner pairs
   for (const [x, z, ry] of OM) if (placeModel('mortar', x, 0, z, 1.5, 1.8, null, ry ?? Math.atan2(r.cx - x, r.cz - z))) solid(x, z, 1.2, 1.6);
@@ -103,7 +144,7 @@ for (const r of rooms) {
   if (GORE_T.pool.length) for (let i = 0; i < D.stains; i++) { const s = 2 + Math.random() * 3; decal(r, GORE_T.pool[i % GORE_T.pool.length], (Math.random() * 2 - 1) * r.hx * 0.85, (Math.random() * 2 - 1) * r.hz * 0.85, s, s * (0.6 + Math.random() * 0.6), 0.5, 0x6a3a30, Math.random() * 6.283); }
 }
 let waveT = -99, lastLvl = 0;
-function updateDressing() { RIBBON.t.offset.x = (performance.now() / 1000 * D.ribbonSpeed) % 1; updateBarriers(Math.min(0.05, lastDt || 0.016)); updateHaze(); updateShadows(); updateFx2(Math.min(0.05, lastDt || 0.016)); updateCrowdRows(); }
+function updateDressing() { updateRails(Math.min(0.05, lastDt || 0.016)); const nowS = performance.now() / 1000, ev = EVT.t && nowS - EVT.at < D.eventTime; RIBBON.t.offset.x = (nowS * D.ribbonSpeed * (ev ? 3 : 1)) % 1; RIBBON.mat.color.setScalar(ev && (nowS * 5 | 0) % 2 ? 0.45 : 1); updateBarriers(Math.min(0.05, lastDt || 0.016)); updateHaze(); updateShadows(); updateFx2(Math.min(0.05, lastDt || 0.016)); updateCrowdRows(); }
 function updateCrowdRows() { // knots of people bounce to their own beat, sway and jump harder as the crowd gets louder; a big cheer sends a Mexican wave round the set
   if (crowdLvl > 0.9 && lastLvl <= 0.9 && gt - waveT > D.waveGap) waveT = gt; lastLvl = crowdLvl;
   const wa = (gt - waveT) * D.waveSpeed, waving = wa < 6.6;
@@ -137,10 +178,24 @@ function updateShadows() {
 const SPON = (() => { const c = document.createElement('canvas'); c.width = D.feedW * 2; c.height = D.feedH * 2; const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return { c, g: c.getContext('2d'), t, i: 0, at: 0, drawn: -1 }; })();
 const SPONSORS = [['MEAT SWEATS CO.', 'SWEAT LIKE YOU MEAN IT', '#3a0a06', '#ff5030', '\u{1F969}'], ['GUTWALKER ENERGY', '100% TOXIC \u2022 0% REGRET', '#0c2a06', '#80ff40', '\u2623'], ['CHOP CHOP KNIVES', 'NOW 30% SHARPER', '#1a1a22', '#e0e8ff', '\u{1F52A}'],
   ["BIG CHOPPER'S CAKES", 'TO DIE FOR', '#3a0a24', '#ff80c0', '\u{1F382}'], ['BONEZ PROTEIN', 'GAINS FROM REMAINS', '#2a2008', '#ffd040', '\u{1F480}'], ['LAWYERS 4 LESS', 'DIED ON TV? CALL US!', '#081a3a', '#60c0ff', '\u2696'], ['LIVE GRENADE COLA', "IT'S A BLAST!", '#3a1206', '#ff9020', '\u{1F4A3}']];
-{ const c = RIBBON.c, g = c.getContext('2d'); g.fillStyle = '#050403'; g.fillRect(0, 0, c.width, c.height); let x = 8; g.font = 'bold 22px Impact, sans-serif'; g.textBaseline = 'middle'; // the ribbon's artwork: every sponsor in its own colour, LED dots over the top
-  for (const s of SPONSORS) { g.fillStyle = s[3]; g.fillText(s[0], x, 17); x += g.measureText(s[0]).width + 14; g.fillStyle = '#ffd040'; g.fillText('\u2605', x, 17); x += 30; if (x > c.width - 40) break; }
+function drawRibbon(ev) { const c = RIBBON.c, g = c.getContext('2d'); g.fillStyle = ev ? '#300400' : '#050403'; g.fillRect(0, 0, c.width, c.height); let x = 8; g.font = 'bold 22px Impact, sans-serif'; g.textBaseline = 'middle'; // the ribbon's artwork: every sponsor in its own colour (or the event, over and over), LED dots over the top
+  if (ev) while (x < c.width) { g.fillStyle = '#ffd040'; g.fillText(ev, x, 17); x += g.measureText(ev).width + 16; g.fillStyle = '#ff3018'; g.fillText('\u25B6', x, 17); x += 34; }
+  else for (const s of SPONSORS) { g.fillStyle = s[3]; g.fillText(s[0], x, 17); x += g.measureText(s[0]).width + 14; g.fillStyle = '#ffd040'; g.fillText('\u2605', x, 17); x += 30; if (x > c.width - 40) break; }
   g.fillStyle = 'rgba(0,0,0,0.45)'; for (let y = 0; y < c.height; y += 2) g.fillRect(0, y, c.width, 1); for (let xx = 0; xx < c.width; xx += 2) g.fillRect(xx, 0, 1, c.height); RIBBON.t.needsUpdate = true; }
+drawRibbon();
+// show events in the world, not on the screen: the jumbotron flashes the event card and the wall ribbon runs it, then both go back to the ads
+const EVT = { t: '', at: -99 };
+function showEvent(t) { EVT.t = String(t).toUpperCase(); EVT.at = performance.now() / 1000; drawRibbon(EVT.t); SPON.drawn = -1; }
+function drawEvent(g, W, H, now) { const k = now - EVT.at, on = (k * 4 | 0) % 2 === 0 || k > 1;
+  g.fillStyle = on ? '#2a0200' : '#000'; g.fillRect(0, 0, W, H); g.fillStyle = '#ff3018'; g.fillRect(0, 0, W, H * 0.12); g.fillRect(0, H * 0.88, W, H * 0.12);
+  g.fillStyle = '#000'; g.font = `bold ${Math.round(H * 0.08)}px monospace`; g.textAlign = 'center'; g.fillText('\u25CF LIVE', W / 2, H * 0.085);
+  const words = EVT.t.split(' '), lines = []; let cur = ''; g.font = `bold ${Math.round(H * 0.2)}px Impact, sans-serif`;
+  for (const w of words) { const tr = cur ? cur + ' ' + w : w; if (g.measureText(tr).width > W * 0.9 && cur) { lines.push(cur); cur = w; } else cur = tr; } lines.push(cur);
+  const fs = Math.min(H * 0.24, H * 0.62 / lines.length), sc = Math.min(1, ...lines.map((l) => W * 0.92 / Math.max(1, (g.font = `bold ${Math.round(fs)}px Impact, sans-serif`, g.measureText(l).width)))), f = Math.round(fs * sc * (k < 0.25 ? 0.7 + k * 1.2 : 1));
+  g.font = `bold ${f}px Impact, sans-serif`; g.lineWidth = 6; g.strokeStyle = '#000'; g.fillStyle = on ? '#ffd040' : '#ff6030'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => { const y = H / 2 + (i - (lines.length - 1) / 2) * f * 1.05; g.strokeText(l, W / 2, y); g.fillText(l, W / 2, y); }); g.textBaseline = 'alphabetic'; }
 function drawSponsor() { const S = SPON, g = S.g, W = S.c.width, H = S.c.height, now = performance.now() / 1000;
+  if (EVT.t) { if (now - EVT.at < D.eventTime) { drawEvent(g, W, H, now); S.t.needsUpdate = true; return; } EVT.t = ''; drawRibbon(); S.at = now; }
   if (now - S.at > D.sponsorTime) { S.at = now; S.i = (S.i + 1) % SPONSORS.length; } const [name, tag, bg, fg, icon] = SPONSORS[S.i], k = Math.min(1, (now - S.at) * 3);
   g.fillStyle = bg; g.fillRect(0, 0, W, H); g.globalAlpha = 0.15; g.fillStyle = fg; for (let x = -H; x < W; x += 28) { g.beginPath(); g.moveTo(x + (now * 40) % 28, 0); g.lineTo(x + 14 + (now * 40) % 28, 0); g.lineTo(x + 14 + H + (now * 40) % 28, H); g.lineTo(x + H + (now * 40) % 28, H); g.fill(); } g.globalAlpha = 1; // moving stripes
   g.textAlign = 'center'; g.fillStyle = fg; g.font = `${Math.round(H * 0.3)}px sans-serif`; g.fillText(icon, W / 2, H * 0.36);

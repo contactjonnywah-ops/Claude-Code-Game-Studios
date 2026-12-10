@@ -201,7 +201,7 @@ if (TEST && TEST.at) { const r = rooms[RUN[0]], [x, z] = TEST.at; player.pos.set
 function openNext(r) { // only the door to the next set on this run's path opens, with its NEXT SET sign lit
   const nxt = RUN[clearedN]; if (nxt === undefined) return; if (typeof streamNext === 'function') streamNext();
   for (const d of r.doors) if (d.to === nxt) { d.open = true; d.sign.visible = true; }
-  for (const d of rooms[nxt].doors) if (d.to === r.id) d.open = true;
+  for (const d of rooms[nxt].doors) if (d.to === r.id) { d.slow = 0; d.sign.visible = true; } // the next set's own door waits for you in the corridor, then grinds open slowly
 }
 // Every lit surface pays for every light, so only the set you are in and the nearest other set get a light (a fixed pair:
 // a constant light count also avoids shader recompiles); the rest of the level is far, fogged and walled off anyway.
@@ -251,7 +251,7 @@ function ovenBlast(r, f) { const B = CFG.decor.blast, j = () => (Math.random() -
 function updateHazards(dt) { for (const r of rooms) r.hazard.update(dt, r === active); }
 function startRoom(r) {
   active = r; r.wave = 0; r.waves = r.lay.waves || 2 + Math.floor(clearedN / 3); placePickups(r); if (TEST && TEST.wave > 1 && clearedN === 0) { r.waves = Math.max(r.waves, TEST.wave); r.wave = TEST.wave - 1; } r.waveT = 1.5; r.q = []; audienceVerdict(r); modStart(r); planTwist(r);
-  for (const rr of rooms) for (const d of rr.doors) { d.open = false; d.sign.visible = false; } sfx.door();
+  for (const rr of rooms) for (const d of rr.doors) { d.open = false; d.slow = null; d.sign.visible = false; } sfx.door();
   chopperStart(r); STATS = { room: r, kills: 0, decaps: 0, limbs: 0, shots: 0, hits: 0, best: 0, prizes: 0, t0: gt, score0: score };
   const fin = clearedN === CFG.grid * CFG.grid - 1;
   const hz = r.hzKind && HZ[r.hzKind];
@@ -320,7 +320,11 @@ function updateRooms(dt) {
   }
   for (const r of rooms) for (const t of r.traps || []) { t.openT -= dt; const k = t.openT > 0 ? 1 : 0; t.a += (k * 1.45 - t.a) * Math.min(1, dt * 7); t.l.rotation.z = t.a; t.rt.rotation.z = -t.a; }
   for (const r of rooms) for (const h of r.hatches) { h.openT -= dt; if (h.lamp.visible) h.lamp.material.color.setHex(Math.sin(gt * 12) > 0 ? 0xff2010 : 0x601008); h.panel.position.y += ((h.openT > 0 ? -1.7 : HATCH.h / 2) - h.panel.position.y) * Math.min(1, dt * 12); }
-  for (const r of rooms) for (const d of r.doors) { const ty = d.open ? -CFG.wallH : CFG.wallH / 2; d.mesh.position.y += (ty - d.mesh.position.y) * Math.min(1, dt * 6); }
+  const DC = CFG.door; for (const r of rooms) for (const d of r.doors) {
+    if (d.slow != null) { const cx = (d.box.x0 + d.box.x1) / 2, cz = (d.box.z0 + d.box.z1) / 2; if (d.slow === 0 && Math.hypot(player.pos.x - cx, player.pos.z - cz) < DC.near) { d.slow = 1e-4; sfx.door(); shake = Math.max(shake, 0.25); }
+      if (d.slow > 0) { const k0 = d.slow; d.slow = Math.min(1, d.slow + dt / DC.openT); if ((k0 * DC.clanks | 0) !== (d.slow * DC.clanks | 0)) { shake = Math.max(shake, 0.12); sfx.hitmark(); } if (d.slow >= DC.pass) d.open = true; if (d.slow >= 1) { d.slow = null; sfx.door(); } } // a clank every few steps as it lifts
+      const k = d.slow == null ? 1 : d.slow, e = k < 0.12 ? k / 0.12 * 0.04 : 0.04 + (k - 0.12) / 0.88 * 0.96; d.mesh.position.y = CFG.wallH / 2 + (-CFG.wallH - CFG.wallH / 2) * e; continue; } // a jolt, then a slow lift
+    const ty = d.open ? -CFG.wallH : CFG.wallH / 2; d.mesh.position.y += (ty - d.mesh.position.y) * Math.min(1, dt * 6); }
 }
 function colliders() { const c = walls.slice(); for (const r of rooms) for (const d of r.doors) if (!d.open) c.push(d.box); return c; }
 function collide(p, rad, list) {

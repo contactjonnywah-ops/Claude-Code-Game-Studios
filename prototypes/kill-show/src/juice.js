@@ -88,26 +88,10 @@ function audienceVerdict(r) { // at each set start the network reacts to the aud
   else if (audience > A.high) { r.hot = true; setTimeout(() => announce('RATINGS THROUGH THE ROOF! SCORE x' + A.hotMul + '!'), 1800); sfx.cheer(); }
 }
 
-// ---------- camera drone: a floating TV camera follows you; kills in its shot count double ----------
-const drone = new T.Group(); {
-  const body = new T.Mesh(new T.BoxGeometry(0.6, 0.45, 0.8), new T.MeshLambertMaterial({ color: 0x2a2d33 })); drone.add(body);
-  const lens = new T.Mesh(new T.CylinderGeometry(0.17, 0.22, 0.35, 12), new T.MeshLambertMaterial({ color: 0x111111 })); lens.rotation.x = Math.PI / 2; lens.position.z = 0.55; drone.add(lens);
-  const glass = new T.Mesh(new T.CircleGeometry(0.15, 12), new T.MeshBasicMaterial({ color: 0x3060ff })); glass.position.z = 0.73; drone.add(glass);
-  drone.tally = new T.Mesh(new T.SphereGeometry(0.07, 8, 6), new T.MeshBasicMaterial({ color: 0xff2020 })); drone.tally.position.set(0.22, 0.27, 0.3); drone.add(drone.tally);
-  for (const s of [-1, 1]) { const rotor = new T.Mesh(new T.BoxGeometry(0.9, 0.03, 0.08), new T.MeshBasicMaterial({ color: 0x888888 })); rotor.position.set(s * 0.45, 0.3, -0.1); drone.add(rotor); (drone.rotors = drone.rotors || []).push(rotor); }
-  if (modelIn('drone', drone, 1.5, 0.68, null)) { body.visible = lens.visible = glass.visible = false; for (const r of drone.rotors) r.visible = false; drone.tally.position.set(0.25, 0.3, 0.45); } // the 3D drone (faces +z like the lens); the red tally light stays
-  drone.visible = false; scene.add(drone);
-}
-const droneFwd = new T.Vector3();
-function updateDrone(dt) {
-  const on = state === 'play' && !!active; drone.visible = on; if (!on) return;
-  const a = gt * CFG.juice.droneOrbit, R = CFG.juice.droneDist, tx = player.pos.x + Math.cos(a) * R, tz = player.pos.z + Math.sin(a) * R; // circles you, keeping its distance
-  const lx = Math.max(active.cx - active.hx + 1.5, Math.min(active.cx + active.hx - 1.5, tx)), lz = Math.max(active.cz - active.hz + 1.5, Math.min(active.cz + active.hz - 1.5, tz));
-  const k = Math.min(1, dt * 2); drone.position.x += (lx - drone.position.x) * k; drone.position.z += (lz - drone.position.z) * k; drone.position.y = 3.4 + Math.sin(gt * 2) * 0.15;
-  drone.lookAt(player.pos.x, player.pos.y + 1.2, player.pos.z); droneFwd.set(0, 0, 1).applyQuaternion(drone.quaternion);
-  for (const r of drone.rotors) r.rotation.y += dt * 40; drone.tally.visible = Math.sin(gt * 8) > -0.3;
-}
-function onCamera(e) { if (!drone.visible) return false; _v.copy(e.root.position).setY(e.root.position.y + 1).sub(drone.position); const d = _v.length(); return d < CFG.juice.droneRange && _v.dot(droneFwd) / d > Math.cos(CFG.juice.droneFov); }
+// ---------- on camera: the dolly on the set's wall rail (src/dressing.js) films you; kills in its shot count double (the old flying drone is gone) ----------
+const droneFwd = new T.Vector3(), drone = { visible: false };
+function updateDrone() {}
+function onCamera(e) { const R = RAILS.find((x) => x.r === active); if (!R) return false; R.dolly.updateMatrixWorld(); droneFwd.set(0, 0, 1).transformDirection(R.dolly.matrixWorld); _v.copy(e.root.position).setY(e.root.position.y + 1).sub(R.dolly.getWorldPosition(_v2)); const d = _v.length(); return d < CFG.juice.droneRange * 1.6 && _v.dot(droneFwd) > d * Math.cos(CFG.juice.droneFov * 1.6); }
 
 // ---------- style rank: every kill is scored for how you made it ----------
 // Air, slide and dash kills, long shots, point-blank, heads, gibs, glory kills and switching guns all earn style; the same
@@ -133,7 +117,7 @@ function styleKill(how, e) {
 }
 function addStyle(g) {
   styleP = Math.max(0, styleP + g); let r = 0; CFG.style.at.forEach((v, i) => { if (styleP >= v) r = i; });
-  if (r > styleRank) { announce(RANKS[r][1] + '!'); sfx.cheer(); crowdHype(0.5); styleEl.style.transform = 'scale(1.35)'; setTimeout(() => (styleEl.style.transform = ''), 140); RUNSTAT.rank = Math.max(RUNSTAT.rank || 0, r); }
+  if (r > styleRank) { sfx.cheer(); crowdHype(0.5); styleEl.style.transform = 'scale(1.35)'; setTimeout(() => (styleEl.style.transform = ''), 140); RUNSTAT.rank = Math.max(RUNSTAT.rank || 0, r); }
   styleRank = r;
 }
 function styleHurt(d) { addStyle(-d * CFG.style.hurt); }
