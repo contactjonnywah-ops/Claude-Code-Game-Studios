@@ -120,8 +120,8 @@ function studioProps(r) {
 const platMat = new T.MeshLambertMaterial({ map: (() => { const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(1, 0.4); return t; })(), color: 0x9a8a80 });
 const stairMat = new T.MeshLambertMaterial({ color: 0x5a4a44 }), edgeMat = new T.MeshBasicMaterial({ color: 0xffb000 });
 const PROPS = []; // shootable set pieces (src/props.js)
-function plat(r, x0, x1, z0, z1, h, mat = platMat) {
-  const m = new T.Mesh(new T.BoxGeometry(x1 - x0, h, z1 - z0), mat); m.position.set(r.cx + (x0 + x1) / 2, h / 2, r.cz + (z0 + z1) / 2); scene.add(m); wallMeshes.push(m);
+function plat(r, x0, x1, z0, z1, h, mat = platMat, y0 = 0) { // y0: where its box starts (a piece standing on the stage)
+  const m = new T.Mesh(new T.BoxGeometry(x1 - x0, h - y0, z1 - z0), mat); m.position.set(r.cx + (x0 + x1) / 2, (y0 + h) / 2, r.cz + (z0 + z1) / 2); scene.add(m); wallMeshes.push(m);
   r.plats.push({ x0: r.cx + x0, x1: r.cx + x1, z0: r.cz + z0, z1: r.cz + z1, h });
   if (mat === platMat) { const e = new T.Mesh(new T.BoxGeometry(x1 - x0 + 0.04, 0.08, z1 - z0 + 0.04), edgeMat); e.position.set(m.position.x, h - 0.03, m.position.z); scene.add(e); m.userData.lip = e; } // lit lip so ledges read
 }
@@ -182,12 +182,12 @@ function spiral(r, lx, lz, r1, r2, H, a0, sweep) { // a ramp winding round a col
   walls.push({ x0: sx - r1 * 0.8, x1: sx + r1 * 0.8, z0: sz - r1 * 0.8, z1: sz + r1 * 0.8 });
 }
 function ring(r, R, y, h) { const m = new T.Mesh(new T.CylinderGeometry(R, R, h, 120, 1, true), new T.MeshLambertMaterial({ color: 0x8a7060, side: T.DoubleSide })); m.position.set(r.cx, y, r.cz); scene.add(m); } // an open band round the set centre (decor)
-const crate = (r, x, z, w = 2.6, h = 1.3) => { const M = model('crate'); plat(r, x - w / 2, x + w / 2, z - w / 2, z + w / 2, h, M ? HIDDEN : platMat); const col = wallMeshes[wallMeshes.length - 1]; if (M) modelIn('crate', col, w, h, w, (x * 7 + z) % 4 * Math.PI / 2); PROPS.push({ reg: ['crate', r, col, [], { plat: r.plats[r.plats.length - 1], w, h }] }); }; // a cover island you can also hop onto
+const crate = (r, x, z, w = 2.6, h = 1.3) => { const M = model('crate'), y0 = floorIn(r, r.cx + x, r.cz + z); plat(r, x - w / 2, x + w / 2, z - w / 2, z + w / 2, y0 + h, M ? HIDDEN : platMat, y0); const col = wallMeshes[wallMeshes.length - 1]; if (M) modelIn('crate', col, w, h, w, (x * 7 + z) % 4 * Math.PI / 2); PROPS.push({ reg: ['crate', r, col, [], { plat: r.plats[r.plats.length - 1], w, h }] }); }; // a cover island you can also hop onto
 // The sets come from data (assets/levels.js, edited by hand or in the level editor; a saved editor draft overrides a set in this browser).
 // cover props: a hazard-striped oil drum you can hop onto, a static barricade (the pop-up barrier's model) and a studio camera on its pedestal, each on a hidden collider
 const propMats = { drum: new T.MeshLambertMaterial({ color: 0xb02018, emissive: 0x200404 }), band: new T.MeshLambertMaterial({ color: 0xffc020, emissive: 0x302000 }), dark: new T.MeshLambertMaterial({ color: 0x24262c }), lens: new T.MeshBasicMaterial({ color: 0x4060a0 }), tally: new T.MeshBasicMaterial({ color: 0xff1010 }) };
-function barrel(r, x, z) { plat(r, x - 0.45, x + 0.45, z - 0.45, z + 0.45, 1.1, HIDDEN); const col = wallMeshes[wallMeshes.length - 1], pl = r.plats[r.plats.length - 1], X = r.cx + x, Z = r.cz + z, d = new T.Mesh(new T.CylinderGeometry(0.45, 0.45, 1.1, 14), propMats.drum); d.position.set(X, 0.55, Z); scene.add(d); const vis = [d];
-  for (const y of [0.3, 0.8]) { const b = new T.Mesh(new T.CylinderGeometry(0.47, 0.47, 0.12, 14), propMats.band); b.position.set(X, y, Z); scene.add(b); vis.push(b); } PROPS.push({ reg: ['barrel', r, col, vis, { plat: pl }] }); } // registered once src/props.js is up
+function barrel(r, x, z) { const y0 = floorIn(r, r.cx + x, r.cz + z); plat(r, x - 0.45, x + 0.45, z - 0.45, z + 0.45, y0 + 1.1, HIDDEN, y0); const col = wallMeshes[wallMeshes.length - 1], pl = r.plats[r.plats.length - 1], X = r.cx + x, Z = r.cz + z, d = new T.Mesh(new T.CylinderGeometry(0.45, 0.45, 1.1, 14), propMats.drum); d.position.set(X, y0 + 0.55, Z); scene.add(d); const vis = [d];
+  for (const y of [0.3, 0.8]) { const b = new T.Mesh(new T.CylinderGeometry(0.47, 0.47, 0.12, 14), propMats.band); b.position.set(X, y0 + y, Z); scene.add(b); vis.push(b); } PROPS.push({ reg: ['barrel', r, col, vis, { plat: pl }] }); } // registered once src/props.js is up
 function barricade(r, x, z, axis = 'x') { const L = CFG.dress.barL, H = CFG.dress.barH, along = axis !== 'z'; addWall(r.cx + x, r.cz + z, along ? L : 0.9, along ? 0.9 : L, H); const m = wallMeshes[wallMeshes.length - 1];
   if (model('barrier')) { m.material = HIDDEN; modelIn('barrier', m, L, H, 0.9, along ? 0 : Math.PI / 2); } }
 function studioCam(r, x, z, rot) { const X = r.cx + x, Z = r.cz + z, ry = rot ?? Math.atan2(-x, -z); addWall(X, Z, 1.1, 1.1, 2.2); wallMeshes[wallMeshes.length - 1].material = HIDDEN; // faces the centre unless turned
