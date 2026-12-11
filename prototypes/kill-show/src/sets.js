@@ -217,7 +217,7 @@ function updateMood(r) { const m = r.lay, k = 0.04; MOOD.fog.lerp(_mc.set(m.fog 
   MOOD.spot.lerp(_mc.set(m.spot ?? 0xfff0d8), k); MOOD.dark += ((m.dark ? 1 : 0) - MOOD.dark) * k; AMB.intensity = CFG.light.ambient * (1 - 0.75 * MOOD.dark); HEMI.intensity = CFG.light.hemi * (1 - 0.75 * MOOD.dark); }
 function updateRoomLights() {
   const near = rooms.slice().sort((a, b) => a.cx === b.cx && a.cz === b.cz ? 0 : Math.hypot(a.cx - player.pos.x, a.cz - player.pos.z) - Math.hypot(b.cx - player.pos.x, b.cz - player.pos.z));
-  ROOM_LIGHTS.forEach((l, i) => { const L = near[i].light; l.position.copy(L.position); l.color.copy(L.color); l.intensity = L.intensity * (near[i].lay.bright || 1); l.distance = L.distance; }); updateMood(near[0]);
+  ROOM_LIGHTS.forEach((l, i) => { const L = near[i].light; l.position.copy(L.position); l.color.copy(L.color); l.intensity = L.intensity * (near[i].lay.bright || 1) * (1 - CFG.props.wreckDim * (near[i].wreck || 0)); l.distance = L.distance; }); updateMood(near[0]);
   const cones = (near[0].cones || []).slice().sort((a, b) => a.distanceToSquared(player.pos) - b.distanceToSquared(player.pos));
   CONE_LIGHTS.forEach((l, i) => { const c = cones[i]; if (!c) { l.intensity = 0; return; } l.position.set(c.x, CFG.wallH - 0.4, c.z); l.target.position.set(c.x, 0, c.z); l.target.updateMatrixWorld(); l.intensity = CFG.light.spot * (near[0].lay.bright || 1); l.color.copy(MOOD.spot); });
   killLight.intensity = killPeak * Math.max(0, 1 - (gt - killT) / CFG.light.killT);

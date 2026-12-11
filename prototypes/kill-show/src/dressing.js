@@ -143,10 +143,15 @@ for (const r of rooms) {
     sand.rotation.x = -Math.PI / 2; sand.position.set(r.cx, 0.02, r.cz); scene.add(sand); }
   if (GORE_T.pool.length) for (let i = 0; i < D.stains; i++) { const s = 2 + Math.random() * 3; decal(r, GORE_T.pool[i % GORE_T.pool.length], (Math.random() * 2 - 1) * r.hx * 0.85, (Math.random() * 2 - 1) * r.hz * 0.85, s, s * (0.6 + Math.random() * 0.6), 0.5, 0x6a3a30, Math.random() * 6.283); }
 }
-let waveT = -99, lastLvl = 0;
+let waveT = -99, lastLvl = 0; const FLASHQ = [], FLASHES = [], _fl = new T.Vector3();
+const flashMat = new T.SpriteMaterial({ map: canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(220,235,255,0.9)'); gr.addColorStop(1, 'rgba(200,220,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }), blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false }); // a camera flash: hard white core, cold halo
+function crowdFlash(n) { for (let k = 0; k < n; k++) FLASHQ.push(gt + Math.random() * D.flashSpread); } // the audience's cameras go off (src/show.js, a gory kill)
 function updateDressing() { updateRails(Math.min(0.05, lastDt || 0.016)); const nowS = performance.now() / 1000, ev = EVT.t && nowS - EVT.at < D.eventTime; RIBBON.t.offset.x = (nowS * D.ribbonSpeed * (ev ? 3 : 1)) % 1; RIBBON.mat.color.setScalar(ev && (nowS * 5 | 0) % 2 ? 0.45 : 1); updateBarriers(Math.min(0.05, lastDt || 0.016)); updateHaze(); updateShadows(); updateFx2(Math.min(0.05, lastDt || 0.016)); updateCrowdRows(); }
 function updateCrowdRows() { // knots of people bounce to their own beat, sway and jump harder as the crowd gets louder; a big cheer sends a Mexican wave round the set
   if (crowdLvl > 0.9 && lastLvl <= 0.9 && gt - waveT > D.waveGap) waveT = gt; lastLvl = crowdLvl;
+  for (let i = FLASHQ.length - 1; i >= 0; i--) { if (FLASHQ[i] > gt) continue; FLASHQ.splice(i, 1); const R = roomAt(player.pos.x, player.pos.z), S = stands.filter((s) => s.r === R), s = S[Math.random() * S.length | 0]; if (!s) continue; // a flash at a random knot of people in this set's stands
+    const v = (Math.random() * s.n | 0) * 12, B = s.base; _fl.set((B[v] + B[v + 6]) / 2, (B[v + 1] + B[v + 7]) / 2, (B[v + 2] + B[v + 8]) / 2); s.m.localToWorld(_fl); _fl.y += 0.6; const f = new T.Sprite(flashMat.clone()); f.position.copy(_fl); f.scale.setScalar(D.flashSize); scene.add(f); FLASHES.push({ f, t0: gt }); } // lifted off the seats so the stand does not cut it
+  for (let i = FLASHES.length - 1; i >= 0; i--) { const F = FLASHES[i], k = (gt - F.t0) / D.flashLife; if (k >= 1) { scene.remove(F.f); F.f.material.dispose(); FLASHES.splice(i, 1); continue; } F.f.material.opacity = 1 - k * k; }
   const wa = (gt - waveT) * D.waveSpeed, waving = wa < 6.6;
   for (const s of stands) { if (s.r !== active && Math.hypot(s.r.cx - player.pos.x, s.r.cz - player.pos.z) > 90) continue;
     const pa = s.m.geometry.attributes.position, A = pa.array, B = s.base;
@@ -204,20 +209,21 @@ function drawSponsor() { const S = SPON, g = S.g, W = S.c.width, H = S.c.height,
   g.fillStyle = '#000'; g.fillRect(0, H * 0.84, W, H * 0.16); g.fillStyle = '#ffd040'; g.textAlign = 'left'; g.font = `bold ${Math.round(H * 0.09)}px monospace`; // the ticker
   const tick = 'KILL SHOW LIVE IS BROUGHT TO YOU BY ' + SPONSORS.map((s) => s[0]).join(' \u2022 ') + ' \u2022 '; const tw = g.measureText(tick).width, x0 = -((now * 90) % tw); g.fillText(tick, x0, H * 0.955); g.fillText(tick, x0 + tw, H * 0.955);
   S.t.needsUpdate = true; }
-const jumbo = new T.Group(); {
+const jumbo = new T.Group(); jumbo.screens = []; {
   const S = D.jumboW, H = S * D.feedH / D.feedW, scr = new T.MeshBasicMaterial({ map: SPON.t, fog: false }), frame = new T.MeshLambertMaterial({ color: 0x18161a });
   const JM = model('jumbo'), [jx, jy, jw, jh, jz] = CFG.models.jumboScreen; // the 3D jumbotron: the feed is laid on its four screens
   if (JM) { const k = S / jw, body = new T.Mesh(JM.g, JM.mat); body.scale.setScalar(k); body.position.y = -jy * k; jumbo.add(body);
-    for (let i = 0; i < 4; i++) { const f = new T.Mesh(new T.PlaneGeometry(S, jh * k), scr), a = i * Math.PI / 2; f.position.set(Math.sin(a) * (jz + 0.012) * k, 0, Math.cos(a) * (jz + 0.012) * k); f.rotation.y = a; jumbo.add(f); } }
+    for (let i = 0; i < 4; i++) { const f = new T.Mesh(new T.PlaneGeometry(S, jh * k), scr), a = i * Math.PI / 2; f.position.set(Math.sin(a) * (jz + 0.012) * k, 0, Math.cos(a) * (jz + 0.012) * k); f.rotation.y = a; jumbo.add(f); jumbo.screens.push(f); } }
   else { jumbo.add(new T.Mesh(new T.BoxGeometry(S + 0.4, H + 0.4, S + 0.4), frame));
-    for (let k = 0; k < 4; k++) { const f = new T.Mesh(new T.PlaneGeometry(S, H), scr), a = k * Math.PI / 2; f.position.set(Math.sin(a) * (S / 2 + 0.21), 0, Math.cos(a) * (S / 2 + 0.21)); f.rotation.y = a; jumbo.add(f); } }
+    for (let k = 0; k < 4; k++) { const f = new T.Mesh(new T.PlaneGeometry(S, H), scr), a = k * Math.PI / 2; f.position.set(Math.sin(a) * (S / 2 + 0.21), 0, Math.cos(a) * (S / 2 + 0.21)); f.rotation.y = a; jumbo.add(f); jumbo.screens.push(f); } }
   const live = new T.Mesh(new T.SphereGeometry(0.18, 8, 6), new T.MeshBasicMaterial({ color: 0xff2020 })); live.position.set(0, H / 2 + 0.35, 0); jumbo.add(live); jumbo.live = live;
-  const cab = new T.Mesh(new T.BoxGeometry(0.08, D.trussY - D.jumboY, 0.08), new T.MeshBasicMaterial({ color: 0x202020 })); cab.position.y = (D.trussY - D.jumboY) / 2; jumbo.add(cab);
+  const cab = new T.Mesh(new T.BoxGeometry(0.08, D.trussY - D.jumboY, 0.08), new T.MeshBasicMaterial({ color: 0x202020 })); cab.position.y = (D.trussY - D.jumboY) / 2; jumbo.add(cab); jumbo.cab = cab;
   jumbo.visible = false; scene.add(jumbo);
 }
 let feedN = 0;
 function renderFeeds() { // every other frame, re-shoot the drone's view into the jumbotron (the jumbotron itself hidden for the shot)
-  const r = active; jumbo.visible = !!r && state === 'play' && !r.lay.boss; if (!jumbo.visible) return; // a boss set's centre belongs to the boss
+  const r = active; if (r && r !== JUMBO.r && !r.lay.boss) jumboHang(r); /* a new set gets a whole jumbotron; a wreck stays where it fell (src/props.js) */ if (JUMBO.state !== 'hang') { jumbo.visible = true; return; }
+  jumbo.visible = !!r && state === 'play' && !r.lay.boss; if (!jumbo.visible) return; // a boss set's centre belongs to the boss
   jumbo.position.set(r.cx, D.jumboY, r.cz); jumbo.rotation.y += 0.004; jumbo.live.visible = Math.sin(gt * 6) > 0; // it turns slowly so every side of the set sees it
   if (++feedN % 3) return; drawSponsor(); // the ads redraw every third frame (a 2D canvas, no 3D render)
 }
