@@ -21,7 +21,7 @@ function updatePlayer(dt) {
   const airborne = player.pos.y - floorAt(player.pos.x, player.pos.z) > 0.05;
   player.vel.lerp(_v, Math.min(1, w.accel * dt / w.speed * (airborne ? w.airControl : 1))); if (dashT > 0) player.vel.copy(dashV); // less steering in the air; dash or jump-pad push overrides
   updateSlide(dt);
-  const ox = player.pos.x, oz = player.pos.z;
+  const ox = player.pos.x, oz = player.pos.z; if (ENT.on) { player.vel.set(0, 0, 0); player.vy = 0; player.pos.set(ENT.x, ENT.y, ENT.z); } else { // riding the entrance lift: held on the platform
   player.pos.addScaledVector(player.vel, dt); collide(player.pos, w.radius, colliders());
   // ledges: anything higher than a step blocks you (slide along whichever axis is free); drops are fine
   const tooHigh = (x, z) => floorAt(x, z) - player.pos.y > w.step;
@@ -32,7 +32,7 @@ function updatePlayer(dt) {
   if (jumpKey && !player.jumpHeld && !player.dead && fl >= player.pos.y - 0.05) { player.vy = CFG.player.jump; player.pos.y = fl + 0.03; sfx.step(0.6); } // jump: one per press, from the floor
   player.jumpHeld = !!jumpKey;
   if (fl >= player.pos.y - 0.02 && !(player.vy > 0)) { if (player.vy < -w.landHard || player.pound) land(player.vy); player.pos.y += (fl - player.pos.y) * Math.min(1, dt * 18); player.vy = 0; }
-  else { player.vy = (player.vy || 0) - gravity() * dt; player.pos.y = Math.max(fl, player.pos.y + player.vy * dt); }
+  else { player.vy = (player.vy || 0) - gravity() * dt; player.pos.y = Math.max(fl, player.pos.y + player.vy * dt); } }
   const spd = player.vel.length(); bob += spd * dt * 1.6;
   if (Math.floor(bob / Math.PI) !== stepN) { stepN = Math.floor(bob / Math.PI); if (spd > 2 && !player.dead) sfx.step(0.45); }
   player.cd -= dt; if (firing && player.cd <= 0 && !player.dead) fire();

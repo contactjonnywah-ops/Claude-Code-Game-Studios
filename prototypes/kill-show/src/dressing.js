@@ -4,11 +4,11 @@
 // and painted floors (the show's logo ring, lane and track lines, the Colosseum's sand, old blood stains) ----------
 const D = CFG.dress, TL0 = new T.TextureLoader(), stands = [];
 const crowdTex = window.AI_CROWD ? TL0.load(window.AI_CROWD) : null;
-if (crowdTex) { crowdTex.anisotropy = renderer.capabilities.getMaxAnisotropy(); crowdTex.colorSpace = T.SRGBColorSpace; crowdTex.wrapS = T.RepeatWrapping; crowdTex.magFilter = T.NearestFilter; }
+if (crowdTex) { crowdTex.anisotropy = renderer.capabilities.getMaxAnisotropy(); crowdTex.colorSpace = T.SRGBColorSpace; crowdTex.wrapS = T.RepeatWrapping; crowdTex.magFilter = T.LinearFilter; }
 const ROWS = [[0, 0.36], [0.36, 0.64], [0.64, 1]]; // the three seat rows in the crowd art, as v ranges (bottom row first)
 
 // canvas textures
-function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return t; }
+function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.LinearFilter; return t; }
 // the crowd: dimmed (crowdShade) and drained of colour (crowdSat) so the stands sit back and the arena floor and the enemies lead the eye
 function crowdMat(tex, D) { const m = new T.MeshBasicMaterial({ map: tex, color: new T.Color(D.crowdShade, D.crowdShade, D.crowdShade) });
   m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -23,7 +23,7 @@ const ringTex = (col) => canvasTex(256, 256, (g, w) => { // the show's logo, pai
   const txt = ' KILL SHOW LIVE ★ KILL SHOW LIVE ★'; for (let i = 0; i < txt.length; i++) { g.save(); g.rotate(i / txt.length * 6.283); g.fillText(txt[i], 0, -110); g.restore(); }
 });
 const decal = (r, map, x, z, sx, sz, opacity = 0.85, color = 0xffffff, rot = 0) => {
-  const m = new T.Mesh(new T.PlaneGeometry(sx, sz), new T.MeshLambertMaterial({ map, color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+  const m = new T.Mesh(new T.PlaneGeometry(sx, sz), new T.MeshBasicMaterial({ map, color: new T.Color(color).multiplyScalar(CFG.goreShade), transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 })); // unlit, like the gore (cheap however many overlap)
   let y = Infinity; for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) y = Math.min(y, floorIn(r, r.cx + x + u * sx / 2, r.cz + z + v * sz / 2)); // the lowest floor under it: a wide decal round a raised stage lies on the ground, not on the stage top
   m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(r.cx + x, y + 0.035, r.cz + z); scene.add(m); return m;
 };
@@ -291,5 +291,5 @@ let hazeRoom = null;
 function updateHaze() {
   const r = active; if (r !== hazeRoom) { hazeRoom = r; for (const h of hazes) { h.s.visible = !!r; if (!r) continue; h.ox = (Math.random() * 2 - 1) * r.hx * 0.85; h.oz = (Math.random() * 2 - 1) * r.hz * 0.85; h.y = 4 + Math.random() * 5; // above head height, so you never stand inside a cloud
     const sc = 9 + Math.random() * 9; h.s.scale.set(sc, sc * 0.6, 1); h.s.material.color.copy(r.light.color).lerp(_c.setRGB(1, 1, 1), 0.5); } }
-  if (!r) return; for (const h of hazes) h.s.position.set(r.cx + h.ox + Math.sin(gt * 0.05 * h.sp + h.ph) * 6, h.y + Math.sin(gt * 0.3 + h.ph) * 0.3, r.cz + h.oz + Math.cos(gt * 0.04 * h.sp + h.ph) * 6);
+  if (!r) return; for (const h of hazes) { h.s.position.set(r.cx + h.ox + Math.sin(gt * 0.05 * h.sp + h.ph) * 6, h.y + Math.sin(gt * 0.3 + h.ph) * 0.3, r.cz + h.oz + Math.cos(gt * 0.04 * h.sp + h.ph) * 6); const d = h.s.position.distanceTo(camera.position), k = Math.min(1, Math.max(0, (d - h.s.scale.x * 0.35) / (h.s.scale.x * 0.5))); h.s.material.opacity = D.hazeA * k; h.s.visible = k > 0.02; } // a cloud fades as you near it: up close it fills the screen and costs the most
 }

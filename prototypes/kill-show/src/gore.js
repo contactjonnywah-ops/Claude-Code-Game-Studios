@@ -21,11 +21,12 @@ const flameTex = (() => { const c = document.createElement('canvas'); c.width = 
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); })();
 const FLAMES = makePool(2000, new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: flameTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false }), -3); // soft round glows facing the camera, not cubes
 FLAMES.shrink = true;
-const SPLATS = makePool(1400, new T.PlaneGeometry(1, 1), new T.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, transparent: true, opacity: 0.92 }));
+const SPLATS = makePool(1400, new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: new T.Color().setScalar(CFG.goreShade), polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, transparent: true, opacity: 0.92 }));
 // AI gore (assets/gore.js): painted blood pools for floors, smears for walls, meat chunks that fly from kills
 const GORE_T = { pool: [], smear: [], gib: [] };
 { const TL = new T.TextureLoader(), A = window.AI_GORE || {}; for (const k in GORE_T) GORE_T[k] = (A[k] || []).map((u) => { const t = TL.load(u); t.colorSpace = T.SRGBColorSpace; return t; }); }
-const goreMat = (t) => new T.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, transparent: true, alphaTest: 0.05 });
+// floor gore is drawn unlit: piled-up splats overlap many times over, and a lit material paid for every light in the set on every layer (the frame drops standing in a pool of blood)
+const goreMat = (t) => new T.MeshBasicMaterial({ map: t, color: new T.Color().setScalar(CFG.goreShade), polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, transparent: true, alphaTest: 0.05 });
 const POOLS = GORE_T.pool.map((t) => makePool(300, new T.PlaneGeometry(1, 1), goreMat(t))), SMEARS = GORE_T.smear.map((t) => makePool(200, new T.PlaneGeometry(1, 1), goreMat(t)));
 const meat = [];
 function flingMeat(p, n, spd = 5) { // sprite chunks with simple physics; they come to rest and stay a while

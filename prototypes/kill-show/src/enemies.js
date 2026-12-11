@@ -33,8 +33,9 @@ function killEnemy(e, dir, force, how) {
   if (how !== 'boom' && e.zapT && gt - e.zapT < 0.35) how = 'zap'; // the tesla had it last: electrocution
   if (how !== 'boom' && e.gibT === gt) how = 'boom';
   if (how !== 'boom' && how !== 'burn' && how !== 'ash' && how !== 'zap' && !e.def.bomb) corpsePool(e.root.position.x + (dir ? dir.x : 0) * 0.5, e.root.position.z + (dir ? dir.z : 0) * 0.5); /* bleeds out where it falls */
-  if (MOD && e.type !== 'boss' && how !== 'zap' && how !== 'burn' && how !== 'ash' && (MOD === 'boom' || MOD === 'gore')) how = 'boom'; // voted bonus: every kill bursts
-  if (MOD === 'boom' && e.type !== 'boss') { const bp = e.root.position.clone().setY(1); setTimeout(() => { if (state === 'play') explode(bp, CFG.vote.popK); }, 140); } // ...and blows up, chaining into its neighbours
+  const weak = e.shotT === gt && e.shotF < CFG.force.gib; // killed by a light gun (a pistol): it never bursts, vote or not
+  if (MOD && !weak && e.type !== 'boss' && how !== 'zap' && how !== 'burn' && how !== 'ash' && (MOD === 'boom' || MOD === 'gore')) how = 'boom'; // voted bonus: every kill bursts
+  if (MOD === 'boom' && !weak && e.type !== 'boss') { const bp = e.root.position.clone().setY(1); setTimeout(() => { if (state === 'play') explode(bp, CFG.vote.popK); }, 140); } // ...and blows up, chaining into its neighbours
   if (MOD === 'gore') { blood(e.root.position.clone().setY(1.2), new T.Vector3(0, 1, 0), 80, 9); flingMeat(e.root.position.clone().setY(1.2), 10, 10); }
   const throes = (how === 'zap' || how === 'burn' || how === 'ash') && e.type !== 'boss';
   _v.copy(e.root.position); _v.y = e.root.position.y + 1.2 * e.scale; killFlash(e.root.position, how === 'boom');
@@ -152,12 +153,12 @@ function checkEnemy(e, dir, force, boom) {
 }
 // Small arms: a bullet wound on the sprite and plain hp damage. Nothing is carved or torn off, so tearing bodies apart
 // stays special (explosions, the point-blank boomstick, the ripper).
-function shotWound(part, p, dir, dmg) {
+function shotWound(part, p, dir, dmg, F = 3) {
   const e = part.body; if (e.dead) return;
   wound(part, p, 0, true); e.hitT = 0.09; e.dmg = (e.dmg || 0) + dmg * WHEEL.dmg * CFG.dmgWeight[part.name.replace(/[LR]$/, '')];
-  const hs = part.name === 'head', H = CFG.headshot; blood(p, dir, 5, 4); e.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), hs ? H.push : 0.8);
+  const hs = part.name === 'head', H = CFG.headshot; blood(p, dir, 5, 4); e.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), F * CFG.force.push * (hs ? 1.4 : 1)); // pushed back by the shot's force
   if (hs) { blood(p, _v2.set(dir.x * 0.3, 1, dir.z * 0.3).normalize(), H.spray, 6); fxSprite(p, 0.3, H.mist * e.scale, 0.35, false, 0x8a0a0a, 0.6); e.painT = gt + H.flinch; } // headshot: a red pop and a flinch
-  if (e.dmg >= e.def.hp) { e.clean = true; if (hs) { blood(p, _v2.set(0, 1, 0), H.spray * 2, 8); sfx.splat(); } killEnemy(e, dir, 3, hs ? 'head' : 'body'); } else queueMicrotask(() => tryStagger(e));
+  if (e.dmg >= e.def.hp) { e.clean = true; if (hs) { blood(p, _v2.set(0, 1, 0), H.spray * 2, 8); sfx.splat(); } killEnemy(e, dir, Math.max(1, e.shotF || F) * CFG.force.kill, hs ? 'head' : 'body'); } else queueMicrotask(() => tryStagger(e));
 }
 // Damage one body at p. Returns voxels removed.
 function damageBody(body, p, r, dir, force, boom) {

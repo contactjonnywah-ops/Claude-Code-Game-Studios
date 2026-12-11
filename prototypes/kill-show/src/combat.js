@@ -130,20 +130,23 @@ function castFirst(origin, dir, far, tg) {
   for (const h of ray.intersectObjects(tg, false)) { const part = h.object.userData.part; if (part && !part.alive[h.instanceId]) continue; return h; }
   return null;
 }
+const SHOT = { pre: false }; // this shot's force: the weapon's, falling off with range
+const shotForce = (w, d) => (w.force || 0) * (w.fall ? Math.max(CFG.force.farK, 1 - Math.max(0, d - w.fall[0]) / Math.max(0.1, w.fall[1] - w.fall[0]) * (1 - CFG.force.farK)) : 1);
 function hitscan(origin, dir, w, tg) {
   const h = castFirst(origin, dir, w.range || 90, tg);
   if (!w.melee) tracer(vmMuzzle(camera.localToWorld(_v3.set(0.08, -0.22, -0.7))), h ? h.point : _v4.copy(origin).addScaledVector(dir, w.range || 90), w.color);
   if (!h) return;
   const sh = h.object.userData.shieldOf; if (sh) { if (sh.shield) hitShield(sh, h.point); return false; }
   if (h.object.userData.chopper) { chopperHit((w.dmg || CFG.chopper.hitDmg) * ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1), h.point); return true; } // Big Chopper
-  const part = h.object.userData.part;
+  const part = h.object.userData.part, FC = CFG.force, Fw = shotForce(w, h.distance);
+  if (part) { const b = part.body; if (b.shotT !== gt) { b.shotT = gt; b.shotF = 0; } if (!SHOT.pre) b.shotF += Fw; b.hitF = b.shotF; } // pellets landing together add up
   // melee sprays back at the player instead of through the target
   if (part) { part.body.painT = gt + 0.22; if (part.body.gb) foeWound(part.body, origin, dir); }
   if (part && tick(part.body, 'pain', 0.35)) sfx.epain();
-  if (part && w.pellets > 1 && h.distance < CFG.deaths.gibRange) part.body.gibT = gt; // point-blank shotgun: this kill gibs
-  const boost = ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), small = w.dmg && !part?.body.c && !(w.pellets > 1 && h.distance < CFG.deaths.gibRange); // small arms wound; the point-blank boomstick still tears
-  if (part && small) shotWound(part, h.point, dir, w.dmg * boost);
-  else if (part) damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * boost, w.melee ? dir.clone().negate() : dir, w.force, false);
+  if (part && !w.melee && part.body.shotF >= FC.gib) part.body.gibT = gt; // enough force at once (a point-blank boomstick): this kill gibs
+  const boost = ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), small = w.dmg && !part?.body.c && part && part.body.shotF < FC.carve; // too little force to tear: a wound, never a lost limb
+  if (part && small) shotWound(part, h.point, dir, w.dmg * boost, Fw);
+  else if (part) damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * boost, w.melee ? dir.clone().negate() : dir, w.melee ? w.force : Math.max(Fw, part.body.shotF * 0.5), false);
   else { _v.copy(h.point).addScaledVector(dir, -0.05); sparks(_v, 3, 0xffcc66); if (!w.melee) bulletHole(h); }
   return !!part;
 }
@@ -161,10 +164,9 @@ function fire(wo) { // wo: an alt-fire variant of the current weapon
   if (w.nail) { for (let n = 0; n < (w.nails || 1); n++) fireNail(w); if (STATS) STATS.shots++; pitchKick += w.kick * 0.12; return; }
   if (w.rocket) { const m = rocketMesh(); m.position.copy(_s).addScaledVector(_v2, 0.6); m.position.y -= 0.15; scene.add(m); rockets.push({ m, v: _v2.clone().multiplyScalar(w.speed), life: 3, split: w.cluster ? w.alt : null }); return; }
   const tg = targets(), origin = _s.clone(), d = new T.Vector3(); let hit = false;
-  for (let k = 0; k < w.pellets; k++) {
-    d.copy(_v2); d.x += (Math.random() - .5) * 2 * w.spread; d.y += (Math.random() - .5) * 2 * w.spread; d.z += (Math.random() - .5) * 2 * w.spread; d.normalize();
-    hit = hitscan(origin, d, w, tg) || hit;
-  }
+  const dirs = []; for (let k = 0; k < w.pellets; k++) { d.copy(_v2); d.x += (Math.random() - .5) * 2 * w.spread; d.y += (Math.random() - .5) * 2 * w.spread; d.z += (Math.random() - .5) * 2 * w.spread; dirs.push(d.clone().normalize()); }
+  if (w.pellets > 1) { for (const dd of dirs) { const h = castFirst(origin, dd, w.range || 90, tg), part = h && h.object.userData.part; if (!part) continue; const b = part.body; if (b.shotT !== gt) { b.shotT = gt; b.shotF = 0; } b.shotF += shotForce(w, h.distance); } SHOT.pre = true; } // a spread: its whole force is weighed before any pellet lands
+  for (const dd of dirs) hit = hitscan(origin, dd, w, tg) || hit; SHOT.pre = false;
   if (!w.melee && STATS) { STATS.shots++; if (hit) STATS.hits++; }
   if (w.melee) { if (hit) audHit(); } else audShot(hit); // the audience watches your aim
   pitchKick += w.kick * 0.12;

@@ -15,7 +15,7 @@ function shieldSprite() {
   const d = g.getImageData(0, 0, SW, SH).data; let i0 = SW, j0 = SH, i1 = -1, j1 = -1;
   for (let q = 0; q < SW * SH; q++) if (d[q * 4 + 3]) { const i = q % SW, j = (q / SW) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
   const w = i1 - i0 + 1, h = j1 - j0 + 1, cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(c, -i0, -j0);
-  const tex = new T.CanvasTexture(cv); tex.magFilter = T.NearestFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.colorSpace = T.SRGBColorSpace; // mipmaps stop distant shimmer
+  const tex = new T.CanvasTexture(cv); tex.magFilter = T.LinearFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.colorSpace = T.SRGBColorSpace; // mipmaps stop distant shimmer
   return (SHIELD_ART.s = { tex, w: w * SRES, h: h * SRES, cx: SX0 + (i0 + w / 2) * SRES, cy: SY1 - (j0 + h / 2) * SRES });
 }
 function attachShield(e) {

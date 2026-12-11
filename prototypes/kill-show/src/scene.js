@@ -22,7 +22,7 @@ const HEMI = new T.HemisphereLight(0x9a8a80, 0x2a1210, CFG.light.hemi); scene.ad
 
 function canvasTex(w, h, draw, rx = 1, ry = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new T.CanvasTexture(c); t.magFilter = T.NearestFilter; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4;
+  const t = new T.CanvasTexture(c); t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = 4;
   t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = T.SRGBColorSpace; return t;
 }
 function grime(g, w, h, n, a) { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * a})`; g.fillRect(Math.random() * w | 0, Math.random() * h | 0, 1 + Math.random() * 3 | 0, 1 + Math.random() * 2 | 0); } }
@@ -132,7 +132,7 @@ function stairs(r, x0, x1, z0, z1, h, axis, dir) { // rises toward +axis (dir 1)
 }
 const SETTEX = {}; // AI wall art for individual sets (assets/settex.js), loaded once per key
 function setTex(k) { const uri = k && (window.AI_SETTEX || {})[k]; if (!uri) return null;
-  if (!SETTEX[k]) { const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; t.wrapS = t.wrapT = T.RepeatWrapping; SETTEX[k] = t; } return SETTEX[k]; }
+  if (!SETTEX[k]) { const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.LinearFilter; t.anisotropy = 8; t.wrapS = t.wrapT = T.RepeatWrapping; SETTEX[k] = t; } return SETTEX[k]; }
 const pillar = (r, x, z, w = 1.4, h = CFG.wallH) => { addWall(r.cx + x, r.cz + z, w, w, h); if (placeModel('pillar', r.cx + x, 0, r.cz + z, w * 1.15, h, w * 1.15, (r.cx + x + z) % 4 * Math.PI / 2)) wallMeshes[wallMeshes.length - 1].visible = false; }; // the 3D pillar; its box stays as the (hidden) collider and bullet stop
 // curved pieces: drawn as true curves; they collide as a chain of small boxes along the curve, and ramps set the floor height through r.floorFns
 // Angles are in radians in the floor plane: 0 points along +x, and they turn toward +z.
@@ -277,11 +277,25 @@ function runPath() {
 const RUN = runPath(), LAY = []; RUN.forEach((id, k) => { LAY[id] = LAYOUTS[k]; });
 function roomAt(x, z) { const gx = Math.round(x / CFG.gap), gz = Math.round(z / CFG.gap); return gx >= 0 && gz >= 0 && gx < CFG.grid && gz < CFG.grid ? rooms[gz * CFG.grid + gx] : null; }
 const HALLS = []; // the corridors between sets: [along z?, x, z, start, end, wall offset]
+const hasStage = (lay) => lay.stage !== false && (lay.stage === true || lay.stageH != null || lay === LAYOUTS[0]); // the centre stage: the first set (it is the entrance lift), or a set that asks for one
 const stageTop = (lay) => lay.stageH ?? CFG.models.stageH; // the centre stage's height: the set's own (editor), else the default
 function stageRings(top) { // the steps round a stage too high to walk up: evenly spaced, each comfortably under the step-up limit, outermost first
   const n = Math.ceil(top / (CFG.player.step * 0.85)), out = []; if (n < 2) return out;
   for (let k = 1; k < n; k++) out.push({ h: top * k / n, R: CFG.models.stageD / 2 + CFG.models.stageStep * (n - k) / (n - 1) }); return out; }
-function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (r.lay.stage !== false) { const top = stageTop(r.lay), d2 = (x - r.cx) ** 2 + (z - r.cz) ** 2; if (h < top && d2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = top; else for (const s of stageRings(top)) if (h < s.h && d2 < s.R ** 2) h = s.h; } } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
+function stageSideTex() { if (stageSideTex.t) return stageSideTex.t; const c = document.createElement('canvas'); c.width = 256; c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#5a5c64'; g.fillRect(0, 0, 256, 32); // brushed steel panels
+  for (let y = 0; y < 32; y++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.06})`; g.fillRect(0, y, 256, 1); } for (let x = 0; x < 256; x += 32) { g.fillStyle = '#2a2c32'; g.fillRect(x, 0, 2, 32); g.fillStyle = '#8a8c94'; g.fillRect(x + 2, 0, 1, 32); g.fillStyle = '#b0b2ba'; for (const y of [5, 26]) { g.fillRect(x + 7, y, 2, 2); g.fillRect(x + 23, y, 2, 2); } }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.RepeatWrapping; t.repeat.set(6, 1); return (stageSideTex.t = t); }
+function stageTopTex(col) { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), m = 256, css = '#' + col.clone().lerp(new T.Color(0xffffff), 0.2).getHexString(); // the stage floor, seen from above
+  g.fillStyle = '#34343c'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},0.05)`; g.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); } // rubber grit
+  for (let k = 0; k < 16; k++) { g.save(); g.translate(m, m); g.rotate(k * Math.PI / 8); g.fillStyle = k % 2 ? '#3c3c46' : '#30303a'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 250, 0, Math.PI / 8); g.fill(); g.restore(); } // pie segments
+  g.strokeStyle = css; g.lineWidth = 6; for (const R0 of [244, 196]) { g.beginPath(); g.arc(m, m, R0, 0, 7); g.stroke(); } g.lineWidth = 2; g.beginPath(); g.arc(m, m, 120, 0, 7); g.stroke();
+  g.save(); g.translate(m, m); g.fillStyle = css; g.font = 'bold 30px Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const txt = 'KILL SHOW LIVE \u2605 '.repeat(3); // the show's name round the ring
+  for (let i = 0; i < txt.length; i++) { const a = i / txt.length * Math.PI * 2; g.save(); g.rotate(a); g.translate(0, -220); g.fillText(txt[i], 0, 0); g.restore(); } g.restore();
+  for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; g.fillStyle = k % 2 ? '#e0b000' : '#111'; g.beginPath(); g.moveTo(m + Math.cos(a) * 60, m + Math.sin(a) * 60); g.arc(m, m, 60, a, a + Math.PI / 12); g.arc(m, m, 48, a + Math.PI / 12, a, true); g.fill(); } // the lift seam, hazard-striped
+  g.fillStyle = css; g.beginPath(); g.arc(m, m, 10, 0, 7); g.fill();
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
+const stepTopMat = new T.MeshLambertMaterial({ color: 0x4a4c54, emissive: 0x202228 });
+function floorIn(r, x, z) { let h = 0; if (r) { for (const b of r.plats) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h > h) h = b.h; for (const f of r.floorFns) h = Math.max(h, f(x, z)); if (hasStage(r.lay)) { const top = stageTop(r.lay), d2 = (x - r.cx) ** 2 + (z - r.cz) ** 2; if (h < top && d2 < (CFG.models.stageD / 2 - 0.2) ** 2) h = top; else for (const s of stageRings(top)) if (h < s.h && d2 < s.R ** 2) h = s.h; } } return h; } // stage top included so blood and gibs land on it // boxes, plus any shaped floors (ramps)
 // A spot for a prop of half-width m: the whole footprint on open floor (no wall or platform box, no raised or ramped floor anywhere under it).
 // Starting at (x, z) it steps toward the set centre until clear; null if it never is.
 function owns(r, kind) { return placed(r, kind).length > 0 || (r.lay.own || []).includes(kind); } // the set decides this kind itself (editor): its own spots, even none
@@ -298,11 +312,11 @@ const hatchHoleGeo = new T.PlaneGeometry(HATCH.w, HATCH.h), hatchHoleMat = new T
 const hatchLampGeo = new T.SphereGeometry(0.5, 12, 8);
 const hatchFrameGeo = new T.BoxGeometry(HATCH.w + 0.4, 0.24, 0.06), hatchFrameMat = new T.MeshBasicMaterial({ color: 0xff2a2a });
 const hatchPanelGeo = new T.BoxGeometry(HATCH.w, HATCH.h, 0.18);
-const hatchMat = (() => { const uri = (window.AI_TEX || {}).hatch; if (!uri) return doorMat; const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; // AI-painted monster-pen gate
+const hatchMat = (() => { const uri = (window.AI_TEX || {}).hatch; if (!uri) return doorMat; const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.LinearFilter; // AI-painted monster-pen gate
   const face = new T.MeshLambertMaterial({ map: t, emissive: 0x2e2218 }), edge = new T.MeshLambertMaterial({ color: 0x3a2a22 }); return [edge, edge, edge, edge, face, face]; })();
 const doorGeo = new T.BoxGeometry(CFG.doorW, CFG.wallH, 0.8), doorMat = new T.MeshLambertMaterial({ map: doorTex, emissive: 0x221800 }); // doorMat: the enemy hatch panels
 // set doors: an AI-painted blast door (assets/textures.js) on both faces, gunmetal edges, framed by posts with a red warning strip
-const blastMat = (() => { const uri = (window.AI_TEX || {}).door; if (!uri) return doorMat; const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter;
+const blastMat = (() => { const uri = (window.AI_TEX || {}).door; if (!uri) return doorMat; const t = new T.TextureLoader().load(uri); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.LinearFilter;
   const face = new T.MeshLambertMaterial({ map: t, emissive: 0x1a0a06 }), edge = new T.MeshLambertMaterial({ color: 0x2a2d33 }); return [edge, edge, edge, edge, face, face]; })();
 const postGeo = new T.BoxGeometry(0.55, CFG.wallH, 1.3), postMat = new T.MeshLambertMaterial({ color: 0x34373e, emissive: 0x08080a }), stripGeo = new T.BoxGeometry(0.12, CFG.wallH - 0.6, 1.34), stripMat = new T.MeshBasicMaterial({ color: 0xff2a20 });
 for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
@@ -334,12 +348,13 @@ for (let gz = 0; gz < CFG.grid; gz++) for (let gx = 0; gx < CFG.grid; gx++) {
     const s = new T.Mesh(new T.PlaneGeometry(4, 1), new T.MeshBasicMaterial({ map: signTex(txt, fg, bg), fog: false }));
     s.position.set(cx + off, 4.2, cz + side * (r.hz - 0.02)); if (side > 0) s.rotation.y = Math.PI; scene.add(s);
   }
-  const top = stageTop(lay), plinth = Math.max(0, top - CFG.models.stageH); // a set may raise its stage (lay.stageH): the stage model sits on a plinth, with a step round it when too high to walk up
-  if (lay.stage !== false && plinth > 0) { const pm = new T.MeshLambertMaterial({ color: 0x22252c }), pc = new T.Mesh(new T.CylinderGeometry(CFG.models.stageD / 2 * 0.97, CFG.models.stageD / 2 * 0.97, plinth, 32), pm); pc.position.set(cx, plinth / 2, cz); scene.add(pc);
-    for (const s of stageRings(top)) { const st = new T.Mesh(new T.CylinderGeometry(s.R, s.R, s.h, 40), pm); st.position.set(cx, s.h / 2, cz); scene.add(st); } }
-  if (lay.stage !== false && !placeModel('stage', cx, plinth, cz, CFG.models.stageD, CFG.models.stageH, null)) { // the 3D stage model; the old disc if it is missing
-    const stage = new T.Mesh(new T.CylinderGeometry(6, 6.4, CFG.models.stageH, 24), new T.MeshLambertMaterial({ color: 0x30343c, emissive: 0x08090c }));
-    stage.position.set(cx, CFG.models.stageH / 2, cz); scene.add(stage); }
+  if (hasStage(lay)) { const top = stageTop(lay), R = CFG.models.stageD / 2, col = new T.Color(lay.col || 0xff3020), g = new T.Group(); g.position.set(cx, 0, cz); scene.add(g); (r.stageParts = r.stageParts || []).push(g); // the centre stage: a drum of brushed steel, its top painted with the show's ring, an LED band round the lip
+    const side = new T.MeshLambertMaterial({ map: stageSideTex(), color: 0xb0b0b8, emissiveMap: stageSideTex(), emissive: 0x6a6a72 }), drum = new T.Mesh(new T.CylinderGeometry(R * 0.97, R * 0.99, top, 48, 1, true), side); drum.position.y = top / 2; g.add(drum);
+    const lid = new T.Mesh(new T.CircleGeometry(R * 0.97, 64), (() => { const t = stageTopTex(col); return new T.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: 0x505058 }); })()); lid.rotation.x = -Math.PI / 2; lid.position.y = top + 0.002; g.add(lid);
+    const band = new T.Mesh(new T.TorusGeometry(R * 0.975, 0.045, 6, 96), new T.MeshBasicMaterial({ color: col.clone().lerp(new T.Color(0xffffff), 0.3), toneMapped: false })); band.rotation.x = Math.PI / 2; band.position.y = top - 0.04; g.add(band);
+    const lip = new T.Mesh(new T.TorusGeometry(R * 0.97, 0.06, 6, 96), new T.MeshLambertMaterial({ color: 0xc8ccd4, emissive: 0x202024 })); lip.rotation.x = Math.PI / 2; lip.position.y = top; g.add(lip); // a chrome lip
+    for (const st of stageRings(top)) { const m = new T.Mesh(new T.CylinderGeometry(st.R, st.R, st.h, 64, 1, true), side), cap = new T.Mesh(new T.RingGeometry(st.R - CFG.models.stageStep / Math.max(1, stageRings(top).length) - 0.4, st.R, 64), stepTopMat); m.position.set(cx, st.h / 2, cz); cap.rotation.x = -Math.PI / 2; cap.position.set(cx, st.h + 0.002, cz); scene.add(m, cap);
+      const e = new T.Mesh(new T.TorusGeometry(st.R - 0.05, 0.03, 4, 96), new T.MeshBasicMaterial({ color: 0xffc020, toneMapped: false })); e.rotation.x = Math.PI / 2; e.position.set(cx, st.h + 0.01, cz); scene.add(e); } } // the steps, each lit along its edge
   for (const [lx, lz] of [-0.5, 0, 0.5].flatMap((a) => [-0.5, 0.5].map((b) => [a * r.hx, b * r.hz]))) {
     const rig = new T.Mesh(new T.BoxGeometry(2, 0.3, 0.6), new T.MeshBasicMaterial({ color: 0xfff0d0 })); rig.position.set(cx + lx, CFG.wallH - 0.3, cz + lz); scene.add(rig);
     const cone = new T.Mesh(coneGeo, coneMat(lay.col)); cone.position.set(cx + lx, (CFG.wallH - 0.45) / 2, cz + lz); scene.add(cone); (r.cones = r.cones || []).push(cone.position);

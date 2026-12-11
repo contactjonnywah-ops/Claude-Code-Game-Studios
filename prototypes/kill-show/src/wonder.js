@@ -22,7 +22,7 @@ const lockerTex = (() => { const mk = (door, seed) => { const c = document.creat
       const tags = ['#ff30a0', '#30e0ff', '#ffe030', '#60ff40', '#ff6020']; g.globalAlpha = 0.85; g.strokeStyle = tags[seed % tags.length]; g.lineWidth = 4; g.beginPath(); g.moveTo(6 + rnd() * 10, 60 + rnd() * 40);
       for (let i = 0; i < 5; i++) g.lineTo(6 + rnd() * 52, 50 + rnd() * 90); g.stroke(); g.globalAlpha = 1; // a spray-paint scrawl
       g.fillStyle = '#e8e0c8'; g.font = 'bold 16px monospace'; g.fillText(String(10 + seed), 22, 150); }
-    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return t; };
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.LinearFilter; return t; };
   return { door: Array.from({ length: 8 }, (_, i) => mk(true, i)), body: mk(false, 3) }; })();
 const wonderSignTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
   g.font = 'bold 44px Impact, sans-serif'; g.lineWidth = 8; g.strokeStyle = '#200018'; g.strokeText('WONDER WALL', 14, 48); g.fillStyle = '#ff40c0'; g.fillText('WONDER WALL', 14, 48);
@@ -42,6 +42,7 @@ function lockerDoors() { if (LDOOR.mat) return LDOOR; const MA = model('lockerA'
   LDOOR.tex = rt.texture; LDOOR.mat = new T.MeshLambertMaterial({ map: rt.texture, emissiveMap: rt.texture, emissive: CFG.models.selfLit, side: T.DoubleSide });
   for (let c = 0; c < 5; c++) for (let rw = 0; rw < 2; rw++) { const g = new T.PlaneGeometry(1, 1), uv = g.attributes.uv, i0 = 0.012; for (let i = 0; i < uv.count; i++) uv.setXY(i, (c + i0 + uv.getX(i) * (1 - 2 * i0)) / 5, (rw + i0 + uv.getY(i) * (1 - 2 * i0)) / 2); LDOOR.geo.push(g); } // crop c*2+rw
   return LDOOR; }
+const HALL_ROOF = new T.MeshLambertMaterial({ color: 0x1c1c22, emissive: 0x060608 }), HALL_LAMP = new T.MeshBasicMaterial({ color: 0xfff0d0, toneMapped: false });
 function wonderWall(horiz, cx, cz, a, b, o) { // corridor along z (horiz) at x = cx, or along x at z = cz, from a to b; its walls stand o m off the middle
   // the whole + side wall is lined with locker banks (the user's two models, five columns by two rows), stacked two high: four lockers a column. Any locker opens with a key.
   const W = CFG.wonder, BW = W.bankW, MA = model('lockerA'), MB = model('lockerB'), M0 = MA || MB, k = M0 ? BW / M0.size[0] : 1, BH = M0 ? M0.size[1] * k : 1.1, ld = M0 ? M0.size[2] * k : 0.6, lh = BH * W.tiers, side = 1, inner = o - 0.5 - ld / 2;
@@ -66,9 +67,12 @@ function wonderWall(horiz, cx, cz, a, b, o) { // corridor along z (horiz) at x =
   else { const sign = new T.Mesh(new T.PlaneGeometry(3.2, 0.8), new T.MeshBasicMaterial({ map: wonderSignTex, transparent: true, fog: false })), sp = at(mid, o - 0.52); sign.position.set(sp.x, lh + 0.75, sp.z); sign.rotation.y = face; scene.add(sign); }
   // fairy lights: a string of coloured bulbs sagging between nails along the top of the row, twinkling
   const cols = [0xff3050, 0x40ff60, 0x4080ff, 0xffd030, 0xff60ff], span = len + 0.6, nb = Math.round(span / 0.22), bulbs = [];
-  for (let k = 0; k <= nb; k++) { const f = k / nb, u = mid - span / 2 + f * span, sag = Math.sin(f * Math.PI * 3 % Math.PI) * 0.22, p = at(u, inner + ld / 2 - 0.02);
-    const s = new T.Sprite(new T.SpriteMaterial({ map: DECOR.glow || lampGlowTex(), color: cols[k % cols.length], blending: T.AdditiveBlending, transparent: true, depthWrite: false })); s.scale.setScalar(0.16); s.position.set(p.x, lh + 0.32 - sag, p.z); scene.add(s); bulbs.push(s); }
-  WONDER.halls.push({ bulbs }); // no real light: a light per corridor would slow every material's shader; the bulbs glow
+  { const rl = b - a + 2, rw = o * 2 + 1, H = CFG.wallH, roof = new T.Mesh(new T.BoxGeometry(horiz ? rw : rl, 0.4, horiz ? rl : rw), HALL_ROOF), rc = at(mid, 0); roof.position.set(rc.x, H + 0.2, rc.z); scene.add(roof); // a roof over the corridor: the next set stays out of sight
+    for (let u = a + 3; u < b - 2; u += 6) { const q = at(u, 0), lp = new T.Mesh(new T.BoxGeometry(horiz ? 1.2 : 0.5, 0.06, horiz ? 0.5 : 1.2), HALL_LAMP); lp.position.set(q.x, H - 0.03, q.z); scene.add(lp); } } // strip lamps along its underside
+  const bp = [], bc = []; for (let k = 0; k <= nb; k++) { const f = k / nb, u = mid - span / 2 + f * span, sag = Math.sin(f * Math.PI * 3 % Math.PI) * 0.22, p = at(u, inner + ld / 2 - 0.02); bp.push(p.x, lh + 0.32 - sag, p.z); const c = new T.Color(cols[k % cols.length]); bc.push(c.r, c.g, c.b); }
+  const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(bp, 3)); bg.setAttribute('color', new T.Float32BufferAttribute(bc, 3)); // the whole string is one draw
+  bg.computeBoundingSphere(); const pts = new T.Points(bg, new T.PointsMaterial({ map: DECOR.glow || lampGlowTex(), size: 0.16, vertexColors: true, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); pts.frustumCulled = true; scene.add(pts);
+  WONDER.halls.push({ pts, base: bc.slice() }); // no real light: a light per corridor would slow every material's shader; the bulbs glow
 }
 // the neon: its own texture drawn unlit and over-bright (the bloom picks it up), a halo and a wash of its colour on the lockers, and a buzz-flicker now and then
 const _wy = new T.Vector3(0, 1, 0), NEON = { mat: null, flick: 0, halo: null, spill: null };
@@ -149,7 +153,8 @@ function updateWonder(dt) { if (LDOOR.left > 0) { LDOOR.left--; LDOOR.draw(); } 
     if (Math.random() < dt * 1.2) sparks(s.position, 2, 0xfff0a0); // a glint gives it away
     if (Math.hypot(player.pos.x - s.position.x, player.pos.z - s.position.z) < 1.3 && Math.abs(player.pos.y + 0.8 - s.position.y) < 1.6) { scene.remove(s); WONDER.keys3d.splice(i, 1); WONDER.keys++; pop('KEY FOUND!', '#ffd040'); sfx.kaching(); announce('YOU FOUND A KEY!'); } }
   for (const L of WONDER.lockers) if (L.open && L.hinge && L.t < 1) { L.t = Math.min(1, L.t + dt * 2.5); L.hinge.rotation.y = -1.9 * (1 - (1 - L.t) ** 3); } // the door swings open
-  for (const h of WONDER.halls) { h.bulbs.forEach((b, i) => { b.material.opacity = 0.45 + 0.55 * (Math.sin(gt * 3 + i * 1.7) > -0.3 ? 1 : 0.2); }); }
+  if ((WONDER.tw = (WONDER.tw || 0) + dt) > 0.1) { WONDER.tw = 0; for (const h of WONDER.halls) { if (Math.hypot(player.pos.x - h.pts.geometry.boundingSphere?.center.x, player.pos.z - h.pts.geometry.boundingSphere?.center.z) > 70) continue; const a = h.pts.geometry.attributes.color; // twinkle (a few times a second, near you only)
+      for (let i = 0; i < a.count; i++) { const k = 0.45 + 0.55 * (Math.sin(gt * 3 + i * 1.7) > -0.3 ? 1 : 0.2); a.setXYZ(i, h.base[i * 3] * k, h.base[i * 3 + 1] * k, h.base[i * 3 + 2] * k); } a.needsUpdate = true; } }
   if (WONDER.gas) { const G = WONDER.gas; G.t -= dt; if (Math.random() < dt * 14) fxSprite(_v.set(G.at.x + (Math.random() - 0.5) * 2, 0.6 + Math.random(), G.at.z + (Math.random() - 0.5) * 2), 0.8, 3, 2, false, 0x60a020, 0.8);
     if (Math.hypot(player.pos.x - G.at.x, player.pos.z - G.at.z) < 3 && tick(G, 'cough', 0.5)) hurt(W.gas, G.at); if (G.t <= 0) WONDER.gas = null; }
   const L = state === 'play' && lockerNear(), D = !L && state === 'play' && doorNear(); usePrompt.hidden = !(L || D) || !!(wheel && $('wheelp') && !$('wheelp').hidden);

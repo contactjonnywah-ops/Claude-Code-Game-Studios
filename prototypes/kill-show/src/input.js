@@ -60,7 +60,7 @@ addEventListener('touchmove', (e) => {
 const tEnd = (e) => { for (const t of e.changedTouches) { if (t.identifier === tIds.move) { tIds.move = null; tch.x = tch.y = 0; $('stick').style.display = $('knob').style.display = 'none'; } if (t.identifier === tIds.look) tIds.look = null; } };
 addEventListener('touchend', tEnd); addEventListener('touchcancel', tEnd);
 // going live from the title opens the show on the sweep round set 1
-function go() { initAudio(); ov.style.display = 'none'; if (state === 'menu') { RUNSTAT.t0 = gt; applyCheats(); } state = 'play'; try { const r = cv.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (e) {} }
+function go() { initAudio(); ov.style.display = 'none'; if (state === 'menu') { RUNSTAT.t0 = gt; applyCheats(); entranceStart(); } state = 'play'; try { const r = cv.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (e) {} }
 // ---------- menus & options ----------
 const TITLE_HTML = ov.innerHTML;
 function showTitle() { ov.innerHTML = TITLE_HTML; bindMenu(); renderTitleScores(); }
