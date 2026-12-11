@@ -67,8 +67,8 @@ function blood(p, dir, n, spd = 6) {
   n = Math.round(n * Math.max(1, GORE_K[OPT.gore]));
   for (let k = 0; k < n; k++) {
     const s = spd * (0.3 + Math.random());
-    emit(DROPS, p.x, p.y, p.z, dir.x * s + (Math.random() - .5) * 5, dir.y * s + Math.random() * 4, dir.z * s + (Math.random() - .5) * 5,
-      0.03 + Math.random() * 0.06, _c.setRGB(0.5 + Math.random() * 0.4, 0, 0), 2.5);
+    emit(DROPS, p.x, p.y, p.z, dir.x * s + (Math.random() - .5) * 2, dir.y * s + Math.random() * 1.5, dir.z * s + (Math.random() - .5) * 2, // a short, tight spray along the hit
+      0.015 + Math.random() * 0.02, _c.setRGB(0.1 + Math.random() * 0.08, 0.003, 0.006), 2.5); // dark, like the stump jets and drips
   }
 }
 function sparks(p, n, col) { for (let k = 0; k < n; k++) emit(DROPS, p.x, p.y, p.z, (Math.random() - .5) * 8, Math.random() * 6, (Math.random() - .5) * 8, 0.04, _c.set(col), -0.35); } // negative life = no splat

@@ -2,6 +2,7 @@
 'use strict';
 // ---------- update ----------
 const hitDir = { t: 0, b: 0, l: 0, r: 0 };
+const _neckP = new T.Vector3(), _neckD = new T.Vector3(); // a severed head's neck end and the way it points
 function hurt(d, from) {
   const hp0 = player.hp;
   if (OPT.godMode) return; // cheat: nothing hurts you
@@ -142,7 +143,7 @@ function updateEnemies(dt) {
       } else e.cd = 0.3;
     }
     // stump bleeding
-    for (const s of e.stumps) if (s.t > 0) { s.t -= dt; _v.copy(s.p); r.localToWorld(_v); emit(DROPS, _v.x, _v.y, _v.z, (Math.random() - .5) * 2, 3 + Math.random() * 3, (Math.random() - .5) * 2, 0.05, _c.setRGB(0.6, 0, 0), 2); }
+    for (const s of e.stumps) if (s.t > 0) { s.t -= dt; _v.copy(s.p); r.localToWorld(_v); emit(DROPS, _v.x, _v.y, _v.z, (Math.random() - .5) * 2, 3 + Math.random() * 3, (Math.random() - .5) * 2, 0.025, _c.setRGB(0.12, 0.003, 0.006), 2); }
   }
 }
 function updateProjectiles(dt) {
@@ -166,14 +167,16 @@ function updateProjectiles(dt) {
     r.trail = (r.trail || 0) - dt; if (r.trail <= 0) { r.trail = 0.03; _v2.copy(r.m.position).addScaledVector(_v.copy(r.v).normalize(), -0.4); fxSprite(_v2, 0.25, 0.9, 0.7, false, 0x777066, 0.4); fxSprite(_v2, 0.22, 0.1, 0.08, true, 0xffb060); }
   }
   const K = CFG.kick, ps = Math.hypot(player.vel.x, player.vel.z);
+  const neckAt = (c) => { const pv = c.part.pivot; _neckD.set(0, -1, 0).applyQuaternion(pv.quaternion); return _neckP.copy(pv.position).addScaledVector(_neckD, c.part.headR * c.body.scale * 0.8); }; // the cut end of a severed head
+  const neckBurst = (c, n, spd) => { const q = neckAt(c), d = _neckD; for (let i = 0; i < n; i++) emit(DROPS, q.x, q.y, q.z, d.x * spd + (Math.random() - .5) * spd, d.y * spd * 0.5 + (0.5 + Math.random()) * spd, d.z * spd + (Math.random() - .5) * spd, K.drop * (0.6 + Math.random() * 0.8), _c.setRGB(0.1 + Math.random() * 0.08, 0.003, 0.006), 2); };
   for (const c of chunks) {
     if (c.head && !c.pinned && !c.pin && !player.dead && ps > K.minSpeed && gt - (c.kickT || -9) > K.cd) { // a severed head on the floor: walk into it and it gets kicked
       const q = c.part.pivot.position, dx = q.x - player.pos.x, dz = q.z - player.pos.z;
       if (q.y < 0.8 && dx * dx + dz * dz < K.r * K.r) { const s = ps * K.carry + K.add;
         c.vel.set(player.vel.x / ps * s, K.up, player.vel.z / ps * s); c.ang.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, -s * 2.5 * Math.sign(player.vel.x || 1));
-        c.rest = false; c.kickT = gt; c.trail = K.trail; c.lastSplat = q.clone(); sfx.punch(); sfx.splat(0.5); blood(q, _v.set(0, 1, 0), 8, 3); } }
+        c.rest = false; c.kickT = gt; c.trail = K.trail; c.lastSplat = q.clone(); sfx.punch(); sfx.splat(0.5); neckBurst(c, K.burst, 3); } }
     if (c.trail > 0) { c.trail -= dt; const q = c.part.pivot.position; // leaves a smear of blood where it rolls
-      if (q.y > c.part.headR * c.body.scale + floorAt(q.x, q.z) + 0.05 && Math.random() < K.stream) emit(DROPS, q.x, q.y - 0.1, q.z, -c.vel.x * 0.15 + (Math.random() - .5) * 0.8, -0.5 + Math.random(), -c.vel.z * 0.15 + (Math.random() - .5) * 0.8, 0.05, _c.setRGB(0.55, 0, 0), 2); // a trickle of blood from the neck while it flies (K.stream: chance per frame)
+      if (q.y > c.part.headR * c.body.scale + floorAt(q.x, q.z) + 0.05 && Math.random() < K.stream) { const n = neckAt(c); emit(DROPS, n.x, n.y, n.z, -c.vel.x * 0.15 + (Math.random() - .5) * 0.8, -0.5 + Math.random(), -c.vel.z * 0.15 + (Math.random() - .5) * 0.8, K.drop * 0.7, _c.setRGB(0.12, 0.003, 0.006), 2); } // a trickle of blood from the neck while it flies (K.stream: chance per frame)
       if (q.y < 0.5 && q.distanceTo(c.lastSplat) > K.trailGap) { c.lastSplat.copy(q); splat(q.x, 0, q.z, 0, 0, 0.25 + Math.random() * 0.25); } }
     if (c.bleed > 0) { c.bleed -= dt; if (Math.random() < 0.35) { const q = c.part.pivot.position; emit(DROPS, q.x + (Math.random() - .5) * 0.1, q.y, q.z + (Math.random() - .5) * 0.1, (Math.random() - .5) * 0.4, -0.2, (Math.random() - .5) * 0.4, 0.028, _c.setRGB(0.08, 0.002, 0.004), 2); } } // a severed piece drips dark blood (its stump on the body does the pumping)
     if (c.rest) continue;
@@ -188,7 +191,7 @@ function updateProjectiles(dt) {
     pv.rotation.x += c.ang.x * dt; pv.rotation.y += c.ang.y * dt; pv.rotation.z += c.ang.z * dt;
     if (c.part.sprite && !c.head) c.part.sprite.material.rotation += c.ang.z * dt; // heads stay upright
     roomClamp(pv.position, c.vel, 0.3, null);
-    if (pv.position.y < fl) { pv.position.y = fl; c.vel.y = c.head ? (Math.abs(c.vel.y) > CFG.kick.bounceMin ? -c.vel.y * CFG.kick.bounce : 0) : Math.abs(c.vel.y) > 2 ? -c.vel.y * 0.3 : 0; const fr = c.kickT ? Math.exp(-K.friction * dt) : 0.6; c.vel.x *= fr; c.vel.z *= fr; c.ang.multiplyScalar(c.kickT ? fr : 0.55); // a kicked head rolls on; anything else thuds to a stop
+    if (pv.position.y < fl) { if (c.head && -c.vel.y > K.bounceMin) neckBurst(c, K.burst * 0.6, 2); pv.position.y = fl; c.vel.y = c.head ? (Math.abs(c.vel.y) > CFG.kick.bounceMin ? -c.vel.y * CFG.kick.bounce : 0) : Math.abs(c.vel.y) > 2 ? -c.vel.y * 0.3 : 0; const fr = c.kickT ? Math.exp(-K.friction * dt) : 0.6; c.vel.x *= fr; c.vel.z *= fr; c.ang.multiplyScalar(c.kickT ? fr : 0.55); // a kicked head rolls on; anything else thuds to a stop
       if (c.vel.lengthSq() < (c.head ? 0.3 : 0.05)) { c.rest = true; if (c.part.sprite && !c.head && c.part.spr.h > c.part.spr.w) c.part.sprite.material.rotation = Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1); splat(pv.position.x, 0, pv.position.z, 0, 0, 0.6 + Math.random() * 0.6); } }
   }
 }

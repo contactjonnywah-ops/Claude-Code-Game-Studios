@@ -25,6 +25,8 @@ function entranceStart() { const E = CFG.entrance; if (!E.on || ENT.done || (typ
 function updateEntrance(dt) { if (!ENT.on) return; const E = CFG.entrance, t = (ENT.t += dt), ease = (x) => x * x * (3 - 2 * x);
   if (active) active.waveT = Math.max(active.waveT || 0, 2); // the first wave waits for the contestant
   const k = Math.min(1, Math.max(0, (t - E.wait) / E.open)); ENT.doors.forEach((d, i) => { d.position.x = ENT.x + (i ? 1 : -1) * ease(k) * (ENT.R * 2.1); d.visible = k < 1; }); // the doors slide apart
+  for (let n = Math.floor(E.mist * dt + Math.random()); n > 0; n--) fogPuff(ENT.x, ENT.y + Math.random() * 1.5, ENT.z, ENT.R * 0.7, ENT.R * 0.7, 0, 1.2, E.mistCol); // mist rising round you in the shaft
+  if (k > 0) for (let n = Math.floor(E.smoke * dt + Math.random()); n > 0; n--) fogPuff(ENT.x, ENT.top, ENT.z, ENT.R, ENT.R); // smoke rolls out of the opening and pools on the stage
   if (k > 0 && !ENT.opened) { ENT.opened = true; sfx.door(); crowdHype(0.6); sfx.cheer(); }
   const u = Math.min(1, Math.max(0, (t - E.wait - E.open * 0.6) / E.rise)), y = ENT.top - E.depth + E.depth * ease(u); ENT.y = y; ENT.plat.position.y = y; for (const P of ENT.parts) P.o.position.y = P.y - (ENT.top - y); // smooth: no shake on the ride, the floor rises with you
   if (u >= 1) { for (const d of ENT.hid || []) d.visible = true; ENT.on = false; ENT.y = ENT.top; player.pos.set(ENT.x, ENT.top, ENT.z); player.vy = 0; ENT.plat.position.y = ENT.top + 0.005; for (const P of ENT.parts) { P.o.position.y = P.y; P.o.frustumCulled = true; } sfx.cheer(); sfx.applause && sfx.applause(); crowdHype(1); shake = Math.max(shake, 0.4); shockRing(new T.Vector3(ENT.x, ENT.top + 0.1, ENT.z), 6, 0xffe080); confettiAt(new T.Vector3(ENT.x, ENT.top + 3, ENT.z), 80);

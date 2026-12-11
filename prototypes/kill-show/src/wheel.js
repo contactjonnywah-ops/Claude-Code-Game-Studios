@@ -40,12 +40,12 @@ function spawnWheel(r) {
 const smokeTex = canvasTex(64, 64, (g, w, h) => { for (let k = 0; k < 9; k++) { const x = w * (0.3 + Math.random() * 0.4), y = h * (0.3 + Math.random() * 0.4), r = w * (0.16 + Math.random() * 0.14), gr = g.createRadialGradient(x, y, 0, x, y, r);
   gr.addColorStop(0, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); } }); // soft lumpy puff, tinted grey per sprite
 const FOG = []; // stage smoke pooling out of the lift pit along the floor
-function fogPuff(w) { const F = CFG.wheel.fog, g = w.lift.geometry.parameters, a = Math.random() * 6.2832, H = w.hatch.position; if (FOG.length >= F.max) return;
-  const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, color: F.col, transparent: true, depthWrite: false, opacity: 0 })); s.material.rotation = Math.random() * 6.2832;
-  s.position.set(H.x + Math.cos(a) * g.width * 0.4, H.y, H.z + Math.sin(a) * g.depth * 0.4); scene.add(s);
-  FOG.push({ s, v: new T.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(F.speed * (0.5 + Math.random())), t: 0, life: F.life * (0.7 + Math.random() * 0.6), y: H.y + 0.1 + Math.random() * 0.25 }); }
+function fogPuff(x, y, z, rx, rz, yaw = 0, vy = 0, col) { const F = CFG.wheel.fog, a = Math.random() * 6.2832; if (FOG.length >= F.max) return; // a puff from the edge of an ellipse (turned by yaw) at x, y, z, drifting outward and up by vy
+  const s = new T.Sprite(new T.SpriteMaterial({ map: smokeTex, color: col || F.col, transparent: true, depthWrite: false, opacity: 0 })); s.material.rotation = Math.random() * 6.2832;
+  const v = new T.Vector3(Math.cos(a) * rx, 0, Math.sin(a) * rz).applyAxisAngle(_wu, yaw); s.position.set(x + v.x, y, z + v.z); scene.add(s);
+  FOG.push({ s, v: v.normalize().multiplyScalar(F.speed * (0.5 + Math.random())).setY(vy), t: 0, life: F.life * (0.7 + Math.random() * 0.6), y: y + 0.1 + Math.random() * 0.25 }); }
 function updateFog(dt) { const F = CFG.wheel.fog; for (let i = FOG.length - 1; i >= 0; i--) { const f = FOG[i], k = (f.t += dt) / f.life; if (k >= 1) { scene.remove(f.s); f.s.material.dispose(); FOG.splice(i, 1); continue; }
-  f.s.position.addScaledVector(f.v, dt); f.v.multiplyScalar(Math.exp(-F.drag * dt)); f.s.position.y = f.y + k * 0.25; const sz = F.size * (0.6 + k); f.s.scale.set(sz * 1.5, sz * 0.6, 1); // flat and spreading: it hugs the stage
+  f.s.position.addScaledVector(f.v, dt); f.y += f.v.y * dt; f.v.multiplyScalar(Math.exp(-F.drag * dt)); f.s.position.y = f.y + k * 0.25; const sz = F.size * (0.6 + k); f.s.scale.set(sz * 1.5, sz * 0.6, 1); // flat and spreading: it hugs the stage
   f.s.material.opacity = F.op * Math.min(1, k * 5) * (1 - k * k); } }
 const respinCost = () => CFG.wheel.respin[Math.min((wheel.n || 1) - 1, CFG.wheel.respin.length - 1)]; // the first spin is free; each one after costs more
 function tryWheel() {
@@ -86,7 +86,7 @@ function updateWheel(dt) {
   w.bulbs.forEach((b, i) => { const on = w.state === 'spin' ? (Math.floor(gt * 14) + i) % 3 === 0 : w.state === 'done' && gt - w.doneT < 3 ? Math.sin(gt * 20) > 0 : (Math.floor(gt * 4) + i) % 2 === 0; // chase, faster while it spins, all flashing on a win
     b.material.opacity = (on ? 1 : 0.2) * (Math.random() < 0.06 ? 0.3 : 1); b.scale.setScalar(W.bulbSize * (on ? 1 : 0.7)); });
   if (w.state === 'open' || w.state === 'rise') { w.t += dt; const k = w.state === 'rise' ? 1 : Math.min(1, w.t / W.open); w.hole.visible = true; w.leaves[0].rotation.z = -1.6 * k * k; w.leaves[1].rotation.z = 1.6 * k * k; // the doors fall open
-    for (let n = Math.floor(W.fog.rate * dt + Math.random()); n > 0; n--) fogPuff(w);
+    for (let n = Math.floor(W.fog.rate * dt + Math.random()); n > 0; n--) { const g = w.lift.geometry.parameters, H = w.hatch.position; fogPuff(H.x, H.y, H.z, g.width * 0.4, g.depth * 0.4, w.hatch.rotation.y); }
     if (w.state === 'open') { if (k >= 1) { w.state = 'rise'; w.t = 0; } return; }
     const e = Math.min(1, w.t / w.dur); m.position.y = w.y0 + (w.y - w.y0) * e * e * (3 - 2 * e); w.lift.position.y = m.position.y - w.y - 0.07; // eases up and to a stop, the lift flush with the floor
     if (e >= 1) { play('wheel_land'); shake = Math.max(shake, 0.4); shockRing(m.position.clone().setY(0.15), 4, 0xffd060); w.state = 'ready'; } return; }

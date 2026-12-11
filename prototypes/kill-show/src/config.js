@@ -76,7 +76,7 @@ const CFG = {
       { id: 'boom', name: 'BOOBY TRAP!', w: 8 }, { id: 'glove', name: 'SPRING-LOADED GLOVE!', w: 6 }, { id: 'taxman', name: 'THE TAXMAN!', w: 6 }, { id: 'gas', name: 'STINK BOMB!', w: 6 },
       { id: 'sparky', name: 'A REUNION WITH YOUR CHILDHOOD DOG, SPARKY!', w: 4 }, { id: 'balloon', name: 'A SHINY RED BALLOON!', w: 4 }, { id: 'disney', name: 'AN ALL EXPENSES PAID TRIP TO DISNEYLAND... PYONGYANG!', w: 3.5 }] }, // what a locker can hold and how likely (w, in percent); reviveHp: health the Second Chance card brings you back with, reviveR: how far its blast throws enemies off you
   arena: { corners: { style: 'round', size: 7 }, cornerShare: 0.3, tunnel: 2.2, hatchTunnel: 0.9, floorLed: true, rail: true }, // the stadium shell: rounded corners for sets without their own (size m, at most this share of the set's half-width), entrance tunnel depth m, LED strip round the floor edge, camera dolly on a wall rail
-  entrance: { on: true, depth: 6, r: 1.5, wait: 1.2, open: 0.9, rise: 4 }, // the run's opening: a lift rises from a shaft under the first set's centre (depth m, radius m), seconds idling, doors opening, rising
+  entrance: { on: true, depth: 6, r: 1.5, wait: 1.2, open: 0.9, rise: 4, mist: 5, smoke: 12, mistCol: 0xb8bcc4 }, // the run's opening: a lift rises from a shaft under the first set's centre (depth m, radius m), seconds idling, doors opening, rising
   door: { near: 5, openT: 4.5, pass: 0.62, clanks: 6 }, // the next set's door: how close (m) you must come in the corridor, seconds it takes to lift, share lifted before you can pass, clanks on the way
   rim: { on: true, width: 0.22, strength: 0.16, white: 0.2 }, // rim light round model enemies: edge width 0-1, brightness, how far the set colour is whitened
   drs: { on: true, fps: 50, min: 0.5, step: 0.1, every: 1 }, // dynamic resolution: frame rate to hold, lowest render scale, scale step, seconds between changes
@@ -111,6 +111,7 @@ const CFG = {
   // or its head or both legs come off. Weights = damage per voxel destroyed in that part.
   // dmg on a weapon: it is small arms - each hit paints a bullet wound and does dmg x dmgWeight[part] hp, with no voxels torn out
   // (the boomstick only inside deaths.gibRange; explosions and the ripper always carve)
+  hitSpray: 0.35, // share of body shots that spray blood (kills, headshots and explosions always do)
   headshot: { spray: 14, mist: 0.9, flinch: 0.35, push: 2 }, // small-arms headshots: blood spray drops, mist size, flinch s, knockback
   dmgWeight: { head: 3, torso: 1.5, arm: 0.5, leg: 0.7 }, lethal: { torso: 0.65, head: 0.4 },
   limbBreak: 0.5, spawnGap: 0.9, aliveCap: 5, burst: { n: 3, gap: 0.35, lull: 3.5, lullDrop: 0.06, lullMin: 0.5, warn: 1.1, hold: 1.0, twoSidesFrom: 3 }, meleeWindup: 0.35, lunge: { range: 2.4, boost: 1.6 }, // aliveCap: + half the set number; burst: spawns come n at a time, gap s apart, then a lull (shorter by lullDrop per set cleared, down to lullMin of it); warn: s of siren and lit hatches before a wave; hold: s a new enemy waits at its hatch; a wave comes from 1 side, 2 from set twoSidesFrom+1; windup: s before a melee hit lands
@@ -121,7 +122,7 @@ const CFG = {
   drops: { chance: 0.18, health: 25, weapon: 0.04 }, // weapon: chance a kill drops a gun you do not have yet
   rampage: { time: 10, speed: 1.35 }, // Rampage power-up: chainsaw, invulnerable, faster, double damage
   zoneGuns: [2, 4, 3, 5], // guns hidden in sets 2, 3, 4, 5 of each run (weapon indices); later sets get a random one
-  kick: { r: 0.85, minSpeed: 1.2, carry: 0.6, add: 1.5, up: 8, headScale: 1.5, bounce: 0.45, stream: 0.3, bounceMin: 1.2, friction: 7, trail: 2.2, trailGap: 0.25, cd: 0.35 }, // severed heads on the floor: kick reach (m), slowest walk that kicks, share of your speed passed on + extra (m/s), lift, rolling friction, blood-trail seconds and spacing (m), cooldown
+  kick: { drop: 0.03, burst: 10, r: 0.85, minSpeed: 1.2, carry: 0.6, add: 1.5, up: 8, headScale: 1.5, bounce: 0.45, stream: 0.3, bounceMin: 1.2, friction: 7, trail: 2.2, trailGap: 0.25, cd: 0.35 }, // severed heads on the floor: kick reach (m), slowest walk that kicks, share of your speed passed on + extra (m/s), lift, rolling friction, blood-trail seconds and spacing (m), cooldown
   fuel: { n: 7, speed: 16, lift: 3, spread: 0.05, grav: 15, drag: 1.2, life: 0.7, s0: 0.04, s1: 1.2, glow: 0.8, splash: 3 }, // flamethrower stream: blobs per shot, launch speed (m/s), upward kick, aim jitter, gravity, air drag, seconds alive, start/end size (m), brightness, floor fires per landing blob
   fire: { playerDps: 22, afterburn: 2.5, burnKill: 2.2 }, // burnKill: seconds alight before an enemy dies
 };
