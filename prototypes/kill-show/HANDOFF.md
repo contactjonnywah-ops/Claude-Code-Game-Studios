@@ -1,3 +1,4 @@
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
 # KILL SHOW LIVE — handoff for the next session
 
 Read this first. It replaces the chat history of the session that built the current state.
