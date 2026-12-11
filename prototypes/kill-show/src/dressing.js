@@ -102,12 +102,12 @@ for (const r of rooms) {
   if (crowdTex && r.corner && r.corner.style === 'round') cornerStands(r);
   arenaDress(r, col);
   // 1b. corner dressing: a pyro mortar where the pyro jets fire and a speaker stack beside it, each on a hidden box collider
-  const solid = (x, z, w, h) => { addWall(x, z, w, w, h); wallMeshes[wallMeshes.length - 1].visible = false; }, OM = placed(r, 'mortar'), OS = placed(r, 'speaker'); // a set's own mortars / speakers replace the corner pairs
+  const solid = (x, z, w, h, vis) => { addWall(x, z, w, w, h); wallMeshes[wallMeshes.length - 1].visible = false; if (vis) PROPS.push({ reg: ['speaker', r, wallMeshes[wallMeshes.length - 1], [vis]] }); }, OM = placed(r, 'mortar'), OS = placed(r, 'speaker'); // a set's own mortars / speakers replace the corner pairs
   for (const [x, z, ry] of OM) if (placeModel('mortar', x, 0, z, 1.5, 1.8, null, ry ?? Math.atan2(r.cx - x, r.cz - z))) solid(x, z, 1.2, 1.6);
-  for (const [x, z, ry] of OS) if (placeModel('speaker', x, 0, z, 1.8, 3.2, null, ry ?? Math.atan2(r.cx - x, r.cz - z))) solid(x, z, 1.5, 3.2);
+  for (const [x, z, ry] of OS) { const g = placeModel('speaker', x, 0, z, 1.8, 3.2, null, ry ?? Math.atan2(r.cx - x, r.cz - z)); if (g) solid(x, z, 1.5, 3.2, g); }
   if (!owns(r, 'mortar') && !owns(r, 'speaker')) for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const face = Math.atan2(-sx, -sz);
     const M = propSpot(r, r.cx + sx * (r.hx - 3), r.cz + sz * (r.hz - 3), 1.3); if (M && placeModel('mortar', M[0], 0, M[1], 1.5, 1.8, null, face)) solid(M[0], M[1], 1.2, 1.6);
-    const P = propSpot(r, r.cx + sx * (r.hx - 1.6), r.cz + sz * (r.hz - 7), 1.3); if (P && placeModel('speaker', P[0], 0, P[1], 1.8, 3.2, null, face)) solid(P[0], P[1], 1.5, 3.2); } // moved in off any ledge, ramp or platform
+    const P = propSpot(r, r.cx + sx * (r.hx - 1.6), r.cz + sz * (r.hz - 7), 1.3), sg = P && placeModel('speaker', P[0], 0, P[1], 1.8, 3.2, null, face); if (sg) solid(P[0], P[1], 1.5, 3.2, sg); } // moved in off any ledge, ramp or platform
   // 1c. the domed roof: a half-ellipsoid from the top of the stands, with girder ribs and rings, lamps where they cross; it stops shots (wallMeshes)
   { const DM = CFG.dome, base = W + D.standRise + DM.lift, rx = r.hx + D.standDepth + DM.over, rz = r.hz + D.standDepth + DM.over, H = DM.h;
     const t = ceilTex.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(Math.round((rx + rz) / 4), Math.round(H / 3)); t.needsUpdate = true;

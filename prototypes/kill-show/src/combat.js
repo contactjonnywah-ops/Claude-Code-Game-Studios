@@ -120,7 +120,7 @@ const ray = new T.Raycaster();
 function targets() {
   const t = []; for (const e of enemies) for (const p of e.list) t.push(p.im);
   for (const c of chunks) t.push(c.part.im);
-  for (const e of enemies) if (e.shield) t.push(e.shield.mesh);
+  for (const e of enemies) if (e.shield) t.push(e.shield.mesh); for (const m of PROP_HITS) if (m.visible) t.push(m); // lamps and rig chains
   for (const r of rooms) for (const d of r.doors) if (!d.open) t.push(d.mesh);
   chopperTargets(t); return t.concat(wallMeshes);
 }
@@ -147,6 +147,7 @@ function hitscan(origin, dir, w, tg) {
   const boost = ((PU.double > 0 || PU.rampage > 0) ? 1.5 : 1) * (frenzy() ? CFG.aggro.frenzyDmg : 1), small = w.dmg && !part?.body.c && part && part.body.shotF < FC.carve; // too little force to tear: a wound, never a lost limb
   if (part && small) shotWound(part, h.point, dir, w.dmg * boost, Fw);
   else if (part) damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * boost, w.melee ? dir.clone().negate() : dir, w.melee ? w.force : Math.max(Fw, part.body.shotF * 0.5), false);
+  else if (h.object.userData.prop) propHit(h.object.userData.prop, Math.max(1, shotForce(w, h.distance)), h.point.clone(), dir); // a set piece takes the hit
   else { _v.copy(h.point).addScaledVector(dir, -0.05); sparks(_v, 3, 0xffcc66); if (!w.melee) bulletHole(h); }
   return !!part;
 }
@@ -349,7 +350,7 @@ function updatePower(dt) {
   if (active && active.powerT && gt > active.powerT && state === 'play') { active.powerT = 0; dropPower(); }
 }
 function explode(p, k = 1) { // k scales the blast (exploding enemies use a small one)
-  const R = k * CFG.weapons.find((w) => w.rocket).radius * ((PU.double > 0 || PU.rampage > 0) ? 1.3 : 1); sfx.boom(); if (p.distanceTo(player.pos) < R * 2.5) aberrate(0.6); shake = Math.max(shake, 0.6); boomLight.position.copy(p); boomLight.intensity = 6;
+  const R = k * CFG.weapons.find((w) => w.rocket).radius * ((PU.double > 0 || PU.rampage > 0) ? 1.3 : 1); propsBlast(p, R); sfx.boom(); if (p.distanceTo(player.pos) < R * 2.5) aberrate(0.6); shake = Math.max(shake, 0.6); boomLight.position.copy(p); boomLight.intensity = 6;
   sparks(p, 40, 0xffa030); boomLight.intensity = 9;
   // fireball: a bright core, rolling fire lobes, then smoke rising out of it; flash ring on the floor, scorch, debris
   fxSprite(p, 0.6, R * 2.2, 0.35, true, 0xffffff); for (let k = 0; k < 6; k++) fxSprite(_v.set(p.x + (Math.random() - 0.5) * R, p.y + Math.random() * R * 0.5, p.z + (Math.random() - 0.5) * R), 0.5, R * 1.1, 0.4 + Math.random() * 0.25, true, 0xffc080, 1.5);

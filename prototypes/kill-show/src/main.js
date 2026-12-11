@@ -10,7 +10,7 @@ function frame() {
   const dt = Math.min(0.05, clock.getDelta()) * timeScale(); // hit-stop, glory kills and the kill-cam bend time
   if (state !== 'play') { walletEl.style.visibility = 'hidden'; usePrompt.hidden = true; } // the wallet and the locker prompt show only in play
   if (state === 'play' || state === 'over') {
-    if (state === 'play') { gt += dt; updateJuice(dt); updatePlayer(dt); updateRooms(dt); updateEnemies(dt); updatePrizes(dt); updateHazards(dt); updateDecor(dt); chopperUpdate(dt); foeUpdate(dt); updateWonder(dt); updateEntrance(dt); updateStream(); updateDRS(lastDt); }
+    if (state === 'play') { gt += dt; updateJuice(dt); updatePlayer(dt); updateRooms(dt); updateEnemies(dt); updatePrizes(dt); updateHazards(dt); updateDecor(dt); chopperUpdate(dt); foeUpdate(dt); updateWonder(dt); updateProps(dt); updateEntrance(dt); updateStream(); updateDRS(lastDt); }
     lastDt = dt;
     updateProjectiles(dt); updateNails(dt); updatePower(dt); updateDying(dt); updateBonus(dt); updateFires(dt); updatePools(dt); updateMeat(dt); updateFx(dt); updateBoss(dt); updateCombo(); updateHitDir(dt); updateHud(dt);
   }
