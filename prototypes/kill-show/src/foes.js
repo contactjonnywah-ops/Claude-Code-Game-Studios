@@ -107,7 +107,7 @@ function foeWound(e, origin, dir) {
   host.attach(m); G.wounds++; }
 function foeLimb(e, part) { // the hidden body lost a limb: the model's goes too, flying off with the hidden chunk
   const G = e.gb, k = part.name; let geo = null; G.o.updateMatrixWorld(true); if (part.sprite) part.sprite.visible = false; // the hidden body's own art for the piece stays hidden
-  if (G.B) { const root = { armL: 'upper.L', armR: 'upper.R', legL: 'thigh.L', legR: 'thigh.R', head: 'head' }[k]; if (!root || G.lost[k]) return; G.lost[k] = true; { const rb = G.B[root], pb = rb.parent, at = rb.getWorldPosition(new T.Vector3()), d = at.clone().sub(pb.getWorldPosition(new T.Vector3())).normalize(); d.y += 0.5; stumpSpurt(pb, at, d); brutalStump(pb, at, d, k, e); } /* the stump pumps, capped with meat and bone */ G.B[root].scale.setScalar(0.001); geo = G.F.M.limbs[k]; }
+  if (G.B) { const root = { armL: 'upper.L', armR: 'upper.R', legL: 'thigh.L', legR: 'thigh.R', head: 'head' }[k]; if (!root || G.lost[k]) return; G.lost[k] = true; { const rb = G.B[root], pb = rb.parent, at = rb.getWorldPosition(new T.Vector3()), d = at.clone().sub(pb.getWorldPosition(new T.Vector3())).normalize(); d.y += 0.5; stumpSpurt(pb, at, d); brutalStump(e, G, root, k); } /* the stump pumps, capped with meat and bone */ G.B[root].scale.setScalar(0.001); geo = G.F.M.limbs[k]; }
   else if (G.piv[k]) { if (!G.piv[k].visible) return; G.piv[k].visible = false; geo = G.piv[k].children[0]; }
   if (!geo) return; const m = geo.isMesh ? geo.clone() : new T.Mesh(geo, G.mat); if (geo.isMesh) { scene.add(m); geo.matrixWorld.decompose(m.position, m.quaternion, m.scale); }
   else { scene.add(m); G.o.matrixWorld.decompose(m.position, m.quaternion, m.scale); } part.pivot.attach(m);

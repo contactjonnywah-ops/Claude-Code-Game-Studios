@@ -23,7 +23,19 @@ function brutalHit(e, bone, point, nrm) { // a shot landed on this bone: tally i
   e.grabT = 0; // hurt, he lets go
   if (!e.crawl && !e.crawlRoll && (e.dmg || 0) >= e.def.hp * B.crawlAt) { e.crawlRoll = true; if (Math.random() < B.crawlChance) { e.crawl = true; e.crawlT0 = gt; e.crawlK = 0; G.dipV = (G.dipV || 0) + 2.5; e.spdK = Math.min(e.spdK || 1, B.crawlSpeed); e.clutch = rg === 'torso' || rg === 'head' ? 'chest' : rg; } } } // nearly dead: down on the floor, crawling
 const _bv = new T.Vector3(), _bv2 = new T.Vector3(), _bq = new T.Quaternion();
-function brutalStump(pb, at, dir, limb, e) { const r = (limb === 'head' ? 0.09 : /leg/.test(limb) ? 0.1 : 0.065) * e.scale, m = new T.Mesh(new T.CircleGeometry(r, 16), brutalTex('stump')); m.position.copy(at); m.lookAt(_bv.copy(at).add(dir)); scene.add(m); pb.attach(m); } // the severed end: meat round a bone
+function brutalStump(e, G, root, limb) { // the severed end: a short meat plug filling the opening, its outer face meat round a bone
+  const M = G.F.M, S = (M.stump = M.stump || {})[limb] || (M.stump[limb] = stumpFit(window.AI_MODELS[e.def.model], M, root, limb)), sk = G.body.skeleton, pb = G.B[root].parent;
+  const m = new T.Mesh(new T.CylinderGeometry(S.r, S.r, S.len, 18), [BRUTAL_TEX.meat || (BRUTAL_TEX.meat = new T.MeshLambertMaterial({ color: 0x5a0a0a, side: T.DoubleSide })), brutalTex('stump'), brutalTex('stump')]);
+  m.position.copy(S.c); m.quaternion.setFromUnitVectors(_bv.set(0, 1, 0), S.ax); m.updateMatrix(); G.o.updateMatrixWorld(true); // placed in the rest pose, then carried to where the parent bone is now
+  m.matrix.premultiply(new T.Matrix4().multiplyMatrices(pb.matrixWorld, sk.boneInverses[sk.bones.indexOf(pb)]).multiply(G.body.bindMatrix)); m.matrix.decompose(m.position, m.quaternion, m.scale); scene.add(m); pb.attach(m); }
+function stumpFit(R, M, root, limb) { // rest-pose size of the opening: the limb's own mesh, the band of it nearest the joint (once per model and limb)
+  const bi = R.bones.findIndex((b) => b[0] === root), ci = R.bones.findIndex((b) => b[1] === bi), J = new T.Vector3().fromArray(R.bones[bi][2]), ax = ci >= 0 ? new T.Vector3().fromArray(R.bones[ci][2]).sub(J).normalize() : J.clone().sub(new T.Vector3().fromArray(R.bones[R.bones[bi][1]][2])).normalize(); // down the limb (to its next bone); the head has none: away from the neck
+  const P = M.g.getAttribute('position'), I = M.limbs[limb].index.array, v = new T.Vector3(), ts = []; for (const i of I) ts.push(v.fromBufferAttribute(P, i).sub(J).dot(ax));
+  const t0 = Math.min(...ts), band = (Math.max(...ts) - t0) * 0.12, c = new T.Vector3(), rs = []; let n = 0;
+  I.forEach((i, k) => { if (ts[k] > t0 + band) return; v.fromBufferAttribute(P, i).sub(J).addScaledVector(ax, -ts[k]); c.add(v); n++; }); c.divideScalar(n || 1);
+  I.forEach((i, k) => { if (ts[k] <= t0 + band) rs.push(v.fromBufferAttribute(P, i).sub(J).addScaledVector(ax, -ts[k]).distanceTo(c)); }); rs.sort((x, y) => x - y);
+  const r = rs[Math.floor(rs.length * 0.5)] || band, len = r, tOut = t0; // the typical edge, not the widest point (a collar or cuff flares); the outer face flush with where the limb began
+  return { r, len, ax, c: J.clone().add(c).addScaledVector(ax, tOut - len / 2) }; }
 function brutalPose(e, G) { const B = G.B, P = CFG.brutal; if (!B) return; const dn = e.def.armDown ?? 1.25, arm = (n, x, y = 0) => B['upper.' + n].rotation.set(x, y, (n === 'L' ? 1 : -1) * dn); // the models rest in a T-pose: an arm is lowered first, then swung
   if (e.crawl) { const ck = e.crawlK = Math.min(1, (gt - (e.crawlT0 ?? -99)) / CFG.brutal.crawlFall), keep = ck < 1 ? Object.keys(B).map((n) => [n, B[n].quaternion.clone()]) : null; // going down: blended in from how he stood
   { // an army crawl: one arm reaches out ahead and plants, then drags the body up to it while the opposite knee pushes; the other arm does the same half a cycle later
