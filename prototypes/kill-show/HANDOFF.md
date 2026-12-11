@@ -32,6 +32,7 @@ Read this first. It replaces the chat history of the session that built the curr
 - Every commit and push also updates this note (Latest changes, Open threads) in the same push.
 
 ## Latest changes
+- Shader warm-up (`shaderWarm` in `src/main.js`): the first spawn, first severed limb and first kill compiled 6 shaders mid-fight (the gib hitch). On the title screen a tiny speck holds one of each model enemy plus the wound, stump, spurt, meat and smoke materials for a few frames; a headless check shows zero new programs through spawn, shot, wound, limb, gib, kill and explosion. `BRUTAL_TEX.meat` is now made up front. A new material added to enemies or gore must be added there too.
 - Fallen jumbotron wreck now has collision: a box collider is pushed onto `walls` when it settles (blocks player and enemies), and the wreck clone left behind in the old set puts its hidden body box in `wallMeshes` (stops shots). Tested: a player dropped in the wreck's middle is pushed out to its edge.
 - Kicked heads (`neckAt` / `neckBurst` in `src/update.js`, tuning `kick.drop`, `kick.burst`): small dark drops spray from the neck end when kicked and when the head hits the ground; the in-flight trickle also comes from the neck.
 - Blood (`blood()` in `src/gore.js`) is now dark red, smaller drops in a short tight spray along the hit. Body shots spray only `hitSpray` (0.35) of the time; kills, headshots and explosions always do. Stump drips use the same colour.
@@ -50,7 +51,7 @@ Read this first. It replaces the chat history of the session that built the curr
 - Crawl (`brutalPose` in `src/brutal.js`): an army crawl. Arms alternate reach, plant and pull; the opposite knee pushes; forward speed comes only on a pull (`e.spdK`). Going down takes `brutal.crawlFall` seconds: knees buckle, the body tips forward (root pitch in `src/update.js`), and the pose blends from the clip by slerp. The clip keeps playing until the blend is done (`crawling` in `foePose`).
 
 ## Open threads
-- User reports lag in the browser, worst on gibs: headless profiling shows the first gib compiles 1-2 new shaders and each gib adds ~8 meshes per enemy; not fixed. Ask whether it's the first gib or builds up; a shader warm-up at load is the likely fix for the first.
+- Gib lag: the first-gib shader hitch is fixed (warm-up). Not yet addressed if the lag builds up over a fight: each gib leaves ~8 extra meshes per enemy. Ask the user how it feels now.
 - User reports no weapon sounds in the artifact: in the viewer AudioContext runs, all 55 SFX decode and play('pistol') works; cause unknown. Ask whether music/announcer play and which browser.
 - The user's Suno song for the Wheel of Fate rise (https://suno.com/s/eEnwZ6gi907yN2x9, first 7-10 s only) is not in yet: suno.com is blocked by the session network. Once the MP3 is on the branch, trim it and add it as `AI_SFX.wheel_rise` (assets/wheelaudio.js). `play()` varies pitch ±6%, so the rise may end up to ~0.5 s off the clip's end.
 - The Wheel of Fate has no collision. Dropped lighting rigs don't count toward the wreck level. The fallen wreck was not seen on screen (the test camera pointed up); the hatch intro was checked only on STUDIO A's raised stage.

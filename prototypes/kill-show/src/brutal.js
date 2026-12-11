@@ -6,7 +6,7 @@
 // dead, he may drop and crawl at you, clutching the wound. Severed limbs get a capped stump. Some kills play a short death stagger from
 // the model's own clip before the ragdoll takes over. In a fight they sidestep your aim, shoulder-charge from range and grab you close in.
 const region = (b) => (/thigh|shin|foot/.test(b) ? 'leg' + b.slice(-1) : /upper|fore|hand/.test(b) ? 'arm' + b.slice(-1) : b === 'head' || b === 'neck' ? 'head' : 'torso');
-const BRUTAL_TEX = {};
+const BRUTAL_TEX = { meat: new T.MeshLambertMaterial({ color: 0x5a0a0a, side: T.DoubleSide }) };
 function brutalTex(kind) { if (BRUTAL_TEX[kind]) return BRUTAL_TEX[kind]; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
   const blob = (x, y, rx, ry, col) => { g.fillStyle = col; g.beginPath(); for (let k = 0; k <= 24; k++) { const a = k / 24 * 6.283, j = 0.75 + Math.random() * 0.4; g.lineTo(x + Math.cos(a) * rx * j, y + Math.sin(a) * ry * j); } g.fill(); };
   if (kind === 'gash') { blob(64, 64, 52, 40, '#4a0404'); blob(64, 64, 40, 28, '#7a1010'); g.save(); g.beginPath(); g.ellipse(64, 64, 30, 20, 0, 0, 7); g.clip(); g.strokeStyle = '#a89878'; g.lineWidth = 3; for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(36, 60 + k * 11); g.quadraticCurveTo(64, 54 + k * 11, 92, 60 + k * 11); g.stroke(); } g.restore(); blob(64, 64, 16, 10, '#2a0000'); } // torn flesh, ribs showing inside it (clipped: they used to run past the wound as white bars)
@@ -25,7 +25,7 @@ function brutalHit(e, bone, point, nrm) { // a shot landed on this bone: tally i
 const _bv = new T.Vector3(), _bv2 = new T.Vector3(), _bq = new T.Quaternion();
 function brutalStump(e, G, root, limb) { // the severed end: a short meat plug filling the opening, its outer face meat round a bone
   const M = G.F.M, S = (M.stump = M.stump || {})[limb] || (M.stump[limb] = stumpFit(window.AI_MODELS[e.def.model], M, root, limb)), sk = G.body.skeleton, pb = G.B[root].parent;
-  const m = new T.Mesh(new T.CylinderGeometry(S.r, S.r, S.len, 18), [BRUTAL_TEX.meat || (BRUTAL_TEX.meat = new T.MeshLambertMaterial({ color: 0x5a0a0a, side: T.DoubleSide })), brutalTex('stump'), brutalTex('stump')]);
+  const m = new T.Mesh(new T.CylinderGeometry(S.r, S.r, S.len, 18), [BRUTAL_TEX.meat, brutalTex('stump'), brutalTex('stump')]);
   m.position.copy(S.c); m.quaternion.setFromUnitVectors(_bv.set(0, 1, 0), S.ax); m.updateMatrix(); G.o.updateMatrixWorld(true); // placed in the rest pose, then carried to where the parent bone is now
   m.matrix.premultiply(new T.Matrix4().multiplyMatrices(pb.matrixWorld, sk.boneInverses[sk.bones.indexOf(pb)]).multiply(G.body.bindMatrix)); m.matrix.decompose(m.position, m.quaternion, m.scale); scene.add(m); pb.attach(m); }
 function stumpFit(R, M, root, limb) { // rest-pose size of the opening: the limb's own mesh, the band of it nearest the joint (once per model and limb)

@@ -20,6 +20,15 @@ function frame() {
 }
 camera.position.set(0, 1.6, 4);
 frame();
+// The first spawn, first severed limb and first kill each compiled new shaders mid-fight (a hitch, worst on the first gib). Draw one tiny copy
+// of each of those materials for a few frames on the title screen, so they are compiled before play.
+function shaderWarm() { const g = new T.Group(), q = new T.PlaneGeometry(1, 1), add = (o) => { o.frustumCulled = false; g.add(o); return o; };
+  for (const type in CFG.enemy) { if (!CFG.enemy[type].model) continue; const e = spawnEnemy(type, 0, 0); enemies.splice(enemies.indexOf(e), 1); g.add(e.root); e.root.traverse((o) => { o.frustumCulled = false; }); if (e.gb) add(new T.Mesh(q, e.gb.mat)); } // skinned body, and a severed limb (same material, not skinned)
+  for (const m of [brutalTex('gash'), brutalTex('jaw'), brutalTex('stump'), BRUTAL_TEX.meat, spurtMat, woundTex('blood'), woundTex('bite')]) add(new T.Mesh(q, m)); // wounds, stump plugs, arterial jets
+  add(new T.Sprite(new T.SpriteMaterial({ map: GORE_T.gib[0] || null, alphaTest: 0.3 }))); add(new T.Sprite(new T.SpriteMaterial({ map: PROPT.prj.fireball || null, transparent: true }))); // flying meat, smoke and fire puffs
+  g.scale.setScalar(0.001); camera.updateMatrixWorld(); g.position.copy(camera.position).add(camera.getWorldDirection(new T.Vector3())); scene.add(g); // a speck in front of the title camera
+  let n = 0; const done = () => { if (++n < 4) return requestAnimationFrame(done); scene.remove(g); }; requestAnimationFrame(done); }
+shaderWarm();
 
 // ---------- self-test (run with ?selftest; asserts core voxel damage rules) ----------
 function selfTest() {
