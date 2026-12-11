@@ -213,8 +213,8 @@ function clipPose(e, G, run) { const C = G.clips, K = CFG.clips, now = gt, dt = 
   hip.x = G.bh0.x; hip.z = G.bh0.z; } // in place: the game moves him
 function foePose(e, G, run, s, dt) { // the skinned body, bone by bone: walk, knife, flinch
   const B = G.B, kn = e.def.knife, h = G.hurt, c = Math.cos(G.ph);
-  for (const n in B) B[n].rotation.set(0, 0, 0);
-  if (G.clips && !e.crawl) clipPose(e, G, run); else if (!e.crawl) {
+  for (const n in B) B[n].rotation.set(0, 0, 0); G.dtp = dt;
+  const crawling = e.crawl && (e.crawlK ?? 1) >= 1; if (G.clips && !crawling) clipPose(e, G, run); else if (!crawling) {
   // The walk, built on the classic cycle: contact (legs apart, body lowest), passing (one leg swinging through, body highest).
   // Legs: the thigh swings; the knee folds while its leg swings forward and stays a little bent on contact; the foot lifts its toe on
   // the way in and pushes off behind. Pelvis: turns toward the leading leg and drops over the swinging one. The spine and chest turn
@@ -247,7 +247,7 @@ function foePose(e, G, run, s, dt) { // the skinned body, bone by bone: walk, kn
   if (e.def.frantic) { const f = e.fuseT ? 1.6 : 1, q = gt * 1.7 + e.t; B.spine.rotation.z += Math.sin(q * 7.6) * 0.09 * f; B.chest.rotation.y += Math.sin(q * 5.3) * 0.12 * f; B.head.rotation.x += Math.sin(q * 9.1) * 0.18 * f; B.head.rotation.z += Math.sin(q * 6.7) * 0.25 * f; // a maniac's lurch and twitch, wilder once the fuse is lit
     B['thigh.L'].rotation.x *= 1.25; B['thigh.R'].rotation.x *= 1.25; B['shin.L'].rotation.x *= 1.3; B['shin.R'].rotation.x *= 1.3; } /* high knees */
   }
-  if (G.gun && !e.crawl) gunPose(e, G); const A = G.thr; if (A) throwPose(e, G, A); brutalPose(e, G); // the throw, blended over the walk; wounds, limps, crawls
+  if (G.gun && !crawling) gunPose(e, G); const A = G.thr; if (A) throwPose(e, G, A); brutalPose(e, G); // the throw, blended over the walk; wounds, limps, crawls
   if (G.sp) for (const n in G.sp) { const b = B[n], q = G.sp[n]; if (!b) continue; b.rotation.x += q[0]; b.rotation.y += q[1]; b.rotation.z += n.endsWith('.L') ? -Math.abs(q[2]) - Math.abs(q[0]) * 0.6 : n.endsWith('.R') ? Math.abs(q[2]) + Math.abs(q[0]) * 0.6 : q[2]; } /* hit reaction springs; arms fly outward */
   if (G.dip > 0) { const d = G.dip / CFG.react.dipMax; for (const s of ['L', 'R']) { B['thigh.' + s].rotation.x -= 0.9 * d; B['shin.' + s].rotation.x += 1.5 * d; B['foot.' + s].rotation.x -= 0.6 * d; } B.spine.rotation.x += 0.35 * d; } /* knees buckle, the body folds forward over them */
   if (e.def.armless) for (const n of ['upper.L', 'upper.R', 'fore.L', 'fore.R', 'hand.L', 'hand.R']) B[n].rotation.set(0, 0, 0); // arms bound in the jacket: they ride the chest

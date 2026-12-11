@@ -21,14 +21,25 @@ function brutalHit(e, bone, point, nrm) { // a shot landed on this bone: tally i
   if (/arm/.test(rg) && d >= B.disarm && !e.disarmed) { e.disarmed = rg.slice(-1); if (G.gun) foeDropGun(e, G); } // a shot-up arm hangs; a gunner loses his gun
   if (e.shotT === gt && e.shotF >= B.staggerF && !e.champ && e.type !== 'boss' && !(e.stagger > gt) && !enemies.some((o) => o !== e && o.stagger > gt)) { e.stagger = gt + B.staggerT; e.windT = 0; e.grabT = 0; sfx.epain(); } // a heavy hit rocks him: a glory kill window
   e.grabT = 0; // hurt, he lets go
-  if (!e.crawl && !e.crawlRoll && (e.dmg || 0) >= e.def.hp * B.crawlAt) { e.crawlRoll = true; if (Math.random() < B.crawlChance) { e.crawl = true; e.spdK = Math.min(e.spdK || 1, B.crawlSpeed); e.clutch = rg === 'torso' || rg === 'head' ? 'chest' : rg; } } } // nearly dead: down on the floor, crawling
-const _bv = new T.Vector3(), _bv2 = new T.Vector3();
+  if (!e.crawl && !e.crawlRoll && (e.dmg || 0) >= e.def.hp * B.crawlAt) { e.crawlRoll = true; if (Math.random() < B.crawlChance) { e.crawl = true; e.crawlT0 = gt; e.crawlK = 0; G.dipV = (G.dipV || 0) + 2.5; e.spdK = Math.min(e.spdK || 1, B.crawlSpeed); e.clutch = rg === 'torso' || rg === 'head' ? 'chest' : rg; } } } // nearly dead: down on the floor, crawling
+const _bv = new T.Vector3(), _bv2 = new T.Vector3(), _bq = new T.Quaternion();
 function brutalStump(pb, at, dir, limb, e) { const r = (limb === 'head' ? 0.09 : /leg/.test(limb) ? 0.1 : 0.065) * e.scale, m = new T.Mesh(new T.CircleGeometry(r, 16), brutalTex('stump')); m.position.copy(at); m.lookAt(_bv.copy(at).add(dir)); scene.add(m); pb.attach(m); } // the severed end: meat round a bone
 function brutalPose(e, G) { const B = G.B, P = CFG.brutal; if (!B) return; const dn = e.def.armDown ?? 1.25, arm = (n, x, y = 0) => B['upper.' + n].rotation.set(x, y, (n === 'L' ? 1 : -1) * dn); // the models rest in a T-pose: an arm is lowered first, then swung
-  if (e.crawl) { const ph = gt * 3.2 + e.t, s = Math.sin(ph), reach = e.clutch === 'armL' ? 'R' : e.clutch === 'armR' ? 'L' : s > 0 ? 'L' : 'R', hold = reach === 'L' ? 'R' : 'L'; // on his belly: one arm drags him on, the other clutches the wound
-    for (const n of ['L', 'R']) { B['thigh.' + n].rotation.set(0.15 + Math.sin(ph + (n === 'L' ? 0 : 3)) * 0.12, 0, 0); B['shin.' + n].rotation.set(0.3, 0, 0); }
-    arm(reach, -2.6 + Math.sin(ph * 2) * 0.35); B['fore.' + reach].rotation.set(-0.2 - Math.max(0, Math.sin(ph * 2)) * 0.6, 0, 0);
-    arm(hold, -0.6); B['fore.' + hold].rotation.set(0, (hold === 'L' ? 1 : -1) * 2, 0); B.head.rotation.set(-0.9, Math.sin(ph * 0.5) * 0.3, 0); B.neck.rotation.set(-0.4, 0, 0); return; }
+  if (e.crawl) { const ck = e.crawlK = Math.min(1, (gt - (e.crawlT0 ?? -99)) / CFG.brutal.crawlFall), keep = ck < 1 ? Object.keys(B).map((n) => [n, B[n].quaternion.clone()]) : null; // going down: blended in from how he stood
+  { // an army crawl: one arm reaches out ahead and plants, then drags the body up to it while the opposite knee pushes; the other arm does the same half a cycle later
+    const P2 = CFG.brutal, ph = (e.cph = (e.cph || Math.random()) + (G.dtp || 0.016) * P2.crawlRate), ease = (x) => x * x * (3 - 2 * x); let push = 0;
+    for (const n of ['L', 'R']) { const sg = n === 'R' ? 1 : -1, u = ((ph + (n === 'R' ? 0.5 : 0)) % 1 + 1) % 1, lame = e.disarmed === n || e.clutch === 'arm' + n;
+      let sw, el; // sw: the arm's swing (-2.9 reaching ahead past the head, -0.5 back beside the chest); el: the elbow's bend
+      if (u < 0.35) { const k = ease(u / 0.35); sw = -0.5 - 2.4 * k; el = 1.0 - 0.7 * k; } // reach: lifted and swung forward, straightening
+      else { const k = ease((u - 0.35) / 0.65); sw = -2.9 + 2.4 * k; el = 0.3 + Math.sin(k * Math.PI) * 1.2; push = Math.max(push, Math.sin(k * Math.PI)); } // plant and pull: the elbow bends as the body is dragged up
+      if (lame) { arm(n, -0.7); B['fore.' + n].rotation.set(0, -sg * 1.9, 0); continue; } // a useless arm stays tucked to the wound
+      arm(n, sw, sg * 0.25); B['fore.' + n].rotation.set(0, -sg * el, 0); B['hand.' + n].rotation.set(-0.3, 0, 0);
+      const leg = n === 'L' ? 'R' : 'L', lk = u < 0.35 ? 0 : Math.sin((u - 0.35) / 0.65 * Math.PI); // the opposite knee comes up and out, then shoves
+      B['thigh.' + leg].rotation.set(-0.35 * lk, 0, (leg === 'L' ? -1 : 1) * 0.5 * lk); B['shin.' + leg].rotation.set(0.25 + 1.1 * lk, 0, 0); B['foot.' + leg].rotation.set(0.4, 0, 0); }
+    B.spine.rotation.set(0, Math.sin(ph * Math.PI * 2) * 0.18, Math.sin(ph * Math.PI * 2) * 0.1); B.chest.rotation.set(-0.15 * push, Math.sin(ph * Math.PI * 2) * 0.12, 0); // shoulders roll with each pull
+    B.neck.rotation.set(-0.5, 0, 0); B.head.rotation.set(-0.6 + push * 0.15, Math.sin(ph * Math.PI) * 0.2, 0); // the head strains up toward you
+    e.crawlPush = push; e.spdK = P2.crawlSpeed * (0.15 + 1.7 * push) * ck * ck; e.crawlRoll2 = Math.sin(ph * Math.PI * 2) * 0.1 * ck; } // it only moves on a pull
+    if (keep) { const k = ck * ck * (3 - 2 * ck); for (const [n, q] of keep) { _bq.copy(B[n].quaternion); B[n].quaternion.copy(q).slerp(_bq, k); } } return; }
   if (e.limp) { const L = e.limp, s = Math.sin(gt * 6 + e.t); B['thigh.' + L].rotation.x *= 0.4; B['shin.' + L].rotation.x *= 0.3; B.hips.rotation.z += (L === 'L' ? -1 : 1) * Math.max(0, s) * 0.12; B.spine.rotation.z += (L === 'L' ? 1 : -1) * Math.max(0, s) * 0.1; } // the bad leg barely bends; he lurches over it
   if (e.disarmed && !(e.windT || 0)) { const A = e.disarmed; arm(A, 0.1); B['fore.' + A].rotation.set(0, 0, 0); B['hand.' + A].rotation.set(0, 0, 0); } // the useless arm hangs
   if (e.stagger > gt) { B.spine.rotation.x += 0.45; B.chest.rotation.x += 0.25; B.head.rotation.x += 0.5; for (const n of ['L', 'R']) { arm(n, 0.2); B['fore.' + n].rotation.x = -0.4; } } // doubled over, reeling

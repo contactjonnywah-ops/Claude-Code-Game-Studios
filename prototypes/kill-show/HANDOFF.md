@@ -27,6 +27,9 @@ Read this first. It replaces the chat history of the session that built the curr
 - Very short replies; one word if possible.
 - Commit and push only when they say so ("commit and push"). Commit bodies use `Story: kill-show prototype (design/game-brief.md)`.
 
+## Latest changes
+- Crawl (`brutalPose` in `src/brutal.js`): an army crawl. Arms alternate reach, plant and pull; the opposite knee pushes; forward speed comes only on a pull (`e.spdK`). Going down takes `brutal.crawlFall` seconds: knees buckle, the body tips forward (root pitch in `src/update.js`), and the pose blends from the clip by slerp. The clip keeps playing until the blend is done (`crawling` in `foePose`).
+
 ## Open threads
 - Barrels: break logic exists in `src/props.js` but no current set places a barrel, so it is untested.
 - Not yet tested in play: the dodge/charge/grab behaviours, stump caps, the dangling-rig chain fix.

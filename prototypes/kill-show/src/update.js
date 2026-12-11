@@ -119,7 +119,7 @@ function updateEnemies(dt) {
       const atk = e.cd < 0.25 && dist < reach * 1.5 ? 1.4 : -sw * CFG.anim.armSwing;
       if (P.armL.attached) P.armL.pivot.rotation.z += (-atk * 0.85 - P.armL.pivot.rotation.z) * Math.min(1, dt * 14); if (P.armR.attached) P.armR.pivot.rotation.z += (atk * 0.85 - P.armR.pivot.rotation.z) * Math.min(1, dt * 14); }
     if (legs < 2) r.position.y = e.fy; // crawl: no bob
-    if (e.crawl) { r.rotation.x = CFG.brutal.crawlPitch; r.rotation.z = 0; r.position.y = e.fy + CFG.brutal.crawlY * e.scale; } // down on his belly (the hidden hit-body goes down with him)
+    if (e.crawl) { const k = e.crawlK ?? 1, f = k < 0.35 ? 0.15 * k / 0.35 : 0.15 + 0.85 * ((k - 0.35) / 0.65) ** 1.6; r.rotation.x = CFG.brutal.crawlPitch * f; r.rotation.z = e.crawlRoll2 || 0; r.position.y = e.fy + CFG.brutal.crawlY * e.scale * f; } // to his knees first, then forward onto his front // down on his belly (the hidden hit-body goes down with him)
     tintEnemy(e, dt);
     // attacks
     e.cd -= dt * WHEEL.fast; // Fast Enemies: they attack sooner too
