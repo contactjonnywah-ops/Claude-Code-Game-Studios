@@ -87,7 +87,7 @@ function tryDoor() { if (state !== 'play' || !doorNear() || (wheel && wheel.stat
 function wheelLeave() { if (wheel) { wheel.closed = true; if (wheel.state !== 'done') { wheel.state = 'done'; wheel.doneT = gt; } $('wheelp').hidden = true; } } // the next set starts: an unspun wheel can no longer be spun
 function wheelSwarm(r) { if (active !== r) return; announce('ENEMY SWARM!'); for (let i = 0; i < CFG.wheel.swarm; i++) { const a = Math.random() * 6.283; spawnEnemy(Math.random() < 0.6 ? 'crawler' : 'grunt', r.cx + Math.cos(a) * (r.hx - 3), r.cz + Math.sin(a) * (r.hz - 3)); } }
 function chickenify(e) { // Chicken Round: every enemy is a giant exploding chicken; the body stays (hidden) as its hitbox
-  for (const p of e.list) { if (p.plane) p.plane.visible = false; if (p.skel) p.skel.visible = false; } glowsOff(e);
+  for (const p of e.list) { if (p.plane) p.plane.visible = false; if (p.skel) { p.skel.parent.remove(p.skel); p.skel = null; } } glowsOff(e);
   const s = new T.Sprite(new T.SpriteMaterial({ map: chickTex[0] || null, color: chickTex[0] ? 0xffffff : 0xfff0c0, alphaTest: 0.3 })); s.scale.set(CFG.wheel.chickenSize, CFG.wheel.chickenSize, 1); s.position.y = CFG.wheel.chickenSize / 2;
   e.root.add(s); e.chicken = s; e.def = Object.assign({}, e.def, { hp: e.def.hp * CFG.wheel.chickenHp }); e.speed *= CFG.wheel.chickenSpeed;
 }

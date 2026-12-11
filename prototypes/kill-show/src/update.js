@@ -16,7 +16,7 @@ function hurt(d, from) {
 }
 function updatePlayer(dt) {
   const w = CFG.player, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.y - tch.y, s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.x + tch.x; // keys, stick and touch stick add up
-  _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * WHEEL.speed * comboSpeed() * (frenzy() ? CFG.aggro.frenzySpeed : 1) * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
+  _v.set(s, 0, -f); if (_v.lengthSq() > 1) _v.normalize(); if (PLAYER_GRAB.t > gt) _v.multiplyScalar(CFG.brutal.grabSlow); /* held by a convict */ if (_v.lengthSq()) _v.applyAxisAngle(_v2.set(0, 1, 0), player.yaw).multiplyScalar(w.speed * WHEEL.speed * comboSpeed() * (frenzy() ? CFG.aggro.frenzySpeed : 1) * (PU.rampage > 0 ? CFG.rampage.speed : PU.haste > 0 ? 1.45 : 1));
   if (player.dead) _v.set(0, 0, 0);
   const airborne = player.pos.y - floorAt(player.pos.x, player.pos.z) > 0.05;
   player.vel.lerp(_v, Math.min(1, w.accel * dt / w.speed * (airborne ? w.airControl : 1))); if (dashT > 0) player.vel.copy(dashV); // less steering in the air; dash or jump-pad push overrides
@@ -79,13 +79,13 @@ function updateEnemies(dt) {
     if (e.wait > 0) { e.wait -= dt; r.rotation.y = Math.atan2(dx, dz); continue; } // stepping out of a hatch
     if (e.stunT > gt) { e.cd = Math.max(e.cd, 0.3); setFrame(e, 2); r.position.x += (Math.random() - 0.5) * 0.03; r.position.z += (Math.random() - 0.5) * 0.03; tintEnemy(e, dt); continue; } // tesla-stunned: frozen and twitching
     if (e.stagger > gt) { e.cd = Math.max(e.cd, 0.4); setFrame(e, 2); tintEnemy(e, dt); continue; } // staggered: rooted to the spot, flashing, open to a glory kill
-    const legs = (e.parts.legL.attached ? 1 : 0) + (e.parts.legR.attached ? 1 : 0), spd = e.speed * WHEEL.fast * DIFF[OPT.difficulty].speed * (legs === 2 ? 1 : 0.35); // difficulty applies live
+    const legs = (e.parts.legL.attached ? 1 : 0) + (e.parts.legR.attached ? 1 : 0), spd = e.speed * WHEEL.fast * DIFF[OPT.difficulty].speed * (legs === 2 ? 1 : 0.35) * (e.spdK || 1) * (e.spdBoost || 1); brutalFight(e, dist, nx, nz, dt); if (e.grabT > gt) { r.rotation.y = Math.atan2(dx, dz); tintEnemy(e, dt); continue; } // limping, crawling, charging; holding you // difficulty applies live
     if (def.turn) { const a = Math.atan2(dx, dz), d = Math.atan2(Math.sin(a - r.rotation.y), Math.cos(a - r.rotation.y)); r.rotation.y += Math.max(-def.turn * dt, Math.min(def.turn * dt, d)); } // slow turners can be flanked
     else r.rotation.y = Math.atan2(dx, dz);
     let mv = 1;
-    if (e.type === 'gunner') mv = dist > 10 ? 1 : dist < 6 ? -0.7 : 0;
+    if (e.type === 'gunner' && !e.disarmed) mv = dist > 10 ? 1 : dist < 6 ? -0.7 : 0;
     const reach = (def.reach || 1.3) * e.scale;
-    if (e.type !== 'gunner' && dist < reach) mv = 0;
+    if ((e.type !== 'gunner' || e.disarmed) && dist < reach) mv = 0;
     // strafe a little so packs spread out
     const st = Math.sin(e.t * 0.7) * (def.strafe || 0.4);
     const lunge = e.type !== 'gunner' && dist < reach * CFG.lunge.range && dist > reach ? CFG.lunge.boost : 1; // a burst of speed for the last few metres
@@ -119,14 +119,15 @@ function updateEnemies(dt) {
       const atk = e.cd < 0.25 && dist < reach * 1.5 ? 1.4 : -sw * CFG.anim.armSwing;
       if (P.armL.attached) P.armL.pivot.rotation.z += (-atk * 0.85 - P.armL.pivot.rotation.z) * Math.min(1, dt * 14); if (P.armR.attached) P.armR.pivot.rotation.z += (atk * 0.85 - P.armR.pivot.rotation.z) * Math.min(1, dt * 14); }
     if (legs < 2) r.position.y = e.fy; // crawl: no bob
+    if (e.crawl) { r.rotation.x = CFG.brutal.crawlPitch; r.rotation.z = 0; r.position.y = e.fy + CFG.brutal.crawlY * e.scale; } // down on his belly (the hidden hit-body goes down with him)
     tintEnemy(e, dt);
     // attacks
     e.cd -= dt * WHEEL.fast; // Fast Enemies: they attack sooner too
     if (e.burst > 0 && gt >= e.burstT && !player.dead) { e.burst--; e.burstT = gt + def.burstGap; tracerShot(e, r, nx, nz, pp, def); }
     if (!player.dead && e.cd <= 0) {
       if (e.windT) { if (gt >= e.windT) { e.windT = 0; e.cd = 0.9; if (dist < reach + 0.5) { hurt(def.melee, r.position); sfx.punch(); } } } // swing lands, or whiffs if you backed off
-      else if (dist < reach + 0.2) { e.windT = gt + CFG.meleeWindup; e.atkT = e.windT + 0.15; } // wind-up: arms go up first
-      else if (def.fire && dist < 40 && (P.armL.attached || P.armR.attached)) {
+      else if (dist < reach + 0.2) { if (!brutalTryGrab(e)) { e.windT = gt + CFG.meleeWindup; e.atkT = e.windT + 0.15; } } // wind-up: arms go up first (or he grabs you)
+      else if (def.fire && !e.disarmed && dist < 40 && (P.armL.attached || P.armR.attached)) {
         e.cd = def.fire * (0.7 + Math.random() * 0.6); e.atkT = gt + (def.fireFrame ? 0.6 : 0.35); // drawn shooting: the whole raise-and-fire plays
         if (def.burst) { e.burst = def.burst; e.burstT = gt + (def.fireFrame || 0) * CFG.anim.atkFrame; // shots leave on the muzzle-flash frame
           sfx.rifle(near(r.position.x, r.position.z)); } else {
@@ -174,7 +175,7 @@ function updateProjectiles(dt) {
     if (c.trail > 0) { c.trail -= dt; const q = c.part.pivot.position; // leaves a smear of blood where it rolls
       if (q.y > c.part.headR * c.body.scale + floorAt(q.x, q.z) + 0.05 && Math.random() < K.stream) emit(DROPS, q.x, q.y - 0.1, q.z, -c.vel.x * 0.15 + (Math.random() - .5) * 0.8, -0.5 + Math.random(), -c.vel.z * 0.15 + (Math.random() - .5) * 0.8, 0.05, _c.setRGB(0.55, 0, 0), 2); // a trickle of blood from the neck while it flies (K.stream: chance per frame)
       if (q.y < 0.5 && q.distanceTo(c.lastSplat) > K.trailGap) { c.lastSplat.copy(q); splat(q.x, 0, q.z, 0, 0, 0.25 + Math.random() * 0.25); } }
-    if (c.bleed > 0) { c.bleed -= dt; if (Math.random() < 0.6) { const q = c.part.pivot.position; emit(DROPS, q.x, q.y, q.z, (Math.random() - .5) * 2, 1 + Math.random() * 2, (Math.random() - .5) * 2, 0.05, _c.setRGB(0.55, 0, 0), 2); } }
+    if (c.bleed > 0) { c.bleed -= dt; if (Math.random() < 0.35) { const q = c.part.pivot.position; emit(DROPS, q.x + (Math.random() - .5) * 0.1, q.y, q.z + (Math.random() - .5) * 0.1, (Math.random() - .5) * 0.4, -0.2, (Math.random() - .5) * 0.4, 0.028, _c.setRGB(0.08, 0.002, 0.004), 2); } } // a severed piece drips dark blood (its stump on the body does the pumping)
     if (c.rest) continue;
     if (c.pin) { const pv = c.part.pivot, toGo = _v.subVectors(c.pin.to, pv.position), dist = toGo.length(), step = CFG.nails.pinSpeed * dt; // flying to the wall
       pv.rotation.x += c.ang.x * dt * 0.3; pv.rotation.z += c.ang.z * dt * 0.3;

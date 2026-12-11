@@ -217,7 +217,7 @@ function lightPiece(r, x, z, y = 3, color = 0xffb060, power = 2, range = 10, fli
 let decalN = 0;
 function decalPiece(r, x, z, w = 3, rot = 0, img = 'gen:blood', opacity = 0.85) { const src = decalSrc(img) || imgSrc(img); if (!src) return; const t = new T.TextureLoader().load(src); t.colorSpace = T.SRGBColorSpace;
   const m = new T.Mesh(new T.PlaneGeometry(w, w), new T.MeshLambertMaterial({ map: t, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
-  m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(r.cx + x, 0.02 + (decalN++ % 20) * 0.001, r.cz + z); scene.add(m); } // laid in order, each a hair above the last
+  m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(r.cx + x, 0.02 + (decalN++ % 20) * 0.001, r.cz + z); scene.add(m); (r.decals = r.decals || []).push(m); } // laid in order, each a hair above the last
 function fxPiece(r, x, z, y = 0.2, effect = 'steam', rate = 1) { (r.fx = r.fx || []).push({ x: r.cx + x, y, z: r.cz + z, effect, rate, t: Math.random() }); }
 function animate(r, o, kind, speed, X, topY, Z, h) { let t = o; // swinging hangs from its top; the rest turn or float where they stand
   if (kind === 'swing') { t = new T.Group(); t.position.set(X, topY, Z); scene.add(t); scene.remove(o); o.position.set(0, -h, 0); t.add(o); }

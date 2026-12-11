@@ -32,7 +32,7 @@ function foeRim(mat) { const R = CFG.rim; if (!R.on) return; const prev = mat.on
 function foeRimUpdate() { const R = CFG.rim, r = active || roomAt(player.pos.x, player.pos.z); RIM.col.value.set(r ? r.lay.col : 0xffffff).lerp(_fc.set(0xffffff), R.white); RIM.k.value = R.strength; }
 const _fc = new T.Color();
 function foeify(e) {
-  const D = e.def, F = foeSplit(D); if (!F) return; for (const p of e.list) { if (p.plane) p.plane.visible = false; if (p.skel) p.skel.visible = false; } glowsOff(e);
+  const D = e.def, F = foeSplit(D); if (!F) return; for (const p of e.list) { if (p.plane) p.plane.visible = false; if (p.skel) { p.skel.parent.remove(p.skel); p.skel = null; } } glowsOff(e); /* the old sprite skeleton goes for good: the sprite code would show it again */
   const M = F.M, J = D.joints, k = D.height / M.size[1], o = new T.Group(), mat = retroMat(M.mat.clone(), CFG.retro.charSmooth), piv = {}; // its own material, so a fuse or a hit can flash it
   o.scale.setScalar(k); o.position.y = -M.min[1] * k;
   { const V = CFG.variety; mat.color.multiply(new T.Color().setHSL(Math.random(), V.tintSat, 1 - Math.random() * V.shade)); } /* a slight tint and shade of its own, so a crowd of one kind does not look cloned */
@@ -61,7 +61,7 @@ function foeDropGun(e, G) { const Gn = G.gun; if (!Gn || G.gunDropped) return; G
   FOE.flying.push({ g: m, v: new T.Vector3(r() * 3, 2 + Math.random() * 2, r() * 3), spin: new T.Vector3(r() * 6, r() * 6, r() * 6), t: e.def.corpseLife || 10, lie: 0.06, flat: (g) => g.rotation.set(0, Math.random() * 6.3, Math.PI / 2) }); } // it lies on its side
 function foePop(e, how, dir, force = 4) { // killEnemy hands its model enemies here (a bomber's blast itself comes from killEnemy)
   if (e.gb) foeDropGun(e, e.gb); const G = e.gb, p = e.root.position, s = e.root.scale.x * G.o.scale.x, yaw = e.root.rotation.y;
-  if (!e.def.bomb && !e.def.burstDeath && how !== 'boom' && G.B) { scene.attach(G.o); scene.remove(e.root); G.mat.emissive.copy(G.em0); if (how === 'burn' || how === 'ash' || how === 'zap') { G.mat.color.setHex(how === 'zap' ? 0x302830 : 0x2a2018); fxSprite(_v.copy(p).setY(p.y + 1.2), 0.6, 3, 2.4, false, 0x302820, 1); if (how === 'zap') sparks(_v.copy(p).setY(p.y + 1.2), 20, 0x80c0ff); } /* fire, the microwave and the tesla leave him charred */ blood(_v.copy(p).setY(p.y + 1.2), _v2.set(0, 1, 0), 16, 4); sfx.splat(); FOE.corpses.push(ragdoll(e, G, dir, force)); return; } // a skinned body goes limp and drops as a ragdoll
+  if (!e.def.bomb && !e.def.burstDeath && how !== 'boom' && G.B) { scene.attach(G.o); scene.remove(e.root); G.mat.emissive.copy(G.em0); if (how === 'burn' || how === 'ash' || how === 'zap') { G.mat.color.setHex(how === 'zap' ? 0x302830 : 0x2a2018); fxSprite(_v.copy(p).setY(p.y + 1.2), 0.6, 3, 2.4, false, 0x302820, 1); if (how === 'zap') sparks(_v.copy(p).setY(p.y + 1.2), 20, 0x80c0ff); } /* fire, the microwave and the tesla leave him charred */ blood(_v.copy(p).setY(p.y + 1.2), _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (brutalDeath(e, G, dir, force, how)) return; FOE.corpses.push(ragdoll(e, G, dir, force)); return; } // a skinned body goes limp and drops as a ragdoll
   if (!e.def.bomb && !e.def.burstDeath && how !== 'boom') { // an ordinary kill: falls flat on its back and lies there
     scene.attach(G.o); scene.remove(e.root); G.o.rotation.reorder('YXZ'); G.o.rotation.z = 0; blood(_v.copy(p).setY(p.y + 1.2), _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (G.piv) for (const n in G.piv) G.piv[n].rotation.set(0, 0, 0); if (G.B) { for (const n in G.B) G.B[n].rotation.set(0, 0, 0); G.B['upper.L'].rotation.z = -0.5; G.B['upper.R'].rotation.z = 0.5; G.B.head.rotation.z = 0.5; } G.mat.emissive.copy(G.em0);
     FOE.corpses.push({ o: G.o, t: 0, y0: G.o.position.y, y1: floorAt(p.x, p.z) + G.F.M.size[2] * s * 0.35, life: e.def.corpseLife }); return; }
@@ -83,10 +83,13 @@ const SPURTS = [], _sp1 = new T.Vector3(), _sp2 = new T.Vector3(), _sp3 = new T.
 const spurtMat = new T.MeshBasicMaterial({ color: 0x3a0306, side: T.DoubleSide }); // the jet is a thin ribbon of liquid drawn through the path its blood has taken (not separate drops)
 function spurtMesh() { const g = new T.BufferGeometry(), P = new Float32Array(SPURT_N * 2 * 3), I = []; for (let k = 0; k < SPURT_N - 1; k++) { const a = k * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   g.setAttribute('position', new T.BufferAttribute(P, 3).setUsage(T.DynamicDrawUsage)); g.setIndex(I); const m = new T.Mesh(g, spurtMat); m.frustumCulled = false; scene.add(m); return m; }
+// a severed limb's stump: a few thicker jets from the joint, pumping outward and up, on whatever is left of the body (alive or not)
+function stumpSpurt(parent, at, dir) { const S = CFG.bleeder, a = new T.Object3D(); a.position.copy(at); a.lookAt(_sp3.copy(at).add(dir)); parent.attach(a);
+  for (let n = 0; n < S.stumpJets; n++) SPURTS.push({ m: a, t: 0, dur: S.stumpTime * (0.7 + Math.random() * 0.6), ph: Math.random(), ws: S.stumpWidth, ss: S.stumpSpeed * (0.8 + Math.random() * 0.4), jit: new T.Vector3((Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.7) }); }
 function updateSpurts(dt) { const S = CFG.bleeder; camera.getWorldPosition(_sp4);
   for (let i = SPURTS.length - 1; i >= 0; i--) { const s = SPURTS[i]; s.t += dt; const on = s.t < s.dur && s.m.parent; if (!s.pts) { s.pts = []; s.mesh = spurtMesh(); }
-    if (on) { const life = 1 - s.t / s.dur, beat = Math.max(0, Math.sin((s.t * S.beat + s.ph) * Math.PI * 2)) ** 2, k = (0.3 + 0.7 * beat) * life; s.m.getWorldPosition(_sp1); _sp2.set(0, 0, 1).transformDirection(s.m.matrixWorld);
-      const v = S.speed * (0.35 + k); s.pts.unshift({ p: _sp1.clone(), v: _sp2.clone().multiplyScalar(v).add(_sp3.set(0, 0.5, 0)), w: S.width * (0.5 + 0.5 * k) }); if (s.pts.length > SPURT_N) s.pts.length = SPURT_N; } // a new bead of the jet leaves the wound
+    if (on) { const life = 1 - s.t / s.dur, beat = Math.max(0, Math.sin((s.t * S.beat + s.ph) * Math.PI * 2)) ** 2, k = (0.3 + 0.7 * beat) * life; s.m.getWorldPosition(_sp1); _sp2.set(0, 0, 1).transformDirection(s.m.matrixWorld); if (s.jit) _sp2.add(s.jit).normalize();
+      const v = S.speed * (0.35 + k) * (s.ss || 1); s.pts.unshift({ p: _sp1.clone(), v: _sp2.clone().multiplyScalar(v).add(_sp3.set(0, 0.5, 0)), w: S.width * (s.ws || 1) * (0.5 + 0.5 * k) }); if (s.pts.length > SPURT_N) s.pts.length = SPURT_N; } // a new bead of the jet leaves the wound
     for (let k = s.pts.length - 1; k >= 0; k--) { const q = s.pts[k]; q.v.y -= 22 * dt; q.p.addScaledVector(q.v, dt); const fl = floorAt(q.p.x, q.p.z); if (q.p.y < fl + 0.02) { if (Math.random() < S.splash) splat(q.p.x, 0, q.p.z, 0, 0, 0.18 + Math.random() * 0.2); s.pts.length = k; } } // the jet ends where it hits the floor, pooling there
     const P = s.mesh.geometry.attributes.position, n = s.pts.length;
     for (let k = 0; k < n; k++) { const a = s.pts[k].p, b = s.pts[Math.min(n - 1, k + 1)].p, c = s.pts[Math.max(0, k - 1)].p; _sp1.subVectors(b, c); _sp2.subVectors(a, _sp4); _sp3.crossVectors(_sp1, _sp2).normalize().multiplyScalar(s.pts[k].w * (1 - 0.4 * k / SPURT_N)); // a ribbon facing the camera
@@ -96,7 +99,7 @@ function updateSpurts(dt) { const S = CFG.bleeder; camera.getWorldPosition(_sp4)
 function foeWound(e, origin, dir) {
   const G = e.gb; if (!G) return; G.pain0 = -1; FOE.ray = FOE.ray || new T.Raycaster(); FOE.ray.set(origin, dir); FOE.ray.far = 200;
   G.o.updateMatrixWorld(true); const h = FOE.ray.intersectObject(G.o, true)[0]; if (!h || !h.face) { if (G.B) foeHit(e, 'chest', dir, null, forceK(e)); return; }
-  let bone = null; if (G.B) { const si = G.body.geometry.getAttribute('skinIndex'), sw = G.body.geometry.getAttribute('skinWeight'); let best = 0; for (let j = 0; j < 4; j++) if (sw.getComponent(h.face.a, j) > sw.getComponent(h.face.a, best)) best = j; bone = G.body.skeleton.bones[si.getComponent(h.face.a, best)]; foeHit(e, bone.name, dir, h.point, forceK(e)); } // the body reacts where the shot landed
+  let bone = null; if (G.B) { const si = G.body.geometry.getAttribute('skinIndex'), sw = G.body.geometry.getAttribute('skinWeight'); let best = 0; for (let j = 0; j < 4; j++) if (sw.getComponent(h.face.a, j) > sw.getComponent(h.face.a, best)) best = j; bone = G.body.skeleton.bones[si.getComponent(h.face.a, best)]; foeHit(e, bone.name, dir, h.point, forceK(e)); brutalHit(e, bone.name, h.point, h.face.normal.clone().transformDirection(h.object.matrixWorld)); } // the body reacts where the shot landed
   if (G.wounds >= e.def.wounds) return;
   const n = h.face.normal.clone().transformDirection(h.object.matrixWorld), s = e.def.woundSize * (0.7 + Math.random() * 0.6), m = new T.Mesh(FOE.quad = FOE.quad || new T.PlaneGeometry(1, 1), woundTex(e.def.bomb ? 'bite' : 'blood'));
   m.scale.set(s, s, 1); m.position.copy(h.point).addScaledVector(n, 0.01); m.lookAt(h.point.clone().add(n)); m.rotateZ(Math.random() * 6.3); scene.add(m);
@@ -104,7 +107,7 @@ function foeWound(e, origin, dir) {
   host.attach(m); G.wounds++; }
 function foeLimb(e, part) { // the hidden body lost a limb: the model's goes too, flying off with the hidden chunk
   const G = e.gb, k = part.name; let geo = null; G.o.updateMatrixWorld(true); if (part.sprite) part.sprite.visible = false; // the hidden body's own art for the piece stays hidden
-  if (G.B) { const root = { armL: 'upper.L', armR: 'upper.R', legL: 'thigh.L', legR: 'thigh.R', head: 'head' }[k]; if (!root || G.lost[k]) return; G.lost[k] = true; G.B[root].scale.setScalar(0.001); geo = G.F.M.limbs[k]; }
+  if (G.B) { const root = { armL: 'upper.L', armR: 'upper.R', legL: 'thigh.L', legR: 'thigh.R', head: 'head' }[k]; if (!root || G.lost[k]) return; G.lost[k] = true; { const rb = G.B[root], pb = rb.parent, at = rb.getWorldPosition(new T.Vector3()), d = at.clone().sub(pb.getWorldPosition(new T.Vector3())).normalize(); d.y += 0.5; stumpSpurt(pb, at, d); brutalStump(pb, at, d, k, e); } /* the stump pumps, capped with meat and bone */ G.B[root].scale.setScalar(0.001); geo = G.F.M.limbs[k]; }
   else if (G.piv[k]) { if (!G.piv[k].visible) return; G.piv[k].visible = false; geo = G.piv[k].children[0]; }
   if (!geo) return; const m = geo.isMesh ? geo.clone() : new T.Mesh(geo, G.mat); if (geo.isMesh) { scene.add(m); geo.matrixWorld.decompose(m.position, m.quaternion, m.scale); }
   else { scene.add(m); G.o.matrixWorld.decompose(m.position, m.quaternion, m.scale); } part.pivot.attach(m);
@@ -211,7 +214,7 @@ function clipPose(e, G, run) { const C = G.clips, K = CFG.clips, now = gt, dt = 
 function foePose(e, G, run, s, dt) { // the skinned body, bone by bone: walk, knife, flinch
   const B = G.B, kn = e.def.knife, h = G.hurt, c = Math.cos(G.ph);
   for (const n in B) B[n].rotation.set(0, 0, 0);
-  if (G.clips) clipPose(e, G, run); else {
+  if (G.clips && !e.crawl) clipPose(e, G, run); else if (!e.crawl) {
   // The walk, built on the classic cycle: contact (legs apart, body lowest), passing (one leg swinging through, body highest).
   // Legs: the thigh swings; the knee folds while its leg swings forward and stays a little bent on contact; the foot lifts its toe on
   // the way in and pushes off behind. Pelvis: turns toward the leading leg and drops over the swinging one. The spine and chest turn
@@ -244,7 +247,7 @@ function foePose(e, G, run, s, dt) { // the skinned body, bone by bone: walk, kn
   if (e.def.frantic) { const f = e.fuseT ? 1.6 : 1, q = gt * 1.7 + e.t; B.spine.rotation.z += Math.sin(q * 7.6) * 0.09 * f; B.chest.rotation.y += Math.sin(q * 5.3) * 0.12 * f; B.head.rotation.x += Math.sin(q * 9.1) * 0.18 * f; B.head.rotation.z += Math.sin(q * 6.7) * 0.25 * f; // a maniac's lurch and twitch, wilder once the fuse is lit
     B['thigh.L'].rotation.x *= 1.25; B['thigh.R'].rotation.x *= 1.25; B['shin.L'].rotation.x *= 1.3; B['shin.R'].rotation.x *= 1.3; } /* high knees */
   }
-  if (G.gun) gunPose(e, G); const A = G.thr; if (A) throwPose(e, G, A); // the throw, blended over the walk
+  if (G.gun && !e.crawl) gunPose(e, G); const A = G.thr; if (A) throwPose(e, G, A); brutalPose(e, G); // the throw, blended over the walk; wounds, limps, crawls
   if (G.sp) for (const n in G.sp) { const b = B[n], q = G.sp[n]; if (!b) continue; b.rotation.x += q[0]; b.rotation.y += q[1]; b.rotation.z += n.endsWith('.L') ? -Math.abs(q[2]) - Math.abs(q[0]) * 0.6 : n.endsWith('.R') ? Math.abs(q[2]) + Math.abs(q[0]) * 0.6 : q[2]; } /* hit reaction springs; arms fly outward */
   if (G.dip > 0) { const d = G.dip / CFG.react.dipMax; for (const s of ['L', 'R']) { B['thigh.' + s].rotation.x -= 0.9 * d; B['shin.' + s].rotation.x += 1.5 * d; B['foot.' + s].rotation.x -= 0.6 * d; } B.spine.rotation.x += 0.35 * d; } /* knees buckle, the body folds forward over them */
   if (e.def.armless) for (const n of ['upper.L', 'upper.R', 'fore.L', 'fore.R', 'hand.L', 'hand.R']) B[n].rotation.set(0, 0, 0); // arms bound in the jacket: they ride the chest
@@ -315,7 +318,7 @@ function foeUpdate(dt) {
     G.o.position.y = G.y0 + Math.abs(Math.cos(G.ph)) * 0.12 * run; G.o.rotation.x = 0.18 * run - 0.4 * G.hurt; G.o.rotation.z = s * 0.08 + 0.25 * G.hurt * G.hs; // bob, lean in, waddle; rocked back by a hit
     P.armL.rotation.z -= 0.9 * G.hurt; P.armR.rotation.z += 0.9 * G.hurt; } // arms flung up
     if (e.fuseT && Math.sin(gt * 40) > 0) G.mat.emissive.setHex(0xff2010); else if (e.hitT > 0) G.mat.emissive.setHex(0x603030); else G.mat.emissive.copy(G.em0); } // a fuse flashes red, a hit flashes
-  updateBlades(dt); updateSpurts(dt); ragCap(); foeRimUpdate();
+  updateBlades(dt); updateSpurts(dt); updateDying(dt); ragCap(); foeRimUpdate();
   for (let i = FOE.corpses.length - 1; i >= 0; i--) { const c = FOE.corpses[i], o = c.o, k = Math.min(1, (c.t += dt) / 0.7); // topples back, lies a while, then sinks away
     if (c.P) { if (c.frozen) { if (c.t > c.life) o.position.y -= dt * 0.4; } else ragStep(c, dt); if (c.t > c.life + 4) { scene.remove(o); FOE.corpses.splice(i, 1); } continue; } // a frozen body costs nothing until it sinks away
     o.rotation.x = -Math.PI / 2 * k * k; o.position.y = c.y0 + (c.y1 - c.y0) * k * k - Math.max(0, c.t - c.life) * 0.4; if (c.t > c.life + 4) { scene.remove(o); FOE.corpses.splice(i, 1); } }

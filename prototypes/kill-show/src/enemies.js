@@ -21,7 +21,7 @@ function detach(e, part, dir, force) {
   if (k) _v.divideScalar(k);
   scene.attach(pv); const wc = im.localToWorld(_v.clone()); im.position.sub(_v); pv.position.copy(wc);
   spriteToChunk(part); if (e.gb) foeLimb(e, part); // a model enemy's limb flies off with it
-  if (!e.dead) e.stumps.push({ p: part.joint, t: 2.5 });
+  if (!e.dead && !e.gb) { const at = e.root.localToWorld(part.joint.clone()); stumpSpurt(e.root, at, new T.Vector3(0, 1, 0)); } // a model enemy's stump is set up in foeLimb
   const c = { head: part.name === 'head', body: { list: [part], scale: e.scale, chunk: true }, part, vel: new T.Vector3(dir.x * force * 0.5 + (Math.random() - .5) * 4, 3 + Math.random() * 5, dir.z * force * 0.5 + (Math.random() - .5) * 4),
     ang: new T.Vector3((Math.random() - .5) * 14, (Math.random() - .5) * 14, (Math.random() - .5) * 14), bleed: 2 + Math.random() * 2, rest: false };
   part.body = c.body; c.body.c = c; chunks.push(c);

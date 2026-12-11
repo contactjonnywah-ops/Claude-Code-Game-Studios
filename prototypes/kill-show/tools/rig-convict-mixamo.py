@@ -69,7 +69,7 @@ for i, nd in enumerate(nodes):
 def trs(nd, T=None, R=None, S=None):
     M = np.eye(4); M[:3, :3] = quat_mat(R if R is not None else nd.get('rotation', [0, 0, 0, 1])) * np.array(S if S is not None else nd.get('scale', [1, 1, 1])); M[:3, 3] = T if T is not None else nd.get('translation', [0, 0, 0]); return M
 N = np.eye(4); N[:3, :3] /= SC; N[:3, 3] = -c / SC; Ni = np.linalg.inv(N); jid = [sk['joints'][jn.index(mx)] for _, _, mx in B]
-ibmB = [ibm[jn.index(mx)].T for _, _, mx in B]; clips = {}; want = {'Walking': 30, 'Running': 30, 'Forward_punch': 30, 'Punch_Combo': 30, 'Short_Breathe_and_Look_Around': 15}
+ibmB = [ibm[jn.index(mx)].T for _, _, mx in B]; clips = {}; want = {'Walking': 30, 'Running': 30, 'Forward_punch': 30, 'Punch_Combo': 30, 'Short_Breathe_and_Look_Around': 15, 'Death': 30}
 for an in j['animations']:
     if an['name'] not in want: continue
     ch = {}; tmax = 0
@@ -93,7 +93,17 @@ for an in j['animations']:
             L_ = Wg[g] if p < 0 else np.linalg.inv(Wg[p]) @ Wg[g]; R3 = L_[:3, :3]; U_, _, Vt = np.linalg.svd(R3); Q[f, g] = mat_quat(U_ @ Vt)
         HP[f] = Wg[0][:3, 3]
     HP[:, 0] = heads[0][0]; HP[:, 2] = heads[0][2] # in place: the game moves the enemy itself
-    clips[an['name']] = {'fps': fps, 'n': nf, 'q': e(Q.astype(np.float32)), 'hip': e(HP.astype(np.float32))}
+    hit = None
+    if 'punch' in an['name'].lower(): # when the fist is furthest forward: the punch's hit
+        hb = [i_ for i_, (n_, _, _) in enumerate(B) if n_.startswith('hand.')]; reach_ = []
+        for f in range(nf):
+            Rw = [None] * len(B); Pw = [None] * len(B)
+            for g, (n_, p_, _) in enumerate(B):
+                if p_ < 0: Rw[g] = quat_mat(Q[f, g]); Pw[g] = HP[f].astype(float)
+                else: Rw[g] = Rw[p_] @ quat_mat(Q[f, g]); Pw[g] = Pw[p_] + Rw[p_] @ (np.array(heads[g]) - np.array(heads[p_]))
+            reach_.append(max(Pw[i_][2] for i_ in hb))
+        hit = round(int(np.argmax(reach_)) / fps, 3)
+    clips[an['name']] = {'fps': fps, 'n': nf, 'q': e(Q.astype(np.float32)), 'hip': e(HP.astype(np.float32)), 'hit': hit}
     print(an['name'], nf, 'frames')
 p = 'assets/chars.js'; s2 = open(p).read(); i0 = s2.index('"convict": {'); k = s2.index('{', i0); d = 0
 for q in range(k, len(s2)):
