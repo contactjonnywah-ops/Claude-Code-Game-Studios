@@ -125,6 +125,7 @@ function updateCash(dt) {
   for (let i = cash.length - 1; i >= 0; i--) { const c = cash[i], m = c.m, fy = floorAt(m.position.x, m.position.z) + 0.45; c.t -= dt;
     if (c.v) { c.v.y -= 18 * dt; m.position.addScaledVector(c.v, dt); if (m.position.y <= fy) { m.position.y = fy; c.v = null; } } else m.position.y = fy + Math.sin(gt * 5 + i) * 0.08;
     m.visible = c.t > 1.5 || Math.sin(gt * 30) > 0;
+    if (!c.v) cashGlint(c, dt);
     const got = !c.v && Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < 1.3 && Math.abs(fy - player.pos.y) < 1.5;
     if (got || c.t <= 0) { scene.remove(m); cash.splice(i, 1); if (got) { const v = CFG.bonus.value[c.kind]; score += v; addCash(v); pop('+$' + v, c.kind === 'gem' ? '#80e0ff' : '#ffd040'); sfx.kaching(); } } }
 }

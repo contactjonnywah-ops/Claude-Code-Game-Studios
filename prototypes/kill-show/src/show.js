@@ -226,6 +226,12 @@ function bonusItem(r) {
   const m = PROPT.bonus[kind] ? propSprite(PROPT.bonus[kind], kind === 'gem' ? 0.9 : 1.1) : new T.Mesh(new T.BoxGeometry(0.6, 0.3, 0.4), new T.MeshBasicMaterial({ color: 0x40c040 }));
   m.position.set(px, CFG.wallH - 0.4, pz); scene.add(m); bonus.items.push({ m, kind, fy, t: B.life });
 }
+// cash on the floor glints now and then: a small four-point star pops on it, nudged toward the camera so the sprite does not hide it
+let GLINT_TEX = null;
+function cashGlint(it, dt) { if ((it.gl = (it.gl ?? Math.random()) - dt) > 0 || !it.m.visible) return; const B = CFG.bonus; it.gl = B.glintEvery * (0.6 + Math.random() * 0.8);
+  GLINT_TEX = GLINT_TEX || canvasTex(32, 32, (g, w, h) => { for (const [dx, dy] of [[1, 0], [0, 1]]) { const gr = g.createLinearGradient(16 - 16 * dx, 16 - 16 * dy, 16 + 16 * dx, 16 + 16 * dy); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(dx ? 0 : 15, dx ? 15 : 0, dx ? 32 : 2, dx ? 2 : 32); } const c = g.createRadialGradient(16, 16, 0, 16, 16, 7); c.addColorStop(0, '#fff'); c.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = c; g.fillRect(0, 0, 32, 32); });
+  const s = it.m.scale.x, p = _v.copy(it.m.position).add(_v2.set((Math.random() - 0.5) * s * 0.6, (Math.random() - 0.3) * s * 0.4, 0)); p.addScaledVector(_v2.subVectors(camera.position, p).normalize(), 0.2);
+  fxSprite(p, 0.05, B.glintSize, 0.3, true, 0xfff0b0, 0, GLINT_TEX); }
 function updateBonus(dt) {
   if (!bonus || state !== 'play') return; const B = CFG.bonus, b = bonus;
   b.t -= dt; b.r.hazard.update(dt, true); // the set's hazard keeps running
@@ -233,6 +239,7 @@ function updateBonus(dt) {
   for (let i = b.items.length - 1; i >= 0; i--) { const it = b.items[i], m = it.m; it.t -= dt;
     m.position.y = m.position.y > it.fy + 0.55 ? Math.max(it.fy + 0.55, m.position.y - dt * 7) : it.fy + 0.55 + Math.sin(gt * 5 + i) * 0.08;
     m.visible = it.t > 1.5 || Math.sin(gt * 30) > 0; // blinks before it vanishes
+    cashGlint(it, dt);
     const got = Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < 1.3 && Math.abs(it.fy - player.pos.y) < 1;
     if (got || it.t <= 0) { scene.remove(m); b.items.splice(i, 1);
       if (got) { const v = B.value[it.kind]; score += v; addCash(v); b.got += v; pop('+$' + v, it.kind === 'gem' ? '#80e0ff' : '#ffd040'); sfx.kaching(); if (it.kind === 'gem') sfx.roar2(); } } }

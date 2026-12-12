@@ -304,13 +304,13 @@ addEventListener('resize', sizeGun); sizeGun();
 // ---------- viewmodel animation: the AI gun art is redrawn every frame with recoil, reloads, throws and effects ----------
 // Effects live in viewmodel-canvas pixels: muzzle flashes, rising smoke, ejected casings/shells, saw sparks.
 const AIW = {}, AIW2 = {}; // weapon index -> { img, mx, my }; AIW2: alternate view (unused now that the microwave animates)
-const VM = { t0: -9, shot: 0, smoke: [], brass: [], sparks: [] };
+const VM = { t0: -9, shot: 0, smoke: [], brass: [], sparks: [], heat: {} }; // heat: per weapon key, 0..1, from long bursts
 const VMCFG = { // per weapon: kick px, kick rotation, kick decay, flash radius, casing colour or null, smoke per shot
   smg: { kick: 16, rot: 0.07, decay: 15, flash: 0, brass: '#d8a830', smoke: 1 }, // the pistol (keeps the smg slot and art key)
   sg: { kick: 30, rot: 0.1, decay: 9, flash: 34, brass: '#c02a1a', smoke: 4 },
   nail: { kick: 7, rot: 0.02, decay: 32, flash: 10, brass: null, smoke: 0 },
-  mini: { kick: 5, rot: 0.01, decay: 40, flash: 15, brass: '#d8a830', smoke: 0 },
-  tesla: { kick: 1.5, rot: 0, decay: 30, flash: 0, brass: null, smoke: 0 },
+  mini: { kick: 5, rot: 0.01, decay: 40, flash: 15, brass: '#d8a830', smoke: 0, heat: 0.018 }, // heat: added per shot (full after a few seconds' burst)
+  tesla: { kick: 1.5, rot: 0, decay: 30, flash: 0, brass: null, smoke: 0, heat: 0.022 },
   flame: { kick: 1, rot: 0, decay: 30, flash: 0, brass: null, smoke: 0 },
   micro: { kick: 0, rot: 0, decay: 30, flash: 0, brass: null, smoke: 0 },
   chick: { kick: 0, rot: 0, decay: 1, flash: 0, brass: null, smoke: 0 },
@@ -320,7 +320,7 @@ const VMCFG = { // per weapon: kick px, kick rotation, kick decay, flash radius,
 };
 function vmFired(w) { // called from fire(): stamp the shot and spawn casings and smoke at the muzzle
   const k = AI_WEAPON_ORDER[player.w], A = AIW[player.w], C = VMCFG[k]; VM.t0 = performance.now() / 1000; VM.shot++;
-  if (!A || !C) return;
+  if (!A || !C) return; if (C.heat) VM.heat[k] = Math.min(1, (VM.heat[k] || 0) + C.heat);
   if (C.brass) for (let n = 0; n < (k === 'sg' ? 0 : 1); n++) VM.brass.push({ x: A.mx + 30, y: A.my + 50, vx: 90 + Math.random() * 60, vy: -120 - Math.random() * 60, r: 0, vr: 18, life: 0.8, col: C.brass, w: 4, h: 2 });
   VM.puff = (VM.puff || 0) + C.smoke; // spawned on the next drawn frame, at the muzzle where the kicked gun actually is
   if (k === 'rl') for (let n = 0; n < 10; n++) VM.smoke.push({ x: 300 + Math.random() * 30, y: 175, vx: 40 + Math.random() * 60, vy: -40 - Math.random() * 40, r: 10 + Math.random() * 12, life: 0.8 + Math.random() * 0.5, max: 1.3 }); // backblast
@@ -390,11 +390,13 @@ function drawAnimatedGun(dt) {
     const off = (VM.ang * 9) % per; for (let x = x0 - per + off; x < x0 + R * 2; x += per) { g.fillStyle = `rgba(0,0,0,${0.35 * VM.spin})`; g.fillRect(x, A.my, per * 0.45, H); g.fillStyle = `rgba(255,240,210,${0.18 * VM.spin})`; g.fillRect(x + per * 0.5, A.my, 1.5, H); }
     g.restore(); }
   if (k === 'tesla' && !CLIPS.tesla) { const pulse = 0.25 + 0.2 * Math.sin(now * (hot ? 40 : 5)) + (hot ? 0.3 : 0), gl = g.createRadialGradient(A.mx, A.my + 55, 0, A.mx, A.my + 55, 40); gl.addColorStop(0, `rgba(120,210,255,${pulse})`); gl.addColorStop(1, 'rgba(40,120,255,0)'); g.globalCompositeOperation = 'lighter'; g.fillStyle = gl; g.fillRect(A.mx - 40, A.my + 15, 80, 80); } // coils glow
+  const H = VM.heat[k] = Math.max(0, (VM.heat[k] || 0) - dt * CFG.fx.heatCool); if (H > 0.05) { const hg = g.createRadialGradient(A.mx, A.my + 28, 0, A.mx, A.my + 28, 50); hg.addColorStop(0, `rgba(255,120,30,${(0.6 * H).toFixed(2)})`); hg.addColorStop(0.5, `rgba(255,60,10,${(0.35 * H).toFixed(2)})`); hg.addColorStop(1, 'rgba(255,40,0,0)'); g.globalCompositeOperation = 'source-atop'; g.fillStyle = hg; g.fillRect(A.mx - 50, A.my - 22, 100, 100); } // a hot barrel glows orange (only on the gun's own pixels)
   g.restore();
   // the muzzle after the same transform, so flashes and sparks stay on the barrel
   const c = Math.cos(rot), s = Math.sin(rot), mx0 = A.mx - SPR.W / 2, my0 = A.my - SPR.H, mx = SPR.W / 2 + dx + (mx0 * c - my0 * s) * scale, my = SPR.H + dy + (mx0 * s + my0 * c) * scale;
   VM.mx = mx; VM.my = my; // read by vmMuzzle() so shots leave from the drawn barrel
   if (k === 'mol' && alpha > 0.05) { const wx = C.wick[0], wy = C.wick[1]; drawMolFlame(g, mx + (wx * c - wy * s) * scale, my + (wx * s + wy * c) * scale, scale, rot + lean, now, alpha); }
+  if ((VM.heat[k] || 0) > 0.3 && t > 0.2 && Math.random() < dt * 14 * VM.heat[k]) VM.smoke.push({ x: mx + (Math.random() - 0.5) * 4, y: my, vx: Math.sin(now * 3) * 10, vy: -16 - Math.random() * 10, r: 2 + Math.random() * 3, life: 1.6, max: 1.6 }); // smoke curls off a hot barrel once you stop
   for (; VM.puff > 0; VM.puff--) VM.smoke.push({ x: mx + (Math.random() - 0.5) * 6, y: my, vx: (Math.random() - 0.5) * 20, vy: -25 - Math.random() * 25, r: 4 + Math.random() * 5, life: 0.9 + Math.random() * 0.6, max: 1.5 });
   if (C.flash && !ANIM[k + 'F'] && t < (k === 'smg' || k === 'mini' ? 0.045 : 0.08)) flashBurst(g, mx, my, C.flash * (1 - t * 6), VM.shot);
   const live = firing && !player.dead && t < 0.15;

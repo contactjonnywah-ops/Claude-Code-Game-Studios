@@ -27,16 +27,18 @@ const raysMat = mat(`uniform sampler2D tex; uniform vec2 c; uniform float dens; 
   void main() { vec2 d = (vUv - c) * dens / 32.0, uv = vUv; float w = 1.0; vec3 sum = vec3(0.0);
     for (int i = 0; i < 32; i++) { uv -= d; sum += texture2D(tex, uv).rgb * w; w *= decay; } gl_FragColor = vec4(sum / 12.0, 1.0); }`, { uniforms: { tex: { value: null }, c: { value: new T.Vector2() }, dens: { value: 0 }, decay: { value: 0 } } });
 const compMat = mat(`uniform sampler2D scn; uniform sampler2D bloom; uniform sampler2D rays; uniform float kB; uniform float kR; uniform float sat; uniform float con;
-  uniform vec3 lift; uniform vec3 gain; uniform float vig; uniform float grain; uniform float ca; uniform float t; uniform vec2 res; varying vec2 vUv;
+  uniform vec3 lift; uniform vec3 gain; uniform float vig; uniform float grain; uniform float ca; uniform float t; uniform vec2 res; uniform sampler2D heat; uniform float kH; varying vec2 vUv;
   float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   void main() { vec2 d = vUv - 0.5; float r2 = dot(d, d);
-    vec3 c = vec3(texture2D(scn, vUv + d * ca * r2).r, texture2D(scn, vUv).g, texture2D(scn, vUv - d * ca * r2).b);
+    float hz = kH > 0.0 ? texture2D(heat, vUv - vec2(0.0, 0.03)).a + 0.7 * texture2D(heat, vUv - vec2(0.0, 0.08)).a + 0.4 * texture2D(heat, vUv - vec2(0.0, 0.14)).a : 0.0; /* heat haze: the air shimmers above fire */
+    vec2 uv = vUv + min(hz, 1.0) * kH * vec2(sin(vUv.y * 80.0 + t * 7.0) + 0.5 * sin(vUv.x * 130.0 - t * 5.0), cos(vUv.x * 60.0 + t * 6.0) + 0.5 * sin(vUv.y * 110.0 + t * 9.0));
+    vec3 c = vec3(texture2D(scn, uv + d * ca * r2).r, texture2D(scn, uv).g, texture2D(scn, uv - d * ca * r2).b);
     c += texture2D(bloom, vUv).rgb * kB + texture2D(rays, vUv).rgb * kR;
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, sat); c = (c - 0.5) * con + 0.5;
     c = c * mix(vec3(1.0), gain, smoothstep(0.3, 1.0, l)) + lift * (1.0 - smoothstep(0.0, 0.45, l));
     c *= 1.0 - vig * smoothstep(0.08, 0.5, r2);
     c += (h(floor(vUv * res) + t) - 0.5) * grain; gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); }`,
-  { uniforms: { scn: { value: null }, bloom: { value: null }, rays: { value: null }, kB: { value: 0 }, kR: { value: 0 }, sat: { value: 1 }, con: { value: 1 }, lift: { value: new T.Vector3() }, gain: { value: new T.Vector3() }, vig: { value: 0 }, grain: { value: 0 }, ca: { value: 0 }, t: { value: 0 }, res: { value: new T.Vector2() } } });
+  { uniforms: { scn: { value: null }, bloom: { value: null }, rays: { value: null }, kB: { value: 0 }, kR: { value: 0 }, sat: { value: 1 }, con: { value: 1 }, lift: { value: new T.Vector3() }, gain: { value: new T.Vector3() }, vig: { value: 0 }, grain: { value: 0 }, ca: { value: 0 }, t: { value: 0 }, res: { value: new T.Vector2() }, heat: { value: null }, kH: { value: 0 } } });
 const _lp = new T.Vector3(), _cd = new T.Vector3();
 function rayLight() { // the strongest light in front of the camera, on screen or just off it: { x, y, k } in uv, or null
   const r = (typeof roomAt === 'function' && roomAt(camera.position.x, camera.position.z)) || active; if (!r) return null; camera.getWorldDirection(_cd);
@@ -69,6 +71,6 @@ function renderFrame2() {
     blurMat.uniforms.tex.value = rtB.texture; blurMat.uniforms.dir.value.set(0, BL.radius / qh); pass(blurMat, rtA); }
   if (!PP.on) { const ac = renderer.autoClear; renderer.autoClear = false; addMat.uniforms.glow.value = rtA.texture; addMat.uniforms.k.value = BL.strength; pass(addMat, null); renderer.autoClear = ac; return; }
   const U = compMat.uniforms, G = PP.grade; U.scn.value = fbTex; U.bloom.value = rtA.texture; U.rays.value = rtR.texture; U.kB.value = BL.on ? BL.strength : 0; U.kR.value = rays;
-  U.sat.value = G.saturation; U.con.value = G.contrast; U.lift.value.fromArray(G.lift); U.gain.value.fromArray(G.gain); U.vig.value = PP.vignette; U.grain.value = PP.grain; U.ca.value = PP.fringe; U.t.value = (now / 1000) % 100; U.res.value.set(w, h);
+  U.sat.value = G.saturation; U.con.value = G.contrast; U.lift.value.fromArray(G.lift); U.gain.value.fromArray(G.gain); U.vig.value = PP.vignette; U.grain.value = PP.grain; U.ca.value = PP.fringe; U.t.value = (now / 1000) % 100; U.res.value.set(w, h); U.heat.value = rtF.texture; U.kH.value = CFG.firevol.haze;
   pass(compMat, null);
 }

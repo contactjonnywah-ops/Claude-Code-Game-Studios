@@ -32,6 +32,10 @@ Read this first. It replaces the chat history of the session that built the curr
 - Every commit and push also updates this note (Latest changes, Open threads) in the same push.
 
 ## Latest changes
+- Phone HUD: on touch screens the vote-rule badge (`#modtag`) sits small under ratings/set, clear of the pause button; it used to cover the wallet, health/ammo and ratings. Checked in Pixel 5 portrait and landscape screenshots.
+- Heat haze: the final composite (`compMat` in post.js) wobbles the image above fire, using the fire buffer `rtF` as a mask. Strength `firevol.haze`; on for phones too.
+- Cash glints: `cashGlint` in show.js pops a star sprite on prize and bonus cash (`bonus.glintEvery`, `glintSize`).
+- Hot barrels: Shredder and Tesla build heat per shot (`VMCFG.heat`, `VM.heat`) and cool at `fx.heatCool`. The barrel glows orange (`source-atop` on the gun canvas) and smoke curls off it after you stop.
 - Visual pass:
   - Floor blood soaks in and dries (`updateSoak` in gore.js, `CFG.bleed.soak*`/`dry*`).
   - Thicker grey rocket trails using `smokeTex` (`CFG.fx.trail*`, none within `trailFrom` m of the camera; `fxSprite` takes an optional texture).
@@ -71,6 +75,7 @@ Read this first. It replaces the chat history of the session that built the curr
 - Crawl (`brutalPose` in `src/brutal.js`): an army crawl. Arms alternate reach, plant and pull; the opposite knee pushes; forward speed comes only on a pull (`e.spdK`). Going down takes `brutal.crawlFall` seconds: knees buckle, the body tips forward (root pitch in `src/update.js`), and the pose blends from the clip by slerp. The clip keeps playing until the blend is done (`crawling` in `foePose`).
 
 ## Open threads
+- Heat haze only judged in stills; tesla barrel glow not seen. Other touch-HUD pieces (bonus HUD, boss bar) not rechecked for overlap.
 - Visual pass unchecked on a phone: haze strength (`vol.haze`), frame cost of soak, trails and shadows. Tesla glow and floor scorch not seen on screen. The splash ahead can land on a raised stage edge.
 - Blood jets riding gib pieces cover model enemies only; sprite enemies untested.
 - Fire and tesla bolts: performance on a real phone untested. If fire drops frames, lower `firevol.lowRes` / `lowSteps`. The reworked oven, Chopper plume and wall were only seen side-on in a test grid, not in the real Bake-Off or Chopper fight; vents not seen in game. An oven jet may freeze mid-blast if the player leaves the set. Tesla: the first link near the gun is still bright and wide; zap-death and shock alt-fire bolts not seen in a fight.
