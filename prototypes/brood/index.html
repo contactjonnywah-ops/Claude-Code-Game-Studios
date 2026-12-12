@@ -5,13 +5,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Brood</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { font-variant-numeric: tabular-nums; }
   canvas { display: block; position: absolute; }
-  #game { cursor: crosshair; touch-action: none; }
+  #game { cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 </style>
 </head>
 <body>
@@ -37,6 +37,13 @@ const CONTROLS = [
   'E: use the pod or a smelter',
   'B or 1-4: build  ·  R: rotate  ·  drag: lay belts  ·  right-click: pick up',
   'Tab: craft  ·  scroll: zoom  ·  P: pause  ·  M: mute',
+];
+const TOUCH_CONTROLS = [
+  'Left thumb: drag anywhere at the lower left to move',
+  'Hold Mine: mine the nearest rock, crystal or wreckage',
+  'Use: feed the pod or load a smelter (or tap them)',
+  'Build: tap a slot, tap the ground to place, drag to lay belts',
+  'Rotate and Pick up show while building  ·  Craft: tools',
 ];
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
 const CHEAP = params.get('render') === 'cheap'; // a headless shot or check: 3D draws cheap; players never see it
@@ -99,17 +106,56 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => { down.clear(); mouse.l = false; });
 const mouse = { x: W / 2, y: H / 2, l: false, lHit: false, rHit: false, wheel: 0 };
-function toLogical(e) {
+// Touch: a floating stick at the lower left, buttons on the right; any finger elsewhere is the mouse.
+let touchUI = params.get('touch') === '1' || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+const ui = { buttons: [], held: new Map(), joy: null, world: null };
+let uiDraw = []; // the buttons drawn this frame; a press tests last frame's
+const stick = { x: 0, z: 0, on: false };
+const STICK_R = 70;
+function regButton(b) { uiDraw.push(b); return b; }
+function logical(e) {
   const r = canvas.getBoundingClientRect();
-  mouse.x = (e.clientX - r.left) / r.width * W; mouse.y = (e.clientY - r.top) / r.height * H;
+  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
 }
-canvas.addEventListener('pointermove', toLogical);
+function hitButton(x, y) {
+  for (let k = ui.buttons.length - 1; k >= 0; k--) {
+    const b = ui.buttons[k];
+    if (b.r ? Math.hypot(x - b.x, y - b.y) < b.r + 6 : x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b;
+  }
+  return null;
+}
+const isHeld = id => [...ui.held.values()].some(b => b.id === id);
 canvas.addEventListener('pointerdown', e => {
-  startAudio(); toLogical(e);
-  if (e.button === 0) { mouse.l = true; mouse.lHit = true; }
-  if (e.button === 2) mouse.rHit = true;
+  startAudio(); e.preventDefault();
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') touchUI = true;
+  const p = logical(e);
+  const b = hitButton(p.x, p.y);
+  if (b) { ui.held.set(e.pointerId, b); if (b.press) b.press(); return; }
+  if (touchUI && e.pointerType !== 'mouse' && scene === 'play' && !ui.joy && !state.craftOpen && p.x < 380 && p.y > 300) {
+    ui.joy = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y }; return;
+  }
+  if (e.button === 2) { mouse.rHit = true; return; }
+  ui.world = e.pointerId; mouse.x = p.x; mouse.y = p.y; mouse.l = true; mouse.lHit = true;
 });
-addEventListener('pointerup', e => { if (e.button === 0) mouse.l = false; });
+canvas.addEventListener('pointermove', e => {
+  const p = logical(e);
+  if (ui.joy && ui.joy.id === e.pointerId) { ui.joy.x = p.x; ui.joy.y = p.y; return; }
+  if (e.pointerType === 'mouse' || ui.world === e.pointerId) { mouse.x = p.x; mouse.y = p.y; }
+});
+function pointerEnd(e) {
+  ui.held.delete(e.pointerId);
+  if (ui.joy && ui.joy.id === e.pointerId) ui.joy = null;
+  if (ui.world === e.pointerId || (e.pointerType === 'mouse' && e.button === 0)) { mouse.l = false; ui.world = null; }
+}
+addEventListener('pointerup', pointerEnd);
+addEventListener('pointercancel', pointerEnd);
+function readStick() {
+  if (!ui.joy) { stick.x = stick.z = 0; stick.on = false; return; }
+  let dx = ui.joy.x - ui.joy.x0, dz = ui.joy.y - ui.joy.y0; const l = Math.hypot(dx, dz);
+  if (l > STICK_R) { ui.joy.x0 = ui.joy.x - dx / l * STICK_R; ui.joy.y0 = ui.joy.y - dz / l * STICK_R; dx = dx / l * STICK_R; dz = dz / l * STICK_R; }
+  stick.x = dx / STICK_R; stick.z = dz / STICK_R; stick.on = Math.hypot(stick.x, stick.z) > 0.15;
+}
+const say = (keys, touch) => touchUI ? touch : keys;
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => { mouse.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
 
@@ -771,6 +817,7 @@ function updatePlay(dt) {
     else { state.build = k; state.lastBuild = k; }
   });
   if (pressed('KeyR') && state.build) state.buildDir = (state.buildDir + 1) % 4;
+  if (!state.build) state.pickMode = false;
 
   // Move
   let mx = 0, mz = 0;
@@ -778,8 +825,11 @@ function updatePlay(dt) {
   if (down.has('KeyD') || down.has('ArrowRight')) mx++;
   if (down.has('KeyW') || down.has('ArrowUp')) mz--;
   if (down.has('KeyS') || down.has('ArrowDown')) mz++;
+  readStick();
+  if (stick.on) { mx += stick.x; mz += stick.z; }
+  state.moving = !!(mx || mz);
   if (mx || mz) {
-    const l = Math.hypot(mx, mz), sp = tune.moveSpeed * dt, R = 0.28;
+    const l = Math.hypot(mx, mz), sp = tune.moveSpeed * dt * Math.min(1, l), R = 0.28;
     const free = (x, z) => ![[-R, -R], [R, -R], [-R, R], [R, R]].some(([a, b]) => solidAt(ti(x + a), tj(z + b)));
     const nx = state.px + mx / l * sp, nz = state.pz + mz / l * sp;
     if (free(nx, state.pz)) state.px = nx;
@@ -810,6 +860,7 @@ function updatePlay(dt) {
   updateHover();
   const h = state.hover;
   // Belts: drag to lay a line; each one points along the drag
+  if (state.pickMode && mouse.lHit && h) { removeAt(h.i, h.j); state.pickMode = false; mouse.lHit = false; mouse.l = false; }
   if (state.build === 'belt' && mouse.l && h) {
     if (!state.drag) { if (!cellAt(h.i, h.j)) place('belt', h.i, h.j, state.buildDir); state.drag = { i: h.i, j: h.j }; }
     let guard = 0;
@@ -826,23 +877,25 @@ function updatePlay(dt) {
   if (mouse.rHit && h) removeAt(h.i, h.j);
   if (state.craftOpen && mouse.lHit) clickCraft();
 
-  // Hand mining and using buildings with the mouse
+  // Hand mining and using buildings: the mouse, or the touch Mine button (the nearest thing in reach)
   state.mine = null;
-  if (!state.build && !state.craftOpen && h) {
-    const inReach = Math.hypot(state.px - wx(h.i), state.pz - wz(h.j)) < tune.reach;
-    const b = cellAt(h.i, h.j), wk = wreckAt(h.i, h.j), t = T(h.i, h.j);
-    const kind = wk >= 0 ? 'scrap' : (!b && t === T_ORE) ? 'ore' : (!b && t === T_CRY) ? 'crystal' : null;
-    if (b && mouse.lHit && (b.type === 'pod' || b.type === 'smelter') && distToCell(h.i, h.j) < tune.reach + 0.6) useBuilding(b);
-    if (kind && mouse.l && inReach) {
-      if (!state.mineT || state.mineKey !== h.i + ',' + h.j) { state.mineT = 0; state.mineKey = h.i + ',' + h.j; }
+  if (!state.build && !state.craftOpen) {
+    if (h && mouse.lHit) { const b = cellAt(h.i, h.j); if (b && (b.type === 'pod' || b.type === 'smelter') && distToCell(h.i, h.j) < tune.reach + 0.6) useBuilding(b); }
+    let tgt = null;
+    if (isHeld('mine')) tgt = nearestMineable();
+    else if (h && mouse.l && Math.hypot(state.px - wx(h.i), state.pz - wz(h.j)) < tune.reach) tgt = h;
+    const kind = tgt ? mineKind(tgt.i, tgt.j) : null;
+    if (kind) {
+      const wk = wreckAt(tgt.i, tgt.j);
+      if (!state.mineT || state.mineKey !== tgt.i + ',' + tgt.j) { state.mineT = 0; state.mineKey = tgt.i + ',' + tgt.j; }
       state.mineT += dt / (tune.handMineTime * (state.tools.cutter ? tune.cutterMineMult : 1));
-      state.mine = { i: h.i, j: h.j, p: state.mineT, kind };
-      state.face = Math.atan2(-(wz(h.j) - state.pz), wx(h.i) - state.px);
+      state.mine = { i: tgt.i, j: tgt.j, p: state.mineT, kind };
+      state.face = Math.atan2(-(wz(tgt.j) - state.pz), wx(tgt.i) - state.px);
       if (state.mineT >= 1) {
         state.mineT = 0;
         if (addInv(kind) === 0) {
-          SFX.thunk(kind); burst(wx(h.i), wz(h.j), kind, 6); events.push({ type: 'mine', kind });
-          const m = wk >= 0 ? wreckMeshes[wk] : rockMeshes.get(h.j * GW + h.i); if (m) m.userData.hitT = 0.2;
+          SFX.thunk(kind); burst(wx(tgt.i), wz(tgt.j), kind, 6); events.push({ type: 'mine', kind });
+          const m = wk >= 0 ? wreckMeshes[wk] : rockMeshes.get(tgt.j * GW + tgt.i); if (m) m.userData.hitT = 0.2;
           if (wk >= 0) { state.wrecks[wk]--; if (state.wrecks[wk] <= 0) { wreckMeshes[wk].visible = false; toast('Wreckage cleared'); } }
         } else { SFX.deny(); toast(`You can't carry more ${KIND_NAME[kind].toLowerCase()}`); }
       }
@@ -853,6 +906,20 @@ function updatePlay(dt) {
   // Colour returns as the colony grows
   const nb = state.buildings.filter(b => b.type !== 'belt').length;
   state.colour = Math.min(1, 0.12 + 0.26 * ['hull', 'scrub', 'heater'].filter(k => state.done[k]).length + 0.02 * nb);
+}
+function mineKind(i, j) {
+  if (wreckAt(i, j) >= 0) return 'scrap';
+  if (cellAt(i, j)) return null;
+  return T(i, j) === T_ORE ? 'ore' : T(i, j) === T_CRY ? 'crystal' : null;
+}
+function nearestMineable() {
+  const ci = ti(state.px), cj = tj(state.pz), R = Math.ceil(tune.reach);
+  let best = null, bd = tune.reach;
+  for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
+    if (!inGrid(i, j) || !mineKind(i, j)) continue;
+    const d = Math.hypot(state.px - wx(i), state.pz - wz(j)); if (d < bd) { bd = d; best = { i, j }; }
+  }
+  return best;
 }
 function blackout(why) {
   state.blackouts++; state.blackout = tune.blackoutTime; SFX.blackout(); events.push({ type: 'blackout', why });
@@ -904,12 +971,12 @@ const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2,
 function objective() {
   const s = state.seen, d = state.done, has = t => state.buildings.some(b => b.type === t);
   if (!s.heat) return 'It is cold. Find a heat source: follow the amber glow.';
-  if (!s.ore) return 'Hold left-click on the rust rocks to mine iron ore.';
-  if (!s.scrap) return 'Salvage scrap: hold left-click on the wreckage near the pod.';
-  if (!has('drill')) return `Press B and place a Drill on the ore rocks (${tune.drillScrap} scrap, ${tune.drillOre} ore).`;
-  if (!has('smelter')) return 'Press 2 for a Smelter, place it, then lay belts (3) from the drill into it.';
-  if (!s.plate) return 'Drag a belt from the drill\'s arrow into the smelter. Press E at a smelter to load it by hand.';
-  if (!s.delivered) return 'Carry plates to the pod and press E, or run a belt from a smelter into the pod.';
+  if (!s.ore) return say('Hold left-click on the rust rocks to mine iron ore.', 'Walk to the rust rocks and hold Mine.');
+  if (!s.scrap) return say('Salvage scrap: hold left-click on the wreckage near the pod.', 'Salvage scrap: stand by the wreckage near the pod and hold Mine.');
+  if (!has('drill')) return say(`Press B and place a Drill on the ore rocks (${tune.drillScrap} scrap, ${tune.drillOre} ore).`, `Tap Build, pick Drill, tap an ore rock (${tune.drillScrap} scrap, ${tune.drillOre} ore).`);
+  if (!has('smelter')) return say('Press 2 for a Smelter, place it, then lay belts (3) from the drill into it.', 'Pick Smelter and place it, then pick Belt and drag from the drill into it.');
+  if (!s.plate) return say('Drag a belt from the drill\'s arrow into the smelter. Press E at a smelter to load it by hand.', 'Drag a belt from the drill\'s arrow into the smelter. Tap Use by a smelter to load it.');
+  if (!s.delivered) return say('Carry plates to the pod and press E, or run a belt from a smelter into the pod.', 'Carry plates to the pod and tap Use, or run a belt from a smelter into the pod.');
   if (!s.crystal) return 'Glass comes from crystal: the teal field to the north-east.';
   const left = [!d.hull && 'hull', !d.scrub && 'air scrubber', !d.heater && 'heater'].filter(Boolean);
   return left.length ? `Repair the pod's ${left.join(', ')}.` : 'Life support is back online.';
@@ -991,6 +1058,7 @@ function drawHud() {
     panel(x0 - 10, H - 128, bw * 4 + 20, 112);
     BUILD_ORDER.forEach((k, n) => {
       const x = x0 + n * bw, sel = state.build === k, cost = BUILD[k].cost(), ok = canAfford(cost);
+      regButton({ x, y: H - 120, w: bw - 8, h: 96, id: 'slot-' + k, press: () => { state.build = k; state.lastBuild = k; } });
       ctx.fillStyle = sel ? 'rgba(255,170,80,0.25)' : 'rgba(255,255,255,0.04)'; roundRect(x, H - 120, bw - 8, 96, 6); ctx.fill();
       if (sel) { ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2; roundRect(x, H - 120, bw - 8, 96, 6); ctx.stroke(); }
       ctx.globalAlpha = ok ? 1 : 0.45; icon(k, x + 24, H - 94, 30); ctx.globalAlpha = 1;
@@ -1003,7 +1071,7 @@ function drawHud() {
       });
       if (ms.length) text(`need ${ms[0][1]} ${ms[0][0]}`, x + 8, H - 34, 13, '#ff8f7a', 'left');
     });
-    text('R: rotate  ·  drag: lay belts  ·  right-click: pick up  ·  B: close', W / 2 + 60, H - 140, 13, '#d8d0e8');
+    text(say('R: rotate  ·  drag: lay belts  ·  right-click: pick up  ·  B: close', 'Rotate and Pick up are on the right  ·  drag to lay belts  ·  Build: close'), W / 2 + 60, H - 140, 13, '#d8d0e8');
   }
   if (state.craftOpen) drawCraft();
 
@@ -1028,6 +1096,7 @@ function drawHud() {
     panel(W / 2 - tw / 2, H - 186, tw, 30, 0.7); text(state.toast, W / 2, H - 171, 16, '#fff2dc');
     ctx.globalAlpha = 1;
   }
+  if (touchUI) drawTouch();
   if (state.blackout > 0) {
     const a = Math.min(1, (tune.blackoutTime - state.blackout) * 2.5, state.blackout * 2.5);
     ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.fillRect(0, 0, W, H);
@@ -1035,13 +1104,45 @@ function drawHud() {
     text(state.why === 'no air' ? 'Your air ran out.' : 'The cold got you.', W / 2, H / 2 + 22, 18, '#b8acc8'); ctx.globalAlpha = 1;
   }
 }
+function roundButton(id, x, y, r, label, opts = {}) {
+  const b = regButton({ id, x, y, r, press: opts.press });
+  const on = isHeld(id) || opts.active;
+  ctx.fillStyle = on ? 'rgba(255,170,80,0.45)' : 'rgba(18,14,30,0.55)';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = on ? '#ffd27a' : 'rgba(255,200,140,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+  if (opts.icon) opts.icon(x, y - (label ? 7 : 0), r);
+  if (label) text(label, x, y + (opts.icon ? r * 0.42 : 0), r > 45 ? 17 : 13, '#fff2dc', 'center', 'bold');
+  return b;
+}
+function drawTouch() {
+  // The stick: where the thumb landed, or a faint hint
+  const j = ui.joy, bx = j ? j.x0 : 150, by = j ? j.y0 : H - 210;
+  ctx.fillStyle = `rgba(18,14,30,${j ? 0.45 : 0.25})`; ctx.beginPath(); ctx.arc(bx, by, STICK_R, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = `rgba(255,200,140,${j ? 0.6 : 0.3})`; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = `rgba(255,210,150,${j ? 0.85 : 0.35})`; ctx.beginPath(); ctx.arc(j ? j.x : bx, j ? j.y : by, 28, 0, 6.28); ctx.fill();
+  if (!j) text('Move', bx, by + STICK_R + 16, 13, 'rgba(255,240,220,0.7)');
+  const tool = st => (x, y, r) => icon(st, x, y, r * 0.75);
+  if (!state.build && !state.craftOpen) roundButton('mine', W - 105, H - 125, 60, 'Mine', { icon: tool('cutter'), press: () => { if (!nearestMineable()) toast('Nothing to mine in reach: walk up to a rock, crystal or wreckage'); } });
+  roundButton('use', W - 228, H - 72, 40, 'Use', { press: () => hit.add('KeyE') });
+  roundButton('build', W - 238, H - 175, 38, state.build ? 'Close' : 'Build', { press: () => hit.add('KeyB'), active: !!state.build });
+  roundButton('craft', W - 160, H - 248, 34, state.craftOpen ? 'Close' : 'Craft', { press: () => hit.add('Tab'), active: state.craftOpen });
+  if (state.build) {
+    roundButton('rotate', W - 62, H - 330, 34, 'Rotate', { press: () => hit.add('KeyR') });
+    roundButton('pick', W - 145, H - 330, 34, 'Pick up', { press: () => { state.pickMode = !state.pickMode; }, active: state.pickMode });
+  }
+  roundButton('pause', W - 36, 180, 24, '', { press: () => hit.add('KeyP'), icon: (x, y) => { ctx.fillStyle = '#fff2dc'; ctx.fillRect(x - 7, y - 8, 5, 16); ctx.fillRect(x + 2, y - 8, 5, 16); } });
+  const pm = (sign) => (x, y) => { ctx.fillStyle = '#fff2dc'; ctx.fillRect(x - 9, y - 2, 18, 4); if (sign > 0) ctx.fillRect(x - 2, y - 9, 4, 18); };
+  roundButton('zin', W - 36, 236, 24, '', { press: () => { mouse.wheel -= 1; }, icon: pm(1) });
+  roundButton('zout', W - 36, 292, 24, '', { press: () => { mouse.wheel += 1; }, icon: pm(-1) });
+  if (state.pickMode) text('Tap a building to pick it up', W / 2, 100, 15, '#ffd27a');
+}
 function drawCraft() {
   const x = 30, y = 120, w = 400;
   const all = [...CRAFT.map(r => ({ ...r, tool: true })), ...BUILD_ORDER.map(k => ({ id: k, name: BUILD[k].name, desc: BUILD[k].note, cost: BUILD[k].cost }))];
   const h = 56 + all.length * 62;
   panel(x, y, w, h, 0.85);
   text('Crafting', x + 16, y + 22, 18, '#ffd9a6', 'left', 'bold');
-  text('Tab: close', x + w - 16, y + 22, 13, '#b8acc8', 'right');
+  text(say('Tab: close', 'Craft: close'), x + w - 16, y + 22, 13, '#b8acc8', 'right');
   all.forEach((r, n) => {
     const yy = y + 50 + n * 62, cost = r.cost(), ok = canAfford(cost), owned = r.tool && state.tools[r.id];
     ctx.fillStyle = ok && !owned ? 'rgba(255,170,80,0.14)' : 'rgba(255,255,255,0.04)'; roundRect(x + 10, yy, w - 20, 56, 6); ctx.fill();
@@ -1122,7 +1223,7 @@ function render3D(dt) {
   // Player
   player.visible = scene !== 'title' || true;
   player.position.set(px, 0, pz); player.rotation.y = state.face;
-  const sw = Math.sin(state.walk) * 0.5, moving = down.has('KeyW') || down.has('KeyA') || down.has('KeyS') || down.has('KeyD') || [...down].some(k => k.startsWith('Arrow'));
+  const sw = Math.sin(state.walk) * 0.5, moving = scene === 'play' && !!state.moving;
   player.userData.legs[0].rotation.z = moving ? sw : 0; player.userData.legs[1].rotation.z = moving ? -sw : 0;
   const swing = state.mine ? Math.sin(t * 22) * 0.9 : (moving ? -sw : 0);
   player.userData.arms[0].rotation.z = swing; player.userData.arms[1].rotation.z = moving ? sw : 0;
@@ -1182,7 +1283,7 @@ function render3D(dt) {
       ghostMat.color.setHex(ok ? 0x66ff99 : 0xff5a4a); hoverLine.material.color.setHex(ok ? 0x66ff99 : 0xff5a4a);
     } else {
       const inReach = Math.hypot(state.px - wx(h.i), state.pz - wz(h.j)) < tune.reach;
-      hoverLine.material.color.setHex(inReach ? 0xffffff : 0x9a6a6a);
+      hoverLine.material.color.setHex(state.pickMode ? 0xff5a4a : inReach ? 0xffffff : 0x9a6a6a);
     }
   }
   renderer.render(scene3, camera);
@@ -1234,16 +1335,20 @@ const scenes = {
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       shadowText(TITLE, W / 2, 120, 84, '#ffd9a6', 'center', 'bold');
       shadowText('Stranded alone on an alien world. Repair the pod before the cold wins.', W / 2, 186, 20, '#e8dcf4');
-      CONTROLS.forEach((c, i) => shadowText(c, W / 2, 300 + i * 34, 18, '#d8cce8'));
+      (touchUI ? TOUCH_CONTROLS : CONTROLS).forEach((c, i) => shadowText(c, W / 2, 300 + i * 34, 18, '#d8cce8'));
       shadowText('Difficulty', W / 2, 500, 16, '#b8acc8');
       DIFF_NAMES.forEach((n, i) => {
         const x = W / 2 + (i - 1) * 130, sel = i === state.diff;
+        regButton({ x: x - 55, y: 518, w: 110, h: 36, id: 'diff' + i, press: () => { state.diff = i; } });
         panel(x - 55, 518, 110, 36, sel ? 0.9 : 0.4);
         if (sel) { ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2; roundRect(x - 55, 518, 110, 36, 8); ctx.stroke(); }
         text(n, x, 536, 18, sel ? '#ffd9a6' : '#a89cb8');
       });
-      shadowText('Left and right arrows to choose', W / 2, 574, 14, '#a89cb8');
-      shadowText('Enter to start', W / 2, 640, 26, '#fff2dc', 'center', 'bold');
+      shadowText(say('Left and right arrows to choose', 'Tap to choose'), W / 2, 574, 14, '#a89cb8');
+      regButton({ x: W / 2 - 130, y: 612, w: 260, h: 56, id: 'start', press: () => hit.add('Enter') });
+      if (touchUI) panel(W / 2 - 130, 612, 260, 56, 0.6);
+      shadowText(say('Enter to start', 'Tap to start'), W / 2, 640, 26, '#fff2dc', 'center', 'bold');
+      if (touchUI && innerHeight > innerWidth) shadowText('Turn your phone sideways for a bigger view', W / 2, 232, 18, '#ffd27a');
     },
   },
   play: {
@@ -1262,7 +1367,12 @@ const scenes = {
     draw() {
       scenes.play.draw(); ctx.fillStyle = 'rgba(8,6,16,0.6)'; ctx.fillRect(0, 0, W, H);
       shadowText('Paused', W / 2, H / 2 - 30, 48, '#fff2dc', 'center', 'bold');
-      shadowText('P: resume  ·  R: restart from the crash', W / 2, H / 2 + 24, 20, '#d8cce8');
+      if (touchUI) {
+        regButton({ x: W / 2 - 230, y: H / 2 + 4, w: 210, h: 52, id: 'resume', press: () => hit.add('KeyP') });
+        regButton({ x: W / 2 + 20, y: H / 2 + 4, w: 210, h: 52, id: 'restart', press: () => hit.add('KeyR') });
+        panel(W / 2 - 230, H / 2 + 4, 210, 52, 0.8); panel(W / 2 + 20, H / 2 + 4, 210, 52, 0.8);
+        text('Resume', W / 2 - 125, H / 2 + 30, 20, '#fff2dc'); text('Restart', W / 2 + 125, H / 2 + 30, 20, '#fff2dc');
+      } else shadowText('P: resume  ·  R: restart from the crash', W / 2, H / 2 + 24, 20, '#d8cce8');
     },
   },
   results: {
@@ -1276,7 +1386,8 @@ const scenes = {
       const lines = [['Time', fmt(state.wonAt)], ['Difficulty', DIFF_NAMES[state.diff]], ['Plates made', state.made.plate],
         ['Glass made', state.made.glass], ['Machines built', state.buildings.length], ['Blackouts', state.blackouts]];
       lines.forEach(([k, v], n) => { text(k, W / 2 - 150, H / 2 - 26 + n * 26, 16, '#b8acc8', 'left'); text(`${v}`, W / 2 + 150, H / 2 - 26 + n * 26, 16, '#fff2dc', 'right'); });
-      text('Enter: play again', W / 2, H / 2 + 128, 18, '#ffd9a6');
+      regButton({ x: W / 2 - 120, y: H / 2 + 108, w: 240, h: 40, id: 'again', press: () => hit.add('Enter') });
+      text(say('Enter: play again', 'Tap here to play again'), W / 2, H / 2 + 128, 18, '#ffd9a6');
     },
   },
 };
@@ -1294,7 +1405,7 @@ function tick() {
   ALPHA = acc / STEP;
   drawFrame();
 }
-function drawFrame() { scenes[scene].draw(); }
+function drawFrame() { uiDraw = []; scenes[scene].draw(); ui.buttons = uiDraw; }
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 

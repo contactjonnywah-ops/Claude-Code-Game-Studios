@@ -177,13 +177,15 @@ The biggest risk is looking like another alien survival game, so every trailer a
 5. How hard: Dusk should arrive on minute 10. The squeeze depends on game difficulty.
 6. Slice or test: Slice
 
+After play: I need mobile controls for testing
+
 ---
 
 **Pitch:** Stranded alone on an alien world, you build a home from the wreckage and raise a workforce of creatures you designed yourself.
 
 **Genre:** Survival-building with automation (this slice: survival-crafting + factory-automation; creatures later)
 
-**Controls:** WASD to move · hold left-click on a rock or plant to mine it · Tab crafting · B build menu · click to place, R to rotate, drag to lay conveyor belts · right-click picks a building up for a full refund · scroll to zoom. *(inferred (strong))*
+**Controls:** WASD to move · hold left-click on a rock or plant to mine it · Tab crafting · B build menu · click to place, R to rotate, drag to lay conveyor belts · right-click picks a building up for a full refund · scroll to zoom. *(inferred (strong))* On touch: drag at the lower left to move, hold Mine for the nearest rock in reach, Use, Build, Craft, Rotate and Pick up buttons, tap the ground to place, drag to lay belts, plus and minus to zoom.
 
 **Question:** Does going from mining by hand to a small line of machines that repairs the pod feel satisfying?
 
@@ -228,6 +230,7 @@ Warmth falls away from heat, and air falls slowly until the air scrubber is repa
 - [x] Items visible on the belts, and a sign on a machine that is starved or blocked
 - [x] Three pod systems to repair (hull, air scrubber, heater), each visibly improving the site
 - [x] Blackout: drop your things, wake at the pod, find your stack again
+- [x] Touch controls for testing on a phone or tablet
 
 ## Your systems
 - building and tech tiers · in the slice
@@ -235,6 +238,7 @@ Warmth falls away from heat, and air falls slowly until the air scrubber is repa
 - gathering and mining · in the slice
 - habitability meter · thin stand-in
 - difficulty setting · in the slice
+- touch controls · in the slice
 - gene splicing · later
 - incubation and hatching · later
 - creature roles and jobs · later
@@ -261,7 +265,7 @@ Warmth falls away from heat, and air falls slowly until the air scrubber is repa
 - Weather that soaks, chills and spoils gear: add it as a feature
 - Outposts, relics and generated planets: grow it
 - Multiplayer: co-op is a post-launch stretch goal
-- Mobile interface until the core loop is proven on PC
+- A finished mobile interface (text sizes, portrait layout, tap-to-move) until the core loop is proven on PC
 
 ## Build order
 1. The slice: one small hand-made crash site with a vent, ore, crystal, the pod's three systems and the first night. Win by repairing the pod; out of warmth or air, you black out.
