@@ -28,7 +28,7 @@ function updateStream() {
   const want = streamWant(); for (const r of rooms) streamShow(r.id, want.has(r.id));
   for (let k = 0; k < CFG.stream.perFrame && STREAM.queue.length; k++) streamLayer(STREAM.queue.shift(), 0); // a batch of pieces a frame
   if (CFG.stream.batch) updateBatch(lastDt || 0.016);
-  if (!STREAM.queue.length && STREAM.warm) { STREAM.warm = false; renderer.compile(scene, camera); } // shaders ready before the door opens
+  if (!STREAM.queue.length && STREAM.warm) { STREAM.warm = false; scene.remove(FXK.root); renderer.compile(scene, camera); scene.add(FXK.root); } // shaders ready before the door opens (the FX kit's volumes carry a material but no geometry, so they stay out of it)
 }
 
 // ---------- batching: a set's repeated static pieces drawn in one go ----------

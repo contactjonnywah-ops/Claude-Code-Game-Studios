@@ -287,7 +287,11 @@ for (const [k, w] of Object.entries(window.AI_WEAPON || {})) {
   };
   img.src = w.uri;
 }
-const ANIM = Object.fromEntries(Object.entries(window.AI_ANIM || {}).map(([k, a]) => [k, a.map((u) => { const im = new Image(); im.src = u; return im; })])); // sprite-sheet frames per weapon
+const ANIM = Object.fromEntries(Object.entries(window.AI_ANIM || {}).map(([k, a]) => [k, a.map((u) => { const im = new Image(); if (k === 'miniF') im.onload = () => warmFlash(im); im.src = u; return im; })])); // sprite-sheet frames per weapon
+function warmFlash(im) { // the painted minigun flash has a pale white rim: turn white-ish pixels into a see-through orange glow
+  im.onload = null; const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const D = g.getImageData(0, 0, c.width, c.height), d = D.data;
+  for (let i = 0; i < d.length; i += 4) { if (d[i] <= 200 || d[i + 1] <= 160 || d[i + 2] <= 125) continue; const w = Math.min(1, (d[i + 2] - 125) / 110); d[i + 1] -= w * 70; d[i + 2] -= w * 160; d[i + 3] *= 1 - 0.45 * w; }
+  g.putImageData(D, 0, 0); im.src = c.toDataURL(); }
 // weapons animated from video clips (assets/anim.js AI_ANIM_MUZZLE): anchored a little below the muzzle so the hands show above the HUD
 const CLIPS = window.AI_ANIM_MUZZLE || {}; // clip weapons sit low so their own flash / fire and the crosshair stay clear
 for (const [k, mx, my] of [['chick', 205, 30], ['micro', 160, 18], ...Object.entries(CLIPS).map(([k, m]) => [k, m[0], m[1]])]) { const F = ANIM[k]; if (!F || !F.length) continue; // animated-only weapons: their first frame stands in as the base art
@@ -392,7 +396,7 @@ function drawAnimatedGun(dt) {
   VM.mx = mx; VM.my = my; // read by vmMuzzle() so shots leave from the drawn barrel
   if (k === 'mol' && alpha > 0.05) { const wx = C.wick[0], wy = C.wick[1]; drawMolFlame(g, mx + (wx * c - wy * s) * scale, my + (wx * s + wy * c) * scale, scale, rot + lean, now, alpha); }
   for (; VM.puff > 0; VM.puff--) VM.smoke.push({ x: mx + (Math.random() - 0.5) * 6, y: my, vx: (Math.random() - 0.5) * 20, vy: -25 - Math.random() * 25, r: 4 + Math.random() * 5, life: 0.9 + Math.random() * 0.6, max: 1.5 });
-  if (C.flash && t < (k === 'smg' || k === 'mini' ? 0.045 : 0.08)) flashBurst(g, mx, my, C.flash * (1 - t * 6), VM.shot);
+  if (C.flash && !ANIM[k + 'F'] && t < (k === 'smg' || k === 'mini' ? 0.045 : 0.08)) flashBurst(g, mx, my, C.flash * (1 - t * 6), VM.shot);
   const live = firing && !player.dead && t < 0.15;
   if (k === 'tesla' && !CLIPS.tesla) { g.save(); g.strokeStyle = live ? '#c8f4ff' : 'rgba(120,200,255,0.6)'; g.lineWidth = live ? 2 : 1; g.globalCompositeOperation = 'lighter'; // crackle on the electrode
     for (let n = 0; n < (live ? 5 : 2); n++) { g.beginPath(); g.moveTo(mx, my); let x = mx, y = my; for (let q = 0; q < 5; q++) { x += (Math.random() - 0.5) * 14; y += (Math.random() - 0.7) * 8; g.lineTo(x, y); } g.stroke(); }
@@ -472,10 +476,21 @@ function updateChicks(dt) {
     } }
 }
 function smash(b) {
-  const p = b.m.position; if (!b.napalm) sfx.glass(); else { sfx.hzflame(); shake = Math.max(shake, 0.25); for (let k = 0; k < 24; k++) flame(p.x + (Math.random() - 0.5) * b.w.fireR * 1.4, floorAt(p.x, p.z) + Math.random() * 1.5, p.z + (Math.random() - 0.5) * b.w.fireR * 1.4, b.napalm); } sparks(p, 16, 0xc0ffb0);
-  fires.push({ x: p.x, z: p.z, r: b.w.fireR, t: b.w.fireT, tick: 0 });
+  const p = b.m.position; if (!b.napalm) sfx.glass(); else { sfx.hzflame(); shake = Math.max(shake, 0.25); } sparks(p, 16, 0xc0ffb0);
+  fires.push({ x: p.x, z: p.z, r: b.w.fireR, t: b.w.fireT, tick: 0, fx: FXC.on ? molFire(p.x, p.z, b.w.fireR) : null }); // fireLight below lights the room
   scene.remove(b.m); molos.splice(molos.indexOf(b), 1);
 }
+// a molotov's burning pool: a splash of fuel on the floor, a low ragged sheet of flame over most of it, smaller flames where it splashed further, black smoke
+const poolTex = (() => { const L = []; return () => { if (L.length < 4) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(30,16,6,${a})`); gr.addColorStop(0.7, `rgba(22,12,5,${a * 0.9})`); gr.addColorStop(1, 'rgba(20,10,4,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); };
+    for (let k = 0; k < 14; k++) { const a = Math.random() * 6.283, d = Math.random() * 60; blob(128 + Math.cos(a) * d, 128 + Math.sin(a) * d * 0.7, 30 + Math.random() * 40, 0.85); } // the main spill
+    for (let k = 0; k < 18; k++) { const a = Math.random() * 6.283, d = 70 + Math.random() * 50; blob(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 4 + Math.random() * 10, 0.9); } // splashes thrown further out
+    const gl = g.createRadialGradient(128, 128, 0, 128, 128, 100); gl.addColorStop(0, 'rgba(255,120,30,0.35)'); gl.addColorStop(1, 'rgba(255,90,20,0)'); g.globalCompositeOperation = 'source-atop'; g.fillStyle = gl; g.fillRect(0, 0, 256, 256); // the flames shine on the wet fuel
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; L.push(t); } return L[Math.random() * L.length | 0]; }; })();
+function molFire(x, z, R) { const C = CFG.firevol, y = floorAt(x, z);
+  const pool = new T.Mesh(new T.PlaneGeometry(R * 2.4, R * 2.4), new T.MeshBasicMaterial({ map: poolTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); pool.rotation.set(-Math.PI / 2, 0, Math.random() * 6.283); pool.position.set(x, y + 0.02, z); scene.add(pool);
+  return { pool, fire: fireVol(x, y, z, R * 2 * C.cover, C.poolH) }; } // the fuel, and the volumetric fire over it (src/firevol.js)
+function molFireK(f, k) { f.fire.scale.setScalar(Math.max(0.05, k)); f.pool.material.opacity = Math.min(1, k * 2); } // burning down
+function molFireEnd(f) { fireVolEnd(f.fire); scene.remove(f.pool); f.pool.geometry.dispose(); f.pool.material.dispose(); }
 // Set an enemy's voxels alight: first pass chars a voxel black, second burns it away as ash.
 function char(e, n) {
   const sp = e.list[Math.random() * e.list.length | 0]; if (sp) scorch(sp);
@@ -493,15 +508,14 @@ function updateFires(dt) {
   updateChicks(dt); const F = CFG.fire, wl = colliders();
   for (const b of molos.slice()) {
     b.v.y -= 18 * dt; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += dt * 12; if (b.m.material && b.m.isSprite) b.m.material.rotation += dt * 12; const p = b.m.position;
-    flame(p.x, p.y + 0.15, p.z, 0.5);
     const hitE = enemies.some((e) => Math.hypot(e.root.position.x - p.x, e.root.position.z - p.z) < 0.45 * e.scale && p.y < 1.9 * e.scale);
     if (p.y < floorAt(p.x, p.z) + 0.08 || hitE || wl.some((w) => p.x > w.x0 && p.x < w.x1 && p.z > w.z0 && p.z < w.z1)) { if (!hitE) p.addScaledVector(b.v, -dt); smash(b); }
   }
   let lit = null;
   for (const f of fires.slice()) {
-    f.t -= dt; if (f.t <= 0) { fires.splice(fires.indexOf(f), 1); continue; }
-    lit = f; const k = Math.min(1, f.t);
-    for (let i = 0; i < 6; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * f.r; flame(f.x + Math.cos(a) * r, 0.05, f.z + Math.sin(a) * r, k); }
+    f.t -= dt; if (f.t <= 0) { if (f.fx) molFireEnd(f.fx); fires.splice(fires.indexOf(f), 1); continue; }
+    lit = f; const k = Math.min(1, f.t); if (f.fx) molFireK(f.fx, k);
+    if (!f.fx) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * f.r; flame(f.x + Math.cos(a) * r, 0.05, f.z + Math.sin(a) * r, k); }
     if ((f.tick -= dt) > 0) continue; f.tick = 0.2;
     for (const e of enemies) if (Math.hypot(e.root.position.x - f.x, e.root.position.z - f.z) < f.r + 0.3 * e.scale) e.onFire = F.afterburn;
     if (!player.dead && Math.hypot(player.pos.x - f.x, player.pos.z - f.z) < f.r) hurt(F.playerDps * 0.2);
@@ -509,9 +523,9 @@ function updateFires(dt) {
   fireLight.intensity = lit ? 2.2 * (0.75 + Math.random() * 0.5) : 0; if (lit) fireLight.position.set(lit.x, 1.2, lit.z);
   const dead = [];
   for (const e of enemies) {
-    if (!(e.onFire > 0)) continue;
+    if (!(e.onFire > 0) || e.dead) { if (!e.dead) bodyFire(e, false); continue; } // a dying body: its death decides
+    bodyFire(e, true);
     e.onFire -= dt; e.burnT = (e.burnT || 0) + dt; const r = e.root.position;
-    for (let i = 0; i < 3; i++) flame(r.x + (Math.random() - 0.5) * 0.5 * e.scale, Math.random() * 1.8 * e.scale, r.z + (Math.random() - 0.5) * 0.5 * e.scale, e.scale);
     if ((e.charT = (e.charT || 0) - dt) <= 0) { e.charT = 0.1; char(e, 12 * e.scale); }
     if (!e.champ && e.burnT > F.burnKill * (e.type === 'boss' ? 4 : 1)) dead.push(e); // a champion only burns down through its health
   }

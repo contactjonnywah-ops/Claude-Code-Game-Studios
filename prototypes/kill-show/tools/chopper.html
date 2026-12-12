@@ -6,7 +6,7 @@
 #tip{position:fixed;left:10px;bottom:10px;color:#a8968a}</style></head><body>
 <div id="ui"><b>BIG CHOPPER</b><button data-m="idle" class="on">Idle</button><button data-m="fire">Attack 1: aimed flame</button><button data-m="sweep">Attack 2: sweeping wall</button><button data-m="emerge">Emerge</button><button data-m="die">Die</button><button id="mv">Target: moving</button><button id="skel">Show bones</button></div>
 <div id="tip">Drag to orbit, wheel to zoom. The red ball is the player he aims at.</div>
-<script src="../vendor/three.min.js"></script><script src="../assets/chopper.js"></script><script src="../src/chopper.js"></script>
+<script src="../vendor/three-fx.js"></script><script src="../assets/chopper.js"></script><script src="../src/chopper.js"></script>
 <script>
 // a test bench for the rig: Big Chopper on top of a cake, aiming at a moving target, with placeholder flames from his muzzle
 const T = THREE, R = new T.WebGLRenderer({ antialias: true }); R.setPixelRatio(devicePixelRatio); R.outputColorSpace = T.SRGBColorSpace; document.body.appendChild(R.domElement);

@@ -28,7 +28,7 @@ function detach(e, part, dir, force) {
   if (chunks.length > 160) { const old = chunks.shift(); scene.remove(old.part.pivot); old.part.im.dispose(); if (!old.part.spr.shared) old.part.spr.tex.dispose(); }
 }
 function killEnemy(e, dir, force, how) {
-  glowsOff(e);
+  glowsOff(e); bodyFire(e, false); // an ash death lights it again
   e.dead = true; enemies.splice(enemies.indexOf(e), 1);
   if (how !== 'boom' && e.zapT && gt - e.zapT < 0.35) how = 'zap'; // the tesla had it last: electrocution
   if (how !== 'boom' && e.gibT === gt) how = 'boom';
@@ -88,7 +88,7 @@ function updateDying(dt) {
       r.scale.setScalar(e.scale * sw / k);
       setFrame(e, f0 + f); r.rotation.set(0, Math.atan2(player.pos.x - r.position.x, player.pos.z - r.position.z), 0); // drawn frames always face the camera
       if (t < end) { if (nm === 'zap' && Math.random() < 0.5) sparks(_v.set(r.position.x + (Math.random() - 0.5) * 0.8 * e.scale, r.position.y + Math.random() * 1.6 * e.scale * (1 - f / n), r.position.z), 3, 0x9fe6ff);
-        if (nm === 'ash' && t < end * 0.7) for (let k = 0; k < 2; k++) flame(r.position.x + (Math.random() - 0.5) * 0.6 * e.scale, r.position.y + Math.random() * 1.6 * e.scale * (1 - f / n), r.position.z, e.scale); }
+        if (nm === 'ash') bodyFire(e, t < end * 0.7); }
       if (e.burstF != null && f >= e.burstF && !e.burstDone) { e.burstDone = true; if (e.type === 'bloater') acidBurst(r.position.clone(), e.scale); _v.set(r.position.x, top, r.position.z); blood(_v, _v2.set(0, 1, 0), 40, 7); flingMeat(_v, 6, 7); sfx.splat(); sfx.splat(); }
       if (t >= end && !e.pooled) { e.pooled = true; sfx.punch(); shake = Math.max(shake, 0.06 * e.scale);
         if (nm === 'ash') splat(r.position.x, 0, r.position.z, 0, 0, 1.4 * e.scale, _c.setRGB(0.09, 0.085, 0.08), true); else splat(r.position.x, 0, r.position.z, 0, 0, 1.6 * e.scale); }
@@ -131,8 +131,8 @@ function updateDying(dt) {
       if (t > D.zapShake + D.zapHold) { for (const p of e.list.slice()) detach(e, p, e.dieDir, 2 + Math.random() * 2); scene.remove(r); dying.splice(i, 1); } // charred black, it falls to pieces
     } else {
       const burn = Math.min(1, t / D.ashChar); dieColor(e, _c.copy(e.c0).lerp(ASH, burn));
-      if (t < D.ashChar) { r.rotation.z = Math.sin(t * 22) * 0.12; for (let k = 0; k < 3; k++) flame(r.position.x + (Math.random() - 0.5) * 0.6 * e.scale, r.position.y + Math.random() * 1.8 * e.scale, r.position.z + (Math.random() - 0.5) * 0.6 * e.scale, e.scale); }
-      else { if (!e.ashed) { e.ashed = true; darkenVoxels(e, 0.2); }
+      if (t < D.ashChar) { r.rotation.z = Math.sin(t * 22) * 0.12; bodyFire(e, true); }
+      else { bodyFire(e, false); if (!e.ashed) { e.ashed = true; darkenVoxels(e, 0.2); }
         const k = Math.min(1, (t - D.ashChar) / D.ashCrumble); r.scale.y = e.sy * (1 - k * 0.92); r.rotation.z *= 0.9; // slumps and crumbles
         for (let q = 0; q < 4; q++) emit(GIBS, r.position.x + (Math.random() - 0.5) * 0.7 * e.scale, r.position.y + Math.random() * 1.8 * e.scale * (1 - k), r.position.z + (Math.random() - 0.5) * 0.7 * e.scale, (Math.random() - 0.5) * 1.5, Math.random(), (Math.random() - 0.5) * 1.5, 0.04 + Math.random() * 0.05, _c.setRGB(0.16 + Math.random() * 0.1, 0.15, 0.14), 0);
         if (Math.random() < 0.3) fxSprite(_v.set(r.position.x, r.position.y + 1.2 * e.scale * (1 - k), r.position.z), 0.4, 1, 1.2, false, 0x3a3632, 0.8);
@@ -156,7 +156,7 @@ function checkEnemy(e, dir, force, boom) {
 function shotWound(part, p, dir, dmg, F = 3) {
   const e = part.body; if (e.dead) return;
   wound(part, p, 0, true); e.hitT = 0.09; e.dmg = (e.dmg || 0) + dmg * WHEEL.dmg * CFG.dmgWeight[part.name.replace(/[LR]$/, '')];
-  const hs = part.name === 'head', H = CFG.headshot; if (Math.random() < CFG.hitSpray) blood(p, dir, 5, 4); e.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), F * CFG.force.push * (hs ? 1.4 : 1)); // pushed back by the shot's force
+  const hs = part.name === 'head', H = CFG.headshot; if (Math.random() < CFG.hitSpray) hitBlood(p, dir, 5, 4); e.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), F * CFG.force.push * (hs ? 1.4 : 1)); // pushed back by the shot's force
   if (hs) { blood(p, _v2.set(dir.x * 0.3, 1, dir.z * 0.3).normalize(), H.spray, 6); fxSprite(p, 0.3, H.mist * e.scale, 0.35, false, 0x8a0a0a, 0.6); e.painT = gt + H.flinch; } // headshot: a red pop and a flinch
   if (e.dmg >= e.def.hp) { e.clean = true; if (hs) { blood(p, _v2.set(0, 1, 0), H.spray * 2, 8); sfx.splat(); } killEnemy(e, dir, Math.max(1, e.shotF || F) * CFG.force.kill, hs ? 'head' : 'body'); } else queueMicrotask(() => tryStagger(e));
 }
@@ -165,13 +165,13 @@ function damageBody(body, p, r, dir, force, boom) {
   if (body.champ && enemyHealth(body) > CFG.spectacle.champGoreAt) { // a healthy champion soaks it up: wounds and blood, but no holes until it is nearly dead
     const pt = body.list.reduce((a, q) => (q.pivot.getWorldPosition(_v).distanceTo(p) < a.d ? { q, d: _v.distanceTo(p) } : a), { q: body.parts.torso, d: 1e9 }).q;
     wound(pt, p, 0, true); body.dmg = (body.dmg || 0) + (boom ? CFG.spectacle.champBoom : CFG.spectacle.champHit) * WHEEL.dmg; body.hitT = 0.09;
-    if (boom || Math.random() < CFG.hitSpray) blood(p, dir, 10, boom ? 9 : 6); body.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), force * 0.1); checkEnemy(body, dir, force, boom); sfx.splat(); return 1; }
+    if (boom || Math.random() < CFG.hitSpray) hitBlood(p, dir, 10, boom ? 9 : 6); body.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), force * 0.1); checkEnemy(body, dir, force, boom); sfx.splat(); return 1; }
   const budget = { n: (boom ? 70 : 24) * GORE_K[OPT.gore] }; let removed = 0;
   for (const part of body.list.slice()) { const c0 = part.cols, n = carve(part, p, r, dir, force, budget); if (n && !body.c) { wound(part, p, r); body.dmg = (body.dmg || 0) + (c0 - part.cols) * WHEEL.dmg * CFG.dmgWeight[part.name.replace(/[LR]$/, '')]; } removed += n; }
   if (body.champ) { body.dmg = (body.dmg || 0) + (boom ? CFG.spectacle.champBoom : CFG.spectacle.champHit) * WHEEL.dmg; removed = Math.max(removed, 1); } // every hit counts, even once its body is shot through
   if (!removed) return 0;
   if (!body.c) body.hitT = 0.09;
-  if (boom || body.c || Math.random() < CFG.hitSpray) blood(p, dir, Math.min(40, 6 + removed * 2), boom ? 9 : 6);
+  if (boom || body.c || Math.random() < CFG.hitSpray) hitBlood(p, dir, Math.min(40, 6 + removed * 2), boom ? 9 : 6);
   if (body.c) { if (body.c.part.count < 3) { scene.remove(body.c.part.pivot); chunks.splice(chunks.indexOf(body.c), 1); } else body.c.rest = false; }
   else { body.kb.addScaledVector(_v2.set(dir.x, 0, dir.z), force * 0.25); checkEnemy(body, dir, force, boom); }
   sfx.splat(); return removed;

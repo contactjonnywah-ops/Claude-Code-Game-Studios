@@ -60,7 +60,7 @@ function updateFoeFlash(dt) { if (foeFlashT <= 0) return; foeFlashT -= dt; const
 function tracerShot(e, r, nx, nz, pp, def) {
   const m = new T.Mesh(tracerGeo, tracerMat), gl = new T.Sprite(tracerGlow); gl.scale.set(0.45, 0.45, 1); m.add(gl); m.position.set(r.position.x + nx * 0.5 * e.scale, r.position.y + 1.35 * e.scale, r.position.z + nz * 0.5 * e.scale); { const mz = gunMuzzle(e); if (mz) { m.position.copy(mz); e.gb.gun.kick = 1; } foeFlash.position.copy(m.position); foeFlashS.position.copy(m.position); foeFlashS.scale.setScalar(CFG.light.foeFlashS * (0.8 + Math.random() * 0.4)); foeFlashS.visible = true; foeFlashT = CFG.light.foeFlashT; } /* a modelled gun fires from its muzzle */ scene.add(m);
   _v.set(pp.x, pp.y + 1.2, pp.z).sub(m.position).normalize(); _v.x += (Math.random() - .5) * 2 * def.spread; _v.y += (Math.random() - .5) * def.spread; _v.z += (Math.random() - .5) * 2 * def.spread; _v.normalize();
-  m.lookAt(_v2.copy(m.position).add(_v)); sparks(m.position, 5, 0xffd040);
+  m.lookAt(_v2.copy(m.position).add(_v)); if (FXC.on) FXK.muzzleFlash(m.position, _v, { scale: FXC.foeMuzzle, light: false }); else sparks(m.position, 5, 0xffd040);
   shots.push({ m, v: _v.clone().multiplyScalar(def.shotSpeed), dmg: def.shotDmg, life: 2, tracer: true });
 }
 function enemyShot(from, dir, speed, dmg) {
@@ -103,8 +103,9 @@ function fxSprite(p, size, grow, life, additive, color, vy = 0) {
   const s = new T.Sprite(new T.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending: additive ? T.AdditiveBlending : T.NormalBlending, opacity: additive ? 1 : 0.55 }));
   s.position.copy(p); s.scale.set(size, size, 1); s.material.rotation = Math.random() * 6; scene.add(s); fx.push({ s, size, grow, life, t: life, vy, op: s.material.opacity, spin: (Math.random() - 0.5) * 2 });
 }
+const _jm = new T.Vector3(), _jd = new T.Vector3();
 function updateFx(dt) {
-  updateFuel(dt);
+  if (player.w != null) { const mz = vmMuzzle(camera.localToWorld(_jm.set(0.08, -0.22, -0.7))); jetUpdate(dt, mz, camera.getWorldDirection(_jd)); }
   for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t -= dt; if (f.t <= 0) { scene.remove(f.s); f.s.material.dispose(); fx.splice(i, 1); continue; }
     const k = 1 - f.t / f.life, sz = f.size + f.grow * Math.sqrt(k); f.s.scale.set(sz, sz, 1); f.s.position.y += f.vy * dt; f.s.material.rotation += f.spin * dt; f.s.material.opacity = f.op * (1 - k * k); }
   if (shock) { shock.t -= dt; const k = 1 - shock.t / 0.35; shock.m.scale.setScalar(0.5 + k * shock.r); shock.m.material.opacity = 0.8 * (1 - k); if (shock.t <= 0) { scene.remove(shock.m); shock = null; } }
@@ -148,7 +149,7 @@ function hitscan(origin, dir, w, tg) {
   if (part && small) shotWound(part, h.point, dir, w.dmg * boost, Fw);
   else if (part) damageBody(part.body, h.point, w.radius * (part.body.scale > 1 ? 1.6 : 1) * boost, w.melee ? dir.clone().negate() : dir, w.melee ? w.force : Math.max(Fw, part.body.shotF * 0.5), false);
   else if (h.object.userData.prop) propHit(h.object.userData.prop, Math.max(1, shotForce(w, h.distance)), h.point.clone(), dir); // a set piece takes the hit
-  else { _v.copy(h.point).addScaledVector(dir, -0.05); sparks(_v, 3, 0xffcc66); if (!w.melee) bulletHole(h); }
+  else { _v.copy(h.point).addScaledVector(dir, -0.05); if (FXC.on && h.face) { const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); FXK.impact(h.point, n, { surface: n.y > 0.7 ? 'concrete' : 'metal', direction: dir, decal: false }); } else sparks(_v, 3, 0xffcc66); if (!w.melee) bulletHole(h); } // sparks off the set walls and rigs, dust off the floor
   return !!part;
 }
 function fire(wo) { // wo: an alt-fire variant of the current weapon
@@ -160,7 +161,7 @@ function fire(wo) { // wo: an alt-fire variant of the current weapon
   if (w.voodoo) return voodooStab(w);
   if (w.throw) { VM.t0 = performance.now() / 1000; VM.cThrow = w.power === 'chick'; return w.power === 'chick' ? throwChicken(w) : throwMolotov(w); }
   if (!w.melee) { flash.visible = true; flashLight.color.setHex(w.color || 0xffaa44); flashLight.intensity = CFG.light.muzzle * (w.pellets > 1 || w.rocket || w.nails > 1 ? 1.6 : 1); flashT = CFG.light.muzzleT * (w.pellets > 1 || w.rocket || w.nails > 1 ? 1.6 : 1); } // muzzle flash lights the room; heavier guns flash harder
-  if (!w.melee) vmFired(w);
+  if (!w.melee) { vmFired(w); if (FXC.on && !w.beam) FXK.muzzleFlash(vmMuzzle(camera.localToWorld(_v3.set(0.08, -0.22, -0.7))), _v2, { scale: FXC.muzzle * (w.pellets > 1 || w.rocket ? 1.5 : 1), light: false, sparks: false }); } // the game's own flash light lights the room
   if (w.beam) { fireBeam(w); return; }
   if (w.nail) { for (let n = 0; n < (w.nails || 1); n++) fireNail(w); if (STATS) STATS.shots++; pitchKick += w.kick * 0.12; return; }
   if (w.rocket) { const m = rocketMesh(); m.position.copy(_s).addScaledVector(_v2, 0.6); m.position.y -= 0.15; scene.add(m); rockets.push({ m, v: _v2.clone().multiplyScalar(w.speed), life: 3, split: w.cluster ? w.alt : null }); return; }
@@ -284,31 +285,6 @@ const chest = (e) => _s2.copy(e.root.position).setY(e.root.position.y + 1.15 * e
 const _s2 = new T.Vector3();
 const _tRay = new T.Raycaster();
 function inCone(e, w, minDot) { const c = chest(e), d = c.distanceTo(_s); if (d > w.range) return 0; const dot = _v.copy(c).sub(_s).normalize().dot(_v2); return dot > minDot ? d : 0; }
-// flamethrower stream: burning fuel blobs leave the drawn nozzle, arc down under gravity, swell and cool from white-hot to red,
-// and splash into floor fires where they land
-const FUEL = makePool(700, new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: flameTex, transparent: true, depthWrite: false, toneMapped: false }), 0); // normal blending: puffs stack as orange fire, not a white-out
-const fuelT = new Float32Array(FUEL.n), _fq = new T.Quaternion(), _fp = new T.Vector3(), _fs = new T.Vector3();
-function sprayFuel(from, dir, rate) {
-  const F = CFG.fuel;
-  for (let k = 0; k < F.n; k++) { const j = () => (Math.random() - 0.5) * F.spread * 2, age = (k / F.n) * rate; // staggered back in time, so the stream is continuous, not puffs
-    const vx = (dir.x + j()) * F.speed, vy = (dir.y + j()) * F.speed + F.lift, vz = (dir.z + j()) * F.speed;
-    const i = emit(FUEL, from.x + vx * age, from.y + vy * age, from.z + vz * age, vx, vy, vz, F.s0, _c.setRGB(1, 0.95, 0.7), F.life); fuelT[i] = age; }
-}
-function updateFuel(dt) {
-  const P = FUEL, F = CFG.fuel, wl = colliders(); let any = false; _fq.copy(camera.quaternion);
-  for (let i = 0; i < P.n; i++) { if (!P.live[i]) continue; any = true;
-    const t = (fuelT[i] += dt), k = t / F.life, o = i * 3, dr = Math.exp(-F.drag * dt);
-    if (k >= 1) { P.live[i] = 0; P.im.setMatrixAt(i, ZERO); continue; }
-    P.v[o + 1] -= F.grav * dt; P.v[o] *= dr; P.v[o + 1] *= dr; P.v[o + 2] *= dr;
-    const x = (P.p[o] += P.v[o] * dt), y = (P.p[o + 1] += P.v[o + 1] * dt), z = (P.p[o + 2] += P.v[o + 2] * dt);
-    if (y < floorAt(x, z) + 0.05 || wl.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) { // landed: a burst of floor fire where it hit
-      for (let s = 0; s < F.splash; s++) flame(x + (Math.random() - 0.5) * 0.5, Math.max(floorAt(x, z), y) + 0.05, z + (Math.random() - 0.5) * 0.5, 0.7);
-      P.live[i] = 0; P.im.setMatrixAt(i, ZERO); continue; }
-    const sz = F.s0 + (F.s1 - F.s0) * k, h = F.glow * (1 - 0.6 * k); // small at the nozzle; yellow -> orange -> dull red as it cools
-    P.im.setColorAt(i, _c.setRGB(h * 1.6, h * Math.max(0.25, 1.25 - k * 1.4), h * Math.max(0.05, 0.5 - k * 1.2)));
-    P.im.setMatrixAt(i, _m.compose(_fp.set(x, y, z), _fq, _fs.set(sz, sz, 1))); }
-  if (any) P.im.instanceMatrix.needsUpdate = P.im.instanceColor.needsUpdate = true;
-}
 function fireBeam(w) {
   if (STATS) STATS.shots++; const muzzle = vmMuzzle(camera.localToWorld(new T.Vector3(0.08, -0.22, -0.7))), tgs = targets();
   if (w.power === 'tesla') {
@@ -327,7 +303,7 @@ function fireBeam(w) {
     if (!hits) arc(muzzle, muzzle.clone().addScaledVector(_v2, 3 + Math.random() * 2).add(_v.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)))); // fizzles in the air
     else { audHit(); if (STATS) STATS.hits++; };
   } else if (w.power === 'flame') {
-    sprayFuel(muzzle, _v2, w.rate);
+    jetFire();
     for (const e of alive()) if (inCone(e, w, 0.8)) { e.onFire = CFG.fire.afterburn; e.painT = gt + 0.1; if (tick(e, 'flm', 0.3)) { damageBody(e, chest(e).clone(), 0.1, _v2, 1, false); { audHit(); if (STATS) STATS.hits++; }; } }
     if (Math.random() < 0.15) { const d = 3 + Math.random() * (w.range - 3), x = _s.x + _v2.x * d, z = _s.z + _v2.z * d; splat(x, 0, z, 0, 0, 0.8, _c.setRGB(0.05, 0.04, 0.03), true); } // scorched floor
   } else if (w.power === 'micro') {
@@ -337,7 +313,6 @@ function fireBeam(w) {
       if (Math.random() < 0.08) char(e, 1); // the skin starts to blister
       if (Math.random() < 0.45) { const c = chest(e).clone().add(_v.set((Math.random() - 0.5) * 0.5 * e.scale, (Math.random() - 0.5) * 0.8 * e.scale, (Math.random() - 0.5) * 0.4)); blood(c, _v.set((Math.random() - 0.5) * 2, 1.5, (Math.random() - 0.5) * 2).normalize(), 6, 4); } // ...spurts blood...
       if (e.micro >= hp * w.combust) { // ...until it combusts: a burst of flame, then ash
-        const c = chest(e); for (let k = 0; k < 30; k++) emit(FLAMES, c.x, c.y, c.z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 4, 0.1 + Math.random() * 0.14, _c.setHSL(0.04 + Math.random() * 0.06, 1, 0.5), -0.55);
         sfx.hzflame(); sfx.splat(); e.onFire = CFG.fire.afterburn; killEnemy(e, _v2.clone(), 4, 'ash'); if (STATS) STATS.hits++; } }
   }
 }
@@ -352,12 +327,13 @@ function updatePower(dt) {
 function explode(p, k = 1) { // k scales the blast (exploding enemies use a small one)
   const R = k * CFG.weapons.find((w) => w.rocket).radius * ((PU.double > 0 || PU.rampage > 0) ? 1.3 : 1); propsBlast(p, R); sfx.boom(); if (p.distanceTo(player.pos) < R * 2.5) aberrate(0.6); shake = Math.max(shake, 0.6); boomLight.position.copy(p); boomLight.intensity = 6;
   sparks(p, 40, 0xffa030); boomLight.intensity = 9;
-  // fireball: a bright core, rolling fire lobes, then smoke rising out of it; flash ring on the floor, scorch, debris
+  if (FXC.on) FXK.explosion(p, { scale: R * FXC.rocket, shake: 0 }); // flash, fireball cooling to soot, debris, ground ring and scorch (the game's own shake is used)
+  else { // fireball: a bright core, rolling fire lobes, then smoke rising out of it; flash ring on the floor, scorch, debris
   fxSprite(p, 0.6, R * 2.2, 0.35, true, 0xffffff); for (let k = 0; k < 6; k++) fxSprite(_v.set(p.x + (Math.random() - 0.5) * R, p.y + Math.random() * R * 0.5, p.z + (Math.random() - 0.5) * R), 0.5, R * 1.1, 0.4 + Math.random() * 0.25, true, 0xffc080, 1.5);
   for (let k = 0; k < 7; k++) fxSprite(_v.set(p.x + (Math.random() - 0.5) * R * 0.8, Math.max(0.3, p.y) + Math.random() * 0.6, p.z + (Math.random() - 0.5) * R * 0.8), 0.8, R * 1.4, 1.4 + Math.random() * 0.8, false, 0x403530, 1.2 + Math.random());
   shockRing(p, R * 1.3, 0xffc070);
   splat(p.x, 0, p.z, 0, 0, R * 0.9, _c.setRGB(0.04, 0.03, 0.03), true);
-  for (let k = 0; k < 30; k++) emit(GIBS, p.x, Math.max(0.2, p.y), p.z, (Math.random() - 0.5) * 14, 3 + Math.random() * 8, (Math.random() - 0.5) * 14, 0.05 + Math.random() * 0.06, _c.setRGB(0.12, 0.1, 0.09), 0);
+  for (let k = 0; k < 30; k++) emit(GIBS, p.x, Math.max(0.2, p.y), p.z, (Math.random() - 0.5) * 14, 3 + Math.random() * 8, (Math.random() - 0.5) * 14, 0.05 + Math.random() * 0.06, _c.setRGB(0.12, 0.1, 0.09), 0); }
   for (const e of enemies.slice()) {
     const d = _v.copy(e.root.position).setY(p.y).distanceTo(p);
     if (d < R + 0.6 * e.scale) { damageBody(e, p, R, _v2.copy(e.root.position).sub(p).setY(0.5).normalize(), 16, true); audHit(); }

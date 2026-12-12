@@ -1,7 +1,10 @@
 # ART RULE: every image asset is made with ElevenLabs model bytedance-seedream-5.5, with an existing game sprite (the pistol art, flow node
 # 251QHNr4iVtbTkJesBHe) wired in as the style reference, so all art shares one look. Do not switch image models.
-vendor/three.min.js:
-  source: https://www.npmjs.com/package/three (v0.158.0)
+vendor/three-fx.js:
+  source: three (https://www.npmjs.com/package/three, v0.160) bundled with fxkit-three 1.1.0 (user-supplied, vendor/fxkit-three-1.1.0.tgz) by esbuild into one script; sets window.THREE and window.FXKIT
+  license: MIT (both)
+vendor/fxkit-three-1.1.0.tgz:
+  source: user-supplied FX kit package (fxkit-three 1.1.0), kept to rebuild three-fx.js
   license: MIT
 assets/enemies.js:
   source: AI-generated with ElevenLabs (model bytedance-seedream-5.5), prompts written for this project (original characters); downscaled to 88x156 and palette-reduced

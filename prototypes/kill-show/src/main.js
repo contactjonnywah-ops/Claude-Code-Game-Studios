@@ -27,6 +27,9 @@ function shaderWarm() { const g = new T.Group(), q = new T.PlaneGeometry(1, 1), 
   for (const m of [brutalTex('gash'), brutalTex('jaw'), brutalTex('stump'), BRUTAL_TEX.meat, spurtMat, woundTex('blood'), woundTex('bite')]) add(new T.Mesh(q, m)); // wounds, stump plugs, arterial jets
   add(new T.Sprite(new T.SpriteMaterial({ map: GORE_T.gib[0] || null, alphaTest: 0.3 }))); add(new T.Sprite(new T.SpriteMaterial({ map: PROPT.prj.fireball || null, transparent: true }))); // flying meat, smoke and fire puffs
   g.scale.setScalar(0.001); camera.updateMatrixWorld(); g.position.copy(camera.position).add(camera.getWorldDirection(new T.Vector3())); scene.add(g); // a speck in front of the title camera
+  if (FXC.on) { const P = camera.position.clone().addScaledVector(camera.getWorldDirection(new T.Vector3()), 3), N = [0, 1, 0], k = 0.02; // one of each FX kit effect, a speck in front of the title camera
+    FXK.explosion(P, { scale: k, shake: 0, decal: false }); FXK.impact(P, N, { surface: 'metal', scale: k, decal: false }); FXK.impact(P, N, { surface: 'flesh', scale: k, decal: false }); FXK.muzzleFlash(P, N, { scale: k, light: false });
+    const f = molFire(P.x, P.z, 0.05); const j = fireVol(P.x, 0, P.z, 0.05, 0.05, null, true); setTimeout(() => { molFireEnd(f); fireVolEnd(j); }, 300); }
   let n = 0; const done = () => { if (++n < 4) return requestAnimationFrame(done); scene.remove(g); }; requestAnimationFrame(done); }
 shaderWarm();
 

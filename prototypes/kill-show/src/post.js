@@ -43,10 +43,23 @@ function rayLight() { // the strongest light in front of the camera, on screen o
   let best = null, bk = 0; const cand = (x, y, z, p) => { _lp.set(x, y, z); const dist = _lp.distanceTo(camera.position); if (dist < 1) return; if (_lp.clone().sub(camera.position).normalize().dot(_cd) < 0.25) return;
     _lp.project(camera); if (Math.abs(_lp.x) > 1.3 || Math.abs(_lp.y) > 1.3) return; const k = p / (1 + dist * 0.06) * (1.3 - Math.max(Math.abs(_lp.x), Math.abs(_lp.y))); if (k > bk) { bk = k; best = { x: _lp.x * 0.5 + 0.5, y: _lp.y * 0.5 + 0.5, k: Math.min(1, k) }; } };
   for (const l of r.lights || []) cand(l.x, l.y, l.z, l.power); for (const c of r.cones || []) cand(c.x, CFG.wallH, c.z, 2.5); return best; }
+// ---------- FX kit (vendor/three-fx.js): volumetric smoke, fire, sparks, blood mist; drawn with the scene's depth, before bloom ----------
+const FXC = CFG.fxkit, FXK = new FXKIT.EffectsRenderer(renderer, { samples: 0, flashLights: 3, maxSmoke: FXC.maxSmoke }); // no MSAA: the game renders without it
+FXKIT.environmentFromLights(null, HEMI); FXK.smoke.set({ floor: 0, ceiling: CFG.ceilH }); FXK.smoke.setRender({ volume: { steps: FXC.steps, resolution: FXC.res, maxVolumes: FXC.volumes } });
+if (matchMedia('(pointer: coarse)').matches) FXK.smoke.setRender({ mode: 'sprites' }); // phones and tablets: billboard smoke, no ray-marching
+function fxFrame(dt) { FV.t.value += dt * CFG.firevol.speed; FXK.update(dt, camera); FXK.render(scene, camera); }
+// the volumetric fire (src/firevol.js) is ray-marched at a fraction of the screen's resolution, then laid over it (premultiplied), slightly blurred
+const rtF = new T.WebGLRenderTarget(1, 1, rtOpt), fireComp = mat('uniform sampler2D tex; uniform vec2 px; varying vec2 vUv; void main() { gl_FragColor = 0.25 * (texture2D(tex, vUv + px) + texture2D(tex, vUv - px) + texture2D(tex, vUv + vec2(px.x, -px.y)) + texture2D(tex, vUv - vec2(px.x, -px.y))); }', { uniforms: { tex: { value: rtF.texture }, px: { value: new T.Vector2() } }, transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor });
+const _fcc = new T.Color();
+function fireFrame() { renderer.getDrawingBufferSize(_sz); const k = FV.low ? CFG.firevol.lowRes : CFG.firevol.res, w = Math.max(1, Math.round(_sz.x * k)), h = Math.max(1, Math.round(_sz.y * k));
+  if (rtF.width !== w || rtF.height !== h) { rtF.setSize(w, h); fireComp.uniforms.px.value.set(0.75 / w, 0.75 / h); } // a soft 4-tap upscale
+  const mask = camera.layers.mask, bg = scene.background, ac = renderer.autoClear, ca = renderer.getClearAlpha(); renderer.getClearColor(_fcc);
+  camera.layers.set(FV.layer); scene.background = null; renderer.setClearColor(0, 0); renderer.setRenderTarget(rtF); renderer.clear(); renderer.autoClear = false; renderer.render(scene, camera);
+  camera.layers.mask = mask; scene.background = bg; renderer.setClearColor(_fcc, ca); pass(fireComp, null); renderer.autoClear = ac; }
 let _pt = performance.now();
 function renderFrame2() {
   const now = performance.now(), rdt = Math.min(0.1, (now - _pt) / 1000); _pt = now; if (typeof updateAtmos === 'function') updateAtmos(rdt);
-  renderer.render(scene, camera); if (!BL.on && !PP.on) return;
+  if (FXC.on) fxFrame(rdt); else renderer.render(scene, camera); fireFrame(); if (!BL.on && !PP.on) return;
   renderer.getDrawingBufferSize(_sz); const w = Math.max(1, _sz.x), h = Math.max(1, _sz.y), qw = Math.max(1, w >> 2), qh = Math.max(1, h >> 2);
   if (!fbTex || fbTex.image.width !== w || fbTex.image.height !== h) { if (fbTex) fbTex.dispose(); fbTex = new T.FramebufferTexture(w, h); rtA.setSize(qw, qh); rtB.setSize(qw, qh); rtR.setSize(qw, qh); }
   renderer.copyFramebufferToTexture(_zero, fbTex);

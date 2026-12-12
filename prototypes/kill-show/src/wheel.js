@@ -23,7 +23,7 @@ function wheelSpots(w, dt) { const S = CFG.wheel.spot, here = roomAt(player.pos.
     const d = _wd.copy(s.l.target.position).sub(s.l.position), L = d.length(); s.beam.position.copy(s.l.position); s.beam.scale.set(1, L, 1); s.beam.quaternion.setFromUnitVectors(_wu, d.normalize().negate()); }); }
 const _wc = new T.Color(), _wd = new T.Vector3(), _wu = new T.Vector3(0, 1, 0);
 function spawnWheel(r) {
-  if (!wheelModel) return; const W = CFG.wheel, M = wheelModel, [fx, fy] = M.fc; if (wheel) { if (wheel.spinSrc) wheel.spinSrc.stop(); scene.remove(wheel.m, wheel.hatch); } // a new wheel replaces the last one
+  if (!wheelModel) return; const W = CFG.wheel, M = wheelModel, [fx, fy] = M.fc; if (wheel) { if (wheel.spinSrc) wheel.spinSrc.stop(); scene.remove(wheel.m, wheel.hatch); for (const b of wheel.cols || []) walls.splice(walls.indexOf(b), 1); } // a new wheel replaces the last one
   const m = new T.Group(); m.scale.setScalar(W.size / M.h); const body = new T.Mesh(M.g, M.mat); body.position.y = -M.y0; m.add(body);
   const disc = new T.Group(), face = new T.Mesh(M.f, M.mat); disc.position.set(fx, fy - M.y0, 0); face.position.set(-fx, -fy, 0); disc.add(face); m.add(disc); // spins about the hub
   const bulbs = M.bulbs.map(([x, by, z, col]) => { const bl = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: col, blending: T.AdditiveBlending, transparent: true, depthWrite: false }));
@@ -34,7 +34,7 @@ function spawnWheel(r) {
   const hole = flat(HW, HD, trapHole, 0.012); flat(HW + 0.5, HD + 0.5, hzStripeMat, 0.008);
   const leaf = (s) => { const p = new T.Group(), l = new T.Mesh(new T.BoxGeometry(HW / 2, 0.08, HD), trapLeaf); l.position.x = -s * HW / 4; p.add(l); p.position.set(s * HW / 2, 0.04, 0); hatch.add(p); return p; }; // hinged at its outer edge, drops open into the floor
   const lift = new T.Mesh(new T.BoxGeometry(HW - 0.1, 0.2, HD - 0.1), trapLeaf); hatch.add(lift); m.position.set(r.cx, y - W.size - 0.5, r.cz); scene.add(m, hatch); // the wheel waits under the floor on its lift
-  wheel = { r, m, disc, bulbs, segs: W.paint, y, y0: m.position.y, hatch, hole, lift, leaves: [leaf(-1), leaf(1)], t: 0, a: (Math.floor(Math.random() * W.paint.length) + 0.5) * 6.2832 / W.paint.length, v: 0, state: 'open', tick: 0 }; disc.rotation.z = -wheel.a; hole.visible = false;
+  wheel = { r, m, disc, bulbs, segs: W.paint, y, y0: m.position.y, sx: HW - 0.6, sz: HD - 0.6, hatch, hole, lift, leaves: [leaf(-1), leaf(1)], t: 0, a: (Math.floor(Math.random() * W.paint.length) + 0.5) * 6.2832 / W.paint.length, v: 0, state: 'open', tick: 0 }; disc.rotation.z = -wheel.a; hole.visible = false;
   sfx.hatch(); sfx.door(); wheel.dur = play('wheel_rise') ? Math.max(1, SFXB.wheel_rise.duration - W.open) : W.descend; announce('THE WHEEL OF FATE!'); say('The Wheel of Fate!', true); // the intro line plays while it comes up through the stage
 }
 const smokeTex = canvasTex(64, 64, (g, w, h) => { for (let k = 0; k < 9; k++) { const x = w * (0.3 + Math.random() * 0.4), y = h * (0.3 + Math.random() * 0.4), r = w * (0.16 + Math.random() * 0.14), gr = g.createRadialGradient(x, y, 0, x, y, r);
@@ -47,6 +47,8 @@ function fogPuff(x, y, z, rx, rz, yaw = 0, vy = 0, col) { const F = CFG.wheel.fo
 function updateFog(dt) { const F = CFG.wheel.fog; for (let i = FOG.length - 1; i >= 0; i--) { const f = FOG[i], k = (f.t += dt) / f.life; if (k >= 1) { scene.remove(f.s); f.s.material.dispose(); FOG.splice(i, 1); continue; }
   f.s.position.addScaledVector(f.v, dt); f.y += f.v.y * dt; f.v.multiplyScalar(Math.exp(-F.drag * dt)); f.s.position.y = f.y + k * 0.25; const sz = F.size * (0.6 + k); f.s.scale.set(sz * 1.5, sz * 0.6, 1); // flat and spreading: it hugs the stage
   f.s.material.opacity = F.op * Math.min(1, k * 5) * (1 - k * k); } }
+function wheelSolid(w) { const p = w.m.position, a = w.m.rotation.y, c = Math.cos(a), s = Math.sin(a), h = Math.max(0.3, w.sz / 2); w.cols = []; // once it stands, a row of small boxes along its face blocks you and them (one box would be too big when it stands at an angle)
+  for (let u = -w.sx / 2 + h; u <= w.sx / 2 - h + 1e-6; u += h) { const x = p.x + c * u, z = p.z - s * u, b = { x0: x - h, x1: x + h, z0: z - h, z1: z + h, h: w.y + CFG.wheel.size }; walls.push(b); w.cols.push(b); } }
 const respinCost = () => CFG.wheel.respin[Math.min((wheel.n || 1) - 1, CFG.wheel.respin.length - 1)]; // the first spin is free; each one after costs more
 function tryWheel() {
   if (!wheel || state !== 'play' || !(wheel.state === 'ready' || (wheel.state === 'done' && !wheel.closed))) return;
@@ -89,7 +91,7 @@ function updateWheel(dt) {
     for (let n = Math.floor(W.fog.rate * dt + Math.random()); n > 0; n--) { const g = w.lift.geometry.parameters, H = w.hatch.position; fogPuff(H.x, H.y, H.z, g.width * 0.4, g.depth * 0.4, w.hatch.rotation.y); }
     if (w.state === 'open') { if (k >= 1) { w.state = 'rise'; w.t = 0; } return; }
     const e = Math.min(1, w.t / w.dur); m.position.y = w.y0 + (w.y - w.y0) * e * e * (3 - 2 * e); w.lift.position.y = m.position.y - w.y - 0.07; // eases up and to a stop, the lift flush with the floor
-    if (e >= 1) { play('wheel_land'); shake = Math.max(shake, 0.4); shockRing(m.position.clone().setY(0.15), 4, 0xffd060); w.state = 'ready'; } return; }
+    if (e >= 1) { play('wheel_land'); shake = Math.max(shake, 0.4); shockRing(m.position.clone().setY(0.15), 4, 0xffd060); w.state = 'ready'; wheelSolid(w); } return; }
   const near = (w.state === 'ready' || (w.state === 'done' && !w.closed && gt - w.doneT > 1.5)) && state === 'play' && Math.hypot(player.pos.x - m.position.x, player.pos.z - m.position.z) < W.reach, el = $('wheelp');
   if (w.state === 'spin') { const n = w.segs.length, k = Math.floor((((-w.a) % 6.2832) + 6.2832) % 6.2832 / (6.2832 / n)); el.hidden = true; void k; } // no on-screen readout: the wheel itself shows where it lands
   else { el.hidden = !near; el.textContent = w.state === 'ready' ? 'E \u2014 SPIN THE WHEEL OF FATE' : 'E \u2014 SPIN AGAIN ($' + respinCost().toLocaleString() + ')' + (WONDER.cash < respinCost() ? ' \u2014 NOT ENOUGH CASH' : ''); }

@@ -71,6 +71,8 @@ function blood(p, dir, n, spd = 6) {
       0.015 + Math.random() * 0.02, _c.setRGB(0.1 + Math.random() * 0.08, 0.003, 0.006), 2.5); // dark, like the stump jets and drips
   }
 }
+const _hbN = new T.Vector3();
+function hitBlood(p, dir, n, spd) { if (FXC.on) { FXK.impact(p, _hbN.copy(dir).negate(), { surface: 'flesh', direction: dir, decal: false }); n = Math.ceil(n / 3); } blood(p, dir, n, spd); } // a shot's blood: the kit's mist and spray, plus a few game drops that land and splat
 function sparks(p, n, col) { for (let k = 0; k < n; k++) emit(DROPS, p.x, p.y, p.z, (Math.random() - .5) * 8, Math.random() * 6, (Math.random() - .5) * 8, 0.04, _c.set(col), -0.35); } // negative life = no splat
 // a corpse bleeds out: a pool that spreads under the body over a few seconds and stays, so the floor builds up over a fight (CFG.bleed)
 const bleeding = [];
