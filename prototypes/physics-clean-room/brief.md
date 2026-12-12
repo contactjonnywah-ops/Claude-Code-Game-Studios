@@ -1,0 +1,75 @@
+# Game Brief: Physics Clean Room
+
+## In your words
+This is not what I envisioned. I want a clean room to test and refine these physics. No gimmicks and no theme.
+
+Also - I want to test a destruction physics idea: A solid object remains solid until it is hit with force. Depending on the level of force, the point of impact creates new vertexes which have gravity and act accordingly with the force. This should avoid the blocky look of voxels.
+
+1-8. "you pick, go with the usual for all"
+
+From the pivot note (Rubble Yard): keep its material physics, water as a particle fluid (Position Based Fluids), dirt that slumps past its angle of repose, rock and wood that break differently, support and toppling, with every physics value tunable in config.js.
+
+**Pitch:** A plain grey test room where smooth solid rock and wood shapes stay whole until a hit is hard enough, then crack at the point of impact into pieces that fall and fly with the force, beside water and dirt, with every number on screen and every value tunable.
+
+**Genre:** physics sandbox (test room)
+
+**Controls:** right-drag to orbit, middle-drag or WASD to move, wheel to zoom; left click uses the tool; 1-6 pick a tool; a strength slider for the strike and the launcher; Space pause, period steps one frame, T slow motion, V the vertex and crack overlay, Z undo, R reset. On a phone: one finger orbits, two pinch and pan, tap uses the tool, buttons for the rest *(provisional)*
+
+**Question:** Does breaking a smooth solid by cutting new vertices in at the point of impact, more and further with more force, look and behave like real fracture, without the blocky look of voxels?
+
+**Hooks:** impact-centred fracture: the solid stays one mesh until the force passes its strength, then new vertices are cut in around the hit, small pieces near it and bigger ones further out, and only those pieces come loose, with gravity and the hit's momentum.
+
+**Intent:** no goal to reach *(provisional)* · soft or no failure *(provisional)*
+
+## Look and references
+- Look: a clean lab: light-grey floor and walls, a fine metre grid on the floor with 1 m labels, even neutral light with soft shadows; materials in their real colours, smooth faceted surfaces (rock grey granite with rough fracture faces, wood honey-brown with grain lines that run through new cut faces, water clear blue, dirt umber); readouts in a small sans-serif panel. Signature detail: the fresh fracture faces are lighter and rougher than the outside, so each break shows where it was cut. Every figure drawn, no emoji, no plain circles. *(provisional)*
+- References: Müller et al., Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions (SIGGRAPH 2013), for fracture patterns placed at the point of impact; NVIDIA Blast, for breaking only the part a hit reaches; Rubble Yard's water, dirt and support code *(inferred (strong))*
+- View: 3D · Camera: free orbit and fly around the room *(provisional)*
+
+## First minute
+The room opens with a rock slab, a stone pillar, a wooden beam on two blocks, a pool of water in a low basin and a dirt pile, the strike tool ready and the panel empty. Clicking the slab at low strength does nothing but a readout: below the break threshold. Dragging the slider up and clicking again cracks it at the cursor: a cluster of small shards falls from the hit and two large halves tip apart, the panel showing energy, impulse and 14 pieces. V shows the new vertices and crack lines on the slab. Firing the launcher at the beam splits it along the grain, and the halves fall into the water.
+
+## Challenge
+No failure and no goals. What the person works against is the physics itself: finding the strength where each material first breaks, and how pieces, water and dirt behave after. Later: more shapes, more materials, saved setups.
+
+## Core loop
+- Place or pick a solid, set a strength, hit it
+- Watch the break: where it cracked, how many pieces, how they fall; read the numbers
+- Pause, step or slow it, show the vertices, tune a value in config
+- Undo or reset and hit again
+
+## Goal & fail state
+- A session feels complete when a material breaks the way you expect at the force you expect. Nothing fails.
+
+## Features
+- [x] Impact-centred fracture of smooth solid meshes: whole below a strength threshold; above it new vertices cut in around the hit, finer near the impact, wider with more force; only the cut region comes loose as rigid pieces with gravity and the hit's momentum
+- [x] Rock and wood that break differently: rock in irregular chunks, wood splitting along its grain into long pieces
+- [x] Water as a particle fluid and dirt that slumps past its angle of repose, both touching the solids and the pieces
+- [x] Tools: strike at a set strength, launcher with set speed and mass, drop a shape from a height, place shapes, pour water and dirt
+- [x] Measuring: last impact's energy, impulse and pieces made; pause, step one frame, slow motion; overlay of new vertices and crack lines
+- [x] Every physics value tunable in config.js, with live sliders; undo and reset
+
+## Keep
+-
+
+## Avoid
+- A theme: no yard, cabin, tower, pond, trees, fence, sky dressing or story
+- Gimmicks: no try-list, toasts, goals or scores
+- The blocky look of voxels
+
+## Out of scope
+- Saving setups and loading them again: change it after play
+- Wires, switches and logic: add it as a feature
+
+## Build order
+1. The fracture on one smooth rock slab in the grey room: strength slider, strike, the cut at the impact, pieces with gravity, the readout and the vertex overlay
+2. Wood with grain, then the launcher and drop
+3. Water and dirt from Rubble Yard, touching the solids and the pieces
+4. Pause, step, slow motion, undo, reset, touch controls
+
+---
+**Kill condition:** if the pieces still look cut by a pattern rather than broken by the hit after two tuning rounds.
+
+**Who it's for / what they feel:** a developer refining game physics; the feeling of a test bench where every break can be repeated and read.
+
+**Games you love / don't:** don't love the first Rubble Yard build (themed, gimmicks, blocky voxels).

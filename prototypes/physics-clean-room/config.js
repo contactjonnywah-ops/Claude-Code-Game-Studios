@@ -1,0 +1,90 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+// Question: Does breaking a smooth solid by cutting new vertices in at the point of impact, more and further with more force, look and behave like real fracture, without the blocky look of voxels?
+// Date: 2026-12-12
+// Every tuning value lives here, each with value, min, max and step. The game reads them live
+// through tune.<name> (index.html); the tweak panel, an add-on, writes them back here.
+window.CONFIG = {
+  seed: 1, // every gameplay random call reads rng(), seeded from this (or ?seed= in the address)
+  volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
+
+  // ---- World -----------------------------------------------------------------------------
+  gravity: { value: 9.81, min: 0, max: 30, step: 0.01 },              // m/s^2
+  solverIterations: { value: 8, min: 1, max: 24, step: 1 },           // rigid-body solver iterations per step
+  slowMotion: { value: 0.25, min: 0.05, max: 1, step: 0.05 },         // time scale while slow motion is on
+  maxStepsPerFrame: { value: 3, min: 1, max: 8, step: 1 },            // a slow frame drops time past this
+
+  // ---- Materials (densities are real ones; friction and bounce are game values) ------------
+  rockDensity: { value: 2650, min: 500, max: 8000, step: 10 },        // kg/m^3, granite about 2650
+  woodDensity: { value: 600, min: 200, max: 1200, step: 10 },         // kg/m^3, pine about 500-650
+  ironDensity: { value: 7870, min: 1000, max: 12000, step: 10 },      // kg/m^3, the launcher's ball
+  rockFriction: { value: 0.75, min: 0, max: 1.5, step: 0.05 },
+  woodFriction: { value: 0.55, min: 0, max: 1.5, step: 0.05 },
+  floorFriction: { value: 0.8, min: 0, max: 1.5, step: 0.05 },
+  rockBounce: { value: 0.08, min: 0, max: 1, step: 0.01 },            // restitution
+  woodBounce: { value: 0.15, min: 0, max: 1, step: 0.01 },
+  ironBounce: { value: 0.2, min: 0, max: 1, step: 0.01 },
+
+  // ---- Fracture -------------------------------------------------------------------------------
+  // The energy a break uses makes new crack surface: radius R = sqrt(share * E / (pi * area * toughness)).
+  // Toughness is the energy per square metre of crack (G_c). Real granite is about 50-100 J/m^2
+  // for a clean crack; a solid hit spends far more on crushing, so these are effective values.
+  rockToughness: { value: 2500, min: 50, max: 50000, step: 50 },     // J/m^2 of crack
+  woodToughness: { value: 6000, min: 50, max: 80000, step: 50 },     // J/m^2 across the grain
+  grainStretch: { value: 3.2, min: 1, max: 10, step: 0.1 },           // wood's cells are this much longer along the grain
+  fractureShare: { value: 0.5, min: 0.05, max: 1, step: 0.05 },      // share of a hit's energy that makes cracks
+  crackArea: { value: 3, min: 0.5, max: 10, step: 0.1 },              // crack area made per pi*R^2 (many crack faces)
+  minRadius: { value: 0.07, min: 0.01, max: 0.5, step: 0.01 },        // m, smaller breaks do not happen: the solid holds
+  maxRadius: { value: 1.6, min: 0.2, max: 5, step: 0.05 },            // m
+  seedBase: { value: 5, min: 2, max: 30, step: 1 },                   // cells at the smallest break
+  seedGrowth: { value: 1.6, min: 0, max: 10, step: 0.1 },             // more cells per minRadius of extra reach
+  maxSeeds: { value: 36, min: 4, max: 80, step: 1 },
+  seedFocus: { value: 1.7, min: 0.5, max: 4, step: 0.1 },             // higher packs cells tighter at the impact (finer shards there)
+  seedInward: { value: 0.6, min: 0, max: 2, step: 0.05 },             // how far the pattern leans along the hit, into the solid
+  crackReach: { value: 0.35, min: 0, max: 2, step: 0.05 },            // a crack may run past R: chance falls off over this many R
+  minPieceVolume: { value: 0.00002, min: 0, max: 0.001, step: 0.00001 }, // m^3, smaller pieces turn to dust
+  minBreakVolume: { value: 0.0004, min: 0, max: 0.01, step: 0.0001 }, // m^3, smaller pieces no longer break
+  breakCooldown: { value: 0.12, min: 0, max: 1, step: 0.01 },         // s a body waits between breaks
+  ejectShare: { value: 0.22, min: 0, max: 1, step: 0.01 },            // share of a hit's energy that throws the pieces
+  pushShare: { value: 0.3, min: 0, max: 1, step: 0.01 },              // share that pushes what is left
+  contactForceMin: { value: 4000, min: 100, max: 100000, step: 100 }, // N, contacts below this are not checked for breaks
+  maxPieces: { value: 900, min: 50, max: 3000, step: 10 },            // the room's limit; past it, breaks are refused
+
+  // ---- Tools ----------------------------------------------------------------------------------
+  strikeEnergy: { value: 150, min: 5, max: 100000, step: 5 },         // J delivered at the point you click
+  ballSpeed: { value: 25, min: 1, max: 120, step: 1 },                // m/s
+  ballMass: { value: 8, min: 0.2, max: 200, step: 0.1 },              // kg (its size follows from iron's density)
+  dropHeight: { value: 2.5, min: 0.2, max: 12, step: 0.1 },           // m above the surface you point at
+  pourRate: { value: 3, min: 1, max: 12, step: 1 },                   // particles per step while pouring
+
+  // ---- Water: Position Based Fluids (Macklin and Muller 2013) ----------------------------------
+  particleSpacing: { value: 0.14, min: 0.08, max: 0.3, step: 0.01 },  // m between particles at rest (read on reset)
+  pbfIterations: { value: 3, min: 1, max: 8, step: 1 },               // density solver iterations per step (paper: 3-4)
+  pbfRelax: { value: 0.08, min: 0.001, max: 1, step: 0.005 },         // constraint softness (epsilon), share of the rest gradient
+  xsph: { value: 0.06, min: 0, max: 0.5, step: 0.01 },               // XSPH viscosity
+  waterFloorFriction: { value: 0.04, min: 0, max: 1, step: 0.01 },
+  maxParticles: { value: 6000, min: 500, max: 15000, step: 100 },
+  waterDensity: { value: 1000, min: 500, max: 2000, step: 10 },       // kg/m^3, for buoyancy
+  waterDrag: { value: 2.2, min: 0, max: 20, step: 0.1 },              // 1/s velocity damping under water
+  coupling: { value: 0.05, min: 0, max: 1, step: 0.01 },              // how hard particles push solids
+
+  // ---- Dirt: granular heightfield plus loose grains (angle of repose 34/31 deg dry) ----------
+  dirtCell: { value: 0.2, min: 0.1, max: 0.5, step: 0.05 },           // m, heightfield cell (read on reset)
+  reposeDry: { value: 34, min: 20, max: 60, step: 1 },                // deg, dry dirt starts to slide above this
+  reposeDryDyn: { value: 31, min: 15, max: 55, step: 1 },             // deg, a slide settles at this
+  reposeWet: { value: 46, min: 20, max: 75, step: 1 },                // deg, wet dirt holds steeper
+  reposeWetDyn: { value: 42, min: 15, max: 70, step: 1 },
+  slumpRate: { value: 0.35, min: 0.05, max: 1, step: 0.05 },          // share of the excess moved per step
+  dryRate: { value: 0.02, min: 0, max: 0.5, step: 0.005 },            // wetness lost per second
+  dirtFriction: { value: 0.75, min: 0, max: 1, step: 0.05 },          // grain on ground (0 slides, 1 sticks)
+  dirtStatic: { value: 0.55, min: 0, max: 1.5, step: 0.05 },          // grain on grain static friction
+  dirtDepositSpeed: { value: 0.45, min: 0.05, max: 2, step: 0.05 },   // m/s, a slower grain settles into the ground
+  dirtDepositSteps: { value: 12, min: 1, max: 120, step: 1 },
+  dirtDensity: { value: 1600, min: 800, max: 2500, step: 10 },        // kg/m^3
+  craterShare: { value: 0.25, min: 0, max: 1, step: 0.05 },           // share of a strike's dug dirt thrown as grains
+  digToughness: { value: 60000, min: 1000, max: 1000000, step: 1000 },// J per m^3 of dirt a strike moves
+
+  // ---- Camera -----------------------------------------------------------------------------------
+  orbitSpeed: { value: 0.006, min: 0.001, max: 0.03, step: 0.001 },   // rad per pixel dragged
+  panSpeed: { value: 6, min: 1, max: 30, step: 0.5 },                 // m/s with WASD
+  zoomStep: { value: 0.12, min: 0.02, max: 0.5, step: 0.01 },         // share of the distance per wheel notch
+};

@@ -1,0 +1,110 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-12-12 23:10:01"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Look: a clean lab: light-grey floor and walls, a fine metre grid on the floor with 1 m labels, even neutral light with soft shadows; materials in their real colours, smooth faceted surfaces (rock grey granite with rough fracture faces, wood honey-brown with grain lines that run through new cut faces, water clear blue, dirt umber); readouts in a small sans-serif panel. Signature detail: the fresh fracture faces are lighter and rougher than the outside, so each break shows where it was cut. Every figure drawn, no emoji, no plain circles. *(provisional)*"
+  - id: L2
+    result: pass
+    evidence: "index.html:444"
+    item: "References: Müller et al., Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions (SIGGRAPH 2013), for fracture patterns placed at the point of impact; NVIDIA Blast, for breaking only the part a hit reaches; Rubble Yard's water, dirt and support code *(inferred (strong))*"
+  - id: L3
+    result: pass
+    evidence: "evidence/play.png"
+    item: "View: 3D · Camera: free orbit and fly around the room *(provisional)*"
+  - id: F1
+    result: pass
+    evidence: "evidence/strike-overlay.png"
+    item: "Impact-centred fracture of smooth solid meshes: whole below a strength threshold; above it new vertices cut in around the hit, finer near the impact, wider with more force; only the cut region comes loose as rigid pieces with gravity and the hit's momentum"
+  - id: F2
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "Rock and wood that break differently: rock in irregular chunks, wood splitting along its grain into long pieces"
+  - id: F3
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Water as a particle fluid and dirt that slumps past its angle of repose, both touching the solids and the pieces"
+  - id: F4
+    result: pass
+    evidence: "evidence/launcher-beam.png"
+    item: "Tools: strike at a set strength, launcher with set speed and mass, drop a shape from a height, place shapes, pour water and dirt"
+  - id: F5
+    result: pass
+    evidence: "evidence/strike-overlay.png"
+    item: "Measuring: last impact's energy, impulse and pieces made; pause, step one frame, slow motion; overlay of new vertices and crack lines"
+  - id: F6
+    result: pass
+    evidence: "evidence/strike-overlay.png"
+    item: "Every physics value tunable in config.js, with live sliders; undo and reset"
+  - id: M1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "The room opens with a rock slab, a stone pillar, a wooden beam on two blocks, a pool of water in a low basin and a dirt pile, the strike tool ready and the panel empty."
+  - id: M2
+    result: pass
+    evidence: "evidence/strike-held.png"
+    item: "Clicking the slab at low strength does nothing but a readout: below the break threshold."
+  - id: M3
+    result: fail
+    why: broken
+    evidence: "evidence/strike-overlay.png"
+    item: "Dragging the slider up and clicking again cracks it at the cursor: a cluster of small shards falls from the hit and two large halves tip apart, the panel showing energy, impulse and 14 pieces."
+  - id: M4
+    result: pass
+    evidence: "evidence/strike-overlay.png"
+    item: "V shows the new vertices and crack lines on the slab."
+  - id: M5
+    result: fail
+    why: broken
+    evidence: "evidence/launcher-beam.png"
+    item: "Firing the launcher at the beam splits it along the grain, and the halves fall into the water."
+  - id: C1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "No failure and no goals."
+  - id: C2
+    result: pass
+    evidence: "evidence/strike-held.png"
+    item: "What the person works against is the physics itself: finding the strength where each material first breaks, and how pieces, water and dirt behave after."
+  - id: C3
+    result: not_run
+    mark: not assessed
+    why: "a later item: more shapes, materials and saved setups are out of this build by the brief"
+    item: "Later: more shapes, more materials, saved setups."
+measures:
+  - id: step-time
+    value: 22.800
+    unit: ms
+    by: browser
+    detail: "mean 4.756 ms, slowest 22.800 ms, 256 steps"

@@ -1,0 +1,1259 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<!-- Question: Does breaking a smooth solid by cutting new vertices in at the point of impact, more and further with more force, look and behave like real fracture, without the blocky look of voxels? -->
+<!-- Date: 2026-12-12 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physics Clean Room</title>
+<meta name="claude:search" content="A plain grey 3D test room for game physics. Hit smooth rock and wood solids with a set force and they crack at the point of impact into pieces that fall with the hit, beside a basin of water and a dirt pile. Readouts show each impact's energy, impulse and pieces, with pause, frame step, slow motion and a vertex overlay. A physics sandbox and fracture test bench.">
+<style>
+  html, body { margin: 0; height: 100%; background: #c9cdd2; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  body { font-variant-numeric: tabular-nums; }
+  #wrap { position: absolute; left: 0; }
+  #wrap canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+  #game { touch-action: none; }
+  #ui { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; pointer-events: none; color: #1d2228; }
+  #ui > * { pointer-events: auto; }
+  .card { position: absolute; background: rgba(250,250,251,0.94); border: 1px solid #c3c8ce; border-radius: 8px; box-shadow: 0 1px 4px rgba(20,30,40,0.12); }
+  #tools { left: 12px; top: 12px; display: flex; gap: 4px; padding: 6px; }
+  #tools button, #time button, #shapes button { font-family: inherit; font-size: 13px; font-weight: 600; border: 1px solid #c3c8ce; background: #fff; color: #1d2228; border-radius: 6px; cursor: pointer; }
+  #tools button { width: 82px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  #tools button svg { width: 26px; height: 22px; }
+  #tools button small, #time button small { font-weight: 400; color: #68717b; font-size: 11px; }
+  #tools button.on, #time button.on, #shapes button.on { background: #1f5fbf; border-color: #1f5fbf; color: #fff; }
+  #tools button.on small, #time button.on small { color: #d6e4fa; }
+  #time { left: 12px; bottom: 12px; display: flex; gap: 4px; padding: 6px; }
+  #time button { min-width: 74px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #side { right: 12px; top: 12px; width: 288px; bottom: 12px; padding: 12px 14px; overflow-y: auto; font-size: 13px; }
+  #side h2 { font-size: 13px; margin: 0 0 6px; color: #1d2228; }
+  #side section { margin-bottom: 14px; }
+  #side table { width: 100%; border-collapse: collapse; }
+  #side td { padding: 2px 0; }
+  #side td:last-child { text-align: right; font-weight: 600; }
+  #verdict { margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: #eef1f4; font-weight: 600; }
+  #verdict.broke { background: #fdecd9; color: #7a3a00; }
+  .slider { margin: 6px 0 10px; }
+  .slider label { display: flex; justify-content: space-between; }
+  .slider label b { font-weight: 600; }
+  .slider input { width: 100%; accent-color: #1f5fbf; }
+  #shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  #shapes button { height: 32px; font-weight: 500; }
+  #title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(214,218,223,0.9); }
+  #title h1 { font-size: 52px; margin: 0 0 6px; letter-spacing: -0.5px; }
+  #title p { margin: 4px; font-size: 17px; color: #39414a; }
+  #title .go { margin-top: 26px; font-size: 20px; font-weight: 600; color: #1f5fbf; }
+  #paused { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 6px 16px; background: #1d2228; color: #fff; border-radius: 6px; font-weight: 600; display: none; }
+  #hint { position: absolute; left: 548px; top: 24px; max-width: 380px; padding: 6px 12px; font-size: 13px; color: #39414a; background: rgba(250,250,251,0.85); border-radius: 6px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="view"></canvas><canvas id="game"></canvas>
+  <div id="ui">
+    <div id="tools" class="card"></div>
+    <div id="time" class="card"></div>
+    <div id="side" class="card">
+      <section>
+        <h2>Last impact</h2>
+        <table id="impact"></table>
+        <div id="verdict">Nothing hit yet</div>
+      </section>
+      <section id="toolset"></section>
+      <section>
+        <h2>Room</h2>
+        <table id="room"></table>
+      </section>
+    </div>
+    <div id="paused">Paused</div>
+    <div id="hint">Right-drag to orbit · middle-drag or WASD to move · wheel to zoom · click to use the tool</div>
+    <div id="title">
+      <h1>Physics Clean Room</h1>
+      <p>Solid rock and wood stay whole until a hit is hard enough, then break at the point of impact.</p>
+      <p>Click to use the tool · 1-6 pick a tool · right-drag orbit · middle-drag or WASD move · wheel zoom</p>
+      <p>Space pause · period step one frame · T slow motion · V vertex and crack overlay · Z undo · R reset · M mute</p>
+      <p>On a phone: one finger orbits, two pinch and pan, tap uses the tool</p>
+      <div class="go">Click or press Enter to start</div>
+    </div>
+  </div>
+</div>
+<script src="vendor/three.js"></script>
+<script src="vendor/rapier.js"></script>
+<script src="config.js"></script>
+<script src="fracture.js"></script>
+<script src="fluid.js"></script>
+<script>
+'use strict';
+// The one-shot's starter: only what the checks read. Keep the fixed step, the clock hook,
+// window.game and the play and figures scenes. Everything else is the game's own.
+
+// ---- Built to be checked ----------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
+const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
+const W = 1280, H = 720;        // logical size
+const FONT = '"Segoe UI", system-ui, sans-serif';
+const TITLE = 'Physics Clean Room';
+const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
+const CHEAP = params.get('render') === 'cheap'; // a headless shot or check: 3D draws cheap; players never see it
+let seed;
+function rng() { // mulberry32; every gameplay random call reads this, never Math.random
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+let fxs = 7; const fx = () => (fxs = (fxs * 16807) % 2147483647) / 2147483647; // looks and sound only
+const events = []; // window.game.events: anything the game wants a run to see
+
+// ---- Screen ---------------------------------------------------------------------------
+const wrap = document.getElementById('wrap'), ui = document.getElementById('ui');
+const canvas = document.getElementById('game'), view = document.getElementById('view');
+const ctx = canvas.getContext('2d');
+let scale = 1;
+function fit() { // fills the window at any size and pixel ratio, 16:9
+  const k = Math.min(innerWidth / W, innerHeight / H); scale = k;
+  const r = k * (devicePixelRatio || 1);
+  canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
+  wrap.style.width = Math.round(W * k) + 'px'; wrap.style.height = Math.round(H * k) + 'px';
+  wrap.style.left = Math.max(0, Math.floor((innerWidth - W * k) / 2)) + 'px';
+  wrap.style.top = Math.max(0, Math.floor((innerHeight - H * k) / 2)) + 'px';
+  ui.style.transform = `scale(${k})`;
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  if (renderer) { renderer.setSize(Math.round(W * k), Math.round(H * k), false); }
+}
+function text(s, x, y, size, c, align = 'center', weight = '') {
+  ctx.fillStyle = c; ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align;
+  ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
+
+// ---- Input: keys by position (event.code), OS key repeat ignored ------------------------
+const down = new Set(), hit = new Set();
+const pressed = code => hit.has(code); // true for one step after the key goes down
+addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  startAudio();
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
+});
+addEventListener('keyup', e => down.delete(e.code));
+addEventListener('blur', () => { down.clear(); mouse.l = mouse.r = mouse.m = false; });
+
+// ---- Audio: started on first input, mute on M --------------------------------------------
+let audio = null, muted = false;
+function startAudio() {
+  if (!audio) {
+    const ac = window.GAME_AUDIO || new (window.AudioContext || window.webkitAudioContext)(); // a check may inject one
+    const out = ac.createGain(); out.gain.value = muted ? 0 : tune.volume; out.connect(ac.destination);
+    const len = ac.sampleRate, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = fx() * 2 - 1;
+    audio = { ac, out, noise: buf, last: 0, budget: 0 };
+  }
+  if (audio.ac.state === 'suspended') audio.ac.resume();
+}
+function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; }
+addEventListener('tune', () => setMuted(muted));
+function tone(freq, dur, type = 'sine', vol = 0.3, slideTo = 0) {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.value = freq; if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
+}
+function noise(dur, type, freq, vol, q = 1, sweepTo = 0) {
+  if (!audio || muted) return;
+  const ac = audio.ac, now = ac.currentTime;
+  if (now - audio.last > 0.1) { audio.budget = 0; audio.last = now; }
+  if (++audio.budget > 8) return;
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = audio.noise; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, now + dur);
+  g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(vol, now + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  src.connect(f).connect(g).connect(audio.out); src.start(now, fx() * 0.5); src.stop(now + dur + 0.05);
+}
+const sfx = {
+  strike(E) { const v = Math.min(0.6, 0.12 + Math.log10(1 + E) * 0.09); tone(120, 0.12, 'sine', v, 60); noise(0.08, 'lowpass', 1500, v * 0.6); },
+  crack(n, wood) { const v = Math.min(0.6, 0.15 + n * 0.012); noise(0.1, 'highpass', wood ? 900 : 1800, v, 0.7); noise(0.3, 'bandpass', wood ? 380 : 600, v * 0.8, 1, 150); },
+  thud(E) { const v = Math.min(0.5, 0.05 + Math.log10(1 + E) * 0.08); tone(80, 0.18, 'sine', v, 40); noise(0.15, 'lowpass', 600, v * 0.6); },
+  launch() { noise(0.18, 'bandpass', 900, 0.25, 1, 2500); },
+  splash() { noise(0.3, 'bandpass', 1200, 0.2, 0.8, 500); },
+  dig() { noise(0.35, 'lowpass', 500, 0.35, 0.7, 150); },
+};
+
+// =====================================================================================
+// ---- The room: renderer -------------------------------------------------------------------
+let renderer = null;
+const scene3 = new THREE.Scene();
+scene3.background = new THREE.Color(0xd3d7dc);
+const camera = new THREE.PerspectiveCamera(50, W / H, 0.05, 200);
+renderer = new THREE.WebGLRenderer({ canvas: view, antialias: !CHEAP, powerPreference: 'high-performance' });
+renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = !CHEAP; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+addEventListener('resize', fit); fit();
+scene3.add(new THREE.HemisphereLight(0xf4f6f8, 0x9a9690, 1.25));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.set(-6, 14, 9); sun.castShadow = !CHEAP;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene3.add(sun);
+
+const ROOM = { x0: -10, z0: -10, x1: 10, z1: 10, top: 8 };
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
+  return t;
+}
+// floor: a fine grid every 0.25 m, a darker line every metre, labels every 2 m along the two centre lines
+const floorTex = canvasTex(2048, 2048, (g, w) => {
+  g.fillStyle = '#e4e6e9'; g.fillRect(0, 0, w, w);
+  const pm = w / 20;
+  for (let i = 0; i <= 80; i++) {
+    const p = i * pm / 4; g.strokeStyle = i % 4 ? 'rgba(80,90,100,0.13)' : 'rgba(60,70,80,0.38)'; g.lineWidth = i % 4 ? 1 : 2;
+    if (i === 40) { g.strokeStyle = 'rgba(31,95,191,0.45)'; g.lineWidth = 3; }
+    g.beginPath(); g.moveTo(p, 0); g.lineTo(p, w); g.stroke(); g.beginPath(); g.moveTo(0, p); g.lineTo(w, p); g.stroke();
+  }
+  g.fillStyle = 'rgba(40,50,60,0.55)'; g.font = '600 22px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+  for (let m = -10; m < 10; m += 2) { if (!m) continue; g.fillText(m + ' m', (m + 10) * pm + 4, 10 * pm + 4); g.fillText(m + ' m', 10 * pm + 4, (m + 10) * pm + 4); }
+});
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.92 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene3.add(floor);
+const wallTex = canvasTex(512, 256, (g, w, h) => {
+  g.fillStyle = '#dcdfe3'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(60,70,80,0.18)'; g.lineWidth = 2;
+  for (let i = 0; i <= 8; i++) { const x = i * w / 8; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+  for (let i = 0; i <= 4; i++) { const y = i * h / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+}, true);
+function wall(w, h, x, y, z, ry) {
+  const t = wallTex.clone(); t.needsUpdate = true; t.repeat.set(w / 8, h / 4);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }));
+  m.position.set(x, y, z); m.rotation.y = ry; m.receiveShadow = true; scene3.add(m);
+}
+wall(20, 6, 0, 3, -10, 0); wall(20, 6, -10, 3, 0, Math.PI / 2); wall(20, 6, 10, 3, 0, -Math.PI / 2);
+
+// material looks: the texture is laid in the body's own frame, so it runs on through a cut
+const rockTex = canvasTex(256, 256, (g, w) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, w);
+  for (let i = 0; i < 2600; i++) { const v = 150 + fx() * 105 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(fx() * w, fx() * w, 1 + fx() * 3, 1 + fx() * 3); }
+  for (let i = 0; i < 300; i++) { g.fillStyle = fx() < 0.5 ? 'rgba(40,40,45,0.6)' : 'rgba(230,226,220,0.7)'; g.fillRect(fx() * w, fx() * w, 2 + fx() * 3, 2 + fx() * 2); }
+}, true);
+const woodTex = canvasTex(256, 256, (g, w) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, w);
+  for (let y = 0; y < w; y++) { // grain lines run along u (x in the texture)
+    const s = Math.sin(y * 0.21 + Math.sin(y * 0.05) * 3) * 0.5 + 0.5, v = 200 + s * 55 | 0;
+    g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, y, w, 1);
+  }
+  for (let i = 0; i < 40; i++) { const y = fx() * w; g.fillStyle = 'rgba(120,120,120,0.35)'; g.fillRect(0, y, w, 1 + fx() * 1.5); }
+}, true);
+const MATS = {
+  rock: { outer: new THREE.Color(0x8c8f94), frac: new THREE.Color(0xc3bfb8), tex: rockTex, uvScale: 1.6 },
+  wood: { outer: new THREE.Color(0xb98352), frac: new THREE.Color(0xe9cf9d), tex: woodTex, uvScale: 1.2 },
+};
+const matCache = {};
+function solidMaterial(mat) {
+  if (!matCache[mat]) matCache[mat] = new THREE.MeshStandardMaterial({ map: MATS[mat].tex, vertexColors: true, roughness: mat === 'rock' ? 0.88 : 0.75, metalness: 0 });
+  return matCache[mat];
+}
+const overMat = new THREE.LineBasicMaterial({ color: 0xd2161e, depthTest: false, transparent: true, opacity: 0.85 });
+const vertMat = new THREE.PointsMaterial({ color: 0x1f5fbf, size: 5, sizeAttenuation: false, depthTest: false });
+
+/** A piece's mesh from its poly: flat faces, fresh fracture faces lighter, texture in the body frame. */
+function pieceMesh(piece, mat, grain) {
+  const pos = [], nrm = [], col = [], uv = [], M = MATS[mat], s = M.uvScale;
+  const g = grain || null;
+  for (const f of piece.poly.f) {
+    const c = f.k ? M.frac : M.outer, n = f.n;
+    // texture axes: along the grain for wood; the face's dominant plane for rock
+    let ua, va;
+    if (g) {
+      ua = g; let v = Frac.cross(n, g); const l = Frac.len(v);
+      if (l < 0.3) { ua = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1]; v = Frac.cross(n, ua); }
+      const vl = Frac.len(v); va = [v[0] / vl, v[1] / vl, v[2] / vl];
+    } else {
+      const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
+      if (ax >= ay && ax >= az) { ua = [0, 0, 1]; va = [0, 1, 0]; } else if (ay >= az) { ua = [1, 0, 0]; va = [0, 0, 1]; } else { ua = [1, 0, 0]; va = [0, 1, 0]; }
+    }
+    const shade = f.k ? 1 : 1;
+    for (let i = 1; i + 1 < f.v.length; i++) for (const p of [f.v[0], f.v[i], f.v[i + 1]]) {
+      pos.push(p[0], p[1], p[2]); nrm.push(n[0], n[1], n[2]); col.push(c.r * shade, c.g * shade, c.b * shade);
+      uv.push(Frac.dot(p, ua) * s, Frac.dot(p, va) * s * (g ? 3 : 1));
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const m = new THREE.Mesh(geo, solidMaterial(mat)); m.castShadow = m.receiveShadow = true;
+  return m;
+}
+/** The overlay for a piece: its fracture edges and the new vertices on them. */
+function pieceOverlay(piece) {
+  const seg = [], pts = [];
+  if (piece.cell === false) return new THREE.Group(); // large parts outside the cut region carry no cracks
+  for (const f of piece.poly.f) {
+    if (!f.k || f.t.includes(':p')) continue; // partitions outside the cut region are not cracks
+    for (let i = 0; i < f.v.length; i++) { const a = f.v[i], b = f.v[(i + 1) % f.v.length]; seg.push(a[0], a[1], a[2], b[0], b[1], b[2]); pts.push(a[0], a[1], a[2]); }
+  }
+  const grp = new THREE.Group();
+  if (!seg.length) return grp;
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const l = new THREE.LineSegments(lg, overMat), p = new THREE.Points(pg, vertMat);
+  l.renderOrder = p.renderOrder = 10; grp.add(l, p);
+  return grp;
+}
+
+// ---- The room: physics --------------------------------------------------------------------
+let world = null, eventQueue = null, grains = null;
+let bodies = [], balls = [], fixtures = [], heightCol = null, heightVersion = -1;
+const colMap = new Map(); // collider handle -> { piece, body } | { ball } | { fixture }
+let pieceId = 1, bodyId = 1, cutCount = 0;
+let overlay = false, paused = false, slow = false, stepOnce = false, slowAcc = 0;
+let tool = 0, shape = 0, lastImpact = null, impactMarks = [];
+let undoStack = [], stats = { ms: 0, breaks: 0 };
+const TOOLS = [
+  { id: 'strike', name: 'Strike', key: '1' }, { id: 'launch', name: 'Launcher', key: '2' }, { id: 'drop', name: 'Drop', key: '3' },
+  { id: 'place', name: 'Place', key: '4' }, { id: 'water', name: 'Water', key: '5' }, { id: 'dirt', name: 'Dirt', key: '6' },
+];
+const SHAPES = [ // half sizes in metres; wood's grain runs along its long axis
+  { name: 'Rock slab', mat: 'rock', h: [0.8, 0.125, 0.5] },
+  { name: 'Rock block', mat: 'rock', h: [0.25, 0.25, 0.25] },
+  { name: 'Stone pillar', mat: 'rock', h: [0.2, 1.0, 0.2] },
+  { name: 'Wood beam', mat: 'wood', h: [1.2, 0.1, 0.1], grain: [1, 0, 0] },
+  { name: 'Wood plank', mat: 'wood', h: [0.9, 0.025, 0.15], grain: [1, 0, 0] },
+  { name: 'Wood post', mat: 'wood', h: [0.1, 0.8, 0.1], grain: [0, 1, 0] },
+];
+// the face normals of a dodecahedron: the cut region around an impact
+const DODECA = (() => { const f = (1 + Math.sqrt(5)) / 2, l = Math.hypot(1, f), r = []; for (const a of [-1, 1]) for (const b of [-1, 1]) r.push([0, a / l, b * f / l], [a / l, b * f / l, 0], [b * f / l, 0, a / l]); return r; })();
+const BASIN = { x: 4.5, z: 2.5, w: 3, d: 3, wall: 0.15, h: 0.6, fill: 0.42 };
+const PILE = { x: -1.5, z: -5.5, r: 2.1, h: 1.35 };
+
+const density = mat => (mat === 'wood' ? tune.woodDensity : tune.rockDensity);
+const toughness = mat => (mat === 'wood' ? tune.woodToughness : tune.rockToughness);
+function qRot(q, v) { // rotate v by quaternion q {x,y,z,w}
+  const x = v[0], y = v[1], z = v[2], qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+  const ix = qw * x + qy * z - qz * y, iy = qw * y + qz * x - qx * z, iz = qw * z + qx * y - qy * x, iw = -qx * x - qy * y - qz * z;
+  return [ix * qw + iw * -qx + iy * -qz - iz * -qy, iy * qw + iw * -qy + iz * -qx - ix * -qz, iz * qw + iw * -qz + ix * -qy - iy * -qx];
+}
+const qInv = q => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
+function toWorld(rb, p) { const t = rb.translation(), r = qRot(rb.rotation(), p); return [r[0] + t.x, r[1] + t.y, r[2] + t.z]; }
+function toLocal(rb, p) { const t = rb.translation(); return qRot(qInv(rb.rotation()), [p[0] - t.x, p[1] - t.y, p[2] - t.z]); }
+
+function newWorld() {
+  if (world) world.free();
+  world = new RAPIER.World({ x: 0, y: -tune.gravity, z: 0 });
+  world.numSolverIterations = tune.solverIterations;
+  if (!eventQueue) eventQueue = new RAPIER.EventQueue(true);
+  colMap.clear(); fixtures = []; heightCol = null; heightVersion = -1;
+  const fixed = (desc, tag) => { const c = world.createCollider(desc.setFriction(tune.floorFriction)); colMap.set(c.handle, { fixture: tag }); fixtures.push(c); return c; };
+  fixed(RAPIER.ColliderDesc.cuboid(10, 0.5, 10).setTranslation(0, -0.5, 0), 'floor');
+  fixed(RAPIER.ColliderDesc.cuboid(10, 3, 0.5).setTranslation(0, 3, -10.5), 'wall');
+  fixed(RAPIER.ColliderDesc.cuboid(0.5, 3, 10).setTranslation(-10.5, 3, 0), 'wall');
+  fixed(RAPIER.ColliderDesc.cuboid(0.5, 3, 10).setTranslation(10.5, 3, 0), 'wall');
+  fixed(RAPIER.ColliderDesc.cuboid(10, 3, 0.5).setTranslation(0, 3, 10.5), 'wall');
+  // the basin: four low walls, part of the room
+  const B = BASIN, hx = B.w / 2 + B.wall, hz = B.d / 2 + B.wall, hy = B.h / 2;
+  fixed(RAPIER.ColliderDesc.cuboid(hx, hy, B.wall / 2).setTranslation(B.x, hy, B.z - B.d / 2 - B.wall / 2), 'basin');
+  fixed(RAPIER.ColliderDesc.cuboid(hx, hy, B.wall / 2).setTranslation(B.x, hy, B.z + B.d / 2 + B.wall / 2), 'basin');
+  fixed(RAPIER.ColliderDesc.cuboid(B.wall / 2, hy, B.d / 2).setTranslation(B.x - B.w / 2 - B.wall / 2, hy, B.z), 'basin');
+  fixed(RAPIER.ColliderDesc.cuboid(B.wall / 2, hy, B.d / 2).setTranslation(B.x + B.w / 2 + B.wall / 2, hy, B.z), 'basin');
+}
+// the basin's look
+{
+  const B = BASIN, m = new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.9 });
+  const add = (w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; scene3.add(b); };
+  add(B.w + 2 * B.wall, B.h, B.wall, B.x, B.h / 2, B.z - B.d / 2 - B.wall / 2);
+  add(B.w + 2 * B.wall, B.h, B.wall, B.x, B.h / 2, B.z + B.d / 2 + B.wall / 2);
+  add(B.wall, B.h, B.d, B.x - B.w / 2 - B.wall / 2, B.h / 2, B.z);
+  add(B.wall, B.h, B.d, B.x + B.w / 2 + B.wall / 2, B.h / 2, B.z);
+}
+/** The dirt's heightfield as a collider, rebuilt when the dirt has moved. */
+function syncHeightfield() {
+  if (heightVersion === grains.hVersion) return;
+  heightVersion = grains.hVersion;
+  if (heightCol) { colMap.delete(heightCol.handle); world.removeCollider(heightCol, true); }
+  const NX = grains.NX, NZ = grains.NZ, S = grains.S, h = new Float32Array(NX * NZ);
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const v = grains.H[i + j * NX]; h[j + i * NZ] = v > 0 ? v : -0.05; } // bare cells sit under the floor, so solids there touch only the floor
+  const desc = RAPIER.ColliderDesc.heightfield(NZ - 1, NX - 1, h, { x: (NX - 1) * S, y: 1, z: (NZ - 1) * S })
+    .setTranslation(grains.X0 + NX * S / 2, 0, grains.Z0 + NZ * S / 2).setFriction(0.9); // cell centres, as hAt reads them
+  heightCol = world.createCollider(desc); colMap.set(heightCol.handle, { fixture: 'dirt' });
+}
+
+// ---- Solids: rigid bodies made of convex pieces joined by bonds ---------------------------------
+function makePiece(poly) {
+  const p = Frac.props(poly);
+  return { id: pieceId++, poly, vol: p.vol, c: p.c, bounds: Frac.bounds(poly), col: null, mesh: null, over: null };
+}
+function attachCollider(body, piece) {
+  const desc = RAPIER.ColliderDesc.convexHull(Frac.points(piece.poly));
+  if (!desc) return false;
+  desc.setDensity(density(body.mat)).setFriction(body.mat === 'wood' ? tune.woodFriction : tune.rockFriction)
+    .setRestitution(body.mat === 'wood' ? tune.woodBounce : tune.rockBounce)
+    .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(tune.contactForceMin);
+  piece.col = world.createCollider(desc, body.rb);
+  colMap.set(piece.col.handle, { piece, body });
+  if (!piece.mesh) piece.mesh = pieceMesh(piece, body.mat, body.grain);
+  body.group.add(piece.mesh);
+  if (piece.over) body.group.add(piece.over);
+  return true;
+}
+function detachCollider(body, piece) {
+  if (piece.col) { colMap.delete(piece.col.handle); world.removeCollider(piece.col, false); piece.col = null; }
+  if (piece.mesh) body.group.remove(piece.mesh);
+  if (piece.over) body.group.remove(piece.over);
+}
+function newBody(mat, grain, pos, rot) {
+  const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(pos[0], pos[1], pos[2]).setRotation(rot).setCanSleep(true).setAngularDamping(0.05));
+  const group = new THREE.Group(); scene3.add(group);
+  const b = { id: bodyId++, rb, mat, grain, pieces: [], bonds: [], group, lastBreak: -1, born: stepN };
+  bodies.push(b); return b;
+}
+function removeBody(b) {
+  for (const p of b.pieces) detachCollider(b, p);
+  scene3.remove(b.group); world.removeRigidBody(b.rb);
+  bodies.splice(bodies.indexOf(b), 1);
+}
+/** A whole solid of a shape, standing with its bottom at y. */
+function spawnShape(si, x, y, z, yaw, vel) {
+  const s = SHAPES[si];
+  const rot = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+  const b = newBody(s.mat, s.grain || null, [x, y + s.h[1], z], rot);
+  const piece = makePiece(Frac.box(s.h[0], s.h[1], s.h[2]));
+  b.pieces.push(piece); attachCollider(b, piece);
+  if (vel) b.rb.setLinvel({ x: vel[0], y: vel[1], z: vel[2] }, true);
+  updateThreshold(b);
+  return b;
+}
+function updateThreshold(b) { // resting weight never counts as a hit
+  const m = b.rb.mass() || b.pieces.reduce((s, p) => s + p.vol, 0) * density(b.mat);
+  const th = Math.max(tune.contactForceMin, m * tune.gravity * 4);
+  for (const p of b.pieces) if (p.col) p.col.setContactForceEventThreshold(th);
+}
+function totalPieces() { let n = 0; for (const b of bodies) n += b.pieces.length; return n; }
+
+/**
+ * The break. Energy E reaches the body at world point P along dir. When it is enough to make a
+ * crack bigger than minRadius, Voronoi seeds are scattered around P (packed tight at P, leaning
+ * into the solid) and every piece in reach is cut into their cells: the cut faces are new
+ * fracture faces and their corners the new vertices. Bonds inside the reach break (a crack may run
+ * a little further by chance); what is no longer joined becomes its own body, thrown along the hit.
+ */
+function breakBody(b, P, dir, E, source) {
+  const Gc = toughness(b.mat), A = tune.crackArea, share = tune.fractureShare;
+  const Eth = Math.PI * A * Gc * tune.minRadius * tune.minRadius / share;
+  const R0 = Math.sqrt(share * E / (Math.PI * A * Gc));
+  const res = { source, mat: b.mat, E, Eth, R: Math.min(R0, tune.maxRadius), broke: false, made: 0, loose: 0, verts: 0, dust: 0, P, why: '' };
+  if (R0 < tune.minRadius) { res.why = 'held'; return res; }
+  if (totalPieces() > tune.maxPieces) { res.why = 'limit'; return res; }
+  const R = res.R, Pl = toLocal(b.rb, P), dl = qRot(qInv(b.rb.rotation()), dir);
+  const g = b.grain, st = g ? tune.grainStretch : 1;
+  // distance in the grain's squeezed space: wood reaches further along its grain
+  const gdist = (a, c) => { let dx = a[0] - c[0], dy = a[1] - c[1], dz = a[2] - c[2]; if (g) { const t = (dx * g[0] + dy * g[1] + dz * g[2]) * (1 / st - 1); dx += t * g[0]; dy += t * g[1]; dz += t * g[2]; } return Math.hypot(dx, dy, dz); };
+  // seeds
+  const n = Math.max(2, Math.min(tune.maxSeeds, Math.round(tune.seedBase + tune.seedGrowth * (R / tune.minRadius - 1))));
+  const seeds = [];
+  for (let k = 0; k < n; k++) {
+    let ux = rng() * 2 - 1, uy = rng() * 2 - 1, uz = rng() * 2 - 1; const ul = Math.hypot(ux, uy, uz) || 1;
+    ux = ux / ul + dl[0] * tune.seedInward; uy = uy / ul + dl[1] * tune.seedInward; uz = uz / ul + dl[2] * tune.seedInward;
+    const l2 = Math.hypot(ux, uy, uz) || 1, r = R * Math.pow(rng(), tune.seedFocus);
+    let sx = ux / l2 * r, sy = uy / l2 * r, sz = uz / l2 * r;
+    if (g) { const t = (sx * g[0] + sy * g[1] + sz * g[2]) * (st - 1); sx += t * g[0]; sy += t * g[1]; sz += t * g[2]; } // stretch along the grain
+    seeds.push([Pl[0] + sx, Pl[1] + sy, Pl[2] + sz]);
+  }
+  // pieces in reach
+  const reach = R * (g ? st : 1) * 1.1;
+  const near = b.pieces.filter(p => {
+    const lo = p.bounds.lo, hi = p.bounds.hi; let d2 = 0;
+    for (let a = 0; a < 3; a++) { const v = Pl[a] < lo[a] ? lo[a] - Pl[a] : Pl[a] > hi[a] ? Pl[a] - hi[a] : 0; d2 += v * v; }
+    return d2 < reach * reach;
+  });
+  if (!near.length) { res.why = 'missed'; return res; }
+  const cutTag = 'c' + (++cutCount) + ':';
+  // the marks the overlay draws: the reach and the seeds, in the world
+  impactMarks.push({ P, R, seeds: seeds.map(s => toWorld(b.rb, s)), t: 2.5 });
+  if (impactMarks.length > 6) impactMarks.shift();
+  const newPieces = [], newBonds = [];
+  const keep = new Set(b.pieces);
+  // the cut stays local: a twelve-sided ball around the impact (stretched along wood's grain)
+  // holds the Voronoi cells; outside it the solid is only split into a few large parts that stay bonded
+  const Rc = R * 1.25, region = DODECA.map(n0 => {
+    let n = g ? [n0[0] + Frac.dot(n0, g) * (1 / st - 1) * g[0], n0[1] + Frac.dot(n0, g) * (1 / st - 1) * g[1], n0[2] + Frac.dot(n0, g) * (1 / st - 1) * g[2]] : n0;
+    const l = Frac.len(n); n = [n[0] / l, n[1] / l, n[2] / l];
+    return { n, d: Rc / l + Frac.dot(n, Pl) };
+  });
+  for (const X of near) {
+    const size = Math.max(X.bounds.hi[0] - X.bounds.lo[0], X.bounds.hi[1] - X.bounds.lo[1], X.bounds.hi[2] - X.bounds.lo[2]);
+    if (X.vol < tune.minBreakVolume || size < R * 0.3) continue; // small pieces are not cut again: they are knocked loose
+    let inner = X.poly; const parts = [];
+    for (let k = 0; k < region.length && inner; k++) {
+      const q = region[k], out = Frac.clip(inner, [-q.n[0], -q.n[1], -q.n[2]], -q.d, 1, cutTag + 'p' + k);
+      if (out && out !== inner) parts.push(out);
+      inner = out === inner ? null : Frac.clip(inner, q.n, q.d, 1, cutTag + 'r' + k);
+    }
+    if (!inner) continue; // the region missed this piece
+    const cells = Frac.cells(inner, seeds, g, st, cutTag);
+    if (cells.length < 2 && !parts.length) continue;
+    const frags = [];
+    for (const c of cells) {
+      const p = makePiece(c.poly);
+      if (p.vol < tune.minPieceVolume) { res.dust += p.vol; continue; }
+      p.cell = true; frags.push(p);
+    }
+    for (const poly of parts) { const p = makePiece(poly); if (p.vol < tune.minPieceVolume) { res.dust += p.vol; continue; } p.cell = false; frags.push(p); }
+    keep.delete(X); detachCollider(b, X);
+    // bonds between the new pieces: faces on one plane, facing each other, that overlap
+    for (let a = 0; a < frags.length; a++) for (let c = a + 1; c < frags.length; c++) {
+      const A = frags[a], B = frags[c];
+      if (A.bounds.lo[0] > B.bounds.hi[0] + 1e-5 || B.bounds.lo[0] > A.bounds.hi[0] + 1e-5 || A.bounds.lo[1] > B.bounds.hi[1] + 1e-5 || B.bounds.lo[1] > A.bounds.hi[1] + 1e-5 || A.bounds.lo[2] > B.bounds.hi[2] + 1e-5 || B.bounds.lo[2] > A.bounds.hi[2] + 1e-5) continue;
+      for (const fa of A.poly.f) {
+        if (!fa.k) continue;
+        for (const fb of B.poly.f) {
+          if (!fb.k || Frac.dot(fa.n, fb.n) > -0.9999 || Math.abs(fa.d + fb.d) > 1e-5) continue;
+          const ov = Frac.overlap(fa.v, fb.v, fa.n);
+          if (ov.area > 1e-6) newBonds.push({ a: A, b: B, n: fa.n, d: fa.d, v: ov.v, area: ov.area, part: !A.cell && !B.cell });
+        }
+      }
+    }
+    // bonds X had: each new piece that lies on that shared face takes its part
+    for (const bd of b.bonds) {
+      if (bd.a !== X && bd.b !== X) continue;
+      bd.dead = true;
+      const other = bd.a === X ? bd.b : bd.a, n = bd.a === X ? bd.n : [-bd.n[0], -bd.n[1], -bd.n[2]], d = bd.a === X ? bd.d : -bd.d;
+      for (const p of frags) for (const f of p.poly.f) {
+        if (Frac.dot(f.n, n) < 0.9999 || Math.abs(f.d - d) > 1e-5) continue;
+        const ov = Frac.overlap(f.v, bd.v, f.n);
+        if (ov.area > 1e-6) newBonds.push({ a: p, b: other, n: f.n, d: f.d, v: ov.v, area: ov.area, part: !p.cell });
+      }
+    }
+    for (const p of frags) { newPieces.push(p); if (p.cell) { res.made++; for (const f of p.poly.f) if (f.t.startsWith(cutTag) && !f.t.includes(':p')) res.verts += f.v.length; } }
+  }
+  // every bond in reach breaks; past it a crack may run on, less likely the further it goes
+  const all = b.bonds.filter(bd => !bd.dead).concat(newBonds);
+  const kept = [];
+  for (const bd of all) {
+    const dist = gdist(Frac.centroid(bd.v), Pl);
+    let brk = dist < R;
+    if (!brk && !bd.part && tune.crackReach > 0 && (newPieces.includes(bd.a) || newPieces.includes(bd.b))) brk = rng() < 0.5 * Math.exp(-(dist - R) / (tune.crackReach * R));
+    if (!brk) kept.push(bd);
+  }
+  // small pieces already loose in reach (not cut again) lose their bonds in reach too
+  b.bonds = kept;
+  for (const p of newPieces) { keep.add(p); }
+  b.pieces = [...keep];
+  for (const p of newPieces) if (!attachCollider(b, p)) { b.pieces.splice(b.pieces.indexOf(p), 1); res.dust += p.vol; }
+  if (overlay) for (const p of newPieces) if (p.col) { p.over = pieceOverlay(p); b.group.add(p.over); }
+  // what still holds together
+  const adj = new Map(b.pieces.map(p => [p, []]));
+  for (const bd of b.bonds) { if (adj.has(bd.a) && adj.has(bd.b)) { adj.get(bd.a).push(bd.b); adj.get(bd.b).push(bd.a); } }
+  const seen = new Set(), comps = [];
+  for (const p of b.pieces) {
+    if (seen.has(p)) continue;
+    const comp = [], st2 = [p]; seen.add(p);
+    while (st2.length) { const q = st2.pop(); comp.push(q); for (const r of adj.get(q)) if (!seen.has(r)) { seen.add(r); st2.push(r); } }
+    comps.push(comp);
+  }
+  const vol = c => c.reduce((s, p) => s + p.vol, 0);
+  comps.sort((a, c) => vol(c) - vol(a));
+  const v0 = b.rb.linvel(), w0 = b.rb.angvel(), com = b.rb.worldCom ? b.rb.worldCom() : b.rb.translation();
+  const rot = b.rb.rotation(), tr = b.rb.translation();
+  const Ek = tune.ejectShare * E, loose = [];
+  let Wsum = 0;
+  for (let i = 1; i < comps.length; i++) {
+    const c = comps[i], m = vol(c) * density(b.mat);
+    let cx = 0, cy = 0, cz = 0; for (const p of c) { cx += p.c[0] * p.vol; cy += p.c[1] * p.vol; cz += p.c[2] * p.vol; }
+    const vv = vol(c), cw = toWorld(b.rb, [cx / vv, cy / vv, cz / vv]);
+    const dc = Math.hypot(cw[0] - P[0], cw[1] - P[1], cw[2] - P[2]), w = Math.exp(-dc / Math.max(R, 1e-3));
+    loose.push({ c, m, cw, w }); Wsum += w * m;
+  }
+  for (const L of loose) {
+    const nb = newBody(b.mat, b.grain, [tr.x, tr.y, tr.z], rot);
+    for (const p of L.c) { detachCollider(b, p); nb.pieces.push(p); attachCollider(nb, p); }
+    nb.bonds = b.bonds.filter(bd => L.c.includes(bd.a) && L.c.includes(bd.b));
+    // velocity of the parent at this piece's centre, plus the throw along the hit
+    const r = [L.cw[0] - com.x, L.cw[1] - com.y, L.cw[2] - com.z];
+    let vx = v0.x + w0.y * r[2] - w0.z * r[1], vy = v0.y + w0.z * r[0] - w0.x * r[2], vz = v0.z + w0.x * r[1] - w0.y * r[0];
+    const sp = Math.min(60, Math.sqrt(2 * Ek * L.w / Math.max(Wsum, 1e-9)) * L.w);
+    let ox = L.cw[0] - P[0], oy = L.cw[1] - P[1], oz = L.cw[2] - P[2]; const ol = Math.hypot(ox, oy, oz) || 1;
+    let kx = dir[0] * 0.6 + ox / ol * 0.8, ky = dir[1] * 0.6 + oy / ol * 0.8 + 0.15, kz = dir[2] * 0.6 + oz / ol * 0.8; const kl = Math.hypot(kx, ky, kz) || 1;
+    vx += kx / kl * sp; vy += ky / kl * sp; vz += kz / kl * sp;
+    nb.rb.setLinvel({ x: vx, y: vy, z: vz }, true); nb.rb.setAngvel({ x: w0.x + (rng() - 0.5) * sp, y: w0.y + (rng() - 0.5) * sp, z: w0.z + (rng() - 0.5) * sp }, true);
+    nb.lastBreak = stepN; updateThreshold(nb);
+  }
+  b.pieces = comps[0] || [];
+  b.bonds = b.bonds.filter(bd => b.pieces.includes(bd.a) && b.pieces.includes(bd.b));
+  b.lastBreak = stepN; b.rb.wakeUp(); updateThreshold(b);
+  if (!b.pieces.length) removeBody(b);
+  res.loose = loose.length; res.broke = res.made > 0 || loose.length > 0;
+  if (!res.broke) res.why = 'held';
+  if (res.dust > 0 || res.made) puff(P, Math.min(40, 6 + res.made), b.mat);
+  if (res.broke) { stats.breaks++; sfx.crack(res.made, b.mat === 'wood'); }
+  return res;
+}
+
+// ---- Balls from the launcher ------------------------------------------------------------------
+const ballGeo = new THREE.SphereGeometry(1, 28, 18);
+const ballMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.35, metalness: 0.85 });
+function launchBall(o, d) {
+  const m = tune.ballMass, r = Math.cbrt(3 * m / (4 * Math.PI * tune.ironDensity));
+  const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(o.x + d.x * 0.6, o.y + d.y * 0.6, o.z + d.z * 0.6)
+    .setLinvel(d.x * tune.ballSpeed, d.y * tune.ballSpeed, d.z * tune.ballSpeed).setCcdEnabled(true));
+  const col = world.createCollider(RAPIER.ColliderDesc.ball(r).setDensity(tune.ironDensity).setRestitution(tune.ironBounce).setFriction(0.4)
+    .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(tune.contactForceMin), rb);
+  const mesh = new THREE.Mesh(ballGeo, ballMat); mesh.scale.setScalar(r); mesh.castShadow = true; scene3.add(mesh);
+  const ball = { rb, col, mesh, r, m };
+  colMap.set(col.handle, { ball }); balls.push(ball);
+  if (balls.length > 24) removeBall(balls[0]);
+  sfx.launch();
+}
+function removeBall(ball) { colMap.delete(ball.col.handle); world.removeRigidBody(ball.rb); scene3.remove(ball.mesh); balls.splice(balls.indexOf(ball), 1); }
+
+// ---- Dust: a brief puff where something broke -------------------------------------------------
+const puffGeo = new THREE.IcosahedronGeometry(1, 0), puffs = [];
+const puffMats = { rock: new THREE.MeshBasicMaterial({ color: 0xbdbab4, transparent: true, opacity: 0.35, depthWrite: false }), wood: new THREE.MeshBasicMaterial({ color: 0xdcc39a, transparent: true, opacity: 0.5, depthWrite: false }), dirt: new THREE.MeshBasicMaterial({ color: 0x8a6a4a, transparent: true, opacity: 0.5, depthWrite: false }) };
+function puff(P, n, mat) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(puffGeo, puffMats[mat]); m.position.set(P[0], P[1], P[2]); scene3.add(m);
+    puffs.push({ m, v: [(fx() - 0.5) * 2, fx() * 1.2, (fx() - 0.5) * 2], t: 0, life: 0.6 + fx() * 0.6, s: 0.03 + fx() * 0.05 });
+  }
+  while (puffs.length > 300) { scene3.remove(puffs[0].m); puffs.shift(); }
+}
+function updatePuffs(dt) {
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const p = puffs[i]; p.t += dt;
+    p.m.position.x += p.v[0] * dt; p.m.position.y += p.v[1] * dt; p.m.position.z += p.v[2] * dt;
+    p.m.scale.setScalar(p.s * (1 + p.t * 1.2));
+    if (p.t > p.life) { scene3.remove(p.m); puffs.splice(i, 1); }
+  }
+}
+
+// ---- Water and dirt rendering ------------------------------------------------------------------
+let waterMesh = null, dirtMesh = null, dirtGround = null;
+const dummy = new THREE.Object3D();
+function buildGrainMeshes() {
+  if (waterMesh) { scene3.remove(waterMesh); scene3.remove(dirtMesh); scene3.remove(dirtGround); }
+  const r = grains.PR;
+  waterMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r * 1.25, 1), new THREE.MeshStandardMaterial({ color: 0x3b86d6, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.78 }), 15000);
+  dirtMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r * 1.05, 0), new THREE.MeshStandardMaterial({ color: 0x6e4f33, roughness: 1, flatShading: true }), 15000);
+  waterMesh.count = dirtMesh.count = 0; dirtMesh.castShadow = true;
+  scene3.add(waterMesh, dirtMesh);
+  const NX = grains.NX, NZ = grains.NZ, S = grains.S;
+  const geo = new THREE.PlaneGeometry((NX - 1) * S, (NZ - 1) * S, NX - 1, NZ - 1); geo.rotateX(-Math.PI / 2);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(NX * NZ * 3), 3));
+  dirtGround = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  dirtGround.position.set(grains.X0 + NX * S / 2, 0, grains.Z0 + NZ * S / 2); dirtGround.receiveShadow = true; dirtGround.castShadow = true;
+  scene3.add(dirtGround);
+  dirtDrawn = -1;
+}
+let dirtDrawn = -1;
+function drawGrains() {
+  const n = grains.np; let w = 0, d = 0;
+  for (let i = 0; i < n; i++) {
+    dummy.position.set(grains.px[i], grains.py[i], grains.pz[i]); dummy.updateMatrix();
+    if (grains.ph[i]) dirtMesh.setMatrixAt(d++, dummy.matrix); else waterMesh.setMatrixAt(w++, dummy.matrix);
+  }
+  waterMesh.count = w; dirtMesh.count = d;
+  waterMesh.instanceMatrix.needsUpdate = dirtMesh.instanceMatrix.needsUpdate = true;
+  if (dirtDrawn !== grains.hVersion || stepN % 30 === 0) {
+    dirtDrawn = grains.hVersion;
+    const NX = grains.NX, NZ = grains.NZ, pos = dirtGround.geometry.attributes.position, col = dirtGround.geometry.attributes.color;
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const a = i + j * NX, h = grains.H[a], k = i + j * NX; // plane vertices run row by row along x
+      pos.setY(k, h > 0.004 ? h : -0.02);
+      const wet = grains.WET[a];
+      col.setXYZ(k, 0.43 - wet * 0.15, 0.31 - wet * 0.11, 0.2 - wet * 0.07);
+    }
+    pos.needsUpdate = col.needsUpdate = true; dirtGround.geometry.computeVertexNormals();
+  }
+}
+
+// ---- Setting up the room ------------------------------------------------------------------------
+let stepN = 0;
+function buildRoom() {
+  for (const b of bodies.slice()) scene3.remove(b.group);
+  for (const ball of balls) scene3.remove(ball.mesh);
+  bodies = []; balls = []; impactMarks = []; lastImpact = null;
+  newWorld();
+  grains = createGrains(tune, rng, ROOM);
+  grains.onPush = onParticlePush;
+  grains.pile(PILE.x, PILE.z, PILE.r, PILE.h);
+  grains.fillWater(BASIN.x - BASIN.w / 2, BASIN.x + BASIN.w / 2, BASIN.z - BASIN.d / 2, BASIN.z + BASIN.d / 2, 0, BASIN.fill);
+  buildGrainMeshes();
+  syncHeightfield();
+  // the first minute's set: a slab on the floor, a pillar, a beam across two blocks
+  spawnShape(0, -3.2, 0, 1.2, 0.15);
+  spawnShape(2, -5.6, 0, -2.4, 0.3);
+  spawnShape(1, -0.1, 0, -2.6, 0);
+  spawnShape(1, 2.1, 0, -2.6, 0);
+  spawnShape(3, 1.0, 0.5, -2.6, 0);
+  spawnShape(4, 4.5, 0, -2.4, 0.5);
+  spawnShape(5, 7.2, 0, -3.0, 0);
+  for (let i = 0; i < 30; i++) world.step(eventQueue); // settle, then forget what settling did
+  eventQueue.drainContactForceEvents(() => {});
+}
+
+// ---- Two-way coupling and buoyancy ----------------------------------------------------------
+const pushAcc = new Map();
+function onParticlePush(o, x, y, z, J) {
+  let a = pushAcc.get(o.body); if (!a) pushAcc.set(o.body, a = { jx: 0, jy: 0, jz: 0, tx: 0, ty: 0, tz: 0 });
+  const com = o.com; const rx = x - com[0], ry = y - com[1], rz = z - com[2];
+  a.jx += J.x; a.jy += J.y; a.jz += J.z;
+  a.tx += ry * J.z - rz * J.y; a.ty += rz * J.x - rx * J.z; a.tz += rx * J.y - ry * J.x;
+}
+function solidsForGrains() {
+  const list = [];
+  for (const b of bodies) {
+    const q = b.rb.rotation(), t = b.rb.translation(), com = b.rb.worldCom();
+    const cw = [com.x, com.y, com.z];
+    for (const p of b.pieces) {
+      const pl = new Float32Array(p.poly.f.length * 4), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      p.poly.f.forEach((f, i) => {
+        const n = qRot(q, f.n), v = qRot(q, f.v[0]);
+        pl[i * 4] = n[0]; pl[i * 4 + 1] = n[1]; pl[i * 4 + 2] = n[2]; pl[i * 4 + 3] = n[0] * (v[0] + t.x) + n[1] * (v[1] + t.y) + n[2] * (v[2] + t.z);
+      });
+      for (const c of [[p.bounds.lo[0], p.bounds.lo[1], p.bounds.lo[2]], [p.bounds.hi[0], p.bounds.hi[1], p.bounds.hi[2]], [p.bounds.lo[0], p.bounds.hi[1], p.bounds.lo[2]], [p.bounds.hi[0], p.bounds.lo[1], p.bounds.hi[2]], [p.bounds.lo[0], p.bounds.lo[1], p.bounds.hi[2]], [p.bounds.hi[0], p.bounds.hi[1], p.bounds.lo[2]], [p.bounds.lo[0], p.bounds.hi[1], p.bounds.hi[2]], [p.bounds.hi[0], p.bounds.lo[1], p.bounds.lo[2]]]) {
+        const w = qRot(q, c); for (let a = 0; a < 3; a++) { const v = w[a] + [t.x, t.y, t.z][a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+      }
+      list.push({ pl, lo, hi, body: b.rb, com: cw });
+    }
+  }
+  for (const ball of balls) {
+    const t = ball.rb.translation(), com = [t.x, t.y, t.z];
+    list.push({ ball: { x: t.x, y: t.y, z: t.z, r: ball.r }, lo: [t.x - ball.r, t.y - ball.r, t.z - ball.r], hi: [t.x + ball.r, t.y + ball.r, t.z + ball.r], body: ball.rb, com });
+  }
+  // the basin's walls
+  const B = BASIN, box = (cx, cy, cz, hx, hy, hz) => ({ pl: new Float32Array([1, 0, 0, cx + hx, -1, 0, 0, -(cx - hx), 0, 1, 0, cy + hy, 0, -1, 0, -(cy - hy), 0, 0, 1, cz + hz, 0, 0, -1, -(cz - hz)]), lo: [cx - hx, cy - hy, cz - hz], hi: [cx + hx, cy + hy, cz + hz], body: null });
+  const hx = B.w / 2 + B.wall, hz = B.d / 2 + B.wall, hy = B.h / 2;
+  list.push(box(B.x, hy, B.z - B.d / 2 - B.wall / 2, hx, hy, B.wall / 2), box(B.x, hy, B.z + B.d / 2 + B.wall / 2, hx, hy, B.wall / 2),
+    box(B.x - B.w / 2 - B.wall / 2, hy, B.z, B.wall / 2, hy, B.d / 2), box(B.x + B.w / 2 + B.wall / 2, hy, B.z, B.wall / 2, hy, B.d / 2));
+  return list;
+}
+function applyWater() {
+  for (const [rb, a] of pushAcc) {
+    if (!rb.isValid || rb.isValid()) { rb.applyImpulse({ x: a.jx, y: a.jy, z: a.jz }, true); rb.applyTorqueImpulse({ x: a.tx, y: a.ty, z: a.tz }, true); }
+  }
+  pushAcc.clear();
+  // buoyancy and drag per piece, against the local water surface
+  const g = tune.gravity, rho = tune.waterDensity, dt = STEP;
+  for (const b of bodies) {
+    const q = b.rb.rotation(), t = b.rb.translation(), v = b.rb.linvel();
+    for (const p of b.pieces) {
+      const c = qRot(q, p.c); const x = c[0] + t.x, y = c[1] + t.y, z = c[2] + t.z;
+      const top = grains.waterTop(x, z); if (top === -Infinity) continue;
+      const rad = Math.cbrt(p.vol) * 0.62, sub = Math.max(0, Math.min(1, (top - (y - rad)) / (2 * rad)));
+      if (sub <= 0) continue;
+      const F = rho * g * p.vol * sub, m = p.vol * density(b.mat), k = tune.waterDrag * sub * m;
+      b.rb.applyImpulseAtPoint({ x: -v.x * k * dt, y: (F - v.y * k) * dt, z: -v.z * k * dt }, { x, y, z }, true);
+    }
+  }
+  for (const ball of balls) {
+    const t = ball.rb.translation(), top = grains.waterTop(t.x, t.z); if (top === -Infinity) continue;
+    const sub = Math.max(0, Math.min(1, (top - (t.y - ball.r)) / (2 * ball.r))); if (sub <= 0) continue;
+    const v = ball.rb.linvel(), Vb = 4 / 3 * Math.PI * ball.r ** 3, k = tune.waterDrag * sub * ball.m;
+    ball.rb.applyImpulse({ x: -v.x * k * dt, y: (tune.waterDensity * g * Vb * sub - v.y * k) * dt, z: -v.z * k * dt }, true);
+  }
+}
+
+// ---- One physics step ---------------------------------------------------------------------------
+const breakQueue = [];
+function physStep() {
+  const t0 = performance.now();
+  world.gravity = { x: 0, y: -tune.gravity, z: 0 };
+  world.numSolverIterations = tune.solverIterations;
+  world.timestep = STEP;
+  world.step(eventQueue);
+  stepN++;
+  // hits strong enough to break something: the impulse of the contact this step, J = F dt,
+  // carries the energy E = J^2 / (2 mu), mu the pair's reduced mass
+  eventQueue.drainContactForceEvents(e => {
+    const A = colMap.get(e.collider1()), B = colMap.get(e.collider2());
+    if (!A || !B) return;
+    const J = e.totalForceMagnitude() * STEP;
+    const mA = A.body ? A.body.rb.mass() : A.ball ? A.ball.m : Infinity, mB = B.body ? B.body.rb.mass() : B.ball ? B.ball.m : Infinity;
+    const mu = isFinite(mA) && isFinite(mB) ? mA * mB / (mA + mB) : isFinite(mA) ? mA : mB;
+    if (!isFinite(mu) || mu <= 0) return;
+    const E = J * J / (2 * mu);
+    for (const [S, O, sign] of [[A, B, 1], [B, A, -1]]) {
+      if (!S.body || stepN - S.body.lastBreak < tune.breakCooldown / STEP || stepN - S.body.born < 3) continue;
+      const Eth = Math.PI * tune.crackArea * toughness(S.body.mat) * tune.minRadius ** 2 / tune.fractureShare;
+      if (E < Eth * 0.999) { if (E > 30 && O.ball) note({ source: 'Launcher', mat: S.body.mat, E, Eth, J, broke: false, why: 'held' }); continue; }
+      breakQueue.push({ S, O, c1: e.collider1(), c2: e.collider2(), sign, E, J });
+    }
+  });
+  let done = 0;
+  while (breakQueue.length && done < 4) {
+    const q = breakQueue.shift(), b = q.S.body;
+    if (!bodies.includes(b) || !b.pieces.includes(q.S.piece) || stepN - b.lastBreak < tune.breakCooldown / STEP) continue;
+    // where: the deepest contact point of the pair; which way: into this solid
+    let P = null, dir = null;
+    const c1 = world.getCollider(q.c1), c2 = world.getCollider(q.c2);
+    if (c1 && c2) world.contactPair(c1, c2, (man, flipped) => {
+      const n = man.normal(); let s = q.sign * (flipped ? -1 : 1);
+      if (man.numSolverContacts() > 0) { const p = man.solverContactPoint(0); P = [p.x, p.y, p.z]; dir = [n.x * s, n.y * s, n.z * s]; }
+    });
+    if (!P) continue;
+    const src = q.O.ball ? 'Launcher' : q.O.body ? 'Collision' : 'Landing';
+    const r = breakBody(b, P, dir, q.E, src); r.J = q.J; note(r); done++;
+  }
+  breakQueue.length = 0;
+  // water and dirt
+  grains.setSolids(solidsForGrains());
+  grains.step(STEP);
+  applyWater();
+  if (stepN % 2 === 0) grains.relax();
+  if (stepN % 20 === 0) { syncHeightfield(); grains.dry(STEP * 20); }
+  // anything that leaves the room is gone
+  for (const b of bodies.slice()) if (b.rb.translation().y < -5) removeBody(b);
+  for (const ball of balls.slice()) if (ball.rb.translation().y < -5) removeBall(ball);
+  stats.ms = stats.ms * 0.9 + (performance.now() - t0) * 0.1;
+}
+
+// ---- Readouts --------------------------------------------------------------------------------
+function fmt(v, unit) {
+  if (v === undefined || v === null || !isFinite(v)) return '-';
+  const a = Math.abs(v);
+  const s = a >= 10000 ? (v / 1000).toFixed(1) + ' k' : a >= 100 ? v.toFixed(0) + ' ' : a >= 1 ? v.toFixed(2) + ' ' : v.toFixed(3) + ' ';
+  return s + unit;
+}
+function note(r) {
+  lastImpact = r; readoutDirty = true;
+  events.push({ type: r.broke ? 'break' : 'hit', source: r.source, E: r.E, pieces: r.made || 0, loose: r.loose || 0, verts: r.verts || 0 });
+  if (events.length > 200) events.shift();
+}
+let readoutDirty = true, frameN = 0;
+function drawReadouts() {
+  const r = lastImpact, im = document.getElementById('impact'), vd = document.getElementById('verdict');
+  if (readoutDirty) {
+    readoutDirty = false;
+    if (r) {
+      const rows = [['Source', r.source], ['Material', r.mat ? (r.mat === 'wood' ? 'Wood' : r.mat === 'rock' ? 'Rock' : r.mat) : '-'], ['Energy', fmt(r.E, 'J')], ['Impulse', fmt(r.J, 'N·s')],
+        ['Break threshold', fmt(r.Eth, 'J')], ['Crack reach', r.R ? fmt(r.R, 'm') : '-'], ['Pieces made', r.made ?? '-'], ['Thrown loose', r.loose ?? '-'], ['New vertices', r.verts ?? '-']];
+      im.innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+      vd.className = r.broke ? 'broke' : '';
+      vd.textContent = r.broke ? `Broke: ${r.made} new pieces, ${r.loose} thrown loose` : r.why === 'limit' ? 'Room is at its piece limit: reset or undo' : r.why === 'dug' ? `Dug ${fmt(r.dug, 'm³')} of dirt` : r.why === 'water' ? 'Splashed the water' : r.why === 'floor' ? 'Hit the floor' : `Held: below the break threshold`;
+    } else { im.innerHTML = ''; vd.className = ''; vd.textContent = 'Nothing hit yet'; }
+  }
+  if ((frameN++) % 10 === 0 || params.get('manual') === '1') { // a manual run draws only the frames it asks for
+    let w = 0, d = 0; for (let i = 0; i < grains.np; i++) grains.ph[i] ? d++ : w++;
+    document.getElementById('room').innerHTML = [['Solids', bodies.length], ['Pieces', totalPieces()], ['Balls', balls.length], ['Water particles', w], ['Dirt grains', d], ['Step time', stats.ms.toFixed(1) + ' ms'], ['Sim time', (stepN * STEP).toFixed(1) + ' s']]
+      .map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+  }
+}
+
+// ---- The panel: tools, the active tool's settings, time ----------------------------------------
+const ICONS = {
+  strike: '<svg viewBox="0 0 26 22"><path d="M3 18 L14 7" stroke="#6b4a2b" stroke-width="3" stroke-linecap="round"/><rect x="12" y="2" width="11" height="8" rx="1.5" transform="rotate(45 17.5 6)" fill="#3a3f46"/><path d="M19 16 l3 -2 M20 19 l4 0 M17 19 l0 2" stroke="#d2161e" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  launch: '<svg viewBox="0 0 26 22"><rect x="2" y="9" width="14" height="6" rx="2" fill="#4b5058"/><circle cx="20" cy="12" r="4" fill="#2b2e33"/><path d="M8 18 l3 -3 3 3" fill="none" stroke="#4b5058" stroke-width="2"/></svg>',
+  drop: '<svg viewBox="0 0 26 22"><rect x="7" y="2" width="12" height="8" rx="1" fill="#8c8f94"/><path d="M13 12 v6 M10 15 l3 3 3 -3" fill="none" stroke="#1f5fbf" stroke-width="2"/><path d="M3 21 h20" stroke="#4b5058" stroke-width="2"/></svg>',
+  place: '<svg viewBox="0 0 26 22"><rect x="6" y="8" width="14" height="9" rx="1" fill="#b98352"/><path d="M3 19 h20" stroke="#4b5058" stroke-width="2"/><path d="M13 2 v4" stroke="#1f5fbf" stroke-width="2"/></svg>',
+  water: '<svg viewBox="0 0 26 22"><path d="M13 2 C9 8 7 11 7 14 a6 6 0 0 0 12 0 C19 11 17 8 13 2 Z" fill="#3b86d6"/></svg>',
+  dirt: '<svg viewBox="0 0 26 22"><path d="M2 19 L10 8 L14 11 L18 7 L24 19 Z" fill="#6e4f33"/><circle cx="9" cy="16" r="1.2" fill="#4a3320"/><circle cx="16" cy="14" r="1.2" fill="#4a3320"/></svg>',
+};
+const toolsEl = document.getElementById('tools');
+toolsEl.innerHTML = TOOLS.map((t, i) => `<button data-i="${i}">${ICONS[t.id]}<span>${t.name}</span><small>${t.key}</small></button>`).join('');
+toolsEl.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tool = +b.dataset.i; panelDirty = true; } });
+const TIME = [
+  { id: 'pause', name: 'Pause', key: 'Space' }, { id: 'step', name: 'Step', key: '.' }, { id: 'slow', name: 'Slow', key: 'T' },
+  { id: 'overlay', name: 'Overlay', key: 'V' }, { id: 'undo', name: 'Undo', key: 'Z' }, { id: 'reset', name: 'Reset', key: 'R' }, { id: 'mute', name: 'Sound', key: 'M' },
+];
+const timeEl = document.getElementById('time');
+timeEl.innerHTML = TIME.map(t => `<button data-id="${t.id}">${t.name}<small>${t.key}</small></button>`).join('');
+timeEl.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { startAudio(); timeAction(b.dataset.id); } });
+function timeAction(id) {
+  if (id === 'pause') paused = !paused;
+  else if (id === 'step') { paused = true; stepOnce = true; }
+  else if (id === 'slow') slow = !slow;
+  else if (id === 'overlay') setOverlay(!overlay);
+  else if (id === 'undo') undo();
+  else if (id === 'reset') { pushUndo(); reset(); }
+  else if (id === 'mute') setMuted(!muted);
+  panelDirty = true;
+}
+// sliders: a log scale for values that span orders of magnitude
+const SLIDERS = {
+  strike: [['strikeEnergy', 'Strike energy', 'J', true]],
+  launch: [['ballSpeed', 'Ball speed', 'm/s', false], ['ballMass', 'Ball mass', 'kg', true]],
+  drop: [['dropHeight', 'Drop height', 'm', false]],
+  place: [],
+  water: [['pourRate', 'Pour rate', 'per step', false]],
+  dirt: [['pourRate', 'Pour rate', 'per step', false]],
+};
+let panelDirty = true;
+function drawPanel() {
+  if (!panelDirty) return; panelDirty = false;
+  [...toolsEl.children].forEach((b, i) => b.classList.toggle('on', i === tool));
+  [...timeEl.children].forEach(b => b.classList.toggle('on', (b.dataset.id === 'pause' && paused) || (b.dataset.id === 'slow' && slow) || (b.dataset.id === 'overlay' && overlay) || (b.dataset.id === 'mute' && muted)));
+  document.getElementById('paused').style.display = paused ? 'block' : 'none';
+  const t = TOOLS[tool].id, el = document.getElementById('toolset');
+  let h = `<h2>${TOOLS[tool].name}</h2>`;
+  for (const [k, name, unit, log] of SLIDERS[t]) {
+    const c = CONFIG[k], pos = log ? Math.round(1000 * Math.log(c.value / c.min) / Math.log(c.max / c.min)) : c.value;
+    h += `<div class="slider"><label for="s-${k}">${name} <b id="v-${k}">${fmt(c.value, unit)}</b></label><input id="s-${k}" type="range" data-k="${k}" data-log="${log ? 1 : 0}" data-unit="${unit}" min="${log ? 0 : c.min}" max="${log ? 1000 : c.max}" step="${log ? 1 : c.step}" value="${pos}"></div>`;
+  }
+  if (t === 'strike') {
+    const tr = m => Math.PI * tune.crackArea * toughness(m) * tune.minRadius ** 2 / tune.fractureShare;
+    h += `<div style="color:#5a636c">Breaks start at about ${fmt(tr('rock'), 'J')} in rock and ${fmt(tr('wood'), 'J')} in wood.</div>`;
+  }
+  if (t === 'drop' || t === 'place') h += `<div id="shapes">${SHAPES.map((s, i) => `<button data-i="${i}" class="${i === shape ? 'on' : ''}">${s.name}</button>`).join('')}</div>`;
+  if (t === 'launch') { const r = Math.cbrt(3 * tune.ballMass / (4 * Math.PI * tune.ironDensity)); h += `<div style="color:#5a636c">Iron ball ${fmt(r * 200, 'cm')} across, ${fmt(0.5 * tune.ballMass * tune.ballSpeed ** 2, 'J')} at launch.</div>`; }
+  el.innerHTML = h;
+  el.querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => {
+    const k = inp.dataset.k, c = CONFIG[k];
+    let v = +inp.value; if (inp.dataset.log === '1') v = c.min * Math.pow(c.max / c.min, v / 1000);
+    c.value = Math.round(v / c.step) * c.step || c.min;
+    document.getElementById('v-' + k).textContent = fmt(c.value, inp.dataset.unit);
+    if (t === 'launch') { const r = Math.cbrt(3 * tune.ballMass / (4 * Math.PI * tune.ironDensity)); el.lastElementChild.textContent = `Iron ball ${fmt(r * 200, 'cm')} across, ${fmt(0.5 * tune.ballMass * tune.ballSpeed ** 2, 'J')} at launch.`; }
+  }));
+  el.querySelectorAll('#shapes button').forEach(b => b.addEventListener('click', () => { shape = +b.dataset.i; panelDirty = true; }));
+}
+function setOverlay(on) {
+  overlay = on;
+  for (const b of bodies) for (const p of b.pieces) {
+    if (on && !p.over) { p.over = pieceOverlay(p); b.group.add(p.over); }
+    if (p.over) p.over.visible = on;
+  }
+  panelDirty = true;
+}
+
+// ---- Undo: the physics world's own snapshot plus the pieces and bonds ------------------------
+function pushUndo() {
+  undoStack.push({
+    world: world.takeSnapshot(), grains: grains.snapshot(), stepN, heightVersion,
+    bodies: bodies.map(b => ({ b, rb: b.rb.handle, pieces: b.pieces.map(p => [p, p.col ? p.col.handle : -1]), bonds: b.bonds.slice(), lastBreak: b.lastBreak, born: b.born })),
+    balls: balls.map(ball => ({ ball, rb: ball.rb.handle, col: ball.col.handle })), fixtures: fixtures.map(c => [c.handle, colMap.get(c.handle).fixture]), heightCol: heightCol ? heightCol.handle : -1,
+  });
+  if (undoStack.length > 8) undoStack.shift();
+}
+function undo() {
+  const s = undoStack.pop(); if (!s) return;
+  for (const b of bodies) scene3.remove(b.group);
+  for (const ball of balls) scene3.remove(ball.mesh);
+  world.free(); world = RAPIER.World.restoreSnapshot(s.world);
+  colMap.clear();
+  fixtures = s.fixtures.map(([h, tag]) => { const c = world.getCollider(h); colMap.set(h, { fixture: tag }); return c; });
+  heightCol = s.heightCol >= 0 ? world.getCollider(s.heightCol) : null; if (heightCol) colMap.set(s.heightCol, { fixture: 'dirt' });
+  grains.restore(s.grains); heightVersion = grains.hVersion; // the restored world holds the matching heightfield
+  bodies = s.bodies.map(e => {
+    const b = e.b; b.rb = world.getRigidBody(e.rb); b.pieces = e.pieces.map(x => x[0]); b.bonds = e.bonds; b.lastBreak = e.lastBreak; b.born = e.born;
+    b.group = new THREE.Group(); scene3.add(b.group);
+    for (const [p, h] of e.pieces) { p.col = world.getCollider(h); colMap.set(h, { piece: p, body: b }); b.group.add(p.mesh); if (p.over) { b.group.add(p.over); p.over.visible = overlay; } }
+    return b;
+  });
+  balls = s.balls.map(e => { const ball = e.ball; ball.rb = world.getRigidBody(e.rb); ball.col = world.getCollider(e.col); colMap.set(e.col, { ball }); scene3.add(ball.mesh); return ball; });
+  if (overlay) setOverlay(true);
+  impactMarks = []; lastImpact = null; readoutDirty = true;
+}
+
+// ---- Camera: orbit, pan, zoom ---------------------------------------------------------------------
+const cam = { tx: 1.9, ty: 0.4, tz: -0.8, yaw: 0.18, pitch: 0.46, dist: 15 };
+function placeCamera() {
+  cam.pitch = Math.max(0.05, Math.min(1.5, cam.pitch)); cam.dist = Math.max(1.2, Math.min(40, cam.dist));
+  const cp = Math.cos(cam.pitch);
+  camera.position.set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, cam.ty + Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
+  camera.lookAt(cam.tx, cam.ty, cam.tz);
+}
+function panCam(dx, dz) { // in the camera's ground frame
+  const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw);
+  cam.tx += dx * c + dz * s; cam.tz += -dx * s + dz * c;
+  cam.tx = Math.max(-10, Math.min(10, cam.tx)); cam.tz = Math.max(-10, Math.min(10, cam.tz));
+}
+
+// ---- Pointer: mouse and touch -----------------------------------------------------------------------
+const mouse = { x: W / 2, y: H / 2, l: false, r: false, m: false, click: false, wheel: 0 };
+const touches = new Map(); let touchTap = null;
+function logical(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+document.getElementById('title').addEventListener('pointerdown', () => { startAudio(); hit.add('Enter'); });
+canvas.addEventListener('pointerdown', e => {
+  startAudio();
+  if (scene === 'title') { hit.add('Enter'); return; }
+  const p = logical(e);
+  if (e.pointerType === 'touch') {
+    e.preventDefault(); touches.set(e.pointerId, p);
+    if (touches.size === 1) touchTap = { id: e.pointerId, x: p.x, y: p.y, t: clock.now(), moved: false, hold: false }; else touchTap = null;
+    return;
+  }
+  mouse.x = p.x; mouse.y = p.y;
+  if (e.button === 0) { mouse.l = true; mouse.click = true; }
+  if (e.button === 2) mouse.r = true;
+  if (e.button === 1) { mouse.m = true; e.preventDefault(); }
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  const p = logical(e);
+  if (e.pointerType === 'touch') {
+    const o = touches.get(e.pointerId); if (!o) return;
+    if (touches.size === 1) {
+      if (touchTap && Math.hypot(p.x - touchTap.x, p.y - touchTap.y) > 12) touchTap.moved = true;
+      if (!touchTap || touchTap.moved) { cam.yaw -= (p.x - o.x) * tune.orbitSpeed; cam.pitch += (p.y - o.y) * tune.orbitSpeed; }
+    } else if (touches.size === 2) {
+      const [a, b] = [...touches.values()], other = a === o ? b : a;
+      const d0 = Math.hypot(o.x - other.x, o.y - other.y), d1 = Math.hypot(p.x - other.x, p.y - other.y);
+      if (d0 > 1) cam.dist *= d0 / Math.max(1, d1);
+      const k = cam.dist * 0.0012; panCam(-(p.x - o.x) * k * 0.5, -(p.y - o.y) * k * 0.5);
+    }
+    touches.set(e.pointerId, p); mouse.x = p.x; mouse.y = p.y;
+    return;
+  }
+  const dx = p.x - mouse.x, dy = p.y - mouse.y; mouse.x = p.x; mouse.y = p.y;
+  if (mouse.r && !e.shiftKey) { cam.yaw -= dx * tune.orbitSpeed; cam.pitch += dy * tune.orbitSpeed; }
+  if (mouse.m || (mouse.r && e.shiftKey)) { const k = cam.dist * 0.0016; panCam(-dx * k, -dy * k); }
+});
+function endPointer(e) {
+  if (e.pointerType === 'touch') {
+    if (touchTap && touchTap.id === e.pointerId && !touchTap.moved) { mouse.x = touchTap.x; mouse.y = touchTap.y; mouse.click = true; mouse.tapUp = true; }
+    touches.delete(e.pointerId); if (touchTap && touchTap.id === e.pointerId) touchTap = null;
+    mouse.l = false; return;
+  }
+  if (e.button === 0) mouse.l = false; if (e.button === 2) mouse.r = false; if (e.button === 1) mouse.m = false;
+}
+canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => { e.preventDefault(); mouse.wheel += Math.sign(e.deltaY); }, { passive: false });
+
+// ---- Tools ----------------------------------------------------------------------------------------
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function aimAt(x, y) {
+  ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const o = ray.ray.origin, d = ray.ray.direction;
+  const hitR = world.castRayAndGetNormal(new RAPIER.Ray({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }), 80, true);
+  let res = { o, d, P: null, n: null, what: null };
+  if (hitR) {
+    const t = hitR.timeOfImpact, P = [o.x + d.x * t, o.y + d.y * t, o.z + d.z * t];
+    res = { o, d, P, n: [hitR.normal.x, hitR.normal.y, hitR.normal.z], what: colMap.get(hitR.collider.handle) || null, t };
+  }
+  // the water surface, when it is nearer than what the ray hit
+  for (let s = 0.2; s < (res.t || 60); s += 0.1) {
+    const x = o.x + d.x * s, y = o.y + d.y * s, z = o.z + d.z * s, top = grains.waterTop(x, z);
+    if (top > -Infinity && y < top && y > 0) { return { o, d, P: [x, y, z], n: [0, 1, 0], what: { water: true }, t: s }; }
+  }
+  return res;
+}
+function useTool(x, y, start) {
+  const t = TOOLS[tool].id, a = aimAt(x, y), dir = [a.d.x, a.d.y, a.d.z];
+  if (t === 'water' || t === 'dirt') {
+    if (start) pushUndo();
+    const P = a.P || [a.o.x + a.d.x * 6, 0, a.o.z + a.d.z * 6];
+    grains.pour(t === 'water' ? 0 : 1, { x: P[0], y: P[1] + 1.4, z: P[2] }, { x: 0, y: -1, z: 0 }, 1.5);
+    return;
+  }
+  if (!start) return;
+  pushUndo();
+  if (t === 'launch') { launchBall(a.o, a.d); return; }
+  if (!a.P) return;
+  if (t === 'drop' || t === 'place') {
+    const s = SHAPES[shape], top = Math.max(a.P[1], 0);
+    spawnShape(shape, a.P[0], t === 'drop' ? top + tune.dropHeight : top + 0.01, a.P[2], cam.yaw + (t === 'drop' ? (rng() - 0.5) * 0.6 : 0));
+    return;
+  }
+  // strike
+  const E = tune.strikeEnergy; sfx.strike(E);
+  const w = a.what || {};
+  if (w.body) {
+    const r = breakBody(w.body, a.P, dir, E, 'Strike');
+    // what the break did not spend pushes what is left
+    const m = w.body.rb.mass();
+    const J = Math.sqrt(2 * Math.max(m, 1e-3) * E * tune.pushShare);
+    r.J = J;
+    if (bodies.includes(w.body)) w.body.rb.applyImpulseAtPoint({ x: dir[0] * J, y: dir[1] * J, z: dir[2] * J }, { x: a.P[0], y: a.P[1], z: a.P[2] }, true);
+    if (!r.broke) puff(a.P, 3, w.body.mat);
+    note(r);
+  } else if (w.ball) {
+    const J = Math.sqrt(2 * w.ball.m * E * tune.pushShare);
+    w.ball.rb.applyImpulse({ x: dir[0] * J, y: dir[1] * J, z: dir[2] * J }, true);
+    note({ source: 'Strike', mat: 'Iron ball', E, J, broke: false, why: 'held' });
+  } else if (w.fixture === 'dirt' && grains.hAt(a.P[0], a.P[2]) > 0.01) {
+    const dug = grains.crater(a.P[0], a.P[2], E / tune.digToughness, dir, Math.sqrt(E) * 0.08);
+    puff(a.P, 8, 'dirt'); sfx.dig();
+    note({ source: 'Strike', mat: 'Dirt', E, broke: false, why: 'dug', dug });
+  } else if (w.water) {
+    grains.kick(a.P[0], a.P[1], a.P[2], 0.6 + Math.cbrt(E) * 0.04, Math.min(12, Math.sqrt(E) * 0.12)); sfx.splash();
+    note({ source: 'Strike', mat: 'Water', E, broke: false, why: 'water' });
+  } else {
+    note({ source: 'Strike', mat: w.fixture === 'basin' ? 'Basin wall' : 'Floor', E, broke: false, why: 'floor' });
+  }
+}
+
+// ---- Drawing ------------------------------------------------------------------------------------------
+const markGroup = new THREE.Group(); scene3.add(markGroup);
+const ringGeo = new THREE.SphereGeometry(1, 20, 12), ringMat = new THREE.MeshBasicMaterial({ color: 0xd2161e, wireframe: true, transparent: true, opacity: 0.35, depthTest: false });
+const seedMat = new THREE.PointsMaterial({ color: 0xff8a00, size: 7, sizeAttenuation: false, depthTest: false });
+const ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x1f5fbf, transparent: true, opacity: 0.25, depthWrite: false }));
+scene3.add(ghost);
+function render3D() {
+  for (const b of bodies) { const t = b.rb.translation(), q = b.rb.rotation(); b.group.position.set(t.x, t.y, t.z); b.group.quaternion.set(q.x, q.y, q.z, q.w); }
+  for (const ball of balls) { const t = ball.rb.translation(), q = ball.rb.rotation(); ball.mesh.position.set(t.x, t.y, t.z); ball.mesh.quaternion.set(q.x, q.y, q.z, q.w); }
+  drawGrains();
+  // the overlay's marks: each break's reach and its seeds
+  markGroup.clear();
+  if (overlay) for (const m of impactMarks) {
+    const s = new THREE.Mesh(ringGeo, ringMat); s.position.set(m.P[0], m.P[1], m.P[2]); s.scale.setScalar(m.R); markGroup.add(s);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(m.seeds.flat(), 3)); markGroup.add(new THREE.Points(g, seedMat));
+  }
+  // where Drop or Place will put a shape
+  const t = TOOLS[tool].id;
+  ghost.visible = false;
+  if ((t === 'drop' || t === 'place') && scene === 'play' && !touches.size) {
+    const a = aimAt(mouse.x, mouse.y);
+    if (a.P) { const s = SHAPES[shape], top = Math.max(a.P[1], 0); ghost.visible = true; ghost.scale.set(s.h[0] * 2, s.h[1] * 2, s.h[2] * 2); ghost.position.set(a.P[0], (t === 'drop' ? top + tune.dropHeight : top) + s.h[1], a.P[2]); ghost.rotation.set(0, cam.yaw, 0); }
+  }
+  placeCamera();
+  renderer.render(scene3, camera);
+}
+function drawHUD() {
+  ctx.clearRect(0, 0, W, H);
+  if (scene !== 'play') return;
+  // a small aim mark where the tool acts
+  const x = mouse.x, y = mouse.y;
+  ctx.strokeStyle = 'rgba(29,34,40,0.8)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x - 3, y); ctx.moveTo(x + 3, y); ctx.lineTo(x + 8, y); ctx.moveTo(x, y - 8); ctx.lineTo(x, y - 3); ctx.moveTo(x, y + 3); ctx.lineTo(x, y + 8); ctx.stroke();
+}
+
+// ---- Figures: every material, a piece of each broken, the ball, water and dirt ------------------------
+let figScene = null, figCam = null, figItems = [];
+function buildFigures() {
+  figScene = new THREE.Scene(); figScene.background = new THREE.Color(0xd3d7dc);
+  figScene.add(new THREE.HemisphereLight(0xf4f6f8, 0x9a9690, 1.3));
+  const s = new THREE.DirectionalLight(0xffffff, 1.8); s.position.set(-3, 6, 5); figScene.add(s);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.92 })); fl.rotation.x = -Math.PI / 2; figScene.add(fl);
+  figCam = new THREE.PerspectiveCamera(38, W / H, 0.05, 100); figCam.position.set(0, 3.0, 12.5); figCam.lookAt(0, 0.3, 0);
+  const add = (name, obj, x) => { obj.position.x += x; figScene.add(obj); figItems.push({ name, x }); };
+  const whole = (mat, h, grain) => { const g = new THREE.Group(); const p = makePiece(Frac.box(...h)); g.add(pieceMesh(p, mat, grain)); g.position.y = h[1]; return g; };
+  const broken = (mat, h, grain, n, spread) => {
+    const g = new THREE.Group(), poly = Frac.box(...h), seeds = [];
+    let s2 = 3; const r = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < n; i++) seeds.push([(r() - 0.5) * h[0] * 1.6, h[1] * (r() * 1.2 - 0.2), (r() - 0.5) * h[2] * 1.6]);
+    for (const c of Frac.cells(poly, seeds, grain, grain ? 3.2 : 1)) {
+      const p = makePiece(c.poly), m = pieceMesh(p, mat, grain);
+      m.position.set(p.c[0] * spread, p.c[1] * spread * 0.5, p.c[2] * spread); g.add(m);
+    }
+    g.position.y = h[1]; return g;
+  };
+  add('Rock, whole', whole('rock', [0.32, 0.32, 0.32]), -4.4);
+  add('Rock, broken', broken('rock', [0.32, 0.32, 0.32], null, 14, 0.45), -3.0);
+  add('Wood, whole', whole('wood', [0.6, 0.1, 0.1], [1, 0, 0]), -1.4);
+  add('Wood, split on the grain', broken('wood', [0.6, 0.1, 0.1], [1, 0, 0], 10, 0.6), 0.4);
+  const ball = new THREE.Mesh(ballGeo, ballMat); ball.scale.setScalar(0.12); ball.position.y = 0.12; add('Iron ball', ball, 1.9);
+  const wg = new THREE.Group(), wm = new THREE.MeshStandardMaterial({ color: 0x3b86d6, roughness: 0.15, transparent: true, opacity: 0.8 });
+  for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 1), wm); m.position.set((i % 3 - 1) * 0.14, 0.08 + Math.floor(i / 9) * 0.13, (Math.floor(i / 3) % 3 - 1) * 0.14); wg.add(m); }
+  add('Water', wg, 3.0);
+  const dg = new THREE.Group(), dm = new THREE.MeshStandardMaterial({ color: 0x6e4f33, roughness: 1, flatShading: true });
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 12 - r * 3; k++) { const a = k / (12 - r * 3) * Math.PI * 2, rr = 0.34 - r * 0.1; const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), dm); m.position.set(Math.cos(a) * rr, 0.06 + r * 0.11, Math.sin(a) * rr); dg.add(m); }
+  add('Dirt (34° slope)', dg, 4.3);
+}
+function drawFigures() {
+  if (!figScene) { buildFigures(); document.getElementById('ui').style.display = 'none'; } // the figures sheet shows the figures alone
+  renderer.render(figScene, figCam);
+  ctx.clearRect(0, 0, W, H);
+  const v = new THREE.Vector3();
+  figItems.forEach((it, i) => {
+    v.set(it.x, -0.05, 0.75).project(figCam);
+    const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H + 24 + (i % 2) * 28;
+    ctx.fillStyle = 'rgba(250,250,251,0.94)'; ctx.beginPath(); ctx.roundRect(x - 90, y - 12, 180, 24, 6); ctx.fill();
+    text(it.name, x, y, 14, '#1d2228', 'center', '600');
+  });
+  text('Physics Clean Room: materials', W / 2, 40, 26, '#1d2228', 'center', '600');
+}
+
+// ---- Scenes ---------------------------------------------------------------------------------
+let scene, state, ready = false;
+function reset() {
+  seed = Number(params.get('seed')) || CONFIG.seed;
+  state = { t: 0, score: 0, gained: '' };
+  if (!ready) return;
+  buildRoom(); stepN = 0; readoutDirty = true; panelDirty = true;
+}
+const scenes = {
+  figures: { update(dt) { state.t += dt; }, draw() { drawFigures(); } },
+  title: {
+    update() { if (pressed('Enter') || pressed('Space')) { hit.delete('Space'); scene = 'play'; document.getElementById('title').style.display = 'none'; } },
+    draw() { render3D(); drawHUD(); },
+  },
+  play: {
+    update(dt) {
+      for (let i = 0; i < TOOLS.length; i++) if (pressed('Digit' + (i + 1))) { tool = i; panelDirty = true; }
+      if (pressed('Space') || pressed('KeyP')) timeAction('pause');
+      if (pressed('Period')) timeAction('step');
+      if (pressed('KeyT')) timeAction('slow');
+      if (pressed('KeyV')) timeAction('overlay');
+      if (pressed('KeyZ')) timeAction('undo');
+      if (pressed('KeyR')) timeAction('reset');
+      if (pressed('KeyM')) { panelDirty = true; }
+      // camera
+      const sp = tune.panSpeed * dt * Math.max(0.4, cam.dist / 12);
+      if (down.has('KeyW')) panCam(0, -sp); if (down.has('KeyS')) panCam(0, sp); if (down.has('KeyA')) panCam(-sp, 0); if (down.has('KeyD')) panCam(sp, 0);
+      if (down.has('KeyQ')) cam.yaw += dt * 1.2; if (down.has('KeyE')) cam.yaw -= dt * 1.2;
+      if (mouse.wheel) { cam.dist *= Math.pow(1 + tune.zoomStep, mouse.wheel); mouse.wheel = 0; }
+      placeCamera();
+      // tools: a click, F at the centre of the view, or a held pour
+      const pouring = TOOLS[tool].id === 'water' || TOOLS[tool].id === 'dirt';
+      if (mouse.click) { useTool(mouse.x, mouse.y, true); }
+      else if (pressed('KeyF')) useTool(W / 2, H / 2, true);
+      else if (pouring && (mouse.l || down.has('KeyF') || (touchTap && !touchTap.moved && clock.now() - touchTap.t > 0.3))) useTool(down.has('KeyF') ? W / 2 : mouse.x, down.has('KeyF') ? H / 2 : mouse.y, false);
+      mouse.click = false;
+      // time
+      if (!paused || stepOnce) {
+        if (slow && !stepOnce) { slowAcc += tune.slowMotion; while (slowAcc >= 1) { slowAcc -= 1; physStep(); } }
+        else physStep();
+        stepOnce = false;
+      }
+      updatePuffs(paused ? 0 : dt * (slow ? tune.slowMotion : 1));
+      for (const m of impactMarks) m.t -= dt;
+      state.t += dt;
+    },
+    draw() { render3D(); drawHUD(); drawPanel(); drawReadouts(); },
+  },
+};
+
+// ---- Loop: fixed step, frame time clamped ---------------------------------------------
+function step() {
+  if (!ready) return;
+  if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); panelDirty = true; }
+  scenes[scene].update(STEP); hit.clear();
+}
+let last, acc = 0, ALPHA = 1; // ALPHA: how far the frame is between the last two steps
+function tick() {
+  const now = clock.now();
+  acc += Math.min(now - last, 0.25); last = now; // a stall never fast-forwards the game
+  let n = 0;
+  while (acc >= STEP && n < tune.maxStepsPerFrame) { step(); acc -= STEP; n++; }
+  if (acc >= STEP) acc = 0; // too slow to keep up: drop time rather than spiral
+  ALPHA = acc / STEP;
+  drawFrame();
+}
+function drawFrame() { if (ready) scenes[scene].draw(); else { ctx.clearRect(0, 0, W, H); text('Loading the physics engine', W / 2, H / 2, 22, '#1d2228'); } }
+function frame() { tick(); requestAnimationFrame(frame); }
+// A headless browser on a time budget runs timers but almost no animation frames: a timer
+// ticks when no frame has come for 100 ms on a visible page; a hidden tab stays paused.
+function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+
+// ---- What a check can read and drive (?manual=1 stops the loop; players never see it) ----
+window.game = {
+  get scene() { return scene; },
+  get state() { return state; },
+  press(code) { hit.add(code); },
+  hold(code, on) { on ? down.add(code) : down.delete(code); },
+  get events() { return events; }, // the loop steps; a check empties it
+  step(n = 1, draw = true, alpha = 1) {
+    for (let i = 0; i < n; i++) step();
+    if (draw) { ALPHA = alpha; drawFrame(); }
+  },
+  get ready() { return ready; },
+  // for looking inside while tuning: the room's own objects
+  get room() { return { world, bodies, balls, grains, breakBody, aimAt, useTool, spawnShape, launchBall, cam, get lastImpact() { return lastImpact; }, setOverlay, stats }; },
+};
+
+reset();
+scene = params.get('scene') || 'title';
+if (scene !== 'title') document.getElementById('title').style.display = 'none';
+last = clock.now();
+RAPIER.init().then(() => {
+  ready = true; reset();
+  if (params.get('manual') === '1') drawFrame();
+});
+if (params.get('manual') === '1') drawFrame();
+else { requestAnimationFrame(frame); setInterval(timer, 50); }
+</script>
+</body>
+</html>

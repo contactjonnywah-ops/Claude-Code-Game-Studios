@@ -1,68 +1,75 @@
-# Game Brief: Rubble Yard
+# Game Brief: Physics Clean Room
 
 ## In your words
-I want you to create a 3D physics sandbox.  Research realistic video game physics. The physics engines must contain liquid, dirt, rock, wood, and realistic destruction.
+This is not what I envisioned. I want a clean room to test and refine these physics. No gimmicks and no theme.
 
-1-6. "you pick, go with the usual for all"
+Also - I want to test a destruction physics idea: A solid object remains solid until it is hit with force. Depending on the level of force, the point of impact creates new vertexes which have gravity and act accordingly with the force. This should avoid the blocky look of voxels.
 
-After play: "Create an artifact for this sandbox with mobile controls"
+1-8. "you pick, go with the usual for all"
 
-**Pitch:** A small sunny yard with a log cabin, a stone tower, a dirt hill and a pond. Wreck it with a hammer, cannon and bombs, and watch splinters fly, stone crumble, dirt slump and water pour into the holes.
+From the pivot note (Rubble Yard): keep its material physics, water as a particle fluid (Position Based Fluids), dirt that slumps past its angle of repose, rock and wood that break differently, support and toppling, with every physics value tunable in config.js.
 
-**Genre:** physics sandbox (wrecker)
+**Pitch:** A plain grey test room where smooth solid rock and wood shapes stay whole until a hit is hard enough, then crack at the point of impact into pieces that fall and fly with the force, beside water and dirt, with every number on screen and every value tunable.
 
-**Controls:** WASD and mouse to move and look, left click to use the tool, 1-7 to switch tools, Z to undo, R to reset the yard *(guessed)*. On a phone: a move stick under the left thumb (push to the rim to run), drag on the right to look, a Use button (hold to repeat), Jump, tap a tool on the bar, and Undo, Reset, Sound and Pause buttons along the top
+**Genre:** physics sandbox (test room)
 
-**Question:** Do four materials that each break and flow by their own rules make you want to keep wrecking? *(inferred (strong))*
+**Controls:** right-drag to orbit, middle-drag or WASD to move, wheel to zoom; left click uses the tool; 1-6 pick a tool; a strength slider for the strike and the launcher; Space pause, period steps one frame, T slow motion, V the vertex and crack overlay, Z undo, R reset. On a phone: one finger orbits, two pinch and pan, tap uses the tool, buttons for the rest *(provisional)*
 
-**Hooks:** Every material has real rules. Water is a particle fluid (Position Based Fluids). Dirt piles slump once their slopes pass the angle of repose (about 34 degrees). Rock breaks into chunky pieces. Wood splits along the grain into long splinters. Anything left unsupported falls.
+**Question:** Does breaking a smooth solid by cutting new vertices in at the point of impact, more and further with more force, look and behave like real fracture, without the blocky look of voxels?
 
-**Intent:** no goal to reach *(provisional)*
+**Hooks:** impact-centred fracture: the solid stays one mesh until the force passes its strength, then new vertices are cut in around the hit, small pieces near it and bigger ones further out, and only those pieces come loose, with gravity and the hit's momentum.
+
+**Intent:** no goal to reach *(provisional)* · soft or no failure *(provisional)*
 
 ## Look and references
-- Look: chunky voxel blocks under warm late-morning light with soft shadows. Colours follow the materials: honey-brown wood with visible grain stripes, grey-blue granite, dark umber dirt, clear teal water with a pale foam edge, green grass, a pale sky. The signature detail is dust puffs and splinters on every break, with debris left lying around. Everything is drawn, with no emoji and no plain circles. *(provisional)*
-- References: Teardown (voxel clusters that break into rigid bodies), NVIDIA FleX (unified particle fluid). *(inferred (strong))*
-- View: 3D · Camera: first person *(provisional)*
+- Look: a clean lab: light-grey floor and walls, a fine metre grid on the floor with 1 m labels, even neutral light with soft shadows; materials in their real colours, smooth faceted surfaces (rock grey granite with rough fracture faces, wood honey-brown with grain lines that run through new cut faces, water clear blue, dirt umber); readouts in a small sans-serif panel. Signature detail: the fresh fracture faces are lighter and rougher than the outside, so each break shows where it was cut. Every figure drawn, no emoji, no plain circles. *(provisional)*
+- References: Müller et al., Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions (SIGGRAPH 2013), for fracture patterns placed at the point of impact; NVIDIA Blast, for breaking only the part a hit reaches; Rubble Yard's water, dirt and support code *(inferred (strong))*
+- View: 3D · Camera: free orbit and fly around the room *(provisional)*
 
 ## First minute
-You start at the edge of the yard with the hammer. A try-list in the corner suggests "Smash the cabin wall." Splinters fly. Switch to the cannon and fire at the tower. Stones break off, and the top falls once its support is gone. Throw a bomb at the dirt hill: a crater opens and the sides slump into a slope. Blast the pond's bank, and water floods into the crater.
+The room opens with a rock slab, a stone pillar, a wooden beam on two blocks, a pool of water in a low basin and a dirt pile, the strike tool ready and the panel empty. Clicking the slab at low strength does nothing but a readout: below the break threshold. Dragging the slider up and clicking again cracks it at the cursor: a cluster of small shards falls from the hit and two large halves tip apart, the panel showing energy, impulse and 14 pieces. V shows the new vertices and crack lines on the slab. Firing the launcher at the beam splits it along the grain, and the halves fall into the water.
 
 ## Challenge
-There's nothing to lose. The pull comes from the try-list (8 items) and the chain reactions: knock the tower into the cabin, or drain the pond into a dug trench. *(provisional)*
+No failure and no goals. What the person works against is the physics itself: finding the strength where each material first breaks, and how pieces, water and dirt behave after. Later: more shapes, more materials, saved setups.
 
 ## Core loop
-- Pick a tool and hit a material
-- It breaks or flows by its own rules, and the debris stays
-- Combine materials (water plus a dirt dam, the tower plus the cabin) and tick an item off the try-list
-- Reset (R) and try a wilder idea
+- Place or pick a solid, set a strength, hit it
+- Watch the break: where it cracked, how many pieces, how they fall; read the numbers
+- Pause, step or slow it, show the vertices, tune a value in config
+- Undo or reset and hit again
 
 ## Goal & fail state
-- No fail state. A session feels complete when the try-list is done or the yard is rubble. *(provisional)*
+- A session feels complete when a material breaks the way you expect at the force you expect. Nothing fails.
 
 ## Features
-- [x] Particle water using Position Based Fluids (density constraints, viscosity, pooling and flowing)
-- [x] Dirt particles with friction and an angle of repose (slumping, piling, cratering)
-- [x] Rock voxel structures that break into chunky rigid fragments
-- [x] Wood voxel structures that split along the grain into splinters
-- [x] A support check: pieces cut off from the ground fall as rigid bodies
-- [x] Tools: hammer, cannon, bomb, and spawners for water, dirt, rock and wood
-- [x] Try-list, undo and reset
-- [x] Touch controls for phones and tablets
+- [x] Impact-centred fracture of smooth solid meshes: whole below a strength threshold; above it new vertices cut in around the hit, finer near the impact, wider with more force; only the cut region comes loose as rigid pieces with gravity and the hit's momentum
+- [x] Rock and wood that break differently: rock in irregular chunks, wood splitting along its grain into long pieces
+- [x] Water as a particle fluid and dirt that slumps past its angle of repose, both touching the solids and the pieces
+- [x] Tools: strike at a set strength, launcher with set speed and mass, drop a shape from a height, place shapes, pour water and dirt
+- [x] Measuring: last impact's energy, impulse and pieces made; pause, step one frame, slow motion; overlay of new vertices and crack lines
+- [x] Every physics value tunable in config.js, with live sliders; undo and reset
 
 ## Keep
 -
 
 ## Avoid
-- A world that's just for show, where materials differ only in look
+- A theme: no yard, cabin, tower, pond, trees, fence, sky dressing or story
+- Gimmicks: no try-list, toasts, goals or scores
+- The blocky look of voxels
 
 ## Out of scope
-- Saving creations: change it after play
+- Saving setups and loading them again: change it after play
 - Wires, switches and logic: add it as a feature
 
 ## Build order
-1. The whole yard as a slice: all four materials, the tools, the try-list and reset
+1. The fracture on one smooth rock slab in the grey room: strength slider, strike, the cut at the impact, pieces with gravity, the readout and the vertex overlay
+2. Wood with grain, then the launcher and drop
+3. Water and dirt from Rubble Yard, touching the solids and the pieces
+4. Pause, step, slow motion, undo, reset, touch controls
 
 ---
-**Kill condition:** if breaking things reads as boxes swapping places rather than physical, after two tuning rounds *(guessed)*
+**Kill condition:** if the pieces still look cut by a pattern rather than broken by the hit after two tuning rounds.
 
-**Who it's for / what they feel:** anyone who likes knocking things over and watching what happens *(guessed)*
+**Who it's for / what they feel:** a developer refining game physics; the feeling of a test bench where every break can be repeated and read.
+
+**Games you love / don't:** don't love the first Rubble Yard build (themed, gimmicks, blocky voxels).

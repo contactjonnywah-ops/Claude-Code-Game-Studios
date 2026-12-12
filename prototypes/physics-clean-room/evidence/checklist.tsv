@@ -1,0 +1,17 @@
+L1	pass	evidence/play.png	light-grey room, metre grid with 1 m labels, soft shadows; granite rock, brown wood with grain, blue water, umber dirt; sans-serif panel; fracture faces lighter (index.html:262), visible in evidence/strike-overlay.png
+L2	pass	index.html:444	breakBody places Voronoi seeds at the impact (Müller et al. 2013) and cuts only inside a dodecahedral region of radius 1.25R around it, like Blast's local damage (index.html:330); water and dirt carried over from Rubble Yard (fluid.js:18)
+L3	pass	evidence/play.png	3D view with orbit, pan and zoom camera (index.html:990)
+F1	pass	evidence/strike-overlay.png	150 J held (evidence/strike-held.png); 3000 J cut 8 cells with 305 new vertices inside the 0.25 m reach, one piece thrown loose with the hit's momentum
+F2	pass	evidence/figures.png	rock in irregular chunks, wood cells stretched along the grain (index.html:452); launcher on the beam broke it into long chips (evidence/launcher-beam.png)
+F3	pass	evidence/play.png	PBF water in the basin, dirt pile with angle-of-repose slumping (fluid.js:18); a wood plank floated and a rock block sank in a scripted run; the dirt heightfield is a Rapier collider (index.html:374)
+F4	pass	evidence/launcher-beam.png	six tools on the bar; launcher speed and mass sliders; drop, place and pour tested in scripted runs (index.html:1043)
+F5	pass	evidence/strike-overlay.png	last-impact table with energy, impulse, threshold, reach, pieces and vertices; Pause, Step, Slow buttons (index.html:867); overlay of new vertices and crack lines (index.html:293)
+F6	pass	evidence/strike-overlay.png	every value in config.js with min, max and step; the active tool's sliders change it live; undo restored 7 solids after a break and reset rebuilt the room (index.html:929)
+M1	pass	evidence/play.png	slab, pillar, beam on two blocks, basin of water, dirt pile, strike tool selected, panel says Nothing hit yet
+M2	pass	evidence/strike-held.png	the default 150 J strike on the slab reads Held: below the break threshold (231 J)
+M3	broken	evidence/strike-overlay.png	it cracks at the cursor and pieces fall from the hit with the readout, but the cut stays local: 3000 J makes a crater of 8 pieces, not two large halves that tip apart; halves need far more energy
+M4	pass	evidence/strike-overlay.png	V shows the new vertices and crack lines, only inside the reach
+M5	broken	evidence/launcher-beam.png	the launcher breaks the beam along the grain into long chips, but at default speed the beam does not split in halves, and the beam is not over the water
+C1	pass	evidence/play.png	no goals, scores or failure; the panel shows measurements only
+C2	pass	evidence/strike-held.png	the panel shows each material's break threshold (231 J rock, 554 J wood) and every hit's numbers, to find where each first breaks
+C3	not_assessed	-	a later item: more shapes, materials and saved setups are out of this build by the brief

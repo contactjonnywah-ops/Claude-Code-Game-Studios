@@ -1,0 +1,16 @@
+clean room	plain light-grey floor and walls with a metre grid and 1 m labels; nothing in it but test solids, a basin and a dirt pile	evidence/play.png
+no theme	no yard, buildings, sky dressing or story: a grey test room and labelled readouts only	evidence/play.png
+no gimmicks	no goals, scores, toasts or try-list; the panel shows measurements only	evidence/play.png
+test and refine these physics	last-impact readout (energy, impulse, threshold, reach, pieces, vertices), pause, frame step, slow motion, undo, reset, every value in config.js	evidence/play.png
+solid object remains solid	each shape is one convex piece until a hit's energy passes its break threshold (index.html breakBody: R0 < minRadius holds)	evidence/play.png
+hit with force	strike energy slider and launcher balls; contact force events from Rapier turn landings and collisions into hit energy	evidence/play.png
+level of force	crack reach R = sqrt(share*E/(pi*A*Gc)) and seed count grow with the energy	evidence/play.png
+point of impact creates new vertexes	Voronoi seeds packed around the impact cut new faces into the solid inside a region of radius 1.25R; V draws the new vertices and crack lines	evidence/play.png
+have gravity and act accordingly with the force	pieces no longer bonded become rigid bodies with the parent's velocity plus a throw along the hit	evidence/play.png
+avoid the blocky look of voxels	smooth convex meshes with flat facets cut at arbitrary angles; fracture faces lighter than the outside	evidence/play.png
+liquid	Position Based Fluids water in the basin; the Water tool pours more; solids float or sink by density	evidence/play.png
+dirt	dirt pile heightfield with angle of repose; the Dirt tool pours grains that settle into it; a strike digs a crater	evidence/play.png
+rock	rock slab, block and stone pillar breaking in irregular chunks	evidence/play.png
+wood	wood beam, plank and post with grain: cells stretched along the grain, so wood splits into long pieces	evidence/play.png
+voxel	no voxels anywhere: solids are convex polyhedra cut by planes at any angle (fracture.js clip and cells)	evidence/play.png
+real fracture	energy-based crack reach and Voronoi cells packed at the impact, after Müller et al. 2013; rock in chunks, wood along its grain	evidence/play.png

@@ -1,0 +1,1 @@
+Nearest game: Teardown; this one differs in that solids are smooth meshes, not voxels: a hit cuts new vertices in only around its point of impact, finer near it and wider with more force (an impact-placed Voronoi cut), and the room is a neutral test bench with readouts, frame stepping and a vertex overlay instead of a heist level.
