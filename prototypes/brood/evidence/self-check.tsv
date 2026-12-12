@@ -1,0 +1,72 @@
+time	2026-12-12 15:57:49
+keep	lines	0	pinned	0
+briefword	3D	shown	evidence/play.png
+briefword	top-down	shown	evidence/play.png
+briefword	2D	missed	replaced by your later answer, 3D with a top-down camera (In your words, After setup)
+briefword	a digger that	missed	creatures and their funny side effects are build order step 2, out of scope for this slice
+briefword	pixel art	missed	open question in the concept; your later answer chose low-poly 3D instead
+briefword	vector	missed	open question in the concept; your later answer chose low-poly 3D instead
+briefword	another alien survival	missed	a marketing risk, not a look; creatures lead the trailer once step 2 adds them
+checklist	L1	pass	evidence/play.png	Mood: a quiet alien dawn on the crash plains; the site starts grey and cold, and each repaired system brings warmth and colour back. *(guessed)*	grey-violet site at the start; colour rises with repairs and buildings (index.html:855, paintGround index.html:400)
+checklist	L2	pass	evidence/play.png	Camera and scale: low-poly 3D under an angled top-down camera, about 55 degrees, following the player, scroll to zoom.	low-poly 3D under a 55 degree camera following the player; scroll zooms (index.html:1074)
+checklist	L3	pass	evidence/figures.png	Shapes: soft, rounded alien rocks and plants; the pod and the machines hard-edged and angular, so what you built stands out. *(guessed)*	rounded icosahedron rocks and plants; angular pod, drill, smelter and lamp
+checklist	L4	pass	evidence/play.png	Palette: dusty violet-grey ground, rust-orange iron ore, teal crystal, amber glow for warmth and heat, blue frost for cold creeping in at the screen edges; cool shadows, warm lights. *(guessed)*	violet-grey ground, rust ore, teal crystal, amber vent ring; frost vignette in code (index.html:920)
+checklist	L5	pass	evidence/play.png	Signature: a ring of amber light around every heat source that melts the frost inside it; at night it is the only safe-looking place. *(guessed)*	amber ring around the vent; frost vignette weakens inside heat (index.html:920, makeRing index.html:445)
+checklist	L6	pass	evidence/figures.png	References: Satisfactory (machines and belts), Valheim (low-poly meshes with soft volumetric light), Minecraft (gathering by hand).	machines and belts, low-poly meshes, gathering by hand
+checklist	L7	pass	evidence/figures.png	Every figure drawn as a model: no emoji, no plain circles.	every figure is a 3D model; HUD icons drawn with paths, no glyphs
+checklist	L8	pass	evidence/play.png	View: 3D · Camera: angled top-down, about 55 degrees, following the player.	3D, angled top-down camera following the player
+checklist	F1	pass	index.html:829	Move, and mine ore and crystal by hand with a felt, visible impact	hold left-click mines ore, crystal and scrap; rock squashes and chips fly to you (index.html:718, index.html:1131)
+checklist	F2	pass	evidence/play.png	Warmth and air shown near the player; the thermal vent and the heater are heat sources	warmth and air bars above the player; vent ring and repaired heater are heat sources (index.html:729)
+checklist	F3	pass	evidence/play.png	A day and night cycle with dusk at minute 10, and a difficulty setting	clock reads Dusk in 9:55; dusk at 600 s, night length per difficulty (index.html:186, index.html:182)
+checklist	F4	pass	index.html:1038	Crafting tools and buildings, with greyed recipes showing what is missing	Tab panel lists tools and buildings, greyed with what is missing and where it is found
+checklist	F5	pass	index.html:491	Drills, smelters and conveyor belts that snap to a grid, with a ghost that shows cost and in and out sides	ghost per building, green or red, with the out-side arrow; snaps to tiles (index.html:628)
+checklist	F6	pass	index.html:1145	Items visible on the belts, and a sign on a machine that is starved or blocked	items drawn riding belts; blocked and starved signs over drills and smelters (index.html:1143)
+checklist	F7	pass	index.html:1098	Three pod systems to repair (hull, air scrubber, heater), each visibly improving the site	hull, scrubber and heater each recolour the pod, stop smoke, spin the fan, light the heater and its ring
+checklist	F8	pass	index.html:857	Blackout: drop your things, wake at the pod, find your stack again	blackout drops carried items as a marked stack with a light beam and edge arrow; walk over it to get them back (index.html:804)
+checklist	S1	pass	index.html:636	building and tech tiers · in the slice	tier 1 builds: drill, smelter, belt, heat lamp, plus two crafted tools
+checklist	S2	pass	index.html:595	conveyors and automation · in the slice	drills feed belts, belts feed smelters and the pod (offer index.html:576)
+checklist	S3	pass	index.html:829	gathering and mining · in the slice	ore, crystal and scrap by hand; drills take over
+checklist	S4	pass	evidence/play.png	habitability meter · thin stand-in	habitability as warmth and air only, shown near the player
+checklist	S5	pass	index.html:1224	difficulty setting · in the slice	Easy, Normal, Hard chosen on the title screen; changes drain rates and night length
+checklist	M1	pass	evidence/play.png	You wake beside the smoking pod on a cold violet plain; frost creeps in at the screen edges and the warmth bar is falling.	smoking pod on a violet plain; warmth falls away from heat (index.html:797); frost vignette (index.html:920)
+checklist	M2	pass	evidence/play.png	A dim amber glow nearby is a thermal vent: standing in its ring refills warmth, so the first lesson is cold until you find a heat source.	amber vent ring near the start; entering it refills warmth and moves the objective on (index.html:792, index.html:904)
+checklist	M3	pass	index.html:829	You mine rust ore from a rock, each hit chipping it and flinging ore to you, craft a drill and place it on the ore patch, and it keeps mining by itself.	chipping and flying ore; drill placed on ore mines by itself (index.html:595)
+checklist	M4	not_assessed	index.html:595	You lay a conveyor from the drill to a smelter, and the first ore rides the belt in and comes out a metal plate.	the belt-to-smelter chain is in code, but no shot shows a built line; your play covers it
+checklist	M5	pass	evidence/play.png	*(guessed)*	a guessed mark, not a requirement
+checklist	C1	pass	index.html:797	Warmth falls away from heat, and air falls slowly until the air scrubber is repaired.	warmth drains away from heat; air drains away from the pod until the scrubber is repaired (index.html:801)
+checklist	C2	pass	index.html:749	Dusk arrives at minute 10 *(you said)*, and night drains warmth faster, so a fuelled heater or a vent must be close.	dusk at 600 s with a sound and a message; night multiplies the drain and each night ramps
+checklist	C3	pass	index.html:182	How hard the squeeze is depends on the difficulty setting *(you said)*: Easy, Normal or Hard set the drain rates and the night length, Normal the default *(provisional)*.	difficulty multiplies drain rates and night length; Normal default
+checklist	C4	pass	index.html:857	Out of warmth or air, you black out, drop what you carried where you fell, and wake at the pod; the dropped stack is marked to go back for *(you said)*.	blackout, drop the stack where you fell, wake at the pod, stack marked
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+browser	HeadlessChrome/158.0.0.0
+console	play	2058	[.WebGL-0x1c3c00360800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+scene	play	0	title
+scene	play	1	play
+digits	log	18px "Trebuchet MS", "Segoe UI", sans-serif	proportional	4.307
+digits	log	16px "Trebuchet MS", "Segoe UI", sans-serif	proportional	3.828
+digits	log	13px "Trebuchet MS", "Segoe UI", sans-serif	proportional	3.11
+digits	log	bold 15px "Trebuchet MS", "Segoe UI", sans-serif	proportional	3.677
+measure	step-time	play	0.016	1.000	248
+lane	play	stop	4.1	652
+console	play	0	[.WebGL-0x1c3c00360800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	play	0	[.WebGL-0x1c3c00360800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+uncaught	play	0
+text	play	canvas	533,19,626,33	24.0	16.54	inside	Dusk in 9:55
+text	play	canvas	733,20,780,32	22.5	10.81	inside	Normal
+text	play	canvas	470,57,811,70	22.5	15.77	inside	Hold left-click on the rust rocks to mine iron ore.
+text	play	canvas	1033,20,1121,37	24.0	14.78	inside	Pod repairs
+text	play	canvas	1033,47,1057,59	22.5	15.36	inside	Hull
+text	play	canvas	1150,42,1180,54	19.5	13.25	inside	0/20
+text	play	canvas	1032,79,1113,91	22.5	15.36	inside	Air scrubber
+text	play	canvas	1150,74,1180,86	19.5	13.25	inside	0/10
+text	play	canvas	1033,111,1076,123	22.5	15.36	inside	Heater
+text	play	canvas	1150,106,1180,118	19.5	13.25	inside	0/10
+text	play	canvas	1224,106,1245,118	19.5	13.25	inside	0/5
+text	play	canvas	37,687,47,700	22.5	16.54	inside	0
+text	play	canvas	93,687,103,700	22.5	16.54	inside	0
+text	play	canvas	149,687,159,700	22.5	16.54	inside	0
+text	play	canvas	205,687,215,700	22.5	16.54	inside	0
+text	play	canvas	261,687,271,700	22.5	16.54	inside	0
+screen	play	drawn
+shot	play	prototypes/brood/evidence/play.png
+responds	changed	4

@@ -168,55 +168,73 @@ The biggest risk is looking like another alien survival game, so every trailer a
 - [ ] How much does the colony progress while the player is away?
 - [ ] Pixel art or clean vector style?
 
+### Answers for the first build (2026-12-12)
+
+1. Danger: Cold until you find a heat source.
+2. Stakes: You black out and wake up at the pod and go back for your stuff.
+3. Feel: Gentle and slow at first. It gets with high progression.
+4. Goal: Repair the crashed pod and life support systems.
+5. How hard: Dusk should arrive on minute 10. The squeeze depends on game difficulty.
+6. Slice or test: Slice
+
 ---
 
 **Pitch:** Stranded alone on an alien world, you build a home from the wreckage and raise a workforce of creatures you designed yourself.
 
-**Genre:** Survival-building with automation and creature raising
+**Genre:** Survival-building with automation (this slice: survival-crafting + factory-automation; creatures later)
 
-**Controls:** WASD or controller to move on PC, tap-to-move on mobile; point-and-click to build and assign jobs.
+**Controls:** WASD to move · hold left-click on a rock or plant to mine it · Tab crafting · B build menu · click to place, R to rotate, drag to lay conveyor belts · right-click picks a building up for a full refund · scroll to zoom. *(inferred (strong))*
 
-**Question:** Does placing and connecting machines feel satisfying? (Build order step 1.)
+**Question:** Does going from mining by hand to a small line of machines that repairs the pod feel satisfying?
 
-**Hooks:** A workforce of one-of-a-kind creatures you spliced, incubated, named and raised yourself.
+**Hooks:** For this slice, hand work turning into machine work. Later, the creatures you design yourself.
 
-**Intent:** soft or no failure *(you said: no permanent death, no combat at launch, relaxed tone)* · payoff builds *(you said: the colony starts grey and gains colour as it grows)*
+**Intent:** soft or no failure *(you said: black out, wake at the pod)* · payoff builds *(you said: the colony gains colour as it grows)* · gentle at first, harder with progression *(you said)*
+
+**Leads:** survival-crafting leads needs, the night and blackout; factory-automation leads machines, belts and the signs that show a jam.
 
 ## Look and references
-- Look: low-poly 3D seen from an angled top-down camera, built in three.js; soft, saturated alien palette; the colony starts drab and grey and gains colour as it grows; modular creatures whose traits show as visible parts.
-- References: Satisfactory (building, production), Minecraft (gathering, open play), Age of Empires (outposts, a growing workforce).
-- View: 3D · Camera: angled top-down, following the player.
+- Mood: a quiet alien dawn on the crash plains; the site starts grey and cold, and each repaired system brings warmth and colour back. *(guessed)*
+- Camera and scale: low-poly 3D under an angled top-down camera, about 55 degrees, following the player, scroll to zoom.
+- Shapes: soft, rounded alien rocks and plants; the pod and the machines hard-edged and angular, so what you built stands out. *(guessed)*
+- Palette: dusty violet-grey ground, rust-orange iron ore, teal crystal, amber glow for warmth and heat, blue frost for cold creeping in at the screen edges; cool shadows, warm lights. *(guessed)*
+- Signature: a ring of amber light around every heat source that melts the frost inside it; at night it is the only safe-looking place. *(guessed)*
+- References: Satisfactory (machines and belts), Valheim (low-poly meshes with soft volumetric light), Minecraft (gathering by hand).
+- Every figure drawn as a model: no emoji, no plain circles.
+- View: 3D · Camera: angled top-down, about 55 degrees, following the player.
 
 ## First minute
-The pod has crashed on the crash plains. The player walks out, picks up wreckage and mines a rock by hand, crafts a hand tool, then places the first machine and runs one conveyor into it; the first time a resource rides the belt into the machine and comes out refined is the payoff. *(guessed)*
+You wake beside the smoking pod on a cold violet plain; frost creeps in at the screen edges and the warmth bar is falling. A dim amber glow nearby is a thermal vent: standing in its ring refills warmth, so the first lesson is cold until you find a heat source. You mine rust ore from a rock, each hit chipping it and flinging ore to you, craft a drill and place it on the ore patch, and it keeps mining by itself. You lay a conveyor from the drill to a smelter, and the first ore rides the belt in and comes out a metal plate. *(guessed)*
 
 ## Challenge
-Environmental hazards only: storms, cold nights and toxic zones press on the habitability meter (air, water, warmth, food). A failure costs time and resources, never a creature. *(inferred (strong))* When the first hazard arrives is not yet set. *(guessed)*
+Warmth falls away from heat, and air falls slowly until the air scrubber is repaired. Dusk arrives at minute 10 *(you said)*, and night drains warmth faster, so a fuelled heater or a vent must be close. How hard the squeeze is depends on the difficulty setting *(you said)*: Easy, Normal or Hard set the drain rates and the night length, Normal the default *(provisional)*. Out of warmth or air, you black out, drop what you carried where you fell, and wake at the pod; the dropped stack is marked to go back for *(you said)*.
 
 ## Core loop
-- Explore to gather raw materials, microbe samples and relics.
-- Build to grow the colony and raise habitability.
-- A bigger colony opens new biomes to explore.
-- Optional: splice samples into embryos, raise creatures, and put them to work to build faster and reach further.
+- Mine ore and crystal by hand, then hand the mining over to drills.
+- Carry or convey it to smelters: ore becomes plates, crystal becomes glass.
+- Feed parts into the pod's systems; each repair gives back warmth, air or room, so the next trip out is longer and safer.
+- Run out of warmth or air: black out, wake at the pod, go back for your things.
 
 ## Goal & fail state
-- A session feels complete when the colony is visibly better than when it started.
-- The long goal is to grow the escape pod through five tech tiers into Haven, a self-sufficient home. No permanent death; hurt or tired creatures return home to recover. *(How the player fails, if at all, is open: see the combat question.)*
+- Win: repair the crashed pod and its life support *(you said)*: Hull 20 metal plates, Air scrubber 10 glass, Heater 10 plates and 5 glass *(guessed)*. All three repaired, the pod lights up and the slice ends.
+- No game over: a blackout costs time and what you carried.
 
 ## Features
-- [ ] Move, gather and mine by hand
-- [ ] Craft and place machines
-- [ ] Conveyors connecting machines
-- [ ] Habitability meter (air, water, warmth, food)
-- [ ] Gene lab: combine up to three traits into an embryo
-- [ ] Incubate, hatch and name a creature
-- [ ] A creature that learns and works one job (digger)
+- [x] Move, and mine ore and crystal by hand with a felt, visible impact
+- [x] Warmth and air shown near the player; the thermal vent and the heater are heat sources
+- [x] A day and night cycle with dusk at minute 10, and a difficulty setting
+- [x] Crafting tools and buildings, with greyed recipes showing what is missing
+- [x] Drills, smelters and conveyor belts that snap to a grid, with a ghost that shows cost and in and out sides
+- [x] Items visible on the belts, and a sign on a machine that is starved or blocked
+- [x] Three pod systems to repair (hull, air scrubber, heater), each visibly improving the site
+- [x] Blackout: drop your things, wake at the pod, find your stack again
 
 ## Your systems
 - building and tech tiers · in the slice
 - conveyors and automation · in the slice
 - gathering and mining · in the slice
-- habitability meter · thin stand-in *(guessed)*
+- habitability meter · thin stand-in
+- difficulty setting · in the slice
 - gene splicing · later
 - incubation and hatching · later
 - creature roles and jobs · later
@@ -236,21 +254,25 @@ Environmental hazards only: storms, cold nights and toxic zones press on the hab
 - Cutscenes: story told through relic logs.
 
 ## Out of scope
-- Combat (launch)
+- Creatures, the gene lab and splicing: add it as a feature (build order step 2)
+- Power, fluids and a second network to feed: add it as a feature
+- Research that unlocks machines, tiers 2 to 5: grow it
+- Copying a built line as a blueprint: change it after play
+- Weather that soaks, chills and spoils gear: add it as a feature
+- Outposts, relics and generated planets: grow it
 - Multiplayer: co-op is a post-launch stretch goal
 - Mobile interface until the core loop is proven on PC
-- More than 3 biomes, ~20 traits and 6 roles at launch
 
 ## Build order
-1. Prototype the building loop: moving, gathering, crafting, one machine and one conveyor in one grey-box biome. Goal: placing and connecting machines feels satisfying.
-2. Prototype the creature loop: one gene lab, five traits, incubation, hatching, one job (digger). Goal: hatching a creature and watching it work makes you smile.
+1. The slice: one small hand-made crash site with a vent, ore, crystal, the pod's three systems and the first night. Win by repairing the pod; out of warmth or air, you black out.
+2. Prototype the creature loop: one gene lab, five traits, incubation, hatching, one job (digger).
 3. Vertical slice: one fully arted biome, tiers 1–3, about 10 traits, 3 roles, one relic trail.
 4. Content pass: three biomes, tiers 1–5, about 20 traits, 6 roles, relic story, sanctuary.
 5. Polish and early access on PC.
 6. Mobile port and updates.
 
 ---
-**Kill condition:** If placing and connecting machines isn't satisfying in the grey-box prototype, or hatching a creature and watching it work doesn't make you smile. *(inferred (strong))*
+**Kill condition:** If placing and connecting machines still isn't satisfying after two tuning rounds. *(inferred (strong))*
 
 **Who it's for / what they feel:** Players who like relaxed building and automation, and want a colony that feels alive. *(guessed)*
 

@@ -1,0 +1,30 @@
+L1	pass	evidence/play.png	grey-violet site at the start; colour rises with repairs and buildings (index.html:855, paintGround index.html:400)
+L2	pass	evidence/play.png	low-poly 3D under a 55 degree camera following the player; scroll zooms (index.html:1074)
+L3	pass	evidence/figures.png	rounded icosahedron rocks and plants; angular pod, drill, smelter and lamp
+L4	pass	evidence/play.png	violet-grey ground, rust ore, teal crystal, amber vent ring; frost vignette in code (index.html:920)
+L5	pass	evidence/play.png	amber ring around the vent; frost vignette weakens inside heat (index.html:920, makeRing index.html:445)
+L6	pass	evidence/figures.png	machines and belts, low-poly meshes, gathering by hand
+L7	pass	evidence/figures.png	every figure is a 3D model; HUD icons drawn with paths, no glyphs
+L8	pass	evidence/play.png	3D, angled top-down camera following the player
+F1	pass	index.html:829	hold left-click mines ore, crystal and scrap; rock squashes and chips fly to you (index.html:718, index.html:1131)
+F2	pass	evidence/play.png	warmth and air bars above the player; vent ring and repaired heater are heat sources (index.html:729)
+F3	pass	evidence/play.png	clock reads Dusk in 9:55; dusk at 600 s, night length per difficulty (index.html:186, index.html:182)
+F4	pass	index.html:1038	Tab panel lists tools and buildings, greyed with what is missing and where it is found
+F5	pass	index.html:491	ghost per building, green or red, with the out-side arrow; snaps to tiles (index.html:628)
+F6	pass	index.html:1145	items drawn riding belts; blocked and starved signs over drills and smelters (index.html:1143)
+F7	pass	index.html:1098	hull, scrubber and heater each recolour the pod, stop smoke, spin the fan, light the heater and its ring
+F8	pass	index.html:857	blackout drops carried items as a marked stack with a light beam and edge arrow; walk over it to get them back (index.html:804)
+S1	pass	index.html:636	tier 1 builds: drill, smelter, belt, heat lamp, plus two crafted tools
+S2	pass	index.html:595	drills feed belts, belts feed smelters and the pod (offer index.html:576)
+S3	pass	index.html:829	ore, crystal and scrap by hand; drills take over
+S4	pass	evidence/play.png	habitability as warmth and air only, shown near the player
+S5	pass	index.html:1224	Easy, Normal, Hard chosen on the title screen; changes drain rates and night length
+M1	pass	evidence/play.png	smoking pod on a violet plain; warmth falls away from heat (index.html:797); frost vignette (index.html:920)
+M2	pass	evidence/play.png	amber vent ring near the start; entering it refills warmth and moves the objective on (index.html:792, index.html:904)
+M3	pass	index.html:829	chipping and flying ore; drill placed on ore mines by itself (index.html:595)
+M4	not_assessed	index.html:595	the belt-to-smelter chain is in code, but no shot shows a built line; your play covers it
+M5	pass	evidence/play.png	a guessed mark, not a requirement
+C1	pass	index.html:797	warmth drains away from heat; air drains away from the pod until the scrubber is repaired (index.html:801)
+C2	pass	index.html:749	dusk at 600 s with a sound and a message; night multiplies the drain and each night ramps
+C3	pass	index.html:182	difficulty multiplies drain rates and night length; Normal default
+C4	pass	index.html:857	blackout, drop the stack where you fell, wake at the pod, stack marked

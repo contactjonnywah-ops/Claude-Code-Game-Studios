@@ -1,0 +1,18 @@
+3D with a top-down camera	low-poly three.js world under an angled top-down camera (55 degrees) that follows the player	evidence/play.png
+three.js	rendered with three.js 0.186.1 from vendor/three.js	evidence/play.png
+2D	miss: replaced by your later answer, 3D with a top-down camera (In your words, After setup)	
+pixel art or clean vector	miss: open question in the concept; your later answer chose low-poly 3D	
+soft, saturated alien palette	violet ground, rust ore, teal crystal, amber heat rings, magenta plant bulbs	evidence/play.png
+starts drab and grey, and gains colour as it grows	ground, plants and pod lerp from grey to colour with each repair and building (paintGround, state.colour)	evidence/play.png
+tile-based world	36 by 28 tile crash site; buildings snap to tiles	evidence/play.png
+hand-placed landmarks	the crashed pod, the thermal vent, the ore and crystal fields are hand-placed	evidence/play.png
+Satisfactory	machines and belts you place and connect, items visible on belts	evidence/play.png
+Minecraft	gathering by hand: hold to mine, chips fly to you	evidence/play.png
+Age of Empires	miss: outposts and a growing workforce come with build order steps 2 and 4	
+modular creatures	miss: creatures are build order step 2, out of scope for this slice	
+3D	low-poly three.js world: rocks, crystals, pod and machines are flat-shaded 3D meshes	evidence/play.png
+pixel art	miss: open question in the concept; your later answer chose low-poly 3D instead
+vector	miss: open question in the concept; your later answer chose low-poly 3D instead
+a digger that	miss: creatures and their funny side effects are build order step 2, out of scope for this slice
+another alien survival	miss: a marketing risk, not a look; creatures lead the trailer once step 2 adds them
+top-down	angled top-down camera, 55 degrees, following the player, scroll to zoom	evidence/play.png

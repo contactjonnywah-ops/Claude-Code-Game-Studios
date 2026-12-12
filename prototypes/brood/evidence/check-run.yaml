@@ -1,0 +1,162 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-12-12 15:57:49"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    why: "missed; 2D: replaced by your later answer, 3D with a top-down camera (In your words, After setup); a digger that: creatures and their funny side effects are build order step 2, out of scope for this slice; pixel art: open question in the concept; your later answer chose low-poly 3D instead; vector: open question in the concept; your later answer chose low-poly 3D instead; another alien survival: a marketing risk, not a look; creatures lead the trailer once step 2 adds them"
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Mood: a quiet alien dawn on the crash plains; the site starts grey and cold, and each repaired system brings warmth and colour back. *(guessed)*"
+  - id: L2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Camera and scale: low-poly 3D under an angled top-down camera, about 55 degrees, following the player, scroll to zoom."
+  - id: L3
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "Shapes: soft, rounded alien rocks and plants; the pod and the machines hard-edged and angular, so what you built stands out. *(guessed)*"
+  - id: L4
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Palette: dusty violet-grey ground, rust-orange iron ore, teal crystal, amber glow for warmth and heat, blue frost for cold creeping in at the screen edges; cool shadows, warm lights. *(guessed)*"
+  - id: L5
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Signature: a ring of amber light around every heat source that melts the frost inside it; at night it is the only safe-looking place. *(guessed)*"
+  - id: L6
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "References: Satisfactory (machines and belts), Valheim (low-poly meshes with soft volumetric light), Minecraft (gathering by hand)."
+  - id: L7
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "Every figure drawn as a model: no emoji, no plain circles."
+  - id: L8
+    result: pass
+    evidence: "evidence/play.png"
+    item: "View: 3D · Camera: angled top-down, about 55 degrees, following the player."
+  - id: F1
+    result: pass
+    evidence: "index.html:829"
+    item: "Move, and mine ore and crystal by hand with a felt, visible impact"
+  - id: F2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Warmth and air shown near the player; the thermal vent and the heater are heat sources"
+  - id: F3
+    result: pass
+    evidence: "evidence/play.png"
+    item: "A day and night cycle with dusk at minute 10, and a difficulty setting"
+  - id: F4
+    result: pass
+    evidence: "index.html:1038"
+    item: "Crafting tools and buildings, with greyed recipes showing what is missing"
+  - id: F5
+    result: pass
+    evidence: "index.html:491"
+    item: "Drills, smelters and conveyor belts that snap to a grid, with a ghost that shows cost and in and out sides"
+  - id: F6
+    result: pass
+    evidence: "index.html:1145"
+    item: "Items visible on the belts, and a sign on a machine that is starved or blocked"
+  - id: F7
+    result: pass
+    evidence: "index.html:1098"
+    item: "Three pod systems to repair (hull, air scrubber, heater), each visibly improving the site"
+  - id: F8
+    result: pass
+    evidence: "index.html:857"
+    item: "Blackout: drop your things, wake at the pod, find your stack again"
+  - id: S1
+    result: pass
+    evidence: "index.html:636"
+    item: "building and tech tiers · in the slice"
+  - id: S2
+    result: pass
+    evidence: "index.html:595"
+    item: "conveyors and automation · in the slice"
+  - id: S3
+    result: pass
+    evidence: "index.html:829"
+    item: "gathering and mining · in the slice"
+  - id: S4
+    result: pass
+    evidence: "evidence/play.png"
+    item: "habitability meter · thin stand-in"
+  - id: S5
+    result: pass
+    evidence: "index.html:1224"
+    item: "difficulty setting · in the slice"
+  - id: M1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "You wake beside the smoking pod on a cold violet plain; frost creeps in at the screen edges and the warmth bar is falling."
+  - id: M2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "A dim amber glow nearby is a thermal vent: standing in its ring refills warmth, so the first lesson is cold until you find a heat source."
+  - id: M3
+    result: pass
+    evidence: "index.html:829"
+    item: "You mine rust ore from a rock, each hit chipping it and flinging ore to you, craft a drill and place it on the ore patch, and it keeps mining by itself."
+  - id: M4
+    result: not_run
+    mark: not assessed
+    why: "the belt-to-smelter chain is in code, but no shot shows a built line; your play covers it"
+    evidence: "index.html:595"
+    item: "You lay a conveyor from the drill to a smelter, and the first ore rides the belt in and comes out a metal plate."
+  - id: M5
+    result: pass
+    evidence: "evidence/play.png"
+    item: "*(guessed)*"
+  - id: C1
+    result: pass
+    evidence: "index.html:797"
+    item: "Warmth falls away from heat, and air falls slowly until the air scrubber is repaired."
+  - id: C2
+    result: pass
+    evidence: "index.html:749"
+    item: "Dusk arrives at minute 10 *(you said)*, and night drains warmth faster, so a fuelled heater or a vent must be close."
+  - id: C3
+    result: pass
+    evidence: "index.html:182"
+    item: "How hard the squeeze is depends on the difficulty setting *(you said)*: Easy, Normal or Hard set the drain rates and the night length, Normal the default *(provisional)*."
+  - id: C4
+    result: pass
+    evidence: "index.html:857"
+    item: "Out of warmth or air, you black out, drop what you carried where you fell, and wake at the pod; the dropped stack is marked to go back for *(you said)*."
+measures:
+  - id: step-time
+    value: 1.000
+    unit: ms
+    by: browser
+    detail: "mean 0.016 ms, slowest 1.000 ms, 248 steps"
