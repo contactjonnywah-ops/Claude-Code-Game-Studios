@@ -306,7 +306,7 @@ addEventListener('resize', sizeGun); sizeGun();
 const AIW = {}, AIW2 = {}; // weapon index -> { img, mx, my }; AIW2: alternate view (unused now that the microwave animates)
 const VM = { t0: -9, shot: 0, smoke: [], brass: [], sparks: [] };
 const VMCFG = { // per weapon: kick px, kick rotation, kick decay, flash radius, casing colour or null, smoke per shot
-  smg: { kick: 16, rot: 0.07, decay: 15, flash: 22, brass: '#d8a830', smoke: 1 }, // the pistol (keeps the smg slot and art key)
+  smg: { kick: 16, rot: 0.07, decay: 15, flash: 0, brass: '#d8a830', smoke: 1 }, // the pistol (keeps the smg slot and art key)
   sg: { kick: 30, rot: 0.1, decay: 9, flash: 34, brass: '#c02a1a', smoke: 4 },
   nail: { kick: 7, rot: 0.02, decay: 32, flash: 10, brass: null, smoke: 0 },
   mini: { kick: 5, rot: 0.01, decay: 40, flash: 15, brass: '#d8a830', smoke: 0 },
@@ -480,6 +480,16 @@ function smash(b) {
   fires.push({ x: p.x, z: p.z, r: b.w.fireR, t: b.w.fireT, tick: 0, fx: FXC.on ? molFire(p.x, p.z, b.w.fireR) : null }); // fireLight below lights the room
   scene.remove(b.m); molos.splice(molos.indexOf(b), 1);
 }
+// the flamethrower's jet lands: burning fuel where it meets the floor (or a wall's foot, or under the jet's end if that is low),
+// a small molotov-style pool that burns enemies standing in it. Aiming at one spot keeps that pool alight instead of adding more.
+function jetPool(from, dir) { const C = CFG.firevol, L = C.jetL * JET.len, wl = colliders(); let x = from.x, z = from.z, y = from.y; if (L < 2) return; // still shooting out
+  for (let d = 2; d <= L; d += 0.4) { x = from.x + dir.x * d; z = from.z + dir.z * d; y = from.y + dir.y * d - C.jetDrop * C.jetW * (d / C.jetL) ** 2;
+    if (wl.some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1)) { x -= dir.x * 0.5; z -= dir.z * 0.5; y = 0; break; }
+    if (y <= floorAt(x, z) + 0.1) break; }
+  if (y - floorAt(x, z) > C.jetPoolUp || Math.hypot(x - player.pos.x, z - player.pos.z) < C.jetPoolR + 0.5) return; // ends high in the air, or would land at your feet
+  const near = fires.find((f) => f.jet && Math.hypot(f.x - x, f.z - z) < C.jetPoolR); if (near) { near.t = Math.max(near.t, C.jetPoolT); return; }
+  if (fires.filter((f) => f.jet).length >= (FV.low ? C.jetPoolsLow : C.jetPools)) return;
+  fires.push({ x, z, r: C.jetPoolR, t: C.jetPoolT, tick: 0, jet: true, fx: FXC.on ? molFire(x, z, C.jetPoolR) : null }); }
 // a molotov's burning pool: a splash of fuel on the floor, a low ragged sheet of flame over most of it, smaller flames where it splashed further, black smoke
 const poolTex = (() => { const L = []; return () => { if (L.length < 4) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(30,16,6,${a})`); gr.addColorStop(0.7, `rgba(22,12,5,${a * 0.9})`); gr.addColorStop(1, 'rgba(20,10,4,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); };
     for (let k = 0; k < 14; k++) { const a = Math.random() * 6.283, d = Math.random() * 60; blob(128 + Math.cos(a) * d, 128 + Math.sin(a) * d * 0.7, 30 + Math.random() * 40, 0.85); } // the main spill

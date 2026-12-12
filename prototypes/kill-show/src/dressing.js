@@ -250,8 +250,9 @@ function updateFx2(dt) {
     c.x += Math.sin(gt * 2 + c.ph) * 0.6 * dt * fl; c.z += Math.cos(gt * 1.7 + c.ph) * 0.6 * dt * fl;
     _e.set(fl ? gt * c.spin : -Math.PI / 2, fl ? gt * c.spin * 0.7 : 0, c.ph); CONF.setMatrixAt(n, _m.compose(_v.set(c.x, c.y, c.z), _q.setFromEuler(_e), _s.set(1, 1, 1))); CONF.setColorAt(n++, c.c); }
   CONF.count = n; if (n) { CONF.instanceMatrix.needsUpdate = true; CONF.instanceColor.needsUpdate = true; }
-  for (let i = pyros.length - 1; i >= 0; i--) { const p = pyros[i]; p.t -= dt; if (p.t <= 0) { pyros.splice(i, 1); continue; }
-    for (let k = 0; k < 3; k++) emit(FLAMES, p.x + (Math.random() - 0.5) * 0.4, 0.2, p.z + (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.8, 7 + Math.random() * 4, (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.4, _c.setHSL(0.05 + Math.random() * 0.07, 1, 0.55), 0.6); }
+  for (let i = pyros.length - 1; i >= 0; i--) { const p = pyros[i]; p.t -= dt; // a pyro column of volumetric fire (src/firevol.js), dying down at the end
+    if (!p.fv) p.fv = fireVol(p.x, floorAt(p.x, p.z), p.z, CFG.firevol.pyroW, CFG.firevol.pyroH); p.fv.scale.setScalar(Math.max(0.05, Math.min(1, p.t * 2)));
+    if (p.t <= 0) { fireVolEnd(p.fv); pyros.splice(i, 1); } }
 }
 
 // ---------- moving set pieces: barriers rise out of the floor and sink again, reshuffled every wave ----------

@@ -102,8 +102,8 @@ const HAZ = {
         const F = CFG.traps.flame, C = Math.max(v.cyc || F.cycle, F.fire + F.warn + 0.2), t = on ? (gt + v.ph) % C : 0, fire = t >= C - F.fire, warn = !fire && t >= C - F.fire - F.warn;
         v.glow.material.color.setHex(fire ? 0xffd040 : warn ? (Math.sin(gt * 30) > 0 ? 0xff6000 : 0x702000) : 0x702000);
         if (fire && !v.lit) sfx.hzflame(near(v.x, v.z)); v.lit = fire;
+        if (fire && !v.fv) v.fv = fireVol(v.x, 0, v.z, CFG.firevol.ventW, CFG.firevol.ventH); if (v.fv) v.fv.visible = fire; // a column of volumetric fire (src/firevol.js)
         if (!fire) continue;
-        for (let k = 0; k < 9; k++) emit(FLAMES, v.x + (Math.random() - 0.5) * 1.3, 0.1, v.z + (Math.random() - 0.5) * 1.3, (Math.random() - 0.5) * 0.8, 4 + Math.random() * 4, (Math.random() - 0.5) * 0.8, 0.25 + Math.random() * 0.25, _c.setRGB(1, 0.3 + Math.random() * 0.5, 0.05), -(0.4 + Math.random() * 0.3));
         if (near2(player.pos, v.x, v.z) < F.r && tick(v, 'p', 0.2)) hurt(v.dmg || F.dmg);
         for (const e of alive()) if (near2(e.root.position, v.x, v.z) < 0.8 + 0.3 * e.scale) e.onFire = CFG.fire.afterburn;
       }
@@ -232,7 +232,7 @@ function updateDecor(dt) { const r = roomAt(player.pos.x, player.pos.z) || activ
   for (const f of r.fx || []) { if (Math.hypot(f.x - player.pos.x, f.z - player.pos.z) > CFG.decor.fxRange) continue; f.t -= dt * f.rate; if (f.t > 0) continue; const p = _v.set(f.x, f.y, f.z), j = () => (Math.random() - 0.5) * 0.4;
     if (f.effect === 'steam') { f.t = 0.12; fxSprite(_v.set(f.x + j(), f.y, f.z + j()), 0.35, 2.2, 1.6, false, 0xd8d8d8, 1.6); }
     else if (f.effect === 'smoke') { f.t = 0.22; fxSprite(_v.set(f.x + j(), f.y, f.z + j()), 0.5, 3, 2.6, false, 0x302820, 1); }
-    else if (f.effect === 'fire') { f.t = 0.03; emit(FLAMES, f.x + j(), f.y, f.z + j(), j(), 2 + Math.random() * 2.5, j(), 0.3 + Math.random() * 0.35, _c.setRGB(1, 0.3 + Math.random() * 0.4, 0.05), -(0.35 + Math.random() * 0.3)); }
+    else if (f.effect === 'fire') { f.t = 1e9; fireVol(f.x, f.y, f.z, CFG.firevol.decorW, CFG.firevol.decorH); } // a steady fire, made the first time you come near
     else if (f.effect === 'sparks') { f.t = 0.3 + Math.random() * 1.2; sparks(p, 10 + (Math.random() * 10 | 0), 0xffc060); }
     else if (f.effect === 'blast') ovenBlast(r, f); } }
 // an oven blast (effect 'blast', CFG.decor.blast): an oven's own fire flickers in its mouth; every few seconds it rumbles and spits sparks
@@ -240,11 +240,11 @@ function updateDecor(dt) { const r = roomAt(player.pos.x, player.pos.z) || activ
 function ovenBlast(r, f) { const B = CFG.decor.blast, j = () => (Math.random() - 0.5) * 0.4; f.t = 0.03;
   if (f.next == null) { f.next = gt + B.every[0] + Math.random() * (B.every[1] - B.every[0]); f.dx = r.cx - f.x; f.dz = r.cz - f.z; const l = Math.hypot(f.dx, f.dz) || 1; f.dx /= l; f.dz /= l; }
   const k = gt - f.next, warn = k > -B.warn && k < 0, on = k >= 0 && k < B.dur, loud = near(f.x, f.z);
-  if (!on) emit(FLAMES, f.x + j(), f.y, f.z + j(), j() + f.dx * (warn ? 1.5 : 0), 2 + Math.random() * 2.5, j() + f.dz * (warn ? 1.5 : 0), 0.3 + Math.random() * 0.35, _c.setRGB(1, 0.3 + Math.random() * 0.4, 0.05), -(0.35 + Math.random() * 0.3));
+  if (!f.jet) f.jet = jetMake(B.width * 2, B.len, CFG.firevol.oven); // the blast: a fireball rolling out of the mouth (the oven's own fire is in its model)
+  if (on) jetOn(f.jet, 0.05); jetStep(f.jet, 0.03, _v.set(f.x, f.y + 0.2, f.z), _v2.set(f.dx, 0, f.dz));
   if (warn && !f.warned) { f.warned = true; sfx.hzflame(0.4 * loud); }
   if (warn && Math.random() < 0.25) sparks(_v.set(f.x + f.dx * 0.6, f.y + 0.3, f.z + f.dz * 0.6), 4, 0xffa040);
   if (on) { if (!f.roared) { f.roared = true; sfx.hzflame(1.2 * loud); sfx.whoosh && sfx.whoosh(); shake = Math.max(shake, 0.25 * loud); }
-    for (let n = 0; n < 6; n++) { const s = B.speed * (0.7 + Math.random() * 0.5), sp = (Math.random() - 0.5) * B.width; emit(FLAMES, f.x + j(), f.y + 0.2, f.z + j(), f.dx * s - f.dz * sp, 0.6 + Math.random() * 1.6, f.dz * s + f.dx * sp, 0.6 + Math.random() * 0.6, _c.setRGB(1, 0.25 + Math.random() * 0.45, 0.04), -(0.55 + Math.random() * 0.3)); }
     const rx = player.pos.x - f.x, rz = player.pos.z - f.z, along = rx * f.dx + rz * f.dz, off = Math.abs(rx * f.dz - rz * f.dx);
     if (along > 0 && along < B.len && off < B.width * (0.35 + 0.65 * along / B.len) && player.pos.y < f.y + 2.5 && tick(f, 'burn', B.tick)) hurt(B.dmg, _v.set(f.x, 0, f.z).clone()); }
   if (k >= B.dur) { f.next = gt + B.every[0] + Math.random() * (B.every[1] - B.every[0]); f.warned = f.roared = false; } }

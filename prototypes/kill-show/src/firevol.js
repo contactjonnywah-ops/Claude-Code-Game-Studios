@@ -58,7 +58,7 @@ vec2 jet(vec3 p, out vec3 col) {
   float r = sn(dq * 2.0 + drift(uT / 3.0)); r *= r; // curls about a metre across: finer detail only shimmers at game distance
   float v = lin(r, 0.0, 1.0, 0.034, 0.207), m3 = lin(fbm(dq, min(uOct, 3.0), 0.55, 2.2), 0.3, 0.0, 0.65, 1.0) * mix(0.5, 1.0, v); // v: bright sheets along the curls
   float d = clamp((m3 * 1.6 + 0.6 * (1.0 - s) - (1.0 - env)) * 1.3, 0.0, 1.0); // the stream is dense; in the mass the noise eats the edges into licks and curls
-  col = flameCol(min(0.96, 0.4 + 0.5 * d + 0.3 * (1.0 - s))) * mix(0.7, 1.3, v) * uJetB / uBright; /* orange at the edges, pale yellow where dense, like the drawn flame at the nozzle */ return vec2(d * uJetK * mix(6.0, 1.0, s), 0.0); } // the thin stream is denser and hotter
+  col = flameCol(min(0.96, 0.36 + 0.6 * m3 + 0.25 * (1.0 - s))) * mix(0.4, 1.6, v) * uJetB / uBright; /* orange at the edges, pale yellow where dense, like the drawn flame at the nozzle */ return vec2(d * uJetK * mix(6.0, 1.0, s), 0.0); } // the thin stream is denser and hotter
 void main() {
   vec3 ro = uCam, rd = normalize(vLocal - uCam), bmin = vec3(-0.5, 0.0, -0.5) * uSize, bmax = vec3(0.5, 1.0, 0.5) * uSize;
   vec3 ta = (bmin - ro) / rd, tb = (bmax - ro) / rd, t1v = min(ta, tb), t2v = max(ta, tb);
@@ -75,25 +75,28 @@ void main() {
 
     L += Tr * (col * D.x * uBright + uSmokeCol * D.y * uSmokeAmb) * ds; Tr *= exp(-(D.x * 0.6 + D.y) * ds); t += ds; }
   gl_FragColor = vec4(1.0 - exp(-L * uExpo), 1.0 - Tr); }`;
-/** A fire: a ray-marched box w wide and h tall, base at (x, y, z) or on parent. Returns the mesh; remove with fireVolEnd. */
-function fireVol(x, y, z, w, h, parent, jet) { const C = CFG.firevol, key = w.toFixed(2) + ':' + h.toFixed(2);
-  let geo = FV.geo.get(key); if (!geo) { geo = new T.BoxGeometry(w, h, w); geo.translate(0, h / 2, 0); FV.geo.set(key, geo); }
+/** A fire: a ray-marched box w wide, h tall and d deep (default w; a long box is a wall of fire), base at (x, y, z) or on parent. Returns the mesh; remove with fireVolEnd. */
+function fireVol(x, y, z, w, h, parent, jet, d = w) { const C = CFG.firevol, key = w.toFixed(2) + ':' + h.toFixed(2) + ':' + d.toFixed(2);
+  let geo = FV.geo.get(key); if (!geo) { geo = new T.BoxGeometry(w, h, d); geo.translate(0, h / 2, 0); FV.geo.set(key, geo); }
   if (!FV.mat) FV.mat = new T.ShaderMaterial({ vertexShader: 'varying vec3 vLocal; void main() { vLocal = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: FV_FRAG,
     uniforms: { uT: FV.t, uBright: { value: C.bright }, uDensity: { value: C.density }, uSmokeSpeed: { value: C.smokeSpeed }, uExpo: { value: C.expo }, uSmokeAmb: { value: C.smokeLight }, uOct: { value: FV.low ? C.lowOctaves : C.octaves }, uFlow: { value: C.jetFlow }, uJetK: { value: C.jetDensity }, uJetB: { value: C.jetBright }, uRad: { value: new T.Vector3() }, uShape: { value: new T.Vector2() }, uSpan: { value: new T.Vector2(0, 1) }, uDrop: { value: new T.Vector2() },
       uSize: { value: new T.Vector3() }, uCam: { value: new T.Vector3() }, uSmokeCol: { value: new T.Color(C.smoke) }, tDepth: { value: null }, uRes: { value: new T.Vector2() }, uNearFar: { value: new T.Vector2() }, uHasDepth: { value: 0 } },
     defines: { STEPS: FV.low ? C.lowSteps : C.steps }, side: T.BackSide, transparent: true, depthWrite: false, depthTest: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor });
-  const m = new T.Mesh(geo, FV.mat.clone()), U = m.material.uniforms; U.uT = FV.t; if (jet) m.material.defines.JET = 1; U.uSize.value.set(w, h, w); m.frustumCulled = true; m.renderOrder = 2;
+  const m = new T.Mesh(geo, FV.mat.clone()), U = m.material.uniforms; U.uT = FV.t; if (jet) m.material.defines.JET = 1; U.uSize.value.set(w, h, d); m.frustumCulled = true; m.renderOrder = 2;
   m.onBeforeRender = (r, s, cam) => { const S = FXKIT.SHARED; U.uCam.value.copy(cam.position); m.worldToLocal(U.uCam.value); U.tDepth.value = S.tDepth.value; const rt = r.getRenderTarget(); if (rt) U.uRes.value.set(rt.width, rt.height); else U.uRes.value.copy(S.uResolution.value); U.uNearFar.value.copy(S.uNearFar.value); U.uHasDepth.value = S.uHasDepth.value; };
   m.position.set(x, y, z); m.layers.set(FV.layer); (parent || scene).add(m); return m; }
 function fireVolEnd(m) { if (m.parent) m.parent.remove(m); m.material.dispose(); }
 /** A burning body: its fire shown or hidden (made on first use). */
 function bodyFire(e, on) { if (on && !e.fv && CFG.fxkit.on) e.fv = fireVol(0, 0, 0, CFG.firevol.bodyW, CFG.firevol.bodyH, e.root); if (e.fv) e.fv.visible = on; }
-// the flamethrower jet: jetFire on each shot keeps it lit; jetUpdate each frame follows the nozzle, grows it out and lets it fly off
-const JET = { m: null, hold: 0, len: 0, start: 1 }, _jUp = new T.Vector3(0, 1, 0);
-function jetFire() { JET.hold = CFG.firevol.jetHold; if (JET.start > 0) { JET.start = 0; JET.len = 0; } }
-function jetUpdate(dt, from, dir) { const C = CFG.firevol;
-  if (JET.hold > 0) { JET.hold -= dt; JET.len = Math.min(1, JET.len + dt * C.jetGrow); } else if (JET.start < 1) JET.start = Math.min(1, JET.start + dt * C.jetGrow); // released: the tail flies off
-  if (JET.start >= 1) { if (JET.m) JET.m.visible = false; return; }
-  if (!JET.m) JET.m = fireVol(0, 0, 0, C.jetW, C.jetL, null, true);
-  const m = JET.m; m.visible = true; m.position.copy(from); m.quaternion.setFromUnitVectors(_jUp, dir); const U = m.material.uniforms; U.uJetK.value = C.jetDensity; U.uJetB.value = C.jetBright; U.uRad.value.fromArray(C.jetRad); U.uShape.value.fromArray(C.jetBurst); U.uSpan.value.set(JET.start, Math.max(JET.start + 0.01, JET.len));
-  _jUp.set(0, -C.jetDrop, 0).applyQuaternion(m.quaternion.clone().invert()); U.uDrop.value.set(_jUp.x, _jUp.z); _jUp.set(0, 1, 0); } // the jet falls under gravity: world down in the box's frame
+// fire jets (the player's flamethrower, oven blasts, pyro columns, Big Chopper): jetOn keeps one lit for `hold` s;
+// jetStep each frame points it, grows it out from the nozzle and, once released, lets its tail fly off
+const _jUp = new T.Vector3(0, 1, 0), _jq = new T.Quaternion();
+function jetMake(w, l, shape = {}) { return { w, l, shape, m: null, hold: 0, len: 0, start: 1 }; } // shape: { rad, burst, k, b } to override CFG.firevol.jetRad / jetBurst, and density and glow multipliers
+function jetOn(j, hold) { j.hold = hold; if (j.start > 0) { j.start = 0; j.len = 0; } }
+function jetStep(j, dt, from, dir) { const C = CFG.firevol;
+  if (j.hold > 0) { j.hold -= dt; j.len = Math.min(1, j.len + dt * C.jetGrow); } else if (j.start < 1) j.start = Math.min(1, j.start + dt * C.jetGrow);
+  if (j.start >= 1) { if (j.m) j.m.visible = false; return; }
+  if (!j.m) j.m = fireVol(0, 0, 0, j.w, j.l, null, true);
+  const m = j.m; m.visible = true; m.position.copy(from); m.quaternion.setFromUnitVectors(_jUp, dir); const U = m.material.uniforms; U.uJetK.value = C.jetDensity * (j.shape.k || 1); U.uJetB.value = C.jetBright * (j.shape.b || 1); U.uRad.value.fromArray(j.shape.rad || C.jetRad); U.uShape.value.fromArray(j.shape.burst || C.jetBurst); U.uSpan.value.set(j.start, Math.max(j.start + 0.01, j.len));
+  _jUp.set(0, -C.jetDrop, 0).applyQuaternion(_jq.copy(m.quaternion).invert()); U.uDrop.value.set(_jUp.x, _jUp.z); _jUp.set(0, 1, 0); } // the jet falls under gravity: world down in the box's frame
+const JET = jetMake(CFG.firevol.jetW, CFG.firevol.jetL); // the player's

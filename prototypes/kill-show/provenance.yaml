@@ -3,6 +3,9 @@
 vendor/three-fx.js:
   source: three (https://www.npmjs.com/package/three, v0.160) bundled with fxkit-three 1.1.0 (user-supplied, vendor/fxkit-three-1.1.0.tgz) by esbuild into one script; sets window.THREE and window.FXKIT
   license: MIT (both)
+src/arcflux.js:
+  source: port to Three.js of ARCFLUX Lite v1.0.7 (Godot 4 addon, user-supplied zip): path generation, ribbon and flare shaders, bolt timing
+  license: MIT, Copyright (c) 2026 gennai
 vendor/fxkit-three-1.1.0.tgz:
   source: user-supplied FX kit package (fxkit-three 1.1.0), kept to rebuild three-fx.js
   license: MIT

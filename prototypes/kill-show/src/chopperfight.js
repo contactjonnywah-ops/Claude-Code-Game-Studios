@@ -62,6 +62,7 @@ function chopperUpdate(dt) {
   if (!CH.up && !CH.dead) { if (active !== r) return; if (!CH.startAt && r.wave >= r.waves && !enemies.length && !(r.q && r.q.length)) CH.startAt = gt + C.delay; if (CH.startAt && gt >= CH.startAt) chopperEmerge(); return; } // he bursts out once the final wave is dead
   if (CH.flashT > 0) { CH.flashT -= dt; rig.gun.material.color.setHex(CH.flashT > 0 ? 0xff7060 : 0xe0dcd8); }
   rig.aimAt(new T.Vector3(player.pos.x, player.pos.y + 1, player.pos.z)); { const stp = RETRO_STEP(); CH.acc = (CH.acc || 0) + dt; if (!stp || CH.acc >= stp) { rig.update(CH.acc); CH.acc = 0; } } // poses step at the retro frame rate
+  if (CH.dead && CH.jet) { if (CH.jet.m) CH.jet.m.visible = false; CH.wall.forEach((m) => (m.visible = false)); }
   if (CH.dead) { const p = rig.root.position, f = floorAt(p.x, p.z) + C.lie; if (p.y > f) { CH.fall += 22 * dt; p.y = Math.max(f, p.y - CH.fall * dt); } return; } // he drops to the floor with the cake gone
   if (gt - CH.upAt > C.overtime && gt >= CH.otT) { // overtime: a long fight sends in gingerbread bombers now and then
     if (!CH.otT) { announce('OVERTIME! GINGERBREAD RUSH!'); say("He's taking too long, folks! Release the gingerbread!", true); }
@@ -74,14 +75,16 @@ function chopperUpdate(dt) {
   if (gt >= CH.stepT) { CH.step = (CH.step + 1) % CH_SEQ.length; const m = CH_SEQ[CH.step]; CH.stepT = gt + (m === 'fire' ? C.fire : m === 'rest' ? C.rest : m === 'windup' ? C.windup : Math.PI * 2 / C.sweep);
     if (m === 'windup') { rig.set('idle'); announce('MEGA WALL OF FIRE!'); say('Run! Run like the soufflé depends on it!', true); sfx.roar2(); }
     else rig.set(m === 'rest' ? 'idle' : m); }
+  const mz = rig.muzzle(), fw = rig.forward(), sweep = CH_SEQ[CH.step] === 'sweep', FV2 = CFG.firevol; // his fire: a volumetric jet (aimed) or a row of fires along the floor (the mega wall)
+  if (!CH.jet) { CH.jet = jetMake(C.width * FV2.bossJetW, C.range, FV2.boss); CH.wall = []; }
+  if (rig.firing && !sweep) jetOn(CH.jet, 0.1); jetStep(CH.jet, dt, mz, fw);
+  if (rig.firing && sweep && !CH.wall.length) CH.wall.push(fireVol(0, 0, 0, FV2.bossWallW, C.wallH * FV2.bossWallH, null, false, C.range)); // one long box: a wall of fire
+  CH.wall.forEach((m) => { m.visible = rig.firing && sweep; if (!m.visible) return; const yaw = Math.atan2(fw.x, fw.z), d = C.wallFrom + C.range / 2; m.rotation.y = yaw; m.position.set(r.cx + Math.sin(yaw) * d, floorAt(r.cx, r.cz), r.cz + Math.cos(yaw) * d); });
   if (!rig.firing) return;
-  const mz = rig.muzzle(), fw = rig.forward(), sweep = CH_SEQ[CH.step] === 'sweep';
-  for (let k = 0; k < 5; k++) emit(FLAMES, mz.x, mz.y, mz.z, fw.x * 22 + (Math.random() - 0.5) * 3, fw.y * 22 + (Math.random() - 0.5) * 3, fw.z * 22 + (Math.random() - 0.5) * 3, 0.45 + Math.random() * 0.5, _c.setRGB(0.85, 0.25 + Math.random() * 0.3, 0.04), -(0.5 + Math.random() * 0.3));
   if (tick(CH, 'fsnd', 0.45)) sfx.hzflame(0.8);
   const pc = _v.set(player.pos.x, player.pos.y + 1, player.pos.z);
   if (sweep) { // the mega wall: a sheet of fire along the floor from the cake out to the walls, at his bearing
     const yaw = Math.atan2(fw.x, fw.z), ca = Math.sin(yaw), cz = Math.cos(yaw);
-    for (let k = 0; k < 9; k++) { const d = C.wallFrom + Math.random() * C.range, side = (Math.random() - 0.5) * 1.2; emit(FLAMES, r.cx + ca * d + cz * side, 0.2, r.cz + cz * d - ca * side, (Math.random() - 0.5) * 1.5, 3 + Math.random() * 5, (Math.random() - 0.5) * 1.5, 0.8 + Math.random(), _c.setRGB(0.9, 0.22 + Math.random() * 0.35, 0.03), -(0.5 + Math.random() * 0.4)); }
     const dx = player.pos.x - r.cx, dz = player.pos.z - r.cz, d = Math.hypot(dx, dz), da = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - yaw), Math.cos(Math.atan2(dx, dz) - yaw)));
     if (d > C.wallFrom && da < C.wallHalf + 0.8 / Math.max(1, d) && player.pos.y < C.wallH && tick(CH, 'burn', 0.2)) { hurt(C.wallDmg, rig.root.position); sfx.hzflame(); }
   } else { // the aimed stream: a widening cone from the muzzle, stopped by walls
