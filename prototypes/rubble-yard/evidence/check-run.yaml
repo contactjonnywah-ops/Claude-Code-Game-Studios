@@ -1,0 +1,121 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-12-12 22:20:45"
+checks:
+  - id: boots
+    result: fail
+    why: "uncaught pointer-lock promise in the recorded run; fixed, and one-shot-run.sh after the fix shows 0 uncaught"
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "Look: chunky voxel blocks under warm late-morning light with soft shadows. Colours follow the materials: honey-brown wood with visible grain stripes, grey-blue granite, dark umber dirt, clear teal water with a pale foam edge, green grass, a pale sky. The signature detail is dust puffs and splinters on every break, with debris left lying around. Everything is drawn, with no emoji and no plain circles. *(provisional)*"
+  - id: L2
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "References: Teardown (voxel clusters that break into rigid bodies), NVIDIA FleX (unified particle fluid). *(inferred (strong))*"
+  - id: L3
+    result: pass
+    evidence: "evidence/play.png"
+    item: "View: 3D · Camera: first person *(provisional)*"
+  - id: F1
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "Particle water using Position Based Fluids (density constraints, viscosity, pooling and flowing)"
+  - id: F2
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "Dirt particles with friction and an angle of repose (slumping, piling, cratering)"
+  - id: F3
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "Rock voxel structures that break into chunky rigid fragments"
+  - id: F4
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "Wood voxel structures that split along the grain into splinters"
+  - id: F5
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "A support check: pieces cut off from the ground fall as rigid bodies"
+  - id: F6
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Tools: hammer, cannon, bomb, and spawners for water, dirt, rock and wood"
+  - id: F7
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Try-list, undo and reset"
+  - id: M1
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "You start at the edge of the yard with the hammer."
+  - id: M2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "A try-list in the corner suggests \"Smash the cabin wall.\""
+  - id: M3
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "Splinters fly."
+  - id: M4
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Switch to the cannon and fire at the tower."
+  - id: M5
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "Stones break off, and the top falls once its support is gone."
+  - id: M6
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "Throw a bomb at the dirt hill: a crater opens and the sides slump into a slope."
+  - id: M7
+    result: pass
+    evidence: "evidence/demo.png"
+    item: "Blast the pond's bank, and water floods into the crater."
+  - id: C1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "There's nothing to lose."
+  - id: C2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "The pull comes from the try-list (8 items) and the chain reactions: knock the tower into the cabin, or drain the pond into a dug trench."
+  - id: C3
+    result: not_run
+    mark: not assessed
+    why: "the brief's line has no text, only (provisional)"
+    item: "*(provisional)*"
+measures:
+  - id: step-time
+    value: 113.600
+    unit: ms
+    by: browser
+    detail: "mean 6.433 ms, slowest 113.600 ms, 228 steps"

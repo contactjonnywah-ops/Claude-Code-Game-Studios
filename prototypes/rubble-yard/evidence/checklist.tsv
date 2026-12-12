@@ -1,0 +1,20 @@
+L1	pass	evidence/demo.png	chunky voxel blocks, honey wood with grain, grey granite, umber dirt, teal water, green grass, pale sky; dust and debris lie around after breaks; no emoji
+L2	pass	evidence/demo.png	voxel clusters break off into rigid pieces (Teardown); water is particles (FleX-style PBF)
+L3	pass	evidence/play.png	3D, first person, tool held in view
+F1	pass	evidence/demo.png	PBF pond holds a flat level of 1.92-1.97 m for 600 steps; it flows out through a blasted bank
+F2	pass	evidence/demo.png	a bomb on the hill leaves a crater with slumped sides; dirt spills and piles
+F3	pass	evidence/demo.png	bombs at the tower base: 149 rigid rock pieces, and the tower tips over
+F4	pass	evidence/demo.png	hammer hits on the cabin wall open a hole and throw splinter chips (try 1 ticked)
+F5	pass	evidence/demo.png	with its base gone, the tower top falls as a rigid body
+F6	pass	evidence/play.png	7 tools on the bar; each was used in a check run (hammer, cannon, bomb, water, dirt, rock, log)
+F7	pass	evidence/play.png	try-list of 8; a bomb took the cabin from 6522 to 5002 voxels, Z restored 6522, and R restored it again
+M1	pass	evidence/demo.png	start at the yard's south edge holding the hammer
+M2	pass	evidence/play.png	the first try-list line is Smash the cabin wall with the hammer
+M3	pass	evidence/demo.png	splinter chips fly from hammer hits on wood
+M4	pass	evidence/play.png	2 switches to the cannon; shots at the tower knock stones off (try 2)
+M5	pass	evidence/demo.png	stones break off and the tower falls once its base support is gone
+M6	pass	evidence/demo.png	a crater opens in the hill and its sides slump
+M7	pass	evidence/demo.png	blasting the bank lets the pond water run out across the yard (try 5)
+C1	pass	evidence/play.png	no fail state, no timer
+C2	pass	evidence/play.png	8-item try-list; the tower falls on its surroundings and water runs into craters
+C3	not_assessed	-	the brief's line has no text, only (provisional)

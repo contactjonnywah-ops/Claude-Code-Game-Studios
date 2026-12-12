@@ -1,0 +1,68 @@
+time	2026-12-12 22:20:45
+keep	lines	0	pinned	0
+briefword	3D	shown	evidence/play.png
+checklist	L1	unlisted	-	Look: chunky voxel blocks under warm late-morning light with soft shadows. Colours follow the materials: honey-brown wood with visible grain stripes, grey-blue granite, dark umber dirt, clear teal water with a pale foam edge, green grass, a pale sky. The signature detail is dust puffs and splinters on every break, with debris left lying around. Everything is drawn, with no emoji and no plain circles. *(provisional)*	
+checklist	L2	unlisted	-	References: Teardown (voxel clusters that break into rigid bodies), NVIDIA FleX (unified particle fluid). *(inferred (strong))*	
+checklist	L3	unlisted	-	View: 3D · Camera: first person *(provisional)*	
+checklist	F1	unlisted	-	Particle water using Position Based Fluids (density constraints, viscosity, pooling and flowing)	
+checklist	F2	unlisted	-	Dirt particles with friction and an angle of repose (slumping, piling, cratering)	
+checklist	F3	unlisted	-	Rock voxel structures that break into chunky rigid fragments	
+checklist	F4	unlisted	-	Wood voxel structures that split along the grain into splinters	
+checklist	F5	unlisted	-	A support check: pieces cut off from the ground fall as rigid bodies	
+checklist	F6	unlisted	-	Tools: hammer, cannon, bomb, and spawners for water, dirt, rock and wood	
+checklist	F7	unlisted	-	Try-list, undo and reset	
+checklist	M1	unlisted	-	You start at the edge of the yard with the hammer.	
+checklist	M2	unlisted	-	A try-list in the corner suggests "Smash the cabin wall."	
+checklist	M3	unlisted	-	Splinters fly.	
+checklist	M4	unlisted	-	Switch to the cannon and fire at the tower.	
+checklist	M5	unlisted	-	Stones break off, and the top falls once its support is gone.	
+checklist	M6	unlisted	-	Throw a bomb at the dirt hill: a crater opens and the sides slump into a slope.	
+checklist	M7	unlisted	-	Blast the pond's bank, and water floods into the crater.	
+checklist	C1	unlisted	-	There's nothing to lose.	
+checklist	C2	unlisted	-	The pull comes from the try-list (8 items) and the chain reactions: knock the tower into the cabin, or drain the pond into a dug trench.	
+checklist	C3	unlisted	-	*(provisional)*	
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+browser	HeadlessChrome/158.0.0.0
+console	play	1715	[.WebGL-0x1d3400381400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+scene	play	0	title
+scene	play	1	play
+digits	log	20px "Trebuchet MS", "Segoe UI", sans-serif	proportional	4.785
+digits	log	bold 14px "Trebuchet MS", "Segoe UI", sans-serif	proportional	3.432
+digits	log	bold 17px "Trebuchet MS", "Segoe UI", sans-serif	proportional	4.167
+digits	log	14px "Trebuchet MS", "Segoe UI", sans-serif	proportional	3.35
+measure	step-time	play	6.433	113.600	228
+lane	play	stop	3.8	2621
+console	play	0	[.WebGL-0x1d3400381400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	play	0	[.WebGL-0x1d3400381400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+console	play	0	Uncaught (in promise) NotAllowedError: A user gesture is required to request Pointer Lock.
+uncaught	play	1
+text	play	canvas	331,631,339,642	22.5	15.87	inside	1
+text	play	canvas	335,688,394,700	22.5	15.58	inside	Hammer
+text	play	canvas	422,631,431,642	22.5	7.76	inside	2
+text	play	canvas	429,687,483,700	22.5	7.53	inside	Cannon
+text	play	canvas	514,631,523,643	22.5	15.87	inside	3
+text	play	canvas	528,688,568,700	22.5	15.58	inside	Bomb
+text	play	canvas	606,631,615,642	22.5	15.87	inside	4
+text	play	canvas	619,688,661,700	22.5	15.58	inside	Water
+text	play	canvas	698,631,707,643	22.5	15.87	inside	5
+text	play	canvas	720,687,745,700	22.5	15.58	inside	Dirt
+text	play	canvas	790,631,799,643	22.5	15.87	inside	6
+text	play	canvas	807,688,842,700	22.5	15.58	inside	Rock
+text	play	canvas	882,631,891,642	22.5	15.87	inside	7
+text	play	canvas	904,688,929,703	22.5	15.58	inside	Log
+text	play	canvas	28,25,172,43	25.5	15.40	inside	Things to try  0/8
+text	play	canvas	52,53,324,66	22.5	16.76	inside	Smash the cabin wall with the hammer
+text	play	canvas	53,78,242,91	22.5	16.76	inside	Knock stones off the tower
+text	play	canvas	53,103,275,119	22.5	16.76	inside	Bring down the top of the tower
+text	play	canvas	53,128,239,141	22.5	16.76	inside	Blast a crater in the dirt hill
+text	play	canvas	53,154,324,169	22.5	16.76	inside	Breach the pond so the water escapes
+text	play	canvas	53,179,214,194	22.5	16.76	inside	Float a log on the pond
+text	play	canvas	52,203,236,219	22.5	16.76	inside	Sink a boulder in the pond
+text	play	canvas	52,228,216,244	22.5	16.76	inside	Collapse the cabin roof
+text	play	canvas	1080,28,1207,40	22.5	16.88	inside	Z  undo     R  reset
+text	play	canvas	1081,50,1214,65	22.5	16.88	inside	P  pause    M  mute
+text	play	canvas	1081,70,1229,85	22.5	12.90	inside	1328 grains · 1 pieces
+text	play	canvas	541,410,740,423	22.5	19.59	inside	Click to look with the mouse
+screen	play	drawn
+shot	play	prototypes/rubble-yard/evidence/play.png
+responds	changed	4

@@ -1,0 +1,8 @@
+3D	three.js first-person 3D yard with shadows	evidence/play.png
+physics sandbox	open yard, seven tools, no fail state, try-list, undo and reset	evidence/play.png
+realistic video game physics	PBF water, granular heightfield dirt with angle of repose, bonded voxel rock and wood, sphere-cluster rigid bodies with friction, buoyancy and sleeping (sim.js header)	evidence/play.png
+liquid	pond of Position Based Fluids particles under a smoothed water surface; Water tool pours more	evidence/play.png
+dirt	dirt hill heightfield (34/31 deg dry, 46/42 deg wet repose), dirt particles from craters and the Dirt tool	evidence/play.png
+rock	stone tower and boulders of bonded rock voxels, Voronoi chunk fracture	evidence/play.png
+wood	log cabin, trees and logs of wood voxels with grain; splits across the grain into splinters	evidence/play.png
+realistic destruction	crush to dust near the hit, bonds break by material, unsupported or toppling parts become falling rigid bodies that break what they land on	evidence/play.png
