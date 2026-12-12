@@ -2,6 +2,8 @@
 
 ## In your words
 
+After setup: build it in three.js, as 3D with a top-down camera (2026-12-12).
+
 <!-- Source: the concept doc "Brood — game concept (working title)", 2026-12-12, https://claude.ai/artifact/ARPw3ENm5r1YQ3keP6DpCE. Copied in full; the core-loop diagram is an embedded drawing in the doc and is not reproduced here. -->
 
 ### Pitch
@@ -181,9 +183,9 @@ The biggest risk is looking like another alien survival game, so every trailer a
 **Intent:** soft or no failure *(you said: no permanent death, no combat at launch, relaxed tone)* · payoff builds *(you said: the colony starts grey and gains colour as it grows)*
 
 ## Look and references
-- Look: top-down 2D, pixel art or clean vector *(open question)*; soft, saturated alien palette; the colony starts drab and grey and gains colour as it grows; modular creatures whose traits show as visible parts.
+- Look: low-poly 3D seen from an angled top-down camera, built in three.js; soft, saturated alien palette; the colony starts drab and grey and gains colour as it grows; modular creatures whose traits show as visible parts.
 - References: Satisfactory (building, production), Minecraft (gathering, open play), Age of Empires (outposts, a growing workforce).
-- View: 2D · Camera: top-down *(inferred (strong))* following the player.
+- View: 3D · Camera: angled top-down, following the player.
 
 ## First minute
 The pod has crashed on the crash plains. The player walks out, picks up wreckage and mines a rock by hand, crafts a hand tool, then places the first machine and runs one conveyor into it; the first time a resource rides the belt into the machine and comes out refined is the payoff. *(guessed)*

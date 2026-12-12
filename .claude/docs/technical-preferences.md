@@ -10,42 +10,42 @@
 
 ## Engine & Language
 
-- **Engine**: [TO BE CONFIGURED — run /setup-engine]
-- **Language**: [TO BE CONFIGURED]
-- **Rendering**: [TO BE CONFIGURED]
-- **Physics**: [TO BE CONFIGURED]
+- **Engine**: Web (Vite 8.3.4, three.js 0.186.1)
+- **Language**: TypeScript
+- **Rendering**: three.js (WebGL)
+- **Physics**: none
 
 ## Input & Platform
 
 <!-- Written by /setup-engine. Read by /ux-design, /ux-review, /test-setup, /team-ui, and /dev-story -->
 <!-- to scope interaction specs, test helpers, and implementation to the correct input methods. -->
 
-- **Target Platforms**: [TO BE CONFIGURED — e.g., PC, Console, Mobile, Web]
-- **Input Methods**: [TO BE CONFIGURED — e.g., Keyboard/Mouse, Gamepad, Touch, Mixed]
-- **Primary Input**: [TO BE CONFIGURED — the dominant input for this game]
-- **Gamepad Support**: [TO BE CONFIGURED — Full / Partial / None]
-- **Touch Support**: [TO BE CONFIGURED — Full / Partial / None]
-- **Platform Notes**: [TO BE CONFIGURED — any platform-specific UX constraints]
+- **Target Platforms**: PC (browser) first, mobile second
+- **Input Methods**: Keyboard/Mouse, Gamepad, Touch
+- **Primary Input**: Keyboard/Mouse (WASD to move, point-and-click to build and assign jobs)
+- **Gamepad Support**: Partial
+- **Touch Support**: Full
+- **Platform Notes**: Mobile comes after the core loop is proven on PC. Building and job assignment must work by tap as well as click; no hover-only interactions. Movement is tap-to-move on mobile.
 
 ## Naming Conventions
 
-- **Classes**: [TO BE CONFIGURED]
-- **Variables**: [TO BE CONFIGURED]
-- **Signals/Events**: [TO BE CONFIGURED]
-- **Files**: [TO BE CONFIGURED]
-- **Scenes/Prefabs**: [TO BE CONFIGURED]
-- **Constants**: [TO BE CONFIGURED]
+- **Classes**: PascalCase (classes, types and interfaces, e.g. `GameHook`)
+- **Variables**: camelCase (variables and functions, e.g. `newState()`)
+- **Signals/Events**: `on<Event>` handlers
+- **Files**: kebab-case (e.g. `rules.ts`)
+- **Scenes/Prefabs**: snake_case
+- **Constants**: SCREAMING_SNAKE (module-level, e.g. `STEP`)
 
 ## Performance Budgets
 
-- **Target Framerate**: [TO BE CONFIGURED]
-- **Frame Budget**: [TO BE CONFIGURED]
-- **Draw Calls**: [TO BE CONFIGURED]
+- **Target Framerate**: 60 fps
+- **Frame Budget**: 16.6 ms
+- **Draw Calls**: about 300 per frame (mobile browser headroom; use instancing for creatures and tiles)
 - **Memory Ceiling**: [TO BE CONFIGURED]
 
 ## Testing
 
-- **Framework**: [TO BE CONFIGURED]
+- **Framework**: Vitest (unit, `tests/unit/`) and Playwright (integration, `tests/integration/`)
 - **Minimum Coverage**: [TO BE CONFIGURED]
 - **Required Tests**: Balance formulas, gameplay systems, networking (if applicable)
 
@@ -57,7 +57,7 @@
 ## Allowed Libraries / Addons
 
 <!-- Add approved third-party dependencies here -->
-- [None configured yet — add as dependencies are approved]
+- three 0.186.1 (with @types/three 0.186.0): the renderer
 
 ## Architecture Decisions Log
 
@@ -70,12 +70,12 @@
 <!-- Read by /code-review, /architecture-decision, /architecture-review, and team skills -->
 <!-- to know which specialist to spawn for engine-specific validation. -->
 
-- **Primary**: [TO BE CONFIGURED — run /setup-engine]
-- **Language/Code Specialist**: [TO BE CONFIGURED]
-- **Shader Specialist**: [TO BE CONFIGURED]
-- **UI Specialist**: [TO BE CONFIGURED]
-- **Additional Specialists**: [TO BE CONFIGURED]
-- **Routing Notes**: [TO BE CONFIGURED]
+- **Primary**: lead-programmer (Web has no engine specialist agent)
+- **Language/Code Specialist**: lead-programmer
+- **Shader Specialist**: lead-programmer
+- **UI Specialist**: lead-programmer
+- **Additional Specialists**: none
+- **Routing Notes**: Engine work and API checks go to lead-programmer, checked against `docs/engine-reference/web/` (three.js page included).
 
 ### File Extension Routing
 
