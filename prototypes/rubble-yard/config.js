@@ -19,6 +19,8 @@ window.CONFIG = {
   eyeHeight: { value: 1.65, min: 1, max: 2.5, step: 0.05 },       // m
   lookSpeed: { value: 0.0022, min: 0.0005, max: 0.01, step: 0.0001 }, // rad per mouse pixel
   keyLookSpeed: { value: 1.8, min: 0.5, max: 5, step: 0.1 },      // rad/s for arrow-key look
+  touchLookSpeed: { value: 0.006, min: 0.001, max: 0.02, step: 0.0005 }, // rad per logical pixel dragged
+  stickRadius: { value: 70, min: 30, max: 140, step: 5 },          // logical pixels from the stick's centre to its rim
   reach: { value: 4.5, min: 2, max: 10, step: 0.5 },              // m, hammer reach
 
   // ---- Dirt: granular heightfield + particles (angle of repose; Sand-racer uses 34/31 deg) ---

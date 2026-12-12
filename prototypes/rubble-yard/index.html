@@ -7,16 +7,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rubble Yard</title>
+<meta name="claude:search" content="A first-person 3D physics sandbox in a small yard with a log cabin, a stone tower, a pond and a dirt hill. Smash things with a hammer, cannon and bombs, pour water and dirt, and drop boulders and logs; stone crumbles, wood splinters, dirt slumps and water flows. Plays with mouse and keyboard or with touch controls on a phone. A voxel destruction game in the vein of a demolition sandbox.">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { font-variant-numeric: tabular-nums; }
   #wrap { position: relative; margin: 0 auto; }
   #wrap canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
-  #game { cursor: crosshair; }
+  #game { cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #turn { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 24px;
+    background: rgba(10,14,20,0.82); color: #fff1d6; font: bold 22px "Trebuchet MS", "Segoe UI", sans-serif; pointer-events: none; }
+  @media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="view"></canvas><canvas id="game"></canvas></div>
+<div id="turn">Turn your phone sideways to play</div>
 <script src="vendor/three.js"></script>
 <script src="config.js"></script>
 <script src="sim.js"></script>
@@ -33,6 +38,9 @@ const W = 1280, H = 720;        // logical size
 const PIXEL = false;
 const FONT = '"Trebuchet MS", "Segoe UI", sans-serif';
 const TITLE = 'Rubble Yard';
+const TOUCH_CONTROLS = ['Left thumb: move (push to the rim to run) · Right thumb: drag to look',
+  'Use: the tool (hold to repeat) · Tap a tool on the bar to pick it',
+  'Undo, Reset, Sound and Pause along the top'];
 const CONTROLS = ['WASD: move · Shift: run · Space: jump · Mouse or arrows: look',
   'Click or F: use the tool · 1-7 or wheel: pick a tool',
   'Z: undo · R: reset the yard · P: pause · M: mute'];
@@ -85,16 +93,77 @@ addEventListener('blur', () => { down.clear(); mouse.down = false; });
 const mouse = { down: false, click: false, dx: 0, dy: 0, wheel: 0, locked: false };
 canvas.addEventListener('pointerdown', e => {
   startAudio();
+  if (e.pointerType === 'touch') return; // touch has its own controls, below
   if (scene === 'play' && !mouse.locked && canvas.requestPointerLock && !params.get('nolock')) { lockMouse(); }
   if (e.button === 0) { mouse.down = true; mouse.click = true; }
 });
-addEventListener('pointerup', e => { if (e.button === 0) mouse.down = false; });
+addEventListener('pointerup', e => { if (e.button === 0 && e.pointerType !== 'touch') mouse.down = false; });
 addEventListener('mousemove', e => { if (mouse.locked) { mouse.dx += e.movementX; mouse.dy += e.movementY; } });
 canvas.addEventListener('wheel', e => { mouse.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
 document.addEventListener('pointerlockchange', () => {
   const was = mouse.locked; mouse.locked = document.pointerLockElement === canvas;
   if (was && !mouse.locked && scene === 'play') { scene = 'pause'; mouse.down = false; }
 });
+
+// ---- Touch: a stick under the left thumb, drag to look with the right, buttons for the rest ----
+// Each touch control stands in for a key, so the game reads touch the same way it reads keys.
+const TOUCH = params.get('touch') === '1' || (matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
+const touch = { stick: null, look: null, dx: 0, dy: 0, btn: new Map() };
+const TBTN = [ // in logical pixels; the try-list and the tool bar keep their places
+  { code: 'KeyF', label: 'Use', x: W - 125, y: H - 190, r: 72 },
+  { code: 'Space', label: 'Jump', x: W - 250, y: H - 70, r: 46 },
+  { code: 'KeyZ', label: 'Undo', x: W - 290, y: 46, r: 32 },
+  { code: 'KeyR', label: 'Reset', x: W - 210, y: 46, r: 32 },
+  { code: 'KeyM', label: 'Sound', x: W - 130, y: 46, r: 32 },
+  { code: 'KeyP', label: 'Pause', x: W - 50, y: 46, r: 32 },
+];
+function touchAt(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  e.preventDefault();
+  const p = touchAt(e);
+  if (scene === 'title') { hit.add('Enter'); return; }
+  if (scene === 'pause') { hit.add('KeyP'); return; }
+  if (scene !== 'play') return;
+  for (const b of TBTN) if (Math.hypot(p.x - b.x, p.y - b.y) < b.r + 14) { down.add(b.code); hit.add(b.code); touch.btn.set(e.pointerId, b.code); return; }
+  const bw = 92, bx = W / 2 - (bw * TOOLS.length) / 2;
+  if (p.y > H - 100 && p.x > bx && p.x < bx + bw * TOOLS.length) { hit.add('Digit' + (1 + Math.floor((p.x - bx) / bw))); return; }
+  if (p.x < W * 0.42 && !touch.stick && !(p.x < 360 && p.y < 250)) { touch.stick = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y }; return; }
+  if (!touch.look) touch.look = { id: e.pointerId, x: p.x, y: p.y };
+}, { passive: false });
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'touch') return;
+  const p = touchAt(e);
+  if (touch.stick && touch.stick.id === e.pointerId) { touch.stick.x = p.x; touch.stick.y = p.y; }
+  else if (touch.look && touch.look.id === e.pointerId) { touch.dx += p.x - touch.look.x; touch.dy += p.y - touch.look.y; touch.look.x = p.x; touch.look.y = p.y; }
+});
+function endTouch(e) {
+  if (e.pointerType !== 'touch') return;
+  if (touch.stick && touch.stick.id === e.pointerId) touch.stick = null;
+  if (touch.look && touch.look.id === e.pointerId) touch.look = null;
+  const c = touch.btn.get(e.pointerId); if (c) { down.delete(c); touch.btn.delete(e.pointerId); }
+}
+addEventListener('pointerup', endTouch); addEventListener('pointercancel', endTouch);
+function drawTouch() { // the stick and the buttons, over the HUD
+  const s = touch.stick, R = tune.stickRadius;
+  const sx = s ? s.x0 : 175, sy = s ? s.y0 : H - 170;
+  ctx.globalAlpha = s ? 0.9 : 0.45;
+  ctx.fillStyle = 'rgba(18,22,26,0.4)'; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(sx, sy, R, 0, 7); ctx.fill(); ctx.stroke();
+  let kx = 0, ky = 0;
+  if (s) { kx = s.x - s.x0; ky = s.y - s.y0; const m = Math.hypot(kx, ky); if (m > R) { kx *= R / m; ky *= R / m; } }
+  ctx.fillStyle = 'rgba(255,241,214,0.75)'; ctx.beginPath(); ctx.arc(sx + kx, sy + ky, R * 0.42, 0, 7); ctx.fill();
+  if (!s) text('Move', sx, sy + R + 18, 15, '#ffffff');
+  ctx.globalAlpha = 1;
+  for (const b of TBTN) {
+    const on = down.has(b.code);
+    ctx.fillStyle = on ? 'rgba(255,214,120,0.4)' : 'rgba(18,22,26,0.5)'; ctx.strokeStyle = on ? '#ffd678' : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); ctx.stroke();
+    if (b.code === 'KeyF') { toolIcon(TOOLS[tool].id, b.x, b.y - 12, 46); text(TOOLS[tool].name, b.x, b.y + 38, 16, '#ffe2a0', 'center', 'bold'); }
+    else text(b.code === 'KeyM' && muted ? 'Sound off' : b.label, b.x, b.y, b.r > 40 ? 17 : 13, '#ffffff', 'center', 'bold');
+  }
+  if (state.t < 10) { panel(W / 2 - 230, H / 2 + 40, 460, 34, 0.55); text('Left thumb moves · drag on the right to look', W / 2, H / 2 + 57, 15, '#ffffff'); }
+}
 
 // ---- Audio: started on first input, mute on M --------------------------------------------
 let audio = null, muted = false;
@@ -161,8 +230,8 @@ const TRIES = [
 
 // ---- The game: 3D --------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ canvas: view, antialias: !CHEAP, powerPreference: 'high-performance' });
-renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, 1.5));
-renderer.shadowMap.enabled = !CHEAP; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, TOUCH ? 1 : 1.5));
+renderer.shadowMap.enabled = !CHEAP && !TOUCH; // phones: no shadows, to keep the frame rate renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.autoClear = false;
 onFit = (w, h) => renderer.setSize(w, h, false); fit();
@@ -220,7 +289,7 @@ groundTex.repeat.set(1, 1);
   scene3.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
 }
 const sun = new THREE.DirectionalLight(0xfff0d4, 2.7);
-sun.position.set(-22, 38, 20); sun.castShadow = !CHEAP;
+sun.position.set(-22, 38, 20); sun.castShadow = !CHEAP && !TOUCH;
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 110 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 scene3.add(sun); scene3.add(sun.target);
@@ -601,10 +670,17 @@ function movePlayer(dt) {
   if (down.has('ArrowLeft')) player.yaw += look; if (down.has('ArrowRight')) player.yaw -= look;
   if (down.has('ArrowUp')) player.pitch += look; if (down.has('ArrowDown')) player.pitch -= look;
   player.yaw -= mouse.dx * tune.lookSpeed; player.pitch -= mouse.dy * tune.lookSpeed; mouse.dx = mouse.dy = 0;
+  player.yaw -= touch.dx * tune.touchLookSpeed; player.pitch -= touch.dy * tune.touchLookSpeed; touch.dx = touch.dy = 0;
   player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch));
   let ix = 0, iz = 0;
   if (down.has('KeyW')) iz -= 1; if (down.has('KeyS')) iz += 1; if (down.has('KeyA')) ix -= 1; if (down.has('KeyD')) ix += 1;
-  const l = Math.hypot(ix, iz) || 1, sp = (down.has('ShiftLeft') || down.has('ShiftRight') ? tune.sprintSpeed : tune.walkSpeed) * (state.wading ? 0.55 : 1);
+  let run = down.has('ShiftLeft') || down.has('ShiftRight');
+  if (touch.stick) { // the stick is analog: a small push walks slowly, a push past its rim runs
+    const R = tune.stickRadius; let sx = (touch.stick.x - touch.stick.x0) / R, sz = (touch.stick.y - touch.stick.y0) / R;
+    const m = Math.hypot(sx, sz); if (m > 1.25) run = true; if (m > 1) { sx /= m; sz /= m; }
+    ix += sx; iz += sz;
+  }
+  const l = Math.max(1, Math.hypot(ix, iz)), sp = (run ? tune.sprintSpeed : tune.walkSpeed) * (state.wading ? 0.55 : 1);
   const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
   const tx = (ix * cy + iz * sy) / l * sp, tz = (-ix * sy + iz * cy) / l * sp;
   const acc = player.ground ? 14 : 3;
@@ -805,16 +881,19 @@ function drawHUD() {
     text(s, 52, y, 15, done ? '#a9cf98' : '#eeeeee', 'left');
   });
   // keys
-  panel(W - 214, 14, 200, 76, 0.55);
-  text('Z  undo     R  reset', W - 200, 34, 15, '#eeeeee', 'left');
-  text('P  pause    M  ' + (muted ? 'sound off' : 'mute'), W - 200, 56, 15, '#eeeeee', 'left');
   const st = sim.stats();
-  text(`${st.particles} grains · ${st.bodies} pieces`, W - 200, 77, 14, '#c9d3dc', 'left');
+  if (TOUCH) { drawTouch(); text(`${st.particles} grains · ${st.bodies} pieces`, W - 18, 96, 14, '#ffffff', 'right'); }
+  else {
+    panel(W - 214, 14, 200, 76, 0.55);
+    text('Z  undo     R  reset', W - 200, 34, 15, '#eeeeee', 'left');
+    text('P  pause    M  ' + (muted ? 'sound off' : 'mute'), W - 200, 56, 15, '#eeeeee', 'left');
+    text(`${st.particles} grains · ${st.bodies} pieces`, W - 200, 77, 14, '#c9d3dc', 'left');
+  }
   if (state.toast && state.toast.t > 0) {
     const a = Math.min(1, state.toast.t);
     ctx.globalAlpha = a; panel(W / 2 - 280, 100, 560, 44, 0.75); text(state.toast.text, W / 2, 122, 19, '#ffe2a0', 'center', 'bold'); ctx.globalAlpha = 1;
   }
-  if (!mouse.locked && scene === 'play' && state.t < 600) { panel(W / 2 - 150, H / 2 + 40, 300, 34, 0.55); text('Click to look with the mouse', W / 2, H / 2 + 57, 15, '#ffffff'); }
+  if (!TOUCH && !mouse.locked && scene === 'play' && state.t < 600) { panel(W / 2 - 150, H / 2 + 40, 300, 34, 0.55); text('Click to look with the mouse', W / 2, H / 2 + 57, 15, '#ffffff'); }
 }
 
 // ---- Figures: every material and tool side by side ----------------------------------------
@@ -890,8 +969,8 @@ const scenes = {
       text(TITLE, W / 2, 150, 84, '#fff1d6', 'center', 'bold');
       text('A physics yard where water flows, dirt slumps, stone crumbles and wood splinters.', W / 2, 222, 22, '#f0f0f0');
       panel(W / 2 - 380, H - 286, 760, 150, 0.55);
-      CONTROLS.forEach((c, i) => text(c, W / 2, H - 252 + i * 38, 20, '#eeeeee'));
-      text('Click or press Enter to start', W / 2, H - 82, 26, '#ffe2a0', 'center', 'bold');
+      (TOUCH ? TOUCH_CONTROLS : CONTROLS).forEach((c, i) => text(c, W / 2, H - 252 + i * 38, 20, '#eeeeee'));
+      text(TOUCH ? 'Tap to start' : 'Click or press Enter to start', W / 2, H - 82, 26, '#ffe2a0', 'center', 'bold');
     },
   },
   play: {
@@ -931,7 +1010,7 @@ const scenes = {
       render3D(false); drawHUD();
       ctx.fillStyle = 'rgba(10,14,20,0.45)'; ctx.fillRect(0, 0, W, H);
       text('Paused', W / 2, H / 2 - 30, 56, '#ffffff', 'center', 'bold');
-      text('Click, P or Esc to carry on', W / 2, H / 2 + 30, 22, '#eeeeee');
+      text(TOUCH ? 'Tap to carry on' : 'Click, P or Esc to carry on', W / 2, H / 2 + 30, 22, '#eeeeee');
     },
   },
 };

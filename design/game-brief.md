@@ -5,11 +5,13 @@ I want you to create a 3D physics sandbox.  Research realistic video game physic
 
 1-6. "you pick, go with the usual for all"
 
+After play: "Create an artifact for this sandbox with mobile controls"
+
 **Pitch:** A small sunny yard with a log cabin, a stone tower, a dirt hill and a pond. Wreck it with a hammer, cannon and bombs, and watch splinters fly, stone crumble, dirt slump and water pour into the holes.
 
 **Genre:** physics sandbox (wrecker)
 
-**Controls:** WASD and mouse to move and look, left click to use the tool, 1-7 to switch tools, Z to undo, R to reset the yard *(guessed)*
+**Controls:** WASD and mouse to move and look, left click to use the tool, 1-7 to switch tools, Z to undo, R to reset the yard *(guessed)*. On a phone: a move stick under the left thumb (push to the rim to run), drag on the right to look, a Use button (hold to repeat), Jump, tap a tool on the bar, and Undo, Reset, Sound and Pause buttons along the top
 
 **Question:** Do four materials that each break and flow by their own rules make you want to keep wrecking? *(inferred (strong))*
 
@@ -45,6 +47,7 @@ There's nothing to lose. The pull comes from the try-list (8 items) and the chai
 - [x] A support check: pieces cut off from the ground fall as rigid bodies
 - [x] Tools: hammer, cannon, bomb, and spawners for water, dirt, rock and wood
 - [x] Try-list, undo and reset
+- [x] Touch controls for phones and tablets
 
 ## Keep
 -
