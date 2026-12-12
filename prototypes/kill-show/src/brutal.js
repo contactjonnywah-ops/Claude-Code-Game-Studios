@@ -4,7 +4,7 @@
 // Damage is tallied per body region from each shot's force. Enough on one spot opens a gash (ribs, a shot-off jaw); a shot-up leg makes
 // him limp, a shot-up arm hangs useless (a gunner drops his gun and comes at you); a heavy hit staggers him open to a glory kill; nearly
 // dead, he may drop and crawl at you, clutching the wound. Severed limbs get a capped stump. Some kills play a short death stagger from
-// the model's own clip before the ragdoll takes over. In a fight they sidestep your aim, shoulder-charge from range and grab you close in.
+// the model's own clip before the ragdoll takes over. In a fight they sidestep your aim, shoulder-charge from range, and once crawling grab your ankles.
 const region = (b) => (/thigh|shin|foot/.test(b) ? 'leg' + b.slice(-1) : /upper|fore|hand/.test(b) ? 'arm' + b.slice(-1) : b === 'head' || b === 'neck' ? 'head' : 'torso');
 const BRUTAL_TEX = { meat: new T.MeshLambertMaterial({ color: 0x5a0a0a, side: T.DoubleSide }) };
 function brutalTex(kind) { if (BRUTAL_TEX[kind]) return BRUTAL_TEX[kind]; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
@@ -55,7 +55,6 @@ function brutalPose(e, G) { const B = G.B, P = CFG.brutal; if (!B) return; const
   if (e.limp) { const L = e.limp, s = Math.sin(gt * 6 + e.t); B['thigh.' + L].rotation.x *= 0.4; B['shin.' + L].rotation.x *= 0.3; B.hips.rotation.z += (L === 'L' ? -1 : 1) * Math.max(0, s) * 0.12; B.spine.rotation.z += (L === 'L' ? 1 : -1) * Math.max(0, s) * 0.1; } // the bad leg barely bends; he lurches over it
   if (e.disarmed && !(e.windT || 0)) { const A = e.disarmed; arm(A, 0.1); B['fore.' + A].rotation.set(0, 0, 0); B['hand.' + A].rotation.set(0, 0, 0); } // the useless arm hangs
   if (e.stagger > gt) { B.spine.rotation.x += 0.45; B.chest.rotation.x += 0.25; B.head.rotation.x += 0.5; for (const n of ['L', 'R']) { arm(n, 0.2); B['fore.' + n].rotation.x = -0.4; } } // doubled over, reeling
-  if (e.grabT > gt) { const C = G.clips && G.clips.Forward_punch; if (C) clipSample(G, C, C.hit * (0.85 + Math.sin(gt * 9) * 0.1), false, _bv.copy(B.hips.position), 1); else for (const n of ['L', 'R']) { arm(n, -1.5); B['fore.' + n].rotation.set(-0.3, 0, 0); } } // a hand on you: the punch's own reach, held and shaking (a captured pose, never a T)
   if (e.chargeT > gt) { B.spine.rotation.x += 0.45; B.chest.rotation.y += 0.3; B.head.rotation.x -= 0.2; } } // shoulder down, charging
 // a kill reaction: the model's Death clip plays for a moment (staggering, buckling), then the ragdoll takes the body from that pose
 const DYING = [];
@@ -70,5 +69,5 @@ function brutalFight(e, dist, nx, nz, dt) { const B = CFG.brutal; if (!e.gb || e
   if (e.type === 'grunt' && !e.limp && gt > (e.chargeCd || 0) && dist > B.charge[0] && dist < B.charge[1] && Math.random() < dt * 0.5) { e.chargeT = gt + B.chargeT; e.chargeCd = gt + B.chargeGap; sfx.epain(); } // a run at you, head down
   if (e.chargeT > gt) { e.spdBoost = B.chargeSpeed; if (dist < 1.6) { e.chargeT = 0; hurt(e.def.melee * 1.3, e.root.position); player.vel.x += nx * B.chargeKnock; player.vel.z += nz * B.chargeKnock; shake = Math.max(shake, 0.5); sfx.punch(); } } else e.spdBoost = 1; // the shoulder hits: you are knocked back
   if (e.grabT > gt) { PLAYER_GRAB.t = gt + 0.1; if (tick(e, 'grab', 0.35)) { hurt(B.grabDmg, e.root.position); shake = Math.max(shake, 0.2); } } } // held: you can barely move and it hurts
-function brutalTryGrab(e) { const B = CFG.brutal; if (!e.gb || e.type !== 'grunt' || e.disarmed || e.crawl || Math.random() >= B.grabChance) return false; e.grabT = gt + B.grabT; e.cd = B.grabT + 0.6; sfx.epain(); return true; } // instead of a punch: both hands on you
+function brutalTryGrab(e) { const B = CFG.brutal; if (!e.gb || e.type !== 'grunt' || e.disarmed || !e.crawl || Math.random() >= B.grabChance) return false; e.grabT = gt + B.grabT; e.cd = B.grabT + 0.6; sfx.epain(); return true; } // instead of a punch: both hands on you
 const PLAYER_GRAB = { t: 0 };

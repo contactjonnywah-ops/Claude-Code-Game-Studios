@@ -487,8 +487,8 @@ function jetPool(from, dir) { const C = CFG.firevol, L = C.jetL * JET.len, wl = 
     if (wl.some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1)) { x -= dir.x * 0.5; z -= dir.z * 0.5; y = 0; break; }
     if (y <= floorAt(x, z) + 0.1) break; }
   if (y - floorAt(x, z) > C.jetPoolUp || Math.hypot(x - player.pos.x, z - player.pos.z) < C.jetPoolR + 0.5) return; // ends high in the air, or would land at your feet
-  const near = fires.find((f) => f.jet && Math.hypot(f.x - x, f.z - z) < C.jetPoolR); if (near) { near.t = Math.max(near.t, C.jetPoolT); return; }
-  const js = fires.filter((f) => f.jet); if (js.length >= (FV.low ? C.jetPoolsLow : C.jetPools)) { const o = js.reduce((a, f) => (f.t < a.t ? f : a)); if (o.fx) molFireEnd(o.fx); fires.splice(fires.indexOf(o), 1); } // at the cap the oldest pool goes out, so the fire keeps following the jet
+  const near = fires.find((f) => f.jet && !f.out && Math.hypot(f.x - x, f.z - z) < C.jetPoolR); if (near) { near.t = Math.max(near.t, C.jetPoolT); return; }
+  const js = fires.filter((f) => f.jet && !f.out); if (js.length >= (FV.low ? C.jetPoolsLow : C.jetPools)) { const o = js.reduce((a, f) => (f.t < a.t ? f : a)); o.out = true; o.t = Math.min(o.t, 1); } // at the cap the oldest pool burns down, so the fire keeps following the jet
   fires.push({ x, z, r: C.jetPoolR, t: C.jetPoolT, tick: 0, jet: true, fx: FXC.on ? molFire(x, z, C.jetPoolR) : null }); }
 // a molotov's burning pool: a splash of fuel on the floor, a low ragged sheet of flame over most of it, smaller flames where it splashed further, black smoke
 const poolTex = (() => { const L = []; return () => { if (L.length < 4) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(30,16,6,${a})`); gr.addColorStop(0.7, `rgba(22,12,5,${a * 0.9})`); gr.addColorStop(1, 'rgba(20,10,4,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); };
@@ -499,7 +499,7 @@ const poolTex = (() => { const L = []; return () => { if (L.length < 4) { const 
 function molFire(x, z, R) { const C = CFG.firevol, y = floorAt(x, z);
   const pool = new T.Mesh(new T.PlaneGeometry(R * 2.4, R * 2.4), new T.MeshBasicMaterial({ map: poolTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); pool.rotation.set(-Math.PI / 2, 0, Math.random() * 6.283); pool.position.set(x, y + 0.02, z); scene.add(pool);
   return { pool, fire: fireVol(x, y, z, R * 2 * C.cover, C.poolH) }; } // the fuel, and the volumetric fire over it (src/firevol.js)
-function molFireK(f, k) { f.fire.scale.setScalar(Math.max(0.05, k)); f.pool.material.opacity = Math.min(1, k * 2); } // burning down
+function molFireK(f, k, g) { const s = Math.max(0.05, k); f.fire.scale.set(s * g, s * (0.4 + 0.6 * g), s * g); f.pool.scale.setScalar(g); f.pool.material.opacity = Math.min(1, k * 2); } // g spreads it out from the splash, k burns it down
 function molFireEnd(f) { fireVolEnd(f.fire); scene.remove(f.pool); f.pool.geometry.dispose(); f.pool.material.dispose(); }
 // Set an enemy's voxels alight: first pass chars a voxel black, second burns it away as ash.
 function char(e, n) {
@@ -524,11 +524,11 @@ function updateFires(dt) {
   let lit = null;
   for (const f of fires.slice()) {
     f.t -= dt; if (f.t <= 0) { if (f.fx) molFireEnd(f.fx); fires.splice(fires.indexOf(f), 1); continue; }
-    lit = f; const k = Math.min(1, f.t); if (f.fx) molFireK(f.fx, k);
+    lit = f; const k = Math.min(1, f.t), g = 0.15 + 0.85 * (1 - (1 - Math.min(1, (f.age = (f.age || 0) + dt) / CFG.firevol.spreadT)) ** 3); if (f.fx) molFireK(f.fx, k, g); // eases out from the splash to full size
     if (!f.fx) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * f.r; flame(f.x + Math.cos(a) * r, 0.05, f.z + Math.sin(a) * r, k); }
     if ((f.tick -= dt) > 0) continue; f.tick = 0.2;
-    for (const e of enemies) if (Math.hypot(e.root.position.x - f.x, e.root.position.z - f.z) < f.r + 0.3 * e.scale) e.onFire = F.afterburn;
-    if (!player.dead && Math.hypot(player.pos.x - f.x, player.pos.z - f.z) < f.r) hurt(F.playerDps * 0.2);
+    for (const e of enemies) if (Math.hypot(e.root.position.x - f.x, e.root.position.z - f.z) < f.r * g + 0.3 * e.scale) e.onFire = F.afterburn;
+    if (!player.dead && Math.hypot(player.pos.x - f.x, player.pos.z - f.z) < f.r * g) hurt(F.playerDps * 0.2);
   }
   fireLight.intensity = lit ? 2.2 * (0.75 + Math.random() * 0.5) : 0; if (lit) fireLight.position.set(lit.x, 1.2, lit.z);
   const dead = [];
