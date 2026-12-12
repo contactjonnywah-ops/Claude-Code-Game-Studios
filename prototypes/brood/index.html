@@ -10,7 +10,7 @@
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { font-variant-numeric: tabular-nums; }
-  canvas { display: block; position: absolute; }
+  canvas { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
   #game { cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 </style>
 </head>
@@ -59,23 +59,30 @@ const events = []; // window.game.events: anything the game wants a run to see
 // ---- Screen: a three.js canvas under a 2D HUD canvas ------------------------------------
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-const renderer = new THREE.WebGLRenderer({ antialias: !CHEAP, preserveDrawingBuffer: true });
-renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, 2));
-renderer.shadowMap.enabled = !CHEAP;
+// LITE: phones and tablets get a lighter renderer (no shadows, pixel ratio 1, fewer lights),
+// because a mobile GPU that runs out of room drops the whole 3D view.
+const LITE = CHEAP || params.get('lite') === '1' || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+const renderer = new THREE.WebGLRenderer({ antialias: !LITE, preserveDrawingBuffer: !LITE || CHEAP, powerPreference: 'default' });
+renderer.setPixelRatio(CHEAP ? 0.5 : LITE ? 1 : Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = !LITE;
+let glLost = false;
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; events.push({ type: 'webgl-lost' }); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { glLost = false; });
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.insertBefore(renderer.domElement, canvas);
 let VIEW = { s: 1, left: 0, top: 0 };
-function fit() { // fills the window at any size and pixel ratio
-  const k = Math.min(innerWidth / W, innerHeight / H);
-  const s = k, r = s * (devicePixelRatio || 1);
+function fit() { // fills the frame at any size and pixel ratio; CSS centres both canvases
+  const de = document.documentElement;
+  const vw = de.clientWidth || innerWidth, vh = de.clientHeight || innerHeight;
+  const s = Math.min(vw / W, vh / H), r = s * Math.min(devicePixelRatio || 1, 2);
+  const cw = Math.floor(W * s), ch = Math.floor(H * s);
+  if (VIEW.cw === cw && VIEW.ch === ch) return;
   canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
-  const cw = Math.round(W * s), ch = Math.round(H * s);
-  const left = Math.max(0, Math.floor((innerWidth - cw) / 2)), top = Math.max(0, Math.floor((innerHeight - ch) / 2));
-  for (const el of [canvas, renderer.domElement]) { el.style.left = left + 'px'; el.style.top = top + 'px'; }
   canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
   renderer.setSize(cw, ch);
+  const left = Math.floor((vw - cw) / 2), top = Math.floor((vh - ch) / 2);
   ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = true;
-  VIEW = { s, left, top };
+  VIEW = { s, left, top, cw, ch };
 }
 function clear() { ctx.clearRect(0, 0, W, H); }
 function text(s, x, y, size, c, align = 'center', weight = '') {
@@ -254,14 +261,14 @@ const scene3 = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 200);
 const hemi = new THREE.HemisphereLight(0xd8ceff, 0x4a3a52, 1.25);
 const sun = new THREE.DirectionalLight(0xffe2c0, 2.0);
-sun.position.set(-12, 22, 8); sun.castShadow = !CHEAP;
+sun.position.set(-12, 22, 8); sun.castShadow = !LITE;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 20, bottom: -20, near: 1, far: 60 });
 scene3.add(hemi, sun, sun.target);
 scene3.fog = new THREE.Fog(0x2a2340, 26, 58);
 const SKY_DAY = new THREE.Color(0x6d5c8a), SKY_NIGHT = new THREE.Color(0x0a0c1c);
 const LIGHTS = []; // a fixed pool, so no shader recompiles as heat sources appear
-for (let k = 0; k < 6; k++) { const L = new THREE.PointLight(0xffa040, 0, 7, 1.6); L.position.y = 1.4; scene3.add(L); LIGHTS.push(L); }
+for (let k = 0; k < (LITE ? 3 : 6); k++) { const L = new THREE.PointLight(0xffa040, 0, 7, 1.6); L.position.y = 1.4; scene3.add(L); LIGHTS.push(L); }
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, flatShading: true, roughness: 0.85, metalness: 0.05 }, o));
 const MAT = {
@@ -280,7 +287,7 @@ const GEO = {
 };
 function part(geo, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
   const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz);
-  o.castShadow = !CHEAP; o.receiveShadow = !CHEAP; return o;
+  o.castShadow = !LITE; o.receiveShadow = !LITE; return o;
 }
 const boxP = (m, x, y, z, sx, sy, sz) => part(GEO.box, m, x, y, z, sx, sy, sz);
 
@@ -1405,7 +1412,16 @@ function tick() {
   ALPHA = acc / STEP;
   drawFrame();
 }
-function drawFrame() { uiDraw = []; scenes[scene].draw(); ui.buttons = uiDraw; }
+function drawFrame() {
+  uiDraw = []; scenes[scene].draw();
+  if (glLost) {
+    ctx.fillStyle = 'rgba(8,6,16,0.85)'; ctx.fillRect(0, H / 2 - 60, W, 120);
+    text('The 3D view stopped: this device dropped the graphics.', W / 2, H / 2 - 18, 22, '#ffd27a');
+    regButton({ x: W / 2 - 110, y: H / 2 + 8, w: 220, h: 40, id: 'reload', press: () => location.reload() });
+    text('Tap or click here to reload', W / 2, H / 2 + 28, 18, '#fff2dc');
+  }
+  ui.buttons = uiDraw;
+}
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 
@@ -1423,6 +1439,9 @@ window.game = {
 };
 
 addEventListener('resize', fit); fit();
+if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(document.documentElement);
+if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+setTimeout(fit, 300); setTimeout(fit, 1200); // a frame that settles its size late
 state = null; reset();
 scene = params.get('scene') || 'title';
 last = clock.now();

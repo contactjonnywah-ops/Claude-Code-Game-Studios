@@ -178,6 +178,7 @@ The biggest risk is looking like another alien survival game, so every trailer a
 6. Slice or test: Slice
 
 After play: I need mobile controls for testing
+After play: The game world doesn't load
 
 ---
 
