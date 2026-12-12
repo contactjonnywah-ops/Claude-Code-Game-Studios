@@ -165,15 +165,17 @@ function updateCrowdRows() { // knots of people bounce to their own beat, sway a
 // ---------- blob shadows: a soft dark disc under every enemy and pickup (one instanced draw) ----------
 const shadowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
 shadowTex.magFilter = T.LinearFilter;
-const SHADOWS = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 160);
+const SHADOWS = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 260);
 SHADOWS.frustumCulled = false; SHADOWS.count = 0; scene.add(SHADOWS);
 const SHADOW_UP = new T.Vector3(0, 1, 0);
 function updateShadows() {
-  let n = 0; const put = (x, z, s, l = s, yaw = 0) => { if (n >= 160) return; SHADOWS.setMatrixAt(n++, _m.compose(_v.set(x, floorAt(x, z) + 0.03, z), _q.setFromAxisAngle(SHADOW_UP, yaw), _s.set(s, 1, l))); };
+  let n = 0; const put = (x, z, s, l = s, yaw = 0) => { if (n >= 260) return; SHADOWS.setMatrixAt(n++, _m.compose(_v.set(x, floorAt(x, z) + 0.03, z), _q.setFromAxisAngle(SHADOW_UP, yaw), _s.set(s, 1, l))); };
   for (const c of FOE.corpses) { const P = c.P; if (P && P.hips && P.neck) { const a = P.hips.p, b = P.neck.p, dx = b.x - a.x, dz = b.z - a.z; if (Math.min(a.y, b.y) - floorAt(a.x, a.z) < 1) put((a.x + b.x) / 2, (a.z + b.z) / 2, D.shadow * 0.75, D.shadow * 0.75 + Math.hypot(dx, dz) * 1.6, Math.atan2(dx, dz)); } /* a body lying on the floor: a long shadow under it */
     else if (!P) put(c.o.position.x, c.o.position.z, D.shadow); }
   for (const e of enemies) if (!e.dead && e.root.visible && e.root.position.y > -1) put(e.root.position.x, e.root.position.z, D.shadow * e.scale);
   for (const p of pickups) put(p.m.position.x, p.m.position.z, 0.9);
+  const air = (q, sz) => { const h = q.y - floorAt(q.x, q.z); if (h < 3) put(q.x, q.z, sz * (1 - h / 4)); }; // small things: the shadow shrinks as they fly up, so they sit on the floor when they land
+  for (const c of FOE.flying) air(c.g.position, D.gibShadow); for (const c of chunks) air(c.part.pivot.position, D.gibShadow); for (const c of cash) air(c.m.position, D.cashShadow); if (bonus) for (const it of bonus.items) air(it.m.position, D.cashShadow);
   SHADOWS.count = n; SHADOWS.instanceMatrix.needsUpdate = true;
 }
 

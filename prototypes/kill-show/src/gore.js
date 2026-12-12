@@ -59,10 +59,18 @@ function splat(x, y, z, nx, nz, size, col, raw) { // raw: use col as given (scor
   const i = SP.i; SP.i = (SP.i + 1) % SP.n; splatY = (splatY + 1) % 50;
   if (nx || nz) { _q.setFromEuler(_e.set(0, Math.atan2(nx, nz), Math.random() * 6)); _v.set(x + nx * 0.02, y, z + nz * 0.02); }
   else { _q.setFromEuler(_e.set(-Math.PI / 2, 0, Math.random() * 6)); _v.set(x, floorAt(x, z) + 0.015 + splatY * 0.0003, z); }
+  (SP.own = SP.own || [])[i] = null;
   if (nx || nz) _q.setFromEuler(_e.set(0, Math.atan2(nx, nz), set.length ? (Math.random() - 0.5) * 0.3 : Math.random() * 6)); // smears run downward
   SP.im.setMatrixAt(i, _m.compose(_v, _q, _s.set(size, size * (0.6 + Math.random() * 0.8), 1)));
   SP.im.setColorAt(i, col || _c.setRGB(0.25 + Math.random() * 0.25, 0, 0.01)); SP.im.instanceMatrix.needsUpdate = SP.im.instanceColor.needsUpdate = true;
+  if (!raw && !nx && !nz) SP.own[i] = SOAK[SOAK.push({ SP, i, t: 0, p: _v.clone(), q: _q.clone(), sx: _s.x, sy: _s.y, c: new T.Color() }) - 1]; if (SP.own[i]) SP.im.getColorAt(i, SP.own[i].c); // floor blood soaks in: see updateSoak
 }
+const SOAK = [], _soakC = new T.Color();
+function updateSoak(dt) { const B = CFG.bleed; // a fresh splat spreads a little as it soaks in, then darkens from wet red to dried brown
+  for (let k = SOAK.length - 1; k >= 0; k--) { const o = SOAK[k]; o.t += dt; if (o.SP.own[o.i] !== o) { SOAK.splice(k, 1); continue; } // its slot was reused by a newer splat
+    const g = 1 + B.soakGrow * (1 - (1 - Math.min(1, o.t / B.soakT)) ** 2), d = B.dry * Math.min(1, o.t / B.dryT);
+    o.SP.im.setMatrixAt(o.i, _m.compose(o.p, o.q, _s.set(o.sx * g, o.sy * g, 1))); o.SP.im.setColorAt(o.i, _soakC.setRGB(o.c.r * (1 - 0.45 * d), o.c.g * (1 - 0.7 * d), o.c.b * (1 - 0.7 * d)));
+    o.SP.im.instanceMatrix.needsUpdate = o.SP.im.instanceColor.needsUpdate = true; if (o.t >= Math.max(B.soakT, B.dryT)) SOAK.splice(k, 1); } }
 function blood(p, dir, n, spd = 6) {
   n = Math.round(n * Math.max(1, GORE_K[OPT.gore]));
   for (let k = 0; k < n; k++) {
@@ -83,7 +91,7 @@ function updateBleed(dt) { const B = CFG.bleed;
     const f = Math.min(1, b.t / B.grow), s = b.size * (1 - (1 - f) ** 2.2); _q.setFromEuler(_e.set(-Math.PI / 2, 0, b.rot));
     b.SP.im.setMatrixAt(b.i, _m.compose(_v.set(b.x, b.y, b.z), _q, _s.set(s, s * b.sy, 1))); b.SP.im.instanceMatrix.needsUpdate = true; if (f >= 1) bleeding.splice(k, 1); }
 }
-function updatePools(dt) { updateBleed(dt);
+function updatePools(dt) { updateBleed(dt); updateSoak(dt);
   for (const P of [GIBS, DROPS, FLAMES]) {
     const gib = P === GIBS;
     for (let i = 0; i < P.n; i++) {

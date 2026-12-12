@@ -66,10 +66,12 @@ function foePop(e, how, dir, force = 4) { // killEnemy hands its model enemies h
     scene.attach(G.o); scene.remove(e.root); G.o.rotation.reorder('YXZ'); G.o.rotation.z = 0; blood(_v.copy(p).setY(p.y + 1.2), _v2.set(0, 1, 0), 16, 4); sfx.splat(); if (G.piv) for (const n in G.piv) G.piv[n].rotation.set(0, 0, 0); if (G.B) { for (const n in G.B) G.B[n].rotation.set(0, 0, 0); G.B['upper.L'].rotation.z = -0.5; G.B['upper.R'].rotation.z = 0.5; G.B.head.rotation.z = 0.5; } G.mat.emissive.copy(G.em0);
     FOE.corpses.push({ o: G.o, t: 0, y0: G.o.position.y, y1: floorAt(p.x, p.z) + G.F.M.size[2] * s * 0.35, life: e.def.corpseLife }); return; }
   if (e.root.parent) scene.remove(e.root); e.def.bomb ? sfx.splat() : (sfx.splat(), sfx.splat());
-  for (const c of G.F.chunks) { const m = new T.Mesh(c.g, G.mat), g = new T.Group(); m.position.set(-c.x, -c.y, 0); g.add(m); g.scale.setScalar(s);
+  const parts = [];
+  for (const c of G.F.chunks) { const m = new T.Mesh(c.g, G.mat), g = new T.Group(); parts.push(g); m.position.set(-c.x, -c.y, 0); g.add(m); g.scale.setScalar(s);
     const lx = c.x * s, ly = G.y0 * e.root.scale.x + c.y * s; g.position.set(p.x + Math.cos(yaw) * lx, p.y + ly, p.z - Math.sin(yaw) * lx); g.rotation.y = yaw; scene.add(g);
     const a = Math.atan2(lx, 1) + yaw + (Math.random() - 0.5) * 2, v = 4 + Math.random() * 7;
     FOE.flying.push({ g, v: new T.Vector3(Math.sin(a) * v, 4 + Math.random() * 6, Math.cos(a) * v), spin: new T.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 14), t: e.def.chunkLife * (0.8 + Math.random() * 0.4), lie: 0.12 * s }); }
+  if (parts.length) for (const sp of SPURTS) { let o = sp.m; while (o && o !== G.o) o = o.parent; if (!o) continue; sp.m.getWorldPosition(_v); let best = parts[0]; for (const g of parts) if (g.position.distanceTo(_v) < best.position.distanceTo(_v)) best = g; best.attach(sp.m); } // his wounds' jets ride the piece they were on, not the spot he stood
   const cr = e.def.crumbs; for (let k = 0; k < 40; k++) emit(GIBS, p.x, p.y + 1, p.z, (Math.random() - 0.5) * 10, 2 + Math.random() * 7, (Math.random() - 0.5) * 10, 0.05 + Math.random() * 0.07, _c.setRGB(cr[0], cr[1], cr[2]), 0); // crumbs
 }
 // a wound where a shot hit: the ray is cast again at the visible model, and a mark is stuck to the bone or part it landed on
@@ -317,14 +319,16 @@ function foeUpdate(dt) {
       if (w > 0) { A.rotation.x = -2.4 * w; A.rotation.z = (kn === 'R' ? 0.4 : -0.4) * w; } else if (sl > 0) { A.rotation.x = -2.4 + 3.2 * sl; A.rotation.z = (kn === 'R' ? -0.5 : 0.5) * sl; } }
     G.o.position.y = G.y0 + Math.abs(Math.cos(G.ph)) * 0.12 * run; G.o.rotation.x = 0.18 * run - 0.4 * G.hurt; G.o.rotation.z = s * 0.08 + 0.25 * G.hurt * G.hs; // bob, lean in, waddle; rocked back by a hit
     P.armL.rotation.z -= 0.9 * G.hurt; P.armR.rotation.z += 0.9 * G.hurt; } // arms flung up
-    if (e.fuseT && Math.sin(gt * 40) > 0) G.mat.emissive.setHex(0xff2010); else if (e.hitT > 0) G.mat.emissive.setHex(0x603030); else G.mat.emissive.copy(G.em0); } // a fuse flashes red, a hit flashes
+    if (e.fuseT && Math.sin(gt * 40) > 0) G.mat.emissive.setHex(0xff2010); else if (gt - (e.zapT || -9) < CFG.fx.zapGlow) G.mat.emissive.setRGB(0.12, 0.3, 0.85).multiplyScalar(0.5 + Math.random()); else if (e.hitT > 0) G.mat.emissive.setHex(0x603030); else G.mat.emissive.copy(G.em0); } // a fuse flashes red, the tesla flickers blue, a hit flashes
   updateBlades(dt); updateSpurts(dt); updateDying(dt); ragCap(); foeRimUpdate();
   for (let i = FOE.corpses.length - 1; i >= 0; i--) { const c = FOE.corpses[i], o = c.o, k = Math.min(1, (c.t += dt) / 0.7); // topples back, lies a while, then sinks away
     if (c.P) { if (c.frozen) { if (c.t > c.life) o.position.y -= dt * 0.4; } else ragStep(c, dt); if (c.t > c.life + 4) { scene.remove(o); FOE.corpses.splice(i, 1); } continue; } // a frozen body costs nothing until it sinks away
     o.rotation.x = -Math.PI / 2 * k * k; o.position.y = c.y0 + (c.y1 - c.y0) * k * k - Math.max(0, c.t - c.life) * 0.4; if (c.t > c.life + 4) { scene.remove(o); FOE.corpses.splice(i, 1); } }
+  { const K = CFG.gibCap, low = FV.low; let n = FOE.flying.filter((c) => c.t > 1).length - (low ? K.piecesLow : K.pieces); for (const c of FOE.flying) { if (n <= 0) break; if (c.t > 1) { c.t = 1; n--; } } // too many gibs lying about: the oldest sink away early
+    n = FOE.corpses.filter((c) => c.t < c.life).length - (low ? K.corpsesLow : K.corpses); for (const c of FOE.corpses) { if (n <= 0) break; if (c.t < c.life) { c.t = c.life; c.freeze = true; n--; } } } // and the oldest bodies
   for (let i = FOE.flying.length - 1; i >= 0; i--) { const c = FOE.flying[i], g = c.g; c.t -= dt;
     if (c.t <= 0) { scene.remove(g); FOE.flying.splice(i, 1); continue; } if (c.t < 1) g.position.y -= dt * 0.4; // sinks away at the end
     if (!c.v) continue; c.v.y -= 22 * dt; g.position.addScaledVector(c.v, dt); g.rotation.x += c.spin.x * dt; g.rotation.y += c.spin.y * dt; g.rotation.z += c.spin.z * dt;
-    const f = floorAt(g.position.x, g.position.z) + c.lie; if (g.position.y < f) { g.position.y = f; c.v.multiplyScalar(0.3); c.v.y = Math.abs(c.v.y) > 2.5 ? -c.v.y : 0; c.spin.multiplyScalar(0.4);
+    const f = floorAt(g.position.x, g.position.z) + c.lie; if (g.position.y < f) { if (!c.flat && tick(c, 'smear', 0.06)) splat(g.position.x, 0, g.position.z, 0, 0, CFG.deaths.gibSmear * (0.6 + Math.random() * 0.8)); /* a piece of him bleeds where it lands and slides */ g.position.y = f; c.v.multiplyScalar(0.3); c.v.y = Math.abs(c.v.y) > 2.5 ? -c.v.y : 0; c.spin.multiplyScalar(0.4);
       if (!c.v.y && c.v.lengthSq() < 1) { c.v = null; if (c.flat) c.flat(g); else g.rotation.set(Math.random() < 0.5 ? -Math.PI / 2 : Math.PI / 2, 0, Math.random() * 6.3); } } } // lands flat
 }

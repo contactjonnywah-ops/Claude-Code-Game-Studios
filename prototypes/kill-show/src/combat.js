@@ -89,7 +89,11 @@ function updateBoss(dt) {
 }
 // combo meter under the crosshair: multiplier and the time left to keep it
 let comboBump = 0;
-function updateHitDir(dt) { updateAggro(dt); for (const k in hitDir) { hitDir[k] = Math.max(0, hitDir[k] - dt * 1.4); const el = $('hit' + k); if (el) el.style.opacity = hitDir[k].toFixed(2); } }
+// a hit: a short red arc round the crosshair, pointing at whoever hit you (0 = ahead), fading out
+const ARCS = [];
+function hitArc(ang, k) { const el = document.createElement('div'); el.className = 'harc'; el.style.transform = `rotate(${ang}rad)`; document.body.appendChild(el); ARCS.push({ el, t: CFG.fx.hitArcT, k: Math.min(1, 0.5 + k) }); }
+function updateHitDir(dt) { for (let i = ARCS.length - 1; i >= 0; i--) { const a = ARCS[i]; a.t -= dt; a.el.style.opacity = (a.k * Math.min(1, a.t / CFG.fx.hitArcT * 1.6)).toFixed(2); if (a.t <= 0) { a.el.remove(); ARCS.splice(i, 1); } }
+  updateAggro(dt); for (const k in hitDir) { hitDir[k] = Math.max(0, hitDir[k] - dt * 1.4); const el = $('hit' + k); if (el) el.style.opacity = hitDir[k].toFixed(2); } }
 function updateCombo() { const el = $('combo'), on = combo > 1 && comboT > 0 && state === 'play'; el.style.opacity = on ? 1 : 0;
   if (on) { if (el.dataset.c != combo) { el.dataset.c = combo; el.innerHTML = 'x' + combo + '<small>COMBO</small><i><u style="display:block;height:100%;background:#ffb000"></u></i>'; } el.querySelector('u').style.width = (comboT / CFG.comboWindow * 100).toFixed(0) + '%'; el.style.transform = `translateX(-50%) scale(${1 + comboBump * 0.35})`; el.style.color = combo >= 6 ? '#ff4030' : combo >= 4 ? '#ffd040' : '#ffb000'; }
   comboBump = Math.max(0, comboBump - 0.08);
@@ -98,8 +102,8 @@ function updateCombo() { const el = $('combo'), on = combo > 1 && comboT > 0 && 
 const rocketLights = [0, 1].map(() => { const l = new T.PointLight(0xff8a30, 0, 9, 1.4); scene.add(l); return l; });
 // explosion and smoke sprites: fireball art (assets/props.js) grown and faded, additive for fire, normal for smoke
 const fx = [];
-function fxSprite(p, size, grow, life, additive, color, vy = 0) {
-  const tex = PROPT.prj.fireball; if (!tex) return;
+function fxSprite(p, size, grow, life, additive, color, vy = 0, map) {
+  const tex = map || PROPT.prj.fireball; if (!tex) return;
   const s = new T.Sprite(new T.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending: additive ? T.AdditiveBlending : T.NormalBlending, opacity: additive ? 1 : 0.55 }));
   s.position.copy(p); s.scale.set(size, size, 1); s.material.rotation = Math.random() * 6; scene.add(s); fx.push({ s, size, grow, life, t: life, vy, op: s.material.opacity, spin: (Math.random() - 0.5) * 2 });
 }
@@ -258,7 +262,7 @@ function updateNails(dt) {
   }
 }
 // ---------- power guns: tesla arcs, flamethrower stream, microwave cone ----------
-function arc(a, b, short) { afBolt(a, b, short); } // ARCFLUX bolt, see arcflux.js
+function arc(a, b, short) { afBolt(a, b, short); if (b.y - floorAt(b.x, b.z) < 0.3 && Math.random() < (short ? 0.3 : 1)) splat(b.x, 0, b.z, 0, 0, CFG.fx.zapScorch * (0.7 + Math.random() * 0.6), _c.setRGB(0.04, 0.04, 0.06), true); } // ARCFLUX bolt (arcflux.js); one that strikes the floor scorches it
 // the microwave's ray: a cone from the microwave's door out to its range, narrow end at the gun, with waves rolling outward
 const microTex = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d');
   for (let y = 0; y < 64; y++) { const a = (0.35 + 0.65 * Math.pow(Math.sin(y / 64 * Math.PI * 4), 2)) * (1 - y / 64 * 0.6); g.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`; g.fillRect(0, y, 4, 1); }

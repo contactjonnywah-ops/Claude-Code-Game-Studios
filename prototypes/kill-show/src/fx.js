@@ -44,7 +44,7 @@ function glowsOff(e) { for (const g of e.glows || []) g.visible = false; }
 
 
 // --- screen effects: colour split on big hits, a pulsing red vignette at low health, optional TV scanlines ---
-const lowEl = document.createElement('div'); lowEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(140,0,0,.9))'; document.body.appendChild(lowEl);
+const lowEl = document.createElement('div'); lowEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(70,0,0,.5) 78%,rgba(15,0,0,.92))'; document.body.appendChild(lowEl);
 const crtEl = document.createElement('div'); crtEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:6;display:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.45))'; document.body.appendChild(crtEl);
 let aberT = 0, lastFilter = '';
 function aberrate(k) { aberT = Math.max(aberT, Math.min(1, k)); }
@@ -52,7 +52,7 @@ function updateScreenFx(dt) {
   aberT = Math.max(0, aberT - dt * 3);
   const px = (aberT * FX.aberPx).toFixed(1), f = ((frenzyOn ? 'saturate(1.8) contrast(1.12) ' : '') + (aberT > 0.02 ? `drop-shadow(${px}px 0 0 rgba(255,0,40,.55)) drop-shadow(-${px}px 0 0 rgba(0,220,255,.55))` : '')).trim();
   if (f !== lastFilter) { lastFilter = f; cv.style.filter = f; }
-  const hp = player.hp / CFG.player.hp; lowEl.style.opacity = state === 'play' && !player.dead && hp < FX.lowHp ? ((0.55 + 0.45 * Math.sin(gt * 7)) * (1 - hp / FX.lowHp)).toFixed(2) : '0';
+  const hp = player.hp / CFG.player.hp; lowEl.style.opacity = state === 'play' && !player.dead && hp < FX.lowHp ? ((0.5 + 0.5 * (Math.exp(-(gt * 1.2 % 1) * 12) + 0.6 * Math.exp(-Math.abs(gt * 1.2 % 1 - 0.25) * 14))) * (1 - hp / FX.lowHp)).toFixed(2) : '0';
   crtEl.style.display = OPT.crt ? '' : 'none';
 }
 

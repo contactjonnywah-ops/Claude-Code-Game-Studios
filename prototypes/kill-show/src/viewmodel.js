@@ -477,7 +477,9 @@ function updateChicks(dt) {
 }
 function smash(b) {
   const p = b.m.position; if (!b.napalm) sfx.glass(); else { sfx.hzflame(); shake = Math.max(shake, 0.25); } sparks(p, 16, 0xc0ffb0);
-  fires.push({ x: p.x, z: p.z, r: b.w.fireR, t: b.w.fireT, tick: 0, fx: FXC.on ? molFire(p.x, p.z, b.w.fireR) : null }); // fireLight below lights the room
+  const C = CFG.firevol, R = b.w.fireR, h = Math.hypot(b.v.x, b.v.z), dx = h > C.splashV ? b.v.x / h : 0, dz = h > C.splashV ? b.v.z / h : 0; // the fuel splashes on along the throw
+  fires.push({ x: p.x, z: p.z, x0: p.x, z0: p.z, dx, dz, r: R, t: b.w.fireT, tick: 0, fx: FXC.on ? molFire(p.x, p.z, R, dx, dz) : null }); // fireLight below lights the room
+  if (dx || dz) { const x = p.x + dx * R * C.splashAhead, z = p.z + dz * R * C.splashAhead; if (!colliders().some((w) => x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1)) fires.push({ x, z, x0: x, z0: z, dx, dz, r: R * C.splashR, t: b.w.fireT * 0.7, tick: 0, age: -C.splashLag, fx: FXC.on ? molFire(x, z, R * C.splashR, dx, dz) : null }); } // a smaller splash thrown on ahead
   scene.remove(b.m); molos.splice(molos.indexOf(b), 1);
 }
 // the flamethrower's jet lands: burning fuel where it meets the floor (or a wall's foot, or under the jet's end if that is low),
@@ -496,10 +498,10 @@ const poolTex = (() => { const L = []; return () => { if (L.length < 4) { const 
     for (let k = 0; k < 18; k++) { const a = Math.random() * 6.283, d = 70 + Math.random() * 50; blob(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 4 + Math.random() * 10, 0.9); } // splashes thrown further out
     const gl = g.createRadialGradient(128, 128, 0, 128, 128, 100); gl.addColorStop(0, 'rgba(255,120,30,0.35)'); gl.addColorStop(1, 'rgba(255,90,20,0)'); g.globalCompositeOperation = 'source-atop'; g.fillStyle = gl; g.fillRect(0, 0, 256, 256); // the flames shine on the wet fuel
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; L.push(t); } return L[Math.random() * L.length | 0]; }; })();
-function molFire(x, z, R) { const C = CFG.firevol, y = floorAt(x, z);
-  const pool = new T.Mesh(new T.PlaneGeometry(R * 2.4, R * 2.4), new T.MeshBasicMaterial({ map: poolTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); pool.rotation.set(-Math.PI / 2, 0, Math.random() * 6.283); pool.position.set(x, y + 0.02, z); scene.add(pool);
-  return { pool, fire: fireVol(x, y, z, R * 2 * C.cover, C.poolH) }; } // the fuel, and the volumetric fire over it (src/firevol.js)
-function molFireK(f, k, g) { const s = Math.max(0.05, k); f.fire.scale.set(s * g, s * (0.4 + 0.6 * g), s * g); f.pool.scale.setScalar(g); f.pool.material.opacity = Math.min(1, k * 2); } // g spreads it out from the splash, k burns it down
+function molFire(x, z, R, dx = 0, dz = 0) { const C = CFG.firevol, y = floorAt(x, z);
+  const pool = new T.Mesh(new T.PlaneGeometry(R * 2.4, R * 2.4), new T.MeshBasicMaterial({ map: poolTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); pool.rotation.set(-Math.PI / 2, 0, dx || dz ? Math.atan2(-dx, -dz) : Math.random() * 6.283); /* its long side along the throw */ pool.position.set(x, y + 0.02, z); scene.add(pool);
+  const fire = fireVol(x, y, z, R * 2 * C.cover, C.poolH); fire.rotation.y = Math.atan2(dx, dz); return { pool, fire, e: dx || dz ? C.splashStretch : 0 }; } // the fuel, and the volumetric fire over it (src/firevol.js)
+function molFireK(f, k, g) { const s = Math.max(0.05, k); f.fire.scale.set(s * g * (1 - 0.4 * f.e), s * (0.4 + 0.6 * g), s * g * (1 + f.e)); f.pool.scale.set(g * (1 - 0.4 * f.e), g * (1 + f.e), 1); f.pool.material.opacity = Math.min(1, k * 2); } // g spreads it out from the splash, k burns it down
 function molFireEnd(f) { fireVolEnd(f.fire); scene.remove(f.pool); f.pool.geometry.dispose(); f.pool.material.dispose(); }
 // Set an enemy's voxels alight: first pass chars a voxel black, second burns it away as ash.
 function char(e, n) {
@@ -524,7 +526,8 @@ function updateFires(dt) {
   let lit = null;
   for (const f of fires.slice()) {
     f.t -= dt; if (f.t <= 0) { if (f.fx) molFireEnd(f.fx); fires.splice(fires.indexOf(f), 1); continue; }
-    lit = f; const k = Math.min(1, f.t), g = 0.15 + 0.85 * (1 - (1 - Math.min(1, (f.age = (f.age || 0) + dt) / CFG.firevol.spreadT)) ** 3); if (f.fx) molFireK(f.fx, k, g); // eases out from the splash to full size
+    lit = f; const k = Math.min(1, f.t), g = 0.15 + 0.85 * (1 - (1 - Math.max(0, Math.min(1, (f.age = (f.age || 0) + dt) / CFG.firevol.spreadT))) ** 3); if (f.fx) molFireK(f.fx, k, g); // eases out from the splash to full size
+    if (f.dx || f.dz) { f.x = f.x0 + f.dx * f.r * 0.3 * g; f.z = f.z0 + f.dz * f.r * 0.3 * g; if (f.fx) { f.fx.fire.position.x = f.fx.pool.position.x = f.x; f.fx.fire.position.z = f.fx.pool.position.z = f.z; } } // and runs on a little the way it was thrown
     if (!f.fx) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * f.r; flame(f.x + Math.cos(a) * r, 0.05, f.z + Math.sin(a) * r, k); }
     if ((f.tick -= dt) > 0) continue; f.tick = 0.2;
     for (const e of enemies) if (Math.hypot(e.root.position.x - f.x, e.root.position.z - f.z) < f.r * g + 0.3 * e.scale) e.onFire = F.afterburn;

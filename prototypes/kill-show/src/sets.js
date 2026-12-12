@@ -213,7 +213,7 @@ const killLight = new T.PointLight(0xff3018, 0, 10, 1); scene.add(killLight); le
 function killFlash(p, gib) { killLight.position.set(p.x, p.y + 1, p.z); killLight.color.setHex(gib ? 0xff7a20 : 0xff3018); killLight.distance = gib ? 14 : 9; killPeak = gib ? CFG.light.gib : CFG.light.kill; killT = gt; }
 // a set's mood (editor): light strength, fog colour and reach, spotlight colour, and a dark style that dims the fill light; eased in as you enter
 const MOOD = { fog: new T.Color(0x070303), spot: new T.Color(0xfff0d8), dark: 0 }, _mc = new T.Color();
-function updateMood(r) { const m = r.lay, k = 0.04; MOOD.fog.lerp(_mc.set(m.fog ?? 0x070303), k); scene.fog.color.copy(MOOD.fog); scene.fog.far += ((m.fogFar || CFG.light.fogFar) - scene.fog.far) * k;
+function updateMood(r) { const m = r.lay, k = 0.04; MOOD.fog.lerp(_mc.set(m.fog ?? 0x070303), k); scene.fog.color.copy(MOOD.fog).add(_mc.set(CFG.vol.haze)); scene.fog.near = CFG.vol.hazeNear; /* thin haze over the set, so the light shafts have air to cut through */ scene.fog.far += ((m.fogFar || CFG.light.fogFar) - scene.fog.far) * k;
   MOOD.spot.lerp(_mc.set(m.spot ?? 0xfff0d8), k); MOOD.dark += ((m.dark ? 1 : 0) - MOOD.dark) * k; AMB.intensity = CFG.light.ambient * (1 - 0.75 * MOOD.dark); HEMI.intensity = CFG.light.hemi * (1 - 0.75 * MOOD.dark); }
 function updateRoomLights() {
   const near = rooms.slice().sort((a, b) => a.cx === b.cx && a.cz === b.cz ? 0 : Math.hypot(a.cx - player.pos.x, a.cz - player.pos.z) - Math.hypot(b.cx - player.pos.x, b.cz - player.pos.z));

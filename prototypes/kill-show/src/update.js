@@ -9,7 +9,7 @@ function hurt(d, from) {
   if (player.dead || iframeT > 0 || (PU.shield > 0 || PU.rampage > 0)) return; // a dash dodges through hits
   if (from) { const dx = from.x - player.pos.x, dz = from.z - player.pos.z, L = Math.hypot(dx, dz) || 1, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const fw = (-dx * sy - dz * cy) / L, rt = (dx * cy - dz * sy) / L, k = Math.min(1, 0.45 + d / 20); // facing component and side component of the attack
-    hitDir.t = Math.max(hitDir.t, fw * k); hitDir.b = Math.max(hitDir.b, -fw * k); hitDir.r = Math.max(hitDir.r, rt * k); hitDir.l = Math.max(hitDir.l, -rt * k); } d *= DIFF[OPT.difficulty].dmg; player.hp -= d; styleHurt(d); if (d >= 8) aberrate(d / 25); if (!from) dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15); if (d >= 15) sfx.boo(); // the crowd turns on you when you take a beating
+    hitArc(Math.atan2(rt, fw), k); } d *= DIFF[OPT.difficulty].dmg; player.hp -= d; styleHurt(d); if (d >= 8) aberrate(d / 25); if (!from) dmgEl.style.opacity = Math.min(1, 0.4 + d / 25); sfx.hurt(); shake = Math.max(shake, 0.15); if (d >= 15) sfx.boo(); // the crowd turns on you when you take a beating
   if (player.hp <= 0 && WONDER.card) secondChance();
   if (player.hp <= 0) { player.hp = 0; player.dead = true; sfx.boo(1.3); bloodPour(); sayOne('over', true); setTimeout(() => endGame(false), 2400); }
   else if (player.hp < CFG.vo.lowHp && hp0 >= CFG.vo.lowHp) sayOne('low', true); // health just dropped into the red
@@ -164,7 +164,8 @@ function updateProjectiles(dt) {
     if (h || r.life <= 0 || r.m.position.y < floorAt(r.m.position.x, r.m.position.z)) { explode(h ? h.point.clone().addScaledVector(_v, -0.2) : r.m.position.clone(), r.k || 1); scene.remove(r.m); rockets.splice(rockets.indexOf(r), 1); tg = null; continue; }
     r.m.position.addScaledVector(r.v, dt); sparks(r.m.position, 1, 0xffaa40);
     if (r.m.isSprite) { const f = (0.5 + Math.random() * 0.12) * (r.k || 1); r.m.scale.set(f, f, 1); r.m.material.rotation += dt * 9; } // exhaust flicker and spin
-    r.trail = (r.trail || 0) - dt; if (r.trail <= 0) { r.trail = 0.03; _v2.copy(r.m.position).addScaledVector(_v.copy(r.v).normalize(), -0.4); fxSprite(_v2, 0.25, 0.9, 0.7, false, 0x777066, 0.4); fxSprite(_v2, 0.22, 0.1, 0.08, true, 0xffb060); }
+    r.trail = (r.trail || 0) - dt; if (r.trail <= 0) { const F = CFG.fx; r.trail = F.trailEvery; _v2.copy(r.m.position).addScaledVector(_v.copy(r.v).normalize(), -0.4); fxSprite(_v2, 0.22, 0.1, 0.08, true, 0xffb060); // the exhaust flame, then a thick trail that swells, drifts up and lingers
+      if (_v2.distanceTo(camera.position) > F.trailFrom) { _v2.add(_v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.12)); fxSprite(_v2, F.trailSize, F.trailGrow * (0.7 + Math.random() * 0.6), F.trailLife * (0.8 + Math.random() * 0.4), false, 0x9a948c, 0.3, smokeTex); } } // not right in front of your face
   }
   const K = CFG.kick, ps = Math.hypot(player.vel.x, player.vel.z);
   const neckAt = (c) => { const pv = c.part.pivot; _neckD.set(0, -1, 0).applyQuaternion(pv.quaternion); return _neckP.copy(pv.position).addScaledVector(_neckD, c.part.headR * c.body.scale * 0.8); }; // the cut end of a severed head

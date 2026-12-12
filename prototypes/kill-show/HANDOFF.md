@@ -32,6 +32,17 @@ Read this first. It replaces the chat history of the session that built the curr
 - Every commit and push also updates this note (Latest changes, Open threads) in the same push.
 
 ## Latest changes
+- Visual pass:
+  - Floor blood soaks in and dries (`updateSoak` in gore.js, `CFG.bleed.soak*`/`dry*`).
+  - Thicker grey rocket trails using `smokeTex` (`CFG.fx.trail*`, none within `trailFrom` m of the camera; `fxSprite` takes an optional texture).
+  - Tesla: zapped model enemies flicker blue (`fx.zapGlow`); arcs striking the floor scorch it (`fx.zapScorch`).
+  - Ground shadows for gib pieces, severed parts and cash (`dress.gibShadow`, `cashShadow`; shadow cap 260).
+  - Gib pieces smear blood as they land and slide (`deaths.gibSmear`).
+  - Arena haze: the fog colour is lifted by `vol.haze`, fog starts at `vol.hazeNear`, shafts are stronger.
+  - Damage: a red arc round the crosshair points at the attacker (`hitArc`, `.harc`, `fx.hitArcT`); the edge bars now only warn of waves. Low health is dark edges with a heartbeat thump.
+- Gib build-up capped (`CFG.gibCap`): past it the oldest gib pieces and corpses sink early (24 kills: 82 live pieces before, 28 on phone settings now).
+- Molotov/napalm fire stretches along the throw, creeps forward as it spreads, and throws a smaller splash ahead (`firevol.splash*`).
+- Blood jets on a blown-up enemy move onto the nearest flying piece instead of hanging where he stood.
 - Grabs: only a crawling convict grabs (`brutalTryGrab` needs `e.crawl`); standing convicts just punch. The standing grab pose was removed; a crawler holds you in its crawl pose. Still slows (`brutal.grabSlow`) and hurts.
 - Molotov, napalm and jet pools spread from a small splash to full size over `firevol.spreadT` (0.9 s, ease-out); fire, scorch and damage radius grow together. A jet pool replaced at the cap now burns down over ~1 s (`f.out`) instead of vanishing.
 - Flamethrower floor pools keep landing during long fire: at the cap (`firevol.jetPools`, `jetPoolsLow` = 2 on phones) the oldest jet pool goes out at once and the new one lands. Before, new landings were dropped once the cap was full.
@@ -60,6 +71,8 @@ Read this first. It replaces the chat history of the session that built the curr
 - Crawl (`brutalPose` in `src/brutal.js`): an army crawl. Arms alternate reach, plant and pull; the opposite knee pushes; forward speed comes only on a pull (`e.spdK`). Going down takes `brutal.crawlFall` seconds: knees buckle, the body tips forward (root pitch in `src/update.js`), and the pose blends from the clip by slerp. The clip keeps playing until the blend is done (`crawling` in `foePose`).
 
 ## Open threads
+- Visual pass unchecked on a phone: haze strength (`vol.haze`), frame cost of soak, trails and shadows. Tesla glow and floor scorch not seen on screen. The splash ahead can land on a raised stage edge.
+- Blood jets riding gib pieces cover model enemies only; sprite enemies untested.
 - Fire and tesla bolts: performance on a real phone untested. If fire drops frames, lower `firevol.lowRes` / `lowSteps`. The reworked oven, Chopper plume and wall were only seen side-on in a test grid, not in the real Bake-Off or Chopper fight; vents not seen in game. An oven jet may freeze mid-blast if the player leaves the set. Tesla: the first link near the gun is still bright and wide; zap-death and shock alt-fire bolts not seen in a fight.
 - GLSL inside firevol.js is in a JS string: a `//` comment mid-line kills the rest of that line (it broke the shader twice).
 - Gib lag: the first-gib shader hitch is fixed (warm-up). Not yet addressed if the lag builds up over a fight: each gib leaves ~8 extra meshes per enemy. Ask the user how it feels now.
