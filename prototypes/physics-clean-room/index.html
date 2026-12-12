@@ -11,7 +11,7 @@
 <style>
   html, body { margin: 0; height: 100%; background: #c9cdd2; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
   body { font-variant-numeric: tabular-nums; }
-  #wrap { position: absolute; left: 0; }
+  #wrap { position: absolute; left: 0; overflow: hidden; } /* the unscaled panel layer must not widen the page on phones */
   #wrap canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
   #game { touch-action: none; }
   #ui { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; pointer-events: none; color: #1d2228; }
@@ -46,9 +46,27 @@
   #title .go { margin-top: 26px; font-size: 20px; font-weight: 600; color: #1f5fbf; }
   #paused { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 6px 16px; background: #1d2228; color: #fff; border-radius: 6px; font-weight: 600; display: none; }
   #hint { position: absolute; left: 548px; top: 24px; max-width: 380px; padding: 6px 12px; font-size: 13px; color: #39414a; background: rgba(250,250,251,0.85); border-radius: 6px; pointer-events: none; }
+  /* phones and tablets: the same 1280x720 layout drawn about half size, so everything is bigger */
+  body.touch #tools button { width: 100px; height: 84px; font-size: 19px; }
+  body.touch #tools button svg { width: 36px; height: 30px; }
+  body.touch #tools button small, body.touch #time button small, body.touch .keys, body.touch #hint, body.touch #roomsec { display: none; }
+  body.touch #time button { min-width: 92px; height: 72px; font-size: 19px; }
+  body.touch #side { width: 400px; font-size: 21px; padding: 14px 18px; }
+  body.touch #side h2 { font-size: 21px; }
+  body.touch #side td { padding: 3px 0; }
+  body.touch .slider input { height: 44px; }
+  body.touch #shapes button { height: 54px; font-size: 19px; }
+  body.touch #title h1 { font-size: 64px; }
+  body.touch #title p { font-size: 26px; }
+  body.touch #title .go { font-size: 32px; }
+  body.touch #paused { font-size: 24px; }
+  #turn { display: none; position: fixed; inset: 0; z-index: 9; background: #d6dadf; color: #1d2228; align-items: center; justify-content: center; text-align: center; font-size: 22px; font-weight: 600; padding: 24px; }
+  #turn svg { display: block; margin: 0 auto 16px; }
+  @media (orientation: portrait) { body.touch #turn { display: flex; } }
 </style>
 </head>
 <body>
+<div id="turn"><div><svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="#1d2228" stroke-width="3"><rect x="20" y="6" width="24" height="42" rx="4"/><path d="M10 40 a24 24 0 0 0 34 16" /><path d="M40 52 l5 4 l-6 3"/></svg>Turn your phone sideways to use the room</div></div>
 <div id="wrap">
   <canvas id="view"></canvas><canvas id="game"></canvas>
   <div id="ui">
@@ -61,7 +79,7 @@
         <div id="verdict">Nothing hit yet</div>
       </section>
       <section id="toolset"></section>
-      <section>
+      <section id="roomsec">
         <h2>Room</h2>
         <table id="room"></table>
       </section>
@@ -71,10 +89,10 @@
     <div id="title">
       <h1>Physics Clean Room</h1>
       <p>Solid rock and wood stay whole until a hit is hard enough, then break at the point of impact.</p>
-      <p>Click to use the tool · 1-6 pick a tool · right-drag orbit · middle-drag or WASD move · wheel zoom</p>
-      <p>Space pause · period step one frame · T slow motion · V vertex and crack overlay · Z undo · R reset · M mute</p>
-      <p>On a phone: one finger orbits, two pinch and pan, tap uses the tool</p>
-      <div class="go">Click or press Enter to start</div>
+      <p class="keys">Click to use the tool · 1-6 pick a tool · right-drag orbit · middle-drag or WASD move · wheel zoom</p>
+      <p class="keys">Space pause · period step one frame · T slow motion · V vertex and crack overlay · Z undo · R reset · M mute</p>
+      <p>On a phone: one finger orbits, two fingers pinch and pan, tap uses the tool, hold to pour</p>
+      <div class="go" id="go">Click or press Enter to start</div>
     </div>
   </div>
 </div>
@@ -96,6 +114,8 @@ const W = 1280, H = 720;        // logical size
 const FONT = '"Segoe UI", system-ui, sans-serif';
 const TITLE = 'Physics Clean Room';
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
+const TOUCH = params.get('touch') === '1' || (matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0); // a phone or tablet: bigger controls, lighter rendering
+document.body.classList.toggle('touch', TOUCH);
 const CHEAP = params.get('render') === 'cheap'; // a headless shot or check: 3D draws cheap; players never see it
 let seed;
 function rng() { // mulberry32; every gameplay random call reads this, never Math.random
@@ -112,7 +132,9 @@ const wrap = document.getElementById('wrap'), ui = document.getElementById('ui')
 const canvas = document.getElementById('game'), view = document.getElementById('view');
 const ctx = canvas.getContext('2d');
 let scale = 1;
+let fitW = 0, fitH = 0;
 function fit() { // fills the window at any size and pixel ratio, 16:9
+  fitW = innerWidth; fitH = innerHeight;
   const k = Math.min(innerWidth / W, innerHeight / H); scale = k;
   const r = k * (devicePixelRatio || 1);
   canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
@@ -188,10 +210,11 @@ const scene3 = new THREE.Scene();
 scene3.background = new THREE.Color(0xd3d7dc);
 const camera = new THREE.PerspectiveCamera(50, W / H, 0.05, 200);
 renderer = new THREE.WebGLRenderer({ canvas: view, antialias: !CHEAP, powerPreference: 'high-performance' });
-renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, 2));
+renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, TOUCH ? 1.5 : 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = !CHEAP; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-addEventListener('resize', fit); fit();
+renderer.shadowMap.enabled = !CHEAP && !TOUCH; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+addEventListener('resize', fit); addEventListener('orientationchange', fit); fit();
+setInterval(() => { if (innerWidth !== fitW || innerHeight !== fitH) fit(); }, 250); // phones settle their viewport late and turn without a resize
 scene3.add(new THREE.HemisphereLight(0xf4f6f8, 0x9a9690, 1.25));
 const sun = new THREE.DirectionalLight(0xffffff, 1.7);
 sun.position.set(-6, 14, 9); sun.castShadow = !CHEAP;
@@ -966,6 +989,7 @@ const touches = new Map(); let touchTap = null;
 function logical(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 document.getElementById('title').addEventListener('pointerdown', () => { startAudio(); hit.add('Enter'); });
+if (TOUCH) document.getElementById('go').textContent = 'Tap to start';
 canvas.addEventListener('pointerdown', e => {
   startAudio();
   if (scene === 'title') { hit.add('Enter'); return; }
