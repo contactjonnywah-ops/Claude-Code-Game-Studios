@@ -84,6 +84,8 @@ window.CONFIG = {
   dirtWakeSpeed: { value: 0.12, min: 0.01, max: 2, step: 0.01 },     // m/s, a grain at rest moves again when what holds it moves faster
   dirtSpillAngle: { value: 52, min: 35, max: 90, step: 1 },          // deg, ground steeper than this spills off as grains, not as a sheet
   dirtYieldSpeed: { value: 0.35, min: 0, max: 3, step: 0.05 },       // m/s, a slower solid rests on dirt; a faster one pushes it aside
+  dirtBearing: { value: 30000, min: 1000, max: 200000, step: 1000 }, // Pa (J per m³), what it costs to push aside the top of the dirt: a solid pressing less than this rests on it
+  dirtBearDepth: { value: 0.03, min: 0.005, max: 0.5, step: 0.005 }, // m, the dirt grows this much firmer again for each such depth below the dirt around the solid
   dirtSpraySpeed: { value: 2.2, min: 0.2, max: 20, step: 0.1 },      // m/s, faster than this the pushed dirt is thrown as grains
   dirtPlowDrag: { value: 1.2, min: 0, max: 10, step: 0.1 },            // dirt's resistance: times the momentum the solid gives the dirt it moves
   dirtDigRadius: { value: 0.3, min: 0.1, max: 1, step: 0.05 },       // m, the spade's bowl (Dirt tool, Dig)
@@ -99,6 +101,7 @@ window.CONFIG = {
   dirtPeakAngle: { value: 24, min: 5, max: 60, step: 1 },             // deg, a cell standing above its neighbours' mean by more than this slope over a cell is rounded off
   dirtBuryDamp: { value: 4, min: 0, max: 30, step: 0.5 },            // 1/s, how fast dirt takes the motion of a solid sunk in it (times how deep it sits)
   dirtGrainDrag: { value: 0.5, min: 0, max: 5, step: 0.05 },        // share of a touching dirt grain's mass a solid must carry along each step (loose dirt damps what moves in it)
+  dirtBuriedGap: { value: 0.05, min: 0, max: 0.3, step: 0.005 },   // m, a solid under two dirt cells across with dirt this far above its underside is buried: the dirt it lies in is held down to it
   dirtHoldGap: { value: 0.15, min: 0, max: 0.5, step: 0.01 },       // m, a solid this close above the dirt holds its cells: no dirt goes under it
   dirtSpecks: { value: 32, min: 4, max: 64, step: 1 },               // tiny grains drawn for each simulated grain (read on reset; half on touch)
   dirtSpeckSize: { value: 0.012, min: 0.005, max: 0.06, step: 0.001 },// m, a tiny grain's radius

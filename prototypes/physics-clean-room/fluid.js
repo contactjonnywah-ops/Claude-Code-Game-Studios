@@ -43,7 +43,7 @@
     // columns a solid stands in. Under it (its outline at the cell's centre): no dirt goes in or slumps
     // out. Within a cell of its outline (occ): dirt may lie against its sides, but the collider there
     // is held down to the solid's underside (capC), so dirt never lifts it
-    const occ = new Int32Array(NX * NZ), under = new Int32Array(NX * NZ), capC = new Float32Array(NX * NZ); let occStamp = 1, occSig = 0;
+    const occ = new Int32Array(NX * NZ), under = new Int32Array(NX * NZ), pit = new Int32Array(NX * NZ), pitSeen = new Int32Array(NX * NZ), pitMem = new Float32Array(NX * NZ), capC = new Float32Array(NX * NZ); let occStamp = 1, occSig = 0;
     // dirt lying on top of a solid that stands in the dirt, so dirt can bury a solid: CV thick on the
     // solid's top TP. HS is the solid holding it (its index in this step's list); topN, hsN are this step's
     const CV = new Float32Array(NX * NZ), TP = new Float32Array(NX * NZ), HS = new Int32Array(NX * NZ), topN = new Float32Array(NX * NZ), hsN = new Int32Array(NX * NZ);
@@ -526,6 +526,9 @@
       const rest = vol - flew * PVOL; if (rest > 0) putH(a, rest / (S * S));
       hDirty = true; hVersion++;
     }
+    let cutBuf = new Float64Array(768);
+    let occBuf = new Float64Array(512);
+    const growF = (b, n) => { const c = new Float64Array(n); c.set(b); return c; };
     function displace(dt) {
       occStamp++;
       let hMax = 0; for (let a = 0; a < H.length; a++) { const v = CV[a] > 0 ? TP[a] + CV[a] : H[a]; if (v > hMax) hMax = v; }
@@ -534,24 +537,44 @@
         const o = solids[si];
         if (o.lo[1] > hMax + 0.2) continue;
         let eSum = 0, eN = 0; // how deep the solid sits in the dirt, as a share of its height
-        const v = o.vel || ZV, vx = v[0] * dt, vy = v[1] * dt, vz = v[2] * dt;
+        let nOcc = 0, nTight = 0;
+        // where it will be next step, but never lower than it is now: dirt held down under a falling solid would let it fall through
+        const v = o.vel || ZV, vx = v[0] * dt, vy = Math.max(0, v[1]) * dt, vz = v[2] * dt;
+        let embed = 0;
         const i0 = Math.max(0, ci(Math.min(o.lo[0], o.lo[0] + vx) - CH)), i1 = Math.min(NX - 1, ci(Math.max(o.hi[0], o.hi[0] + vx) + CH));
         const j0 = Math.max(0, cj(Math.min(o.lo[2], o.lo[2] + vz) - CH)), j1 = Math.min(NZ - 1, cj(Math.max(o.hi[2], o.hi[2] + vz) + CH));
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const a = i + j * NX, x = X0 + (i + 0.5) * S, z = Z0 + (j + 0.5) * S;
           if (!column(o, x, z, vx, vy, vz, CH) || span.bot > H[a] + T.dirtHoldGap) continue;
-          if (occ[a] !== occStamp) { occ[a] = occStamp; capC[a] = span.bot; } else if (span.bot < capC[a]) capC[a] = span.bot;
+          if (nOcc * 2 + 2 > occBuf.length) occBuf = growF(occBuf, occBuf.length * 2);
+          occBuf[nOcc * 2] = a; occBuf[nOcc * 2 + 1] = span.bot; nOcc++;
+          if (H[a] - span.bot > embed) embed = H[a] - span.bot;
           eSum += clamp((Math.max(H[a], CV[a] > 0 ? TP[a] + CV[a] : 0) - span.bot) / Math.max(1e-3, span.top - span.bot), 0, 1); eN++;
           if (column(o, x, z, vx, vy, vz, 0)) {
             if (under[a] !== occStamp || span.top > topN[a]) { topN[a] = span.top; hsN[a] = si; }
-            under[a] = occStamp;
+            under[a] = occStamp; nTight++;
           }
+        }
+        // The dirt beside a solid is held down to its underside, so it cannot reach in under it. A solid less
+        // than two cells across has no plateau of its own to stand on: resting on the dirt it stands on the
+        // cells around it, which are left as they are; buried, every cell it is in is held down, a pit it lies in.
+        const small = Math.min(o.hi[0] - o.lo[0], o.hi[2] - o.lo[2]) < 2 * S, buried = small && embed > T.dirtBuriedGap;
+        if ((nTight && !small) || buried) for (let c = 0; c < nOcc; c++) {
+          const a = occBuf[c * 2], bot = occBuf[c * 2 + 1];
+          if (occ[a] !== occStamp) { occ[a] = occStamp; capC[a] = bot; } else if (bot < capC[a]) capC[a] = bot;
+          if (buried) pit[a] = occStamp;
         }
         // a solid sunk in dirt is held by it: the deeper, the more of its motion the dirt takes each step
         if (onDrag && o.body && o.vel && eN && eSum > 0) {
           const v = Math.hypot(o.vel[0], o.vel[1], o.vel[2]) + Math.hypot(o.ang[0], o.ang[1], o.ang[2]) * 0.3;
           if (v > 1e-3) onDrag(o, o.mass * v * Math.min(1, T.dirtBuryDamp * (eSum / eN) * dt));
         }
+      }
+      // a pit only deepens where the dirt was paid for (cut): resting in it, a solid's contact settling a hair
+      // into it each step must not carry the pit, and the solid, down with it
+      for (let a = 0; a < pit.length; a++) if (pit[a] === occStamp) {
+        if (pitSeen[a] === occStamp - 1) capC[a] = Math.max(capC[a], Math.min(pitMem[a], H[a]));
+        pitMem[a] = capC[a]; pitSeen[a] = occStamp;
       }
       // the dirt on a solid's top rides on it while it holds still, falls off as grains when it moves away or is knocked
       const wakeV = T.dirtWakeSpeed;
@@ -578,6 +601,14 @@
         const j0 = Math.max(0, cj(Math.min(o.lo[2], o.lo[2] + vz))), j1 = Math.min(NZ - 1, cj(Math.max(o.hi[2], o.hi[2] + vz)));
         let Jsum = 0; const Jmax = o.mass * Math.hypot(o.vel[0], o.vel[1], o.vel[2]) * 0.95;
         let spray = 0, sx = 0, sz = 0, sn = 0, Ed = 0, ex = 0, ez = 0;
+        // the dirt's level around the solid: the deeper a cut lies below it, the firmer the dirt
+        let ring = 0, rn = 0;
+        for (let j = Math.max(0, j0 - 1); j <= Math.min(NZ - 1, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(NX - 1, i1 + 1); i++) {
+          if (i >= i0 && i <= i1 && j >= j0 && j <= j1) continue;
+          const a = i + j * NX; ring += Math.max(H[a], CV[a] > 0 ? TP[a] + CV[a] : 0); rn++;
+        }
+        // first the cells it would cut, and what cutting them costs
+        let nc = 0, cost = 0;
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const x = X0 + (i + 0.5) * S, z = Z0 + (j + 0.5) * S, a = i + j * NX;
           if (!column(o, x, z, vx, vy, vz)) continue;
@@ -586,9 +617,25 @@
             if (c > 1e-4 && solidSpeed(o, x, TP[a] + CV[a], z) > yieldV) { const t = Math.min(c, CV[a]); CV[a] -= t; throwOff(a, t, o); changed = true; }
           }
           const lo = Math.max(span.bot, 0), ov = Math.min(span.top, H[a]) - lo;
-          if (ov <= 2e-4 || Jsum >= Jmax) continue;
+          if (ov <= 2e-4) continue;
           const sp = solidSpeed(o, x, lo, z);
           if (sp < yieldV) continue;
+          if (nc * 3 + 3 > cutBuf.length) cutBuf = growF(cutBuf, cutBuf.length * 2);
+          cutBuf[nc * 3] = a; cutBuf[nc * 3 + 1] = ov; cutBuf[nc * 3 + 2] = sp; nc++;
+          const d = Math.max(0, (rn ? ring / rn : H[a]) - (H[a] - ov * 0.5)); // depth of the cut's middle below the dirt around
+          cost += ov * S * S * T.dirtBearing * (1 + d / T.dirtBearDepth);
+        }
+        if (!nc) continue;
+        // the solid has only its motion (its weight's pull included) to spend: what it cannot pay for holds it up
+        const fx = Math.max(S, o.hi[0] - o.lo[0]), fz = Math.max(S, o.hi[2] - o.lo[2]);
+        cost *= Math.min(1, fx * fz / (nc * S * S)); // each cell stands for the part of the footprint it covers
+        const s2 = Math.hypot(o.vel[0], o.vel[1], o.vel[2]) + Math.hypot(o.ang[0], o.ang[1], o.ang[2]) * 0.3, KE = 0.5 * o.mass * s2 * s2;
+        const fr = cost > KE ? KE / cost : 1, spent = fr * cost;
+        if (onDrag && o.body && KE > 0) onDrag(o, o.mass * s2 * (1 - Math.sqrt(Math.max(0, 1 - spent / KE))));
+        for (let c = 0; c < nc; c++) {
+          const a = cutBuf[c * 3], i = a % NX, j = (a / NX) | 0, x = X0 + (i + 0.5) * S, z = Z0 + (j + 0.5) * S;
+          const ov = cutBuf[c * 3 + 1] * fr, sp = cutBuf[c * 3 + 2];
+          if (ov <= 1e-5 || Jsum >= Jmax) continue;
           H[a] -= ov; changed = true;
           const vol = ov * S * S, J = Math.min(Jmax - Jsum, vol * rhoD * sp * T.dirtPlowDrag); Jsum += J;
           if (sp > sprayV) { const e = J * sp * 0.5; Ed += e; ex += x * e; ez += z * e; } // the energy the dirt takes from a fast solid
@@ -648,7 +695,7 @@
     /** The heights the solids' collider uses: the dirt, held down to the underside of a solid standing in it. */
     // Under a solid the dirt is left as it is: no dirt is ever added there, so it can only hold the solid
     // up, never lift it. Beside it, where dirt may stand higher than its underside, it is held down.
-    function colliderH(a) { const h = H[a]; return occ[a] === occStamp && under[a] !== occStamp && capC[a] < h ? Math.max(0, capC[a]) : h; }
+    function colliderH(a) { const h = H[a]; return occ[a] === occStamp && (under[a] !== occStamp || pit[a] === occStamp) && capC[a] < h ? Math.max(0, capC[a]) : h; }
     function waterTop(x, z) {
       const ii = ci(x), jj = cj(z); let top = -Infinity;
       for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
