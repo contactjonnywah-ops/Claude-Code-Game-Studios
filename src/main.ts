@@ -14,6 +14,9 @@ import { formatTime, type Door } from './game/routine';
 import nightData from '../data/night.json';
 import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, rangeFor, spend, tierFor, trickle, type Night } from './game/energy';
 import { Effects } from './effects';
+import threatsData from '../data/threats.json';
+import { callsFor, exorcism, mash, within, type ThreatRules } from './game/threats';
+import { Hunter, Priest, type Visitor } from './threats';
 import {
   STEP, approach, cameraOffset, cameraRelative, clamp, crossesWall, limitOrbit, stepToward, wallFaces,
   type Orbit, type Vec2,
@@ -63,7 +66,15 @@ const state = {
   witching: false,
   won: false,
   lost: false,
-  lostWhy: '' as '' | 'daybreak' | 'fled',
+  lostWhy: '' as '' | 'daybreak' | 'fled' | 'exorcised' | 'trapped',
+  /** How sure the household is that the house is haunted, 0–100. */
+  suspicion: 0,
+  /** The priest's rite, 0–100: full is exorcism. */
+  exorcism: 0,
+  /** A devout victim praying cuts fright gains until then. */
+  prayingUntil: -1,
+  /** The spirit trap's escape mini-game, while caught. */
+  capture: null as null | { presses: number; elapsed: number },
   /** What the player has found out about the victim: 'phobia:dolls', 'trait:deaf'. */
   known: [] as string[],
   doorLockedUntil: -1,
@@ -103,6 +114,14 @@ const victim = new Victim(victimData, house as HouseData, house.doors as Door[],
 }), () => state.t < state.doorLockedUntil);
 view.add(victim.body);
 const effects = new Effects(view, () => state.t);
+const threats = threatsData as ThreatRules & typeof threatsData;
+const visitorSpeed = (): number => threats.visitorSpeed;
+const priest = new Priest(threats.priest, house as HouseData, house.doors as Door[], visitorSpeed, () => threats.priest);
+const hunter = new Hunter(threats.hunter, house as HouseData, house.doors as Door[], visitorSpeed, () => threats.hunter);
+const visitors: Visitor[] = [priest, hunter];
+view.add(priest.body, hunter.body);
+const ghostAt = (): { x: number; z: number; floor: number } => ({ ...state.ghost, floor: state.floor });
+const posOf = (w: { pos: THREE.Vector3; floor: number }): { x: number; z: number; floor: number } => ({ x: w.pos.x, z: w.pos.z, floor: w.floor });
 view.userData.camera = camera; // for words that face the camera
 buildGarden(view, house as HouseData);
 
@@ -126,7 +145,7 @@ function panel(css: string): HTMLDivElement {
   document.body.appendChild(d);
   return d;
 }
-const top = panel('left:0;right:0;top:0;height:42px;display:flex;align-items:center;gap:26px;padding:0 16px;background:rgba(14,12,22,0.85);pointer-events:auto;white-space:nowrap');
+const top = panel('left:0;right:0;top:0;height:42px;display:flex;align-items:center;gap:16px;padding:0 14px;font-size:13px;overflow:hidden;background:rgba(14,12,22,0.85);pointer-events:auto;white-space:nowrap');
 const caseFile = panel('inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto;text-shadow:none');
 top.addEventListener('click', e => { if ((e.target as HTMLElement).closest('#file-btn')) toggleFile(); });
 caseFile.addEventListener('click', e => { if (e.target === caseFile || (e.target as HTMLElement).closest('#file-close')) toggleFile(); });
@@ -155,7 +174,7 @@ const down = new Set<string>(), hit = new Set<string>();
 const pressed = (code: string): boolean => hit.has(code);
 addEventListener('keydown', e => {
   if (!e.repeat) { down.add(e.code); hit.add(e.code); }
-  if (e.code.startsWith('Arrow') || e.code.startsWith('Page') || e.code === 'Tab') e.preventDefault();
+  if (e.code.startsWith('Arrow') || e.code.startsWith('Page') || e.code === 'Tab' || e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => down.clear());
@@ -209,6 +228,7 @@ function useAbility(a: AbilityDef): string {
   if ((state.ready[a.id] ?? 0) > state.t) { note(`${a.name} is recharging`); return 'cooldown'; }
   const cost = costAt(night, a.cost, hour());
   if (state.energy.current < cost) { note(`${a.name} needs ${cost} energy`); return 'no-energy'; }
+  if (priest.blessed.includes(ghostRoom() ?? '')) { note('This room is blessed. Your powers fail here.'); return 'blessed'; }
   const y = floorY(state.floor);
   let room = ghostRoom(), at = new THREE.Vector3(state.ghost.x, y, state.ghost.z), key: string, phobia: string | undefined;
   if (a.target === 'object') {
@@ -218,7 +238,9 @@ function useAbility(a: AbilityDef): string {
     if (!objs.length) { note(`Nothing for ${a.name} within ${range()} m`); return 'no-target'; }
     const o = objs[0];
     room = o.room; at = o.group.position.clone(); key = `${a.id}:${o.id}`; phobia = o.phobia;
+    if (priest.blessed.includes(o.room)) { note(`The ${o.room.toLowerCase()} is blessed. Your powers fail there.`); return 'blessed'; }
     objectEffect(a, o);
+    if (o.kind === 'trap') { removeTrap(); hunter.breakTrap(state.t); note(`The spirit trap sparks and dies. ${threats.hunter.name.split(' ')[0]} is rattled.`); }
     if (o.kind === 'door' && a.id === 'slam') { state.doorLockedUntil = state.t + v('doorLockSeconds'); note(`The front door slams and locks for ${v('doorLockSeconds')} seconds`); }
   } else if (a.target === 'victim') {
     if (!alive() || victim.floor !== state.floor || dist(victim.pos.x, victim.pos.z) > range()) {
@@ -234,12 +256,25 @@ function useAbility(a: AbilityDef): string {
   }
   spend(state.energy, cost);
   state.ready[a.id] = state.t + a.cooldown;
+  // The ghost hunter's EMF meter picks up any ability used near him.
+  if (hunter.mode === 'working' && within(posOf(hunter), ghostAt(), threats.hunter.emfRange)) {
+    hunter.detect(ghostAt());
+    note('An EMF meter screeches nearby!');
+  }
+  // Priests and hunters in the room get a fright too.
+  const here = (w: { room: string; floor: number }): boolean => w.room === room && w.floor === state.floor;
+  const company = visitors.filter(vis => vis.mode === 'working' && here(vis));
+  for (const vis of company) scareVisitor(vis, a, key, phobia, at);
   // [GUESS] a victim notices a scare only in the same room as its effect.
-  if (!alive() || victim.room !== room || victim.floor !== state.floor) { note('Nobody noticed'); return 'unseen'; }
+  if (!alive() || !here(victim)) {
+    if (company.length) { raiseSuspicion(a.suspicion); return 'visitor'; }
+    note('Nobody noticed'); return 'unseen';
+  }
   const r = resolveScare(victim.mind, a, key, state.t, {
-    resolve: victimData.resolve, typeModifiers: victimData.type_modifiers, alone: true, dark: false,
+    resolve: victimData.resolve, typeModifiers: victimData.type_modifiers, alone: company.length === 0, dark: false,
     phobias: victimData.phobias, traits: victimTraits, phobia,
   }, fearTuning());
+  if (state.t < state.prayingUntil) { r.gain *= threats.devoutPrayMult; r.flight *= threats.devoutPrayMult; }
   // Watching reactions is how the player learns who they are dealing with.
   const immune = victimData.traits.find(id => a.types.every(ty => traitDefs[id]?.typeModifiers?.[ty] === 0));
   if (r.slept) {
@@ -252,9 +287,17 @@ function useAbility(a: AbilityDef): string {
     else note(`${first} didn't notice`);
     return 'immune';
   }
+  const stateBefore = fearState(victim.mind.fear);
   applyScare(victim.mind, a, key, state.t, r);
   victim.react(at);
+  raiseSuspicion(a.suspicion);
   const got = earnFromScare(night, state.energy, r.gain, hour());
+  // [GUESS] a devout victim prays each time their fright reaches a new state, from Scared up.
+  if (victimData.traits.includes('devout') && fearState(victim.mind.fear) !== stateBefore && victim.mind.fear >= 40 && victim.mind.fear < 100) {
+    state.prayingUntil = state.t + threats.devoutPraySeconds;
+    reveal('trait:devout', `${first} clutches a cross and prays. Devout!`);
+    note(`${first} prays: fright gains halved for ${threats.devoutPraySeconds} seconds`);
+  }
   if (r.matched) reveal(`phobia:${r.matched}`, `${first} shrieks! Phobia found: ${nice(r.matched)}`);
   if (r.flight > 0 && victimData.traits.includes('scaredy_cat')) reveal('trait:scaredy_cat', `${first} is halfway to the door already. A scaredy-cat!`);
   if (victimData.traits.includes('sceptic') && !victim.mind.convinced) reveal('trait:sceptic', `${first} shrugs: "Old pipes." A sceptic.`);
@@ -262,6 +305,71 @@ function useAbility(a: AbilityDef): string {
   if (!r.matched || state.known.includes(`phobia:${r.matched}`)) note(`+${r.gain.toFixed(1)} fright, +${got.toFixed(0)} energy${bits ? ` (${bits})` : ''}`);
   if (fearState(victim.mind.fear) === 'Dead') state.won = true;
   return 'scared';
+}
+
+/** A priest or hunter in the room takes the scare too; at Fright 100 they flee the house. */
+function scareVisitor(vis: Visitor, a: AbilityDef, key: string, phobia: string | undefined, at: THREE.Vector3): void {
+  const gearFail = vis === hunter && hunter.gearFailed(state.t) ? threats.hunter.gearFailMult : 1;
+  const r = resolveScare(vis.mind, a, key, state.t, { resolve: vis.data.resolve / gearFail, typeModifiers: {}, alone: false, dark: false, phobia }, fearTuning());
+  applyScare(vis.mind, a, key, state.t, r);
+  earnFromScare(night, state.energy, r.gain, hour());
+  if (vis.mind.fear >= 100 && vis.mode === 'working') {
+    vis.flee();
+    note(`${vis.data.name} runs screaming into the night!`);
+  }
+  void at;
+}
+
+/** Suspicion rises with every scare someone notices; thresholds bring the priest and the hunter. */
+function raiseSuspicion(n: number): void {
+  const before = state.suspicion;
+  state.suspicion = Math.min(100, before + n);
+  if (!alive()) return; // nobody left to pick up the phone
+  for (const who of callsFor(threats, before, state.suspicion, victimData.traits.includes('devout'))) {
+    const vis = who === 'priest' ? priest : hunter;
+    if (vis.mode !== 'away' || vis.arriveAt !== Infinity) continue;
+    vis.call(state.t + threats.travelHours * v('hourSeconds'));
+    note(`${first} phones ${vis.data.name}. ${who === 'priest' ? 'A priest' : 'A ghost hunter'} is on the way, about an hour out.`);
+  }
+}
+
+// ---- The spirit trap ----------------------------------------------------------------------------
+let trapObj: Interactable | null = null;
+const trapRing = new THREE.MeshBasicMaterial({ color: '#59d0ff', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+function placeTrap(t: { x: number; z: number; floor: number }): void {
+  const g = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.4), new THREE.MeshStandardMaterial({ color: '#30343a', metalness: 0.6, roughness: 0.4 }));
+  box.position.y = 0.125;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(threats.hunter.trapRadius - 0.08, threats.hunter.trapRadius, 40), trapRing);
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03;
+  g.add(box, ring);
+  g.position.set(t.x, floorY(t.floor), t.z);
+  levels[t.floor].group.add(g);
+  const room = roomAt(house.floors[t.floor].rooms, t.x, t.z)?.name ?? '';
+  trapObj = { group: g, floor: t.floor, room, tipped: false, id: `trap:${state.t}`, kind: 'trap', affords: ['nudge', 'throw', 'appliance', 'slam'], busy: false };
+  levels[t.floor].objects.push(trapObj);
+}
+function removeTrap(): void {
+  if (!trapObj) return;
+  const lvl = levels[trapObj.floor];
+  lvl.group.remove(trapObj.group);
+  lvl.objects.splice(lvl.objects.indexOf(trapObj), 1);
+  trapObj = null;
+}
+
+// ---- Blessed rooms glow gold ------------------------------------------------------------------------
+const blessedGlow = new Map<string, THREE.Mesh>();
+function showBlessed(): void {
+  for (const room of priest.blessed) {
+    if (blessedGlow.has(room)) continue;
+    const f = house.floors.findIndex(fl => fl.rooms.some(r => r.name === room));
+    const [x, z, w, d] = house.floors[f].rooms.find(r => r.name === room)!.rect;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: '#ffcf40', transparent: true, opacity: 0.38, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x + w / 2, floorY(f) + 0.02, z + d / 2);
+    levels[f].group.add(m);
+    blessedGlow.set(room, m);
+  }
 }
 
 /** The victim's case file, Death Inc. style: what the contract says and what you have found out. */
@@ -409,6 +517,11 @@ function play(dt: number): void {
   } else if (state.target) next = stepToward(state.ghost, state.target, gs);
   // Passing through a wall costs energy (Jonny, 2026-12-13); doorways are free. Without the
   // energy the wall stops the poltergeist.
+  const into = roomAt(house.floors[state.floor].rooms, next.x, next.z)?.name;
+  if (into && into !== ghostRoom() && priest.blessed.includes(into)) {
+    next = state.ghost; state.target = null;
+    if (state.t > toastUntil) note(`The ${into.toLowerCase()} is blessed. You can't go in.`);
+  }
   const walls = levels[state.floor].walls.filter(w => crossesWall(state.ghost, next, w.wall)).length;
   if (walls && !spend(state.energy, walls * v('wallPassCost'))) {
     next = state.ghost; state.target = null;
@@ -443,6 +556,23 @@ function play(dt: number): void {
   if (tier > state.tier) { state.tier = tier; note(`Tier ${tier} unlocked: ${night.tiers[tier - 1].name}. Range ${range()} m.`); }
   if (isWitching(night, h) !== state.witching) setWitching(!state.witching);
   if (before < night.dawnWarning && h >= night.dawnWarning) note('5:00 am. The sun rises in an hour.');
+  for (const vis of visitors) decayFear(vis.mind, state.t, dt, fearTuning());
+  const arriving = visitors.filter(vis => vis.mode === 'away' && state.t >= vis.arriveAt);
+  priest.update(dt, state.t, () => priest.work(dt, ghostRoom()));
+  hunter.update(dt, state.t, () => hunter.work(dt, state.t));
+  for (const vis of arriving) if (vis.present) note(`${vis.data.name} has arrived.`);
+  showBlessed();
+  if (hunter.trap && !trapObj) placeTrap(hunter.trap);
+  if (!hunter.trap && trapObj) removeTrap();
+  trapRing.color.set(hunter.trap && state.t >= hunter.trap.armedAt ? '#ff5050' : '#59d0ff');
+  if (hunter.trap && state.t >= hunter.trap.armedAt && within(hunter.trap, ghostAt(), threats.hunter.trapRadius)) {
+    state.capture = { presses: 0, elapsed: 0 };
+    scene = 'trap';
+  }
+  state.exorcism = priest.mode === 'working' && priest.rite
+    ? exorcism(threats, state.exorcism, within(posOf(priest), ghostAt(), threats.priest.riteRange), dt)
+    : exorcism(threats, state.exorcism, false, dt);
+  if (state.exorcism >= 100) { state.lost = true; state.lostWhy = 'exorcised'; }
   if (isDaybreak(night, h)) { state.lost = true; state.lostWhy = 'daybreak'; }
   if (victim.mode === 'gone') { state.lost = true; state.lostWhy = 'fled'; }
 }
@@ -457,6 +587,9 @@ function drawVictimHud(): void {
   say(top, `<span style="font-size:15px;color:${pulse ? '#ff5050' : state.witching ? '#d9a6ff' : '#eee'}"><b>${formatTime(h)}</b> · ${periodAt(night, h).name} <span style="opacity:.7">×${periodAt(night, h).energy}</span></span>
     <span>⚡ <b>${Math.floor(e.current)}</b> · Tier ${state.tier} ${night.tiers[state.tier - 1].name} ${meter(tierPct, '#8fb8ff', 60)}</span>
     <span><b>${victimData.name.split(' ')[0]}</b> &nbsp;Fright <b>${Math.floor(f)}</b> ${meter(f, fearColour(f))} &nbsp;Flight <b>${Math.floor(m.flight)}</b> ${meter(m.flight, '#ff7a5a')}${m.flight > 60 ? ' <span style="color:#ff7a5a">about to bolt!</span>' : ''}</span>
+    <span>Suspicion <b>${Math.floor(state.suspicion)}</b> ${meter(state.suspicion, '#c9a0ff', 60)}</span>
+    ${visitors.filter(vis => vis.arriveAt !== Infinity && vis.mode !== 'gone').map(vis => `<span style="color:#ffd27a">${vis === priest ? '⛪' : '🔦'} ${vis.data.name.split(' ').pop()}: ${vis.mode === 'away' ? `arrives ${formatTime(night.start + vis.arriveAt / v('hourSeconds'))}` : vis === priest ? (priest.rite ? 'the rite!' : `blessed ${priest.blessed.length}`) : hunter.trap ? 'trap set' : 'hunting'}</span>`).join('')}
+    ${state.exorcism > 0 ? `<span style="color:#ff9a9a">Exorcism ${meter(state.exorcism, '#ff4040', 70)}</span>` : ''}
     <span style="flex:1"></span>
     <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File (C)</button>`);
   caseFile.style.display = scene === 'file' ? 'flex' : 'none';
@@ -475,7 +608,8 @@ function drawVictimHud(): void {
   if (state.t > toastUntil) say(toast, '');
   toast.style.display = shown.get(toast) && scene !== 'file' ? 'block' : 'none';
   say(banner, state.won ? `<div><b>${victimData.name} was scared to death!</b></div><div style="font-size:18px;margin-top:8px">Contract complete at ${formatTime(hour())}. The Reaper arrives in Milestone 6.</div>`
-    : state.lost ? `<div><b>${state.lostWhy === 'fled' ? `${victimData.name} fled the house!` : 'The sun has risen.'}</b></div><div style="font-size:18px;margin-top:8px">${state.lostWhy === 'fled' ? 'Too much, too soon.' : 'You are pulled back to Death Inc.'} Contract failed. Press Enter to try again.</div>`
+    : state.lost ? `<div><b>${({ fled: `${victimData.name} fled the house!`, exorcised: `${threats.priest.name} exorcised you!`, trapped: 'Caught in a spirit trap!', daybreak: 'The sun has risen.', '': '' })[state.lostWhy]}</b></div><div style="font-size:18px;margin-top:8px">${({ fled: 'Too much, too soon.', exorcised: 'Back to Death Inc. in a puff of incense.', trapped: `${threats.hunter.name} will be insufferable about this.`, daybreak: 'You are pulled back to Death Inc.', '': '' })[state.lostWhy]} Contract failed. Press Enter to try again.</div>`
+    : scene === 'trap' && state.capture ? `<div style="color:#ff6a6a"><b>Caught in a spirit trap!</b></div><div style="font-size:22px;margin-top:8px">Mash SPACE to escape: ${state.capture.presses} / ${threats.hunter.mashNeeded} · ${Math.max(0, threats.hunter.mashSeconds - state.capture.elapsed).toFixed(1)} s</div>`
     : scene === 'pause' ? '<div><b>Paused</b></div><div style="font-size:18px;margin-top:8px">Esc to resume</div>' : '');
 }
 
@@ -491,17 +625,38 @@ function draw(): void {
   const floorName = house.floors[state.floor].name;
   say(hud, `<b>${floorName}</b><br>Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · Esc: pause${nearestClue() ? `<br><span style="color:#ffd27a">F: inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
   victim.draw(t);
+  for (const vis of visitors) {
+    vis.body.position.copy(vis.pos);
+    vis.body.visible = vis.present && vis.floor <= state.floor;
+  }
   victim.body.visible = victim.mode !== 'gone' && victim.floor <= state.floor;
   drawVictimHud();
   renderer.render(view, camera);
 }
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------------
-let scene: 'play' | 'pause' | 'file' = 'play';
+let scene: 'play' | 'pause' | 'file' | 'trap' = 'play';
 function step(): void {
   // Tab speeds up time between scares, but not in the witching hour (brief).
   const runs = scene === 'play' && down.has('Tab') && !state.witching && !over() ? v('timeSpeedUp') : 1;
   if (scene === 'play') for (let i = 0; i < runs; i++) { play(STEP); t += STEP; if (i === 0) hit.clear(); }
+  else if (scene === 'trap' && state.capture) {
+    state.capture.elapsed += STEP;
+    if (pressed('Space')) state.capture.presses++;
+    const result = mash(threats, state.capture.presses, state.capture.elapsed);
+    if (result === 'escaped') {
+      // Burst out of the trap: it breaks, and the ghost is thrown clear of it.
+      const tr = hunter.trap!, dx = state.ghost.x - tr.x, dz = state.ghost.z - tr.z, d = Math.hypot(dx, dz) || 1;
+      state.ghost = clampToHouse({ x: tr.x + (dx / d) * (threats.hunter.trapRadius + 1), z: tr.z + (dz / d) * (threats.hunter.trapRadius + 1) });
+      hunter.breakTrap(state.t);
+      removeTrap();
+      state.capture = null; scene = 'play';
+      note('You burst free and the trap shatters!');
+    } else if (result === 'caught') {
+      state.capture = null; scene = 'play';
+      state.lost = true; state.lostWhy = 'trapped';
+    }
+  }
   else if (pressed('Escape') || (scene === 'file' && pressed('KeyC'))) scene = 'play';
   hit.clear();
 }
@@ -525,6 +680,9 @@ Object.assign(window, { debug: {
   use(id: string) { return useAbility(abilities.find(a => a.id === id)!); },
   victimAt() { return { x: victim.pos.x, z: victim.pos.z }; },
   flight(f: number) { victim.mind.flight = f; },
+  suspicion(n: number) { raiseSuspicion(n - state.suspicion); },
+  arrive() { for (const vis of visitors) if (vis.arriveAt !== Infinity) vis.arriveAt = state.t; },
+  bless(...rooms: string[]) { priest.blessed.push(...rooms); },
   inspect,
   energy(current: number, earned = state.energy.earned) { state.energy.current = current; state.energy.earned = earned; },
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
@@ -532,7 +690,7 @@ Object.assign(window, { debug: {
 
 install({
   get scene() { return scene; },
-  get state() { return { ...state, hour: hour(), victim: { flight: victim.mind.flight, fear: victim.mind.fear, state: fearState(victim.mind.fear), mode: victim.mode, room: victim.room, floor: victim.floor, asleep: victim.mind.asleep, doing: victim.doing } }; },
+  get state() { return { ...state, hour: hour(), priest: { mode: priest.mode, doing: priest.doing, blessed: priest.blessed, rite: priest.rite, fear: priest.mind.fear, ...posOf(priest) }, hunter: { mode: hunter.mode, doing: hunter.doing, trap: hunter.trap, ...posOf(hunter) }, victim: { flight: victim.mind.flight, fear: victim.mind.fear, state: fearState(victim.mind.fear), mode: victim.mode, room: victim.room, floor: victim.floor, asleep: victim.mind.asleep, doing: victim.doing } }; },
   press(code) { hit.add(code); },
   hold(code, on) { if (on) down.add(code); else down.delete(code); },
   step(n = 1, redraw = true) { for (let i = 0; i < n; i++) step(); if (redraw) draw(); },

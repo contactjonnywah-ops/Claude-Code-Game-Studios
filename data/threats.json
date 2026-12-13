@@ -1,0 +1,17 @@
+{
+  "_comment": "Milestone 5 threats (design/game-brief.md, Threats and lose conditions). Suspicion is per house, 0-100; times are in seconds unless named in game hours.",
+  "suspicion": { "devoutCallsPriest": 40, "priest": 80, "hunter": 60 },
+  "travelHours": 1,
+  "devoutPraySeconds": 20,
+  "devoutPrayMult": 0.5,
+  "priest": {
+    "name": "Father Brannigan", "resolve": 1.5, "shirt": "#1c1c22", "hair": "#6b6b6b",
+    "blessSeconds": 6, "roomsBeforeRite": 3, "riteRange": 5, "exorcismPerSecond": 9, "exorcismDrainPerSecond": 4
+  },
+  "hunter": {
+    "name": "Dwayne Spectre", "resolve": 1.2, "shirt": "#7a6a3a", "hair": "#2a2a2a",
+    "emfRange": 6, "trapRadius": 1.6, "armSeconds": 3, "mashNeeded": 12, "mashSeconds": 3, "gearFailMult": 2, "gearFailSeconds": 15,
+    "patrolSeconds": 6
+  },
+  "visitorSpeed": 1.5
+}

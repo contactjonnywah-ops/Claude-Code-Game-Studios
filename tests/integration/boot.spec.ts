@@ -197,3 +197,71 @@ test('the File button opens the manila case file and pauses the game', async ({ 
   await dbg(page, "game.press('KeyC'); game.step(1)");
   expect(await dbg(page, 'game.scene')).toBe('play');
 });
+
+type Who = { mode: string; x: number; z: number; floor: number };
+type T = K & { suspicion: number; exorcism: number; priest: Who & { blessed: string[]; rite: boolean }; hunter: Who & { trap: null | { x: number; z: number; floor: number } } };
+const th = (page: Page): Promise<T> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)));
+
+test('Milestone 5: Suspicion 60 calls the ghost hunter; his trap catches the ghost; mashing Space escapes', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, 'game.step(60); debug.suspicion(60); game.step(1)');
+  expect((await th(page)).hunter.mode).toBe('away');
+  await dbg(page, 'debug.arrive(); game.step(60 * 8)');
+  let s = await th(page);
+  expect(s.hunter.mode).toBe('working');
+  // A scare right next to him: the EMF meter gives the ghost away and he sets the trap there.
+  await dbg(page, `debug.energy(50); debug.ghost(${s.hunter.x + 1}, ${s.hunter.z}, ${s.hunter.floor}); game.step(1); debug.use('knock'); game.step(60 * 5)`);
+  s = await th(page);
+  expect(s.hunter.trap).not.toBeNull();
+  await dbg(page, `debug.ghost(${s.hunter.trap!.x}, ${s.hunter.trap!.z}, ${s.hunter.trap!.floor}); game.step(30)`);
+  expect(await dbg(page, 'game.scene')).toBe('trap');
+  await page.screenshot({ path: 'production/qa/evidence/m5-trap.png' });
+  for (let i = 0; i < 12; i++) await dbg(page, "game.press('Space'); game.step(1)");
+  expect(await dbg(page, 'game.scene')).toBe('play');
+  expect((await th(page)).lost).toBe(false);
+  expect((await th(page)).hunter.trap).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('Milestone 5: not mashing in time means capture', async ({ page }) => {
+  await open(page, 'manual=1');
+  await dbg(page, 'game.step(60); debug.suspicion(60); debug.arrive(); game.step(60 * 8)');
+  let s = await th(page);
+  await dbg(page, `debug.energy(50); debug.ghost(${s.hunter.x + 1}, ${s.hunter.z}, ${s.hunter.floor}); game.step(1); debug.use('knock'); game.step(60 * 5)`);
+  s = await th(page);
+  await dbg(page, `debug.ghost(${s.hunter.trap!.x}, ${s.hunter.trap!.z}, ${s.hunter.trap!.floor}); game.step(60 * 8)`);
+  s = await th(page);
+  expect(s.lost).toBe(true);
+  expect(s.lostWhy).toBe('trapped');
+});
+
+test('Milestone 5: a devout victim calls the priest at 40; he blesses rooms, then the rite exorcises a ghost that stays close', async ({ page }) => {
+  const errors = await open(page, 'manual=1&victim=doris_pemberton');
+  await dbg(page, 'game.step(60); debug.suspicion(40); game.step(1)');
+  expect((await th(page)).priest.mode).toBe('away');
+  await dbg(page, 'debug.arrive(); debug.ghost(9, 2, 1); game.step(1)'); // wait upstairs while he blesses downstairs
+  let s = await th(page);
+  for (let i = 0; i < 80 && s.priest.blessed.length < 3; i++) { await dbg(page, 'game.step(60)'); s = await th(page); }
+  expect(s.priest.blessed.length).toBeGreaterThanOrEqual(3);
+  await dbg(page, "debug.ghost(9, 2, 0); game.step(2)"); // look at the blessed ground floor
+  s = await th(page);
+  expect(s.priest.rite).toBe(true);
+  await page.screenshot({ path: 'production/qa/evidence/m5-blessed.png' });
+  // Sit beside the priest until the bar fills.
+  for (let i = 0; i < 30 && !(await th(page)).lost; i++) {
+    s = await th(page);
+    await dbg(page, `debug.ghost(${s.priest.x + 0.5}, ${s.priest.z}, ${s.priest.floor}); game.step(60)`);
+  }
+  s = await th(page);
+  expect(s.lostWhy).toBe('exorcised');
+  await page.screenshot({ path: 'production/qa/evidence/m5-exorcised.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Milestone 5: the ghost cannot enter a blessed room or use powers in one', async ({ page }) => {
+  await open(page, 'manual=1');
+  await dbg(page, "debug.bless('Kitchen'); debug.ghost(6, 4.4); game.hold('KeyD', true); game.step(60); game.hold('KeyD', false)");
+  expect(((await th(page)) as unknown as { ghost: { x: number } }).ghost.x).toBeLessThan(7);
+  await dbg(page, 'debug.ghost(9, 3); game.step(1)');
+  expect(await dbg(page, "debug.use('knock')")).toBe('blessed');
+});

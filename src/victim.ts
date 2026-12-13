@@ -2,9 +2,10 @@
 // react to scares, and their placeholder body. Milestone 2 has one; the class allows more.
 
 import * as THREE from 'three';
-import { fearState, newMind, type Mind, type ScareType } from './game/fear';
-import { currentStep, roomPath, type Door, type RoutineStep, type Waypoint } from './game/routine';
-import { roomAt, type HouseData } from './world';
+import { fearState, type ScareType } from './game/fear';
+import { currentStep, type Door, type RoutineStep } from './game/routine';
+import { Walker } from './walker';
+import type { HouseData } from './world';
 
 /** A victim file from data/victims/. */
 export interface VictimData {
@@ -22,47 +23,21 @@ export type Mode = 'routine' | 'investigate' | 'flee' | 'frozen' | 'escape' | 'g
 
 export interface VictimTuning { walk: number; run: number; investigate: number; fallAsleep: number; flightAfterBlocked: number }
 
-export class Victim {
-  readonly mind: Mind = newMind();
+export class Victim extends Walker {
   mode: Mode = 'routine';
-  pos: THREE.Vector3;
-  room: string;
   /** What the HUD says they are doing. */
   doing = '';
-  readonly body = new THREE.Group();
-  private path: Waypoint[] = [];
   private planned: RoutineStep | null = null;
   private wait = 0;
   private still = 0; // seconds at the routine spot, for falling asleep
-  private hair: THREE.MeshStandardMaterial;
 
   /** Set while the victim runs for the front door: 'door' on the way to it, 'out' once through. */
   private leg: 'door' | 'out' | null = null;
 
-  constructor(readonly data: VictimData, private house: HouseData, private doors: Door[], private tun: () => VictimTuning,
+  constructor(readonly data: VictimData, house: HouseData, doors: Door[], private tun: () => VictimTuning,
     private doorLocked: () => boolean) {
-    const [x, z] = data.start.spot;
-    this.room = data.start.room;
-    this.pos = new THREE.Vector3(x, this.floorOf(this.room) * house.floorHeight, z);
-    const skin = new THREE.MeshStandardMaterial({ color: '#efc8a4', roughness: 0.6 });
-    this.hair = new THREE.MeshStandardMaterial({ color: data.hairColor, roughness: 0.9 });
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.55, 4, 12), new THREE.MeshStandardMaterial({ color: data.shirtColor }));
-    torso.position.y = 0.95;
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.6, 0.2), new THREE.MeshStandardMaterial({ color: '#3a3a44' }));
-    legs.position.y = 0.3;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), skin);
-    head.position.y = 1.52;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), this.hair);
-    hair.position.y = 1.55;
-    for (const m of [torso, legs, head, hair]) { m.castShadow = true; this.body.add(m); }
+    super(house, doors, data.start.room, data.start.spot, { shirt: data.shirtColor, hair: data.hairColor });
   }
-
-  floorOf(room: string): number {
-    return this.house.floors.findIndex(f => f.rooms.some(r => r.name === room));
-  }
-
-  /** The floor they stand on now (mid-stairs counts as the nearer floor). */
-  get floor(): number { return Math.round(this.pos.y / this.house.floorHeight); }
 
   get asleep(): boolean { return this.mind.asleep; }
 
@@ -83,7 +58,7 @@ export class Victim {
       this.mind.asleep = false;
       this.still = 0;
     }
-    const arrived = this.walk(dt);
+    const arrived = this.move(dt);
     if (!arrived) return;
     if (this.mode === 'investigate' || this.mode === 'flee') {
       this.wait -= dt;
@@ -131,7 +106,7 @@ export class Victim {
   }
 
   private runForTheDoor(dt: number): void {
-    if (!this.walk(dt)) return;
+    if (!this.move(dt)) return;
     if (this.leg === 'door') {
       if (this.doorLocked()) {
         this.mind.flight = this.tun().flightAfterBlocked;
@@ -155,7 +130,7 @@ export class Victim {
     this.path = [];
     this.mind.asleep = false;
     this.doing = 'Scared to death';
-    this.hair.color.set('#f4f4f4'); // the brief's comic touch: hair turns white
+    this.hairMat.color.set('#f4f4f4'); // the brief's comic touch: hair turns white
   }
 
   private backToRoutine(): void {
@@ -163,30 +138,8 @@ export class Victim {
     this.planned = null;
   }
 
-  private goTo(room: string, spot: number[]): void {
-    const via = roomPath(this.doors, r => this.floorOf(r), this.room, room) ?? [];
-    this.path = [...via, { x: spot[0], z: spot[1], floor: this.floorOf(room) }];
-  }
-
-  /** Moves along the path; true once there is nothing left to walk. */
-  private walk(dt: number): boolean {
-    if (!this.path.length) return true;
-    const speed = this.mode === 'flee' || this.mode === 'escape' ? this.tun().run : this.tun().walk;
-    let budget = speed * dt;
-    while (this.path.length && budget > 0) {
-      const w = this.path[0];
-      const to = new THREE.Vector3(w.x, w.floor * this.house.floorHeight, w.z);
-      const d = this.pos.distanceTo(to);
-      if (d <= budget) { this.pos.copy(to); this.path.shift(); budget -= d; }
-      else { this.face(to); this.pos.lerp(to, budget / d); budget = 0; }
-    }
-    const here = roomAt(this.house.floors[this.floor]?.rooms ?? [], this.pos.x, this.pos.z);
-    if (here) this.room = here.name;
-    return !this.path.length;
-  }
-
-  private face(to: THREE.Vector3): void {
-    this.body.rotation.y = Math.atan2(to.x - this.pos.x, to.z - this.pos.z);
+  private move(dt: number): boolean {
+    return this.walk(dt, this.mode === 'flee' || this.mode === 'escape' ? this.tun().run : this.tun().walk);
   }
 
   /** Places the body: standing, lying in bed asleep, or flat on the floor when dead. */
