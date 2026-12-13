@@ -154,11 +154,13 @@ function rigStep(dt) {
   if (Cv > 0 && hv > 0) Qt = fullDown ? Math.sqrt(hv / (1 / (Cv * Cv) + 1 / (Co * Co))) : Cv * Math.sqrt(hv);
   // the flow follows over rigPipeLag; but water running into an empty pipe that fills is stopped short by it, at once
   rig.Q += (Qt - rig.Q) * Math.min(1, dt / (fullDown && rig.Q > Qt && tune.rigValve >= rig.valveOpen ? STEP * 3 : tune.rigPipeLag));
-  if (Cv <= 0 && rig.Q < 1e-5) rig.Q = 0; // shut
+  if (Cv <= 0 && rig.Q < 2e-4) rig.Q = 0; // shut: the last trickle stops (0.2 L/s and less)
   rig.Q = Math.max(0, Math.min(rig.Q, rig.Vu / dt));
   rig.Vu -= rig.Q * dt; rig.Vd += rig.Q * dt;
-  // out: the pipe drains as far as its own depth drives it; once it is full, all that comes in is pushed out
-  const drain = Co * Math.sqrt(Math.max(0, Math.min(1, rig.Vd / RIG_CAP_DOWN)) * 2 * R.rBranch);
+  // out: once the pipe is full, all that comes in is pushed out. While the valve is open, air follows the water in
+  // and a part-full pipe drains as far as its own depth drives it; shut, no air can get in behind the water, so the
+  // pipe stays full and the outlets stop as the flow does
+  const drain = rig.valveOpen > 0 ? Co * Math.sqrt(Math.max(0, Math.min(1, rig.Vd / RIG_CAP_DOWN)) * 2 * R.rBranch) : 0;
   let Qo = Math.min(drain, rig.Vd / dt);
   if (rig.Vd - Qo * dt > RIG_CAP_DOWN) Qo = (rig.Vd - RIG_CAP_DOWN) / dt;
   rig.Vd = Math.max(0, Math.min(RIG_CAP_DOWN, rig.Vd - Qo * dt));
