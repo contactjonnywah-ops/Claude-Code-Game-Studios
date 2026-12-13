@@ -22,6 +22,8 @@ import { scoreRound, verdict, type Score } from './game/score';
 import { DeathScene } from './deathscene';
 import upgradesData from '../data/upgrades.json';
 import { buy, effectsOf, newWallet, priceOf, type Upgrades, type Wallet } from './game/upgrades';
+import settingsData from '../data/settings.json';
+import { nextContract, readSettings, starTotal, unlocked, type Quality, type Settings, type Stars } from './game/progress';
 import {
   STEP, approach, cameraOffset, cameraRelative, clamp, crossesWall, limitOrbit, stepToward, wallFaces,
   type Orbit, type Vec2,
@@ -77,6 +79,14 @@ const fearTuning = (): FearTuning => ({
   fearMatch: v('fearMatch'), flightMargin: v('flightMargin'), flightScale: v('flightScale'), flightDecayPerSecond: v('flightDecayPerSecond'),
 });
 
+// ---- Settings and campaign progress, kept between visits -------------------------------------
+const SETTINGS = 'scared-to-death.settings', STARS = 'scared-to-death.stars';
+const readJson = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
+let settings: Settings = readSettings(settingsData.defaults as Settings, readJson(SETTINGS));
+const saveSettings = (): void => localStorage.setItem(SETTINGS, JSON.stringify(settings));
+const qualityOf = (q: Quality): { pixelRatio: number; shadows: boolean } => settingsData.quality[q];
+const stars = (): Stars => (readJson(STARS) ?? {}) as Stars;
+
 // ---- Soul credits and upgrades, kept between contracts --------------------------------------
 const shop = upgradesData as Upgrades;
 const WALLET = 'scared-to-death.wallet';
@@ -129,16 +139,17 @@ const over = (): boolean => state.won || state.lost;
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 /** Touch device (or ?touch=1 to try the touch controls with a mouse). */
-const touch = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';
+const coarse = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';
+let touch = settings.touch === 'on' || (settings.touch === 'auto' && coarse);
 // Resolution: capped by the device, then lowered or raised while playing to hold the frame rate.
-const maxRatio = Math.min(devicePixelRatio || 1, touch ? v('maxPixelRatioTouch') : v('maxPixelRatio'));
+let maxRatio = Math.min(devicePixelRatio || 1, touch ? v('maxPixelRatioTouch') : v('maxPixelRatio'), qualityOf(settings.quality).pixelRatio);
 let pixelRatio = maxRatio;
 renderer.setPixelRatio(pixelRatio);
 const view = new THREE.Scene();
 view.background = new THREE.Color('#1b2236');
 view.fog = new THREE.Fog('#1b2236', 40, 90);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = qualityOf(settings.quality).shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
 const sky = new THREE.HemisphereLight('#b8c4ff', '#3a3040', 1.1);
@@ -244,11 +255,14 @@ function panel(css: string): HTMLDivElement {
 const top = panel('left:0;right:0;top:0;height:42px;display:flex;align-items:center;gap:16px;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));font-size:13px;overflow:hidden;background:rgba(14,12,22,0.85);pointer-events:auto;white-space:nowrap');
 top.id = 'topbar';
 const memo = panel('inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto');
+const menu = panel('inset:0;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at center, rgba(10,8,20,0.35), rgba(6,4,14,0.85));pointer-events:auto;z-index:10;text-shadow:none;overflow:auto');
+menu.id = 'menu';
 memo.addEventListener('click', e => {
   const goTo = (e.target as HTMLElement).closest('[data-go]')?.getAttribute('data-go');
   if (goTo === 'next' && contract.next) go(contract.next);
   if (goTo === 'replay') go(contract.id);
   if (goTo === 'shop' || goTo === 'back') { shopOpen = !shopOpen; }
+  if (goTo === 'map') toMenu('map');
   const id = (e.target as HTMLElement).closest('[data-buy]:not([disabled])')?.getAttribute('data-buy');
   if (id) shopBuy(id);
 });
@@ -540,10 +554,11 @@ function finishContract(): void {
   saveWallet();
   const best = JSON.parse(localStorage.getItem('scared-to-death.stars') ?? '{}') as Record<string, number>;
   best[contract.id] = Math.max(best[contract.id] ?? 0, state.score.stars);
-  localStorage.setItem('scared-to-death.stars', JSON.stringify(best));
+  localStorage.setItem(STARS, JSON.stringify(best));
   scene = 'results';
 }
 const go = (id: string): void => { location.search = `?contract=${id}`; };
+const toMenu = (which: 'title' | 'map'): void => { location.search = `?menu=${which}`; };
 
 /** A Death Inc. memo: the results of a contract, or a performance review after a loss. */
 function memoHtml(): string {
@@ -561,6 +576,7 @@ function memoHtml(): string {
       <div style="font-size:30px;color:#b8860b;margin:8px 0">${'★'.repeat(s.stars)}${'☆'.repeat(3 - s.stars)}</div>
       <div style="opacity:.7">Soul credits banked: ${wallet.credits}.</div>
       <div style="margin-top:16px;display:flex;gap:10px">${contract.next ? '<button data-go="next" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Next contract (Enter)</button>' : '<span style="opacity:.7">That\'s every contract so far.</span>'}
+      <button data-go="map" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Campaign map</button>
       <button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Replay (R)</button>
       <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
   }
@@ -579,6 +595,105 @@ function memoHtml(): string {
     <div style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">FAILED</div>
     <div style="display:flex;gap:10px"><button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Retry contract (Enter)</button>
     <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
+}
+
+// ---- Front end: title screen, campaign map, settings and the pause menu (Milestone 8) ----------
+let settingsBack: 'title' | 'pause' = 'title', confirmReset = false, menuShown = '';
+const btn = (act: string, label: string, primary = false, extra = ''): string =>
+  `<button data-act="${act}" ${extra} style="font:bold 16px sans-serif;padding:11px 22px;min-width:220px;margin:5px 0;background:${primary ? '#c9a04a' : 'rgba(243,234,210,0.12)'};color:${primary ? '#2a1d08' : '#f3ead2'};border:1px solid rgba(243,234,210,0.35);border-radius:6px;cursor:pointer">${label}</button>`;
+const card = (body: string, w = 460, panelled = true): string => `<div style="width:${w}px;max-width:94vw;box-sizing:border-box;color:#f3ead2;font:15px sans-serif;text-align:center;padding:22px;${panelled ? 'background:rgba(12,10,22,0.78);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)' : ''}">${body}</div>`;
+function menuHtml(): string {
+  const st = stars(), list = contracts;
+  if (scene === 'title') {
+    const next = nextContract(list, st), tot = starTotal(list, st);
+    return card(`<div style="font:italic 15px Georgia,serif;letter-spacing:3px;opacity:.75">DEATH INCORPORATED PRESENTS</div>
+      <div style="font:bold 64px Georgia,serif;line-height:1;margin:10px 0 4px;color:#e8f4ff;text-shadow:0 0 24px #6fa8ff">Scared to Death</div>
+      <div style="font:italic 16px Georgia,serif;opacity:.8;margin-bottom:26px">A poltergeist sim. Your job: frighten the living, to death.</div>
+      <div style="display:flex;flex-direction:column;align-items:center">
+      ${btn('continue', tot.got ? `Continue: Contract ${next.number}` : 'Start the first contract', true)}
+      ${btn('map', 'Campaign map')}${btn('settings', 'Settings')}</div>
+      <div style="margin-top:22px;font-size:13px;opacity:.7">★ ${tot.got} / ${tot.of} · ✦ ${wallet.credits} soul credits</div>`, 520, false);
+  }
+  if (scene === 'map') {
+    const cards = [...list].sort((a, b) => a.number - b.number).map(c => {
+      const open = unlocked(list, st, c.id), got = st[c.id] ?? 0;
+      return `<div ${open ? `data-act="play" data-id="${c.id}"` : ''} style="width:190px;min-height:120px;padding:12px;box-sizing:border-box;text-align:left;background:${open ? '#e3c98f' : '#6b5a3a'};color:#2e2410;border-radius:3px 10px 10px 10px;cursor:${open ? 'pointer' : 'default'};opacity:${open ? 1 : 0.55};box-shadow:0 8px 20px rgba(0,0,0,.45);font:13px 'Courier New',monospace">
+        <div style="font-weight:bold;opacity:.7">CONTRACT ${String(c.number).padStart(2, '0')}</div>
+        <div style="font:bold 17px Georgia,serif;margin:6px 0">${c.title}</div>
+        <div style="font-size:20px;color:#8a5a00">${open ? '★'.repeat(got) + '☆'.repeat(3 - got) : '🔒'}</div>
+        <div style="font-size:11px;opacity:.75">${open ? (got ? `Best: ${got} star${got > 1 ? 's' : ''}` : 'Not yet completed') : 'Finish the one before'}</div></div>`;
+    }).join('');
+    return card(`<div style="font:bold 34px Georgia,serif;margin-bottom:6px">Campaign: Act One</div>
+      <div style="opacity:.75;margin-bottom:16px">Pick a contract. Finish one to open the next.</div>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-bottom:18px">${cards}</div>${btn('back', 'Back (Esc)')}`, 860);
+  }
+  if (scene === 'settings') {
+    const row = (label: string, input: string): string => `<label style="display:flex;justify-content:space-between;align-items:center;gap:14px;margin:12px 0;text-align:left"><span>${label}</span>${input}</label>`;
+    const sel = (key: string, opts: [string, string][], cur: string): string => `<select data-set="${key}" style="font:14px sans-serif;padding:5px">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    return card(`<div style="font:bold 34px Georgia,serif;margin-bottom:10px">Settings</div>
+      ${row('Volume', `<input data-set="volume" type="range" min="0" max="1" step="0.05" value="${settings.volume}" style="width:180px">`)}
+      ${row('Night-time ambience', `<input data-set="ambient" type="checkbox" ${settings.ambient ? 'checked' : ''}>`)}
+      ${row('Graphics quality', sel('quality', [['low', 'Low (no shadows)'], ['medium', 'Medium'], ['high', 'High']], settings.quality))}
+      ${row('Touch controls', sel('touch', [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Off']], settings.touch))}
+      ${row('Show control hints', `<input data-set="help" type="checkbox" ${settings.help ? 'checked' : ''}>`)}
+      <div style="text-align:left;font-size:12px;opacity:.7;margin:14px 0;line-height:1.6">Keys: WASD or click to move · Q/E or right-drag to turn · wheel to zoom · arrows to pan · [ ] floors · 1–0, -, =, Z X V B N powers · F inspect · C case file · Tab fast-forward · M mute · Esc pause</div>
+      <div style="display:flex;flex-direction:column;align-items:center">${btn('back', 'Back (Esc)', true)}
+      ${btn('reset', confirmReset ? 'Really wipe all progress? Click again' : 'Reset campaign progress', false, confirmReset ? 'data-armed="1"' : '')}</div>`);
+  }
+  // Pause.
+  return card(`<div style="font:bold 40px Georgia,serif;margin-bottom:4px">Paused</div>
+    <div style="opacity:.75;margin-bottom:18px">Contract ${contract.number}: ${contract.title}</div>
+    <div style="display:flex;flex-direction:column;align-items:center">${btn('resume', 'Resume (Esc)', true)}${btn('restart', 'Restart contract')}${btn('settings', 'Settings')}${btn('quit', 'Quit to campaign map')}</div>`);
+}
+const inMenu = (): boolean => scene === 'title' || scene === 'map' || scene === 'settings' || scene === 'pause';
+/** Applies a setting the moment it changes, and saves it. */
+function applySettings(): void {
+  saveSettings();
+  sound?.setVolume(settings.volume);
+  sound?.setAmbient(settings.ambient, state.witching);
+  const q = qualityOf(settings.quality);
+  maxRatio = Math.min(devicePixelRatio || 1, touch ? v('maxPixelRatioTouch') : v('maxPixelRatio'), q.pixelRatio);
+  pixelRatio = Math.min(pixelRatio, maxRatio);
+  renderer.setPixelRatio(pixelRatio);
+  if (renderer.shadowMap.enabled !== q.shadows) {
+    renderer.shadowMap.enabled = q.shadows;
+    view.traverse(o => { const m = (o as THREE.Mesh).material; if (m) for (const x of [m].flat()) x.needsUpdate = true; });
+  }
+  touch = settings.touch === 'on' || (settings.touch === 'auto' && coarse);
+  hud.style.display = settings.help ? '' : 'none';
+  fit();
+}
+menu.addEventListener('click', e => {
+  const el = (e.target as HTMLElement).closest('[data-act]');
+  const act = el?.getAttribute('data-act');
+  if (!act) return;
+  if (act === 'continue') go(nextContract(contracts, stars()).id);
+  else if (act === 'play') go(el!.getAttribute('data-id')!);
+  else if (act === 'map') scene = 'map';
+  else if (act === 'settings') { settingsBack = scene === 'pause' ? 'pause' : 'title'; scene = 'settings'; }
+  else if (act === 'back') scene = scene === 'settings' ? settingsBack : 'title';
+  else if (act === 'resume') scene = 'play';
+  else if (act === 'restart') go(contract.id);
+  else if (act === 'quit') toMenu('map');
+  else if (act === 'reset') {
+    if (el!.getAttribute('data-armed')) { localStorage.removeItem(STARS); localStorage.removeItem(WALLET); wallet = newWallet(); confirmReset = false; note('Campaign progress wiped.'); }
+    else confirmReset = true;
+  }
+  menuShown = '';
+});
+menu.addEventListener('input', e => {
+  const el = e.target as HTMLInputElement, key = el.getAttribute('data-set') as keyof Settings | null;
+  if (!key) return;
+  settings = { ...settings, [key]: el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value } as Settings;
+  applySettings();
+});
+/** Redraws the menu only when the screen changes, so a dragged slider isn't rebuilt under the pointer. */
+function drawMenu(): void {
+  menu.style.display = inMenu() ? 'flex' : 'none';
+  const key = `${scene}:${confirmReset}:${wallet.credits}`;
+  if (inMenu() && key !== menuShown) { menu.innerHTML = menuHtml(); menuShown = key; }
+  const hide = scene === 'title' || scene === 'map' || (scene === 'settings' && settingsBack === 'title');
+  for (const el of [top, bar, hud]) el.style.visibility = hide ? 'hidden' : '';
 }
 
 let shopOpen = false;
@@ -793,7 +908,7 @@ const MUTE = 'scared-to-death.muted';
 function wakeAudio(): void {
   audio ??= audioContext();
   void audio.resume();
-  if (!sound) { sound = new Sound(audio); sound.setMuted(localStorage.getItem(MUTE) === '1'); sound.ambient(state.witching); }
+  if (!sound) { sound = new Sound(audio, settings.volume); sound.setMuted(localStorage.getItem(MUTE) === '1'); sound.setAmbient(settings.ambient, state.witching); }
 }
 addEventListener('pointerdown', wakeAudio);
 addEventListener('keydown', wakeAudio);
@@ -977,7 +1092,7 @@ function drawVictimHud(): void {
     <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File${touch ? '' : ' (C)'}</button>`);
   hud.style.top = `${top.offsetHeight + 8}px`;
   toast.style.bottom = `calc(${bar.offsetHeight + 24}px + env(safe-area-inset-bottom))`;
-  pad.style.display = touch && (scene === 'play' || scene === 'pause') ? 'flex' : 'none';
+  pad.style.display = touch && scene === 'play' ? 'flex' : 'none';
   caseFile.style.display = scene === 'file' ? 'flex' : 'none';
   if (scene === 'file') say(caseFile, caseFileHtml(status));
   say(bar, abilities.map(a => {
@@ -1000,7 +1115,7 @@ function drawVictimHud(): void {
   if (memo.style.display === 'flex') say(memo, memoHtml());
   say(banner, scene === 'death' ? `<div style="font-size:26px;margin-top:-40vh"><b>${victimData.name} was scared to death!</b></div>`
     : scene === 'trap' && state.capture ? `<div style="color:#ff6a6a"><b>Caught in a spirit trap!</b></div><div style="font-size:22px;margin-top:8px">Mash SPACE to escape: ${state.capture.presses} / ${threats.hunter.mashNeeded} · ${Math.max(0, threats.hunter.mashSeconds - state.capture.elapsed).toFixed(1)} s</div>`
-    : scene === 'pause' ? '<div><b>Paused</b></div><div style="font-size:18px;margin-top:8px">Esc to resume</div>' : '');
+    : '');
 }
 
 let t = 0;
@@ -1028,11 +1143,12 @@ function draw(): void {
     if (o.pet) o.pet.body.visible = o.v.mode !== 'gone' && o.pet.floor <= state.floor;
   }
   drawVictimHud();
+  drawMenu();
   renderer.render(view, camera);
 }
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------------
-let scene: 'play' | 'pause' | 'file' | 'trap' | 'death' | 'results' | 'review' = 'play';
+let scene: 'play' | 'pause' | 'file' | 'trap' | 'death' | 'results' | 'review' | 'title' | 'map' | 'settings' = 'play';
 function step(): void {
   // Tab speeds up time between scares, but not in the witching hour (brief).
   const runs = scene === 'play' && down.has('Tab') && !state.witching && !over() ? v('timeSpeedUp') : 1;
@@ -1045,6 +1161,11 @@ function step(): void {
     if (pressed('KeyU')) shopOpen = !shopOpen;
     if (pressed('Enter') && contract.next) go(contract.next);
     if (pressed('KeyR')) go(contract.id);
+  }
+  else if (scene === 'title') { state.orbit = { ...state.orbit, yaw: state.orbit.yaw + 4 * STEP }; if (pressed('Enter')) go(nextContract(contracts, stars()).id); }
+  else if (scene === 'map' || scene === 'settings') {
+    if (settingsBack === 'title' || scene === 'map') state.orbit = { ...state.orbit, yaw: state.orbit.yaw + 4 * STEP };
+    if (pressed('Escape')) { scene = scene === 'settings' ? settingsBack : 'title'; confirmReset = false; }
   }
   else if (scene === 'review') { if (pressed('KeyU')) shopOpen = !shopOpen; if (pressed('Enter') || pressed('KeyR')) go(contract.id); }
   else if (scene === 'trap' && state.capture) {
@@ -1118,6 +1239,11 @@ install({
 });
 
 if (params.get('scene') === 'pause') scene = 'pause';
-if (contract.brief) { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
+// The front end: a first visit (no contract named) opens on the title screen; ?menu=map opens the map.
+const menuParam = params.get('menu');
+if (menuParam === 'map' || menuParam === 'title') scene = menuParam;
+else if (params.get('title') === '1' || (!manual && !params.has('contract') && !params.has('victim'))) scene = 'title';
+if (!settings.help) hud.style.display = 'none';
+if (contract.brief && scene === 'play') { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
 addEventListener('resize', fit); fit();
 if (!manual) { timer.update(clock.now() * 1000); renderer.setAnimationLoop(tick); setInterval(fallback, 50); }

@@ -9,8 +9,9 @@ export class Sound {
   private noiseBuf: AudioBuffer;
   private drone: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
   muted = false;
+  private ambientOn = true;
 
-  constructor(private ctx: AudioContext, volume = 0.8) {
+  constructor(private ctx: AudioContext, private volume = 0.8) {
     this.master = ctx.createGain();
     this.master.gain.value = volume;
     this.master.connect(ctx.destination);
@@ -24,7 +25,15 @@ export class Sound {
 
   setMuted(on: boolean): void {
     this.muted = on;
-    this.master.gain.setTargetAtTime(on ? 0 : 0.8, this.ctx.currentTime, 0.05);
+    this.master.gain.setTargetAtTime(on ? 0 : this.volume, this.ctx.currentTime, 0.05);
+  }
+
+  setVolume(v: number): void { this.volume = v; this.setMuted(this.muted); }
+
+  /** Turns the ambient drone on or off (settings). */
+  setAmbient(on: boolean, witching: boolean): void {
+    this.ambientOn = on;
+    this.ambient(witching);
   }
 
   /** A tone: frequency (and where it glides to), wave, start delay, length, volume. */
@@ -92,8 +101,8 @@ export class Sound {
       lfo.connect(depth).connect(gain.gain); lfo.start();
       const oscs = [55, 55.7, 82.4].map(f => { const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(gain); o.start(); return o; });
       this.drone = { oscs, gain };
-      gain.gain.setTargetAtTime(0.045, t, 2);
     }
+    this.drone.gain.gain.setTargetAtTime(this.ambientOn ? 0.045 : 0, t, 1);
     const [a, b, c] = this.drone.oscs;
     a.frequency.setTargetAtTime(witching ? 49 : 55, t, 1.5);
     b.frequency.setTargetAtTime(witching ? 51.9 : 55.7, t, 1.5);

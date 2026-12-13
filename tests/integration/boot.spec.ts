@@ -398,6 +398,51 @@ test('Milestone 7: the ghost-hunting influencer has the hunter in from the start
   expect((await hs(page)).suspicion).toBeGreaterThan(before);
 });
 
+test('Milestone 8: title screen, campaign map with locks, and Continue', async ({ page }) => {
+  const errors = await open(page, 'manual=1&title=1');
+  await dbg(page, "localStorage.clear(); game.step(2)");
+  expect(await dbg(page, 'game.scene')).toBe('title');
+  await page.screenshot({ path: 'production/qa/evidence/m8-title.png' });
+  await page.locator('[data-act="map"]').click();
+  await dbg(page, 'game.step(2)');
+  expect(await dbg(page, 'game.scene')).toBe('map');
+  // Only the first contract is open on a fresh save.
+  expect(await page.locator('#menu [data-act="play"]').count()).toBe(1);
+  // Finish contracts 1 and 2: three cards open, and Continue goes to contract 3.
+  await dbg(page, `localStorage.setItem('scared-to-death.stars', JSON.stringify({ '01_nervous_accountant': 3, '02_deaf_organist': 1 })); game.press('Escape'); game.step(2)`);
+  expect(await dbg(page, 'game.scene')).toBe('title');
+  await page.locator('[data-act="map"]').click();
+  await dbg(page, 'game.step(2)');
+  expect(await page.locator('#menu [data-act="play"]').count()).toBe(3);
+  await page.screenshot({ path: 'production/qa/evidence/m8-campaign-map.png' });
+  await Promise.all([page.waitForURL(/contract=03_family_with_a_dog/), page.locator('[data-act="play"][data-id="03_family_with_a_dog"]').click()]);
+  expect(errors).toEqual([]);
+});
+
+test('Milestone 8: settings save and apply; Esc opens the pause menu', async ({ page }) => {
+  await open(page, 'manual=1&title=1');
+  await dbg(page, 'localStorage.clear(); game.step(2)');
+  await page.locator('[data-act="settings"]').click();
+  await dbg(page, 'game.step(2)');
+  expect(await dbg(page, 'game.scene')).toBe('settings');
+  await page.locator('select[data-set="quality"]').selectOption('low');
+  await page.locator('input[data-set="help"]').uncheck();
+  await page.screenshot({ path: 'production/qa/evidence/m8-settings.png' });
+  const saved = JSON.parse((await dbg(page, "localStorage.getItem('scared-to-death.settings')")) as string);
+  expect(saved.quality).toBe('low');
+  expect(saved.help).toBe(false);
+  await open(page, 'manual=1&contract=01_nervous_accountant');
+  await dbg(page, 'game.step(2)');
+  expect(await page.locator('#help').isVisible()).toBe(false); // hints off, remembered
+  await dbg(page, "game.press('Escape'); game.step(2)");
+  expect(await dbg(page, 'game.scene')).toBe('pause');
+  await page.screenshot({ path: 'production/qa/evidence/m8-pause.png' });
+  await page.locator('[data-act="resume"]').click();
+  await dbg(page, 'game.step(2)');
+  expect(await dbg(page, 'game.scene')).toBe('play');
+  await dbg(page, 'localStorage.clear()');
+});
+
 test.describe('Mobile', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   type T = S & { target: { x: number; z: number } | null; orbit: { yaw: number; dist: number; focus: { x: number; z: number } }; ready: Record<string, number> };
