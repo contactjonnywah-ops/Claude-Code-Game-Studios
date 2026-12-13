@@ -27,6 +27,8 @@ Settled dirt had a tendency to cause sharp peaks. Ensure they dirt has a sharpne
 
 When dirt lands and rests, there is an obvious stage when the mound grows. The growth should be seamless as the particles rest."
 
+After play: "Chopping wood that has dirt ontop of it causes the wood to bounce around violently. I believe this is because the wood could be sensing the weight of the dirt and reacting to it. We need to stop the wood from acting wildly around the dirt. If anything, the dirt should dampen the wood's movement"
+
 From the pivot note (Rubble Yard): keep its material physics, water as a particle fluid (Position Based Fluids), dirt that slumps past its angle of repose, rock and wood that break differently, support and toppling, with every physics value tunable in config.js.
 
 **Pitch:** A plain grey test room where smooth solid rock and wood shapes stay whole until a hit is hard enough, then crack at the point of impact into pieces that fall and fly with the force, beside water and dirt, with every number on screen and every value tunable.
@@ -71,8 +73,9 @@ No failure and no goals. What the person works against is the physics itself: fi
 - [x] Dirt that moves and reacts like real dirt: grains are particles while they move and settle seamlessly into the ground, or stay as the same grains at rest on solids and on each other; steep slopes spill as grains; solids push dirt aside and crater it; dig and pour with the Dirt tool
 - [x] Displaced dirt never lifts a solid: dirt pushed aside, thrown or settling goes to the nearest cell no solid stands in
 - [x] Fine dirt grains: each simulated grain is drawn as a cloud of tiny grains placed on the GPU, which string out as they move and go under the ground one by one
-- [x] Dirt buries objects: dirt landing or slumping onto a solid that sits in the dirt lies on it (and weighs it down), and flies off as grains when the solid is knocked away
+- [x] Dirt buries objects: dirt landing or slumping onto a solid that sits in the dirt lies on it (it rests on it without pushing it), and flies off as grains when the solid is knocked away
 - [x] Dirt edges drawn as a clean, slightly crumbly line; settled dirt has no spikes or knife ridges (dirtPeakAngle); a landing heap melts into the mound as it rests
+- [x] Dirt damps what moves in it: a solid sunk in dirt, or touching loose grains, loses speed to them (dirtBuryDamp, dirtGrainDrag); dirt never kicks a solid, and grains can change a solid's speed only a little each step (couplingMaxDv), so chopped wood under dirt stays in its crater
 
 ## Keep
 - Break physics look good *(you said)* · pins: rockToughness 2500, woodToughness 6000, grainStretch 3.2, fractureShare 0.5, crackArea 3, seedFocus 1.7

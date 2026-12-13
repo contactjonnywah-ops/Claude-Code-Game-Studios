@@ -66,6 +66,7 @@ window.CONFIG = {
   waterDensity: { value: 1000, min: 500, max: 2000, step: 10 },       // kg/m^3, for buoyancy
   waterDrag: { value: 2.2, min: 0, max: 20, step: 0.1 },              // 1/s velocity damping under water
   coupling: { value: 0.05, min: 0, max: 1, step: 0.01 },              // how hard particles push solids
+  couplingMaxDv: { value: 0.12, min: 0.01, max: 5, step: 0.01 },    // m/s, the most particles can change a solid's speed in one step (and its spin, at its rim)
 
   // ---- Dirt: granular heightfield plus loose grains (angle of repose 34/31 deg dry) ----------
   dirtCell: { value: 0.2, min: 0.1, max: 0.5, step: 0.05 },           // m, heightfield cell (read on reset)
@@ -96,6 +97,8 @@ window.CONFIG = {
   dirtDampAbove: { value: 1.2, min: 0, max: 10, step: 0.1 },         // m/s, a grain faster than this on contact is landing, and loses its splash
   dirtSinkGap: { value: 0.3, min: 0.02, max: 1, step: 0.01 },        // m, a grain at rest this close above the dirt sinks into it (a resting heap melts in as it lands)
   dirtPeakAngle: { value: 24, min: 5, max: 60, step: 1 },             // deg, a cell standing above its neighbours' mean by more than this slope over a cell is rounded off
+  dirtBuryDamp: { value: 4, min: 0, max: 30, step: 0.5 },            // 1/s, how fast dirt takes the motion of a solid sunk in it (times how deep it sits)
+  dirtGrainDrag: { value: 0.5, min: 0, max: 5, step: 0.05 },        // share of a touching dirt grain's mass a solid must carry along each step (loose dirt damps what moves in it)
   dirtHoldGap: { value: 0.15, min: 0, max: 0.5, step: 0.01 },       // m, a solid this close above the dirt holds its cells: no dirt goes under it
   dirtSpecks: { value: 32, min: 4, max: 64, step: 1 },               // tiny grains drawn for each simulated grain (read on reset; half on touch)
   dirtSpeckSize: { value: 0.012, min: 0.005, max: 0.06, step: 0.001 },// m, a tiny grain's radius

@@ -774,6 +774,7 @@ function buildRoom() {
   newWorld();
   grains = createGrains(tune, rng, ROOM);
   grains.onPush = onParticlePush;
+  grains.onDrag = onDirtDrag;
   grains.pile(PILE.x, PILE.z, PILE.r, PILE.h);
   grains.fillWater(BASIN.x - BASIN.w / 2, BASIN.x + BASIN.w / 2, BASIN.z - BASIN.d / 2, BASIN.z + BASIN.d / 2, 0, BASIN.fill);
   buildGrainMeshes();
@@ -826,9 +827,28 @@ function solidsForGrains() {
     box(B.x - B.w / 2 - B.wall / 2, hy, B.z, B.wall / 2, hy, B.d / 2), box(B.x + B.w / 2 + B.wall / 2, hy, B.z, B.wall / 2, hy, B.d / 2));
   return list;
 }
+// dirt slowing a solid: momentum to take off it, never more than it has, so dirt only ever damps
+const dragAcc = new Map();
+function onDirtDrag(o, J) { dragAcc.set(o.body, (dragAcc.get(o.body) || 0) + J); }
+function applyDrag() {
+  for (const [rb, J] of dragAcc) {
+    if (rb.isValid && !rb.isValid()) continue;
+    const v = rb.linvel(), w = rb.angvel(), s = Math.hypot(v.x, v.y, v.z) + Math.hypot(w.x, w.y, w.z) * 0.3;
+    if (s < 1e-6) continue;
+    const k = 1 - Math.min(1, J / (rb.mass() * s)); // the share of its motion the dirt leaves it
+    rb.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true); rb.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true);
+  }
+  dragAcc.clear();
+}
 function applyWater() {
+  // the particles' pushes, capped so a step can change a solid's speed by at most couplingMaxDv and its
+  // spin by as much at its rim: many grains overlapping a light fragment (a break inside dirt) cannot fling it
   for (const [rb, a] of pushAcc) {
-    if (!rb.isValid || rb.isValid()) { rb.applyImpulse({ x: a.jx, y: a.jy, z: a.jz }, true); rb.applyTorqueImpulse({ x: a.tx, y: a.ty, z: a.tz }, true); }
+    if (rb.isValid && !rb.isValid()) continue;
+    const m = rb.mass(), rad = 0.5 * Math.cbrt(m / 1000) + 0.02, dvMax = tune.couplingMaxDv;
+    const jl = Math.hypot(a.jx, a.jy, a.jz), tl = Math.hypot(a.tx, a.ty, a.tz);
+    const kj = jl > m * dvMax ? m * dvMax / jl : 1, kt = tl > m * dvMax * rad ? m * dvMax * rad / tl : 1;
+    rb.applyImpulse({ x: a.jx * kj, y: a.jy * kj, z: a.jz * kj }, true); rb.applyTorqueImpulse({ x: a.tx * kt, y: a.ty * kt, z: a.tz * kt }, true);
   }
   pushAcc.clear();
   // buoyancy and drag per piece, against the local water surface
@@ -862,6 +882,7 @@ function physStep() {
   // dirt in the way of a moving solid gives way first, so the solid moves into the room it made
   grains.setSolids(solidsForGrains());
   if (grains.displace(STEP)) syncHeightfield();
+  applyDrag(); // before the step, so contacts (the floor, a support) still have the last word
   world.step(eventQueue);
   stepN++;
   // hits strong enough to break something: the impulse of the contact this step, J = F dt,

@@ -280,6 +280,7 @@
     }
     const push = { x: 0, y: 0, z: 0 };
     let onPush = null; // (solid, point, impulse) for two-way coupling, set by the room
+    let onDrag = null; // (solid, momentum): dirt slowing a solid; the room takes it off what the solid still has, never more
     function collideP(i, full) {
       const r = PR;
       if (px[i] < X0 + r) px[i] = X0 + r; else if (px[i] > X1 - r) px[i] = X1 - r;
@@ -321,6 +322,7 @@
         const f = ph[i] ? 0.5 : 0.05; // friction along the face
         const mx = px[i] - ox[i], my = py[i] - oy[i], mz = pz[i] - oz[i], mn = mx * nx + my * ny + mz * nz;
         px[i] -= (mx - mn * nx) * f; py[i] -= (my - mn * ny) * f; pz[i] -= (mz - mn * nz) * f;
+        if (full && ph[i] && onDrag && o.body && o.vel) { const v = solidSpeed(o, px[i], py[i], pz[i]); if (v > 1e-3) onDrag(o, T.dirtDensity * PVOL * v * T.dirtGrainDrag); } // a grain it touches must be carried along: that takes the solid's motion
         if (onPush && o.body && T.coupling > 0) {
           const m = (ph[i] ? T.dirtDensity : T.waterDensity) * PVOL * T.coupling * 60; // the push as an impulse over one step
           push.x = -nx * pu * m; push.y = -ny * pu * m; push.z = -nz * pu * m;
@@ -531,6 +533,7 @@
       for (let si = 0; si < solids.length; si++) {
         const o = solids[si];
         if (o.lo[1] > hMax + 0.2) continue;
+        let eSum = 0, eN = 0; // how deep the solid sits in the dirt, as a share of its height
         const v = o.vel || ZV, vx = v[0] * dt, vy = v[1] * dt, vz = v[2] * dt;
         const i0 = Math.max(0, ci(Math.min(o.lo[0], o.lo[0] + vx) - CH)), i1 = Math.min(NX - 1, ci(Math.max(o.hi[0], o.hi[0] + vx) + CH));
         const j0 = Math.max(0, cj(Math.min(o.lo[2], o.lo[2] + vz) - CH)), j1 = Math.min(NZ - 1, cj(Math.max(o.hi[2], o.hi[2] + vz) + CH));
@@ -538,10 +541,16 @@
           const a = i + j * NX, x = X0 + (i + 0.5) * S, z = Z0 + (j + 0.5) * S;
           if (!column(o, x, z, vx, vy, vz, CH) || span.bot > H[a] + T.dirtHoldGap) continue;
           if (occ[a] !== occStamp) { occ[a] = occStamp; capC[a] = span.bot; } else if (span.bot < capC[a]) capC[a] = span.bot;
+          eSum += clamp((Math.max(H[a], CV[a] > 0 ? TP[a] + CV[a] : 0) - span.bot) / Math.max(1e-3, span.top - span.bot), 0, 1); eN++;
           if (column(o, x, z, vx, vy, vz, 0)) {
             if (under[a] !== occStamp || span.top > topN[a]) { topN[a] = span.top; hsN[a] = si; }
             under[a] = occStamp;
           }
+        }
+        // a solid sunk in dirt is held by it: the deeper, the more of its motion the dirt takes each step
+        if (onDrag && o.body && o.vel && eN && eSum > 0) {
+          const v = Math.hypot(o.vel[0], o.vel[1], o.vel[2]) + Math.hypot(o.ang[0], o.ang[1], o.ang[2]) * 0.3;
+          if (v > 1e-3) onDrag(o, o.mass * v * Math.min(1, T.dirtBuryDamp * (eSum / eN) * dt));
         }
       }
       // the dirt on a solid's top rides on it while it holds still, falls off as grains when it moves away or is knocked
@@ -552,7 +561,6 @@
         if (CV[a] > 0) {
           if (Math.abs(topN[a] - TP[a]) > 0.02 && solidSpeed(o, x, topN[a], z) > wakeV) { throwOff(a, CV[a], o); CV[a] = 0; continue; }
           if (Math.abs(topN[a] - TP[a]) > 1e-3) { hDirty = true; hVersion++; }
-          if (onPush && o.body) { push.x = push.z = 0; push.y = -CV[a] * S * S * T.dirtDensity * T.gravity * dt; onPush(o, x, topN[a], z, push); } // its weight presses the solid down
         }
         TP[a] = topN[a]; HS[a] = hsN[a];
       }
@@ -584,7 +592,7 @@
           H[a] -= ov; changed = true;
           const vol = ov * S * S, J = Math.min(Jmax - Jsum, vol * rhoD * sp * T.dirtPlowDrag); Jsum += J;
           if (sp > sprayV) { const e = J * sp * 0.5; Ed += e; ex += x * e; ez += z * e; } // the energy the dirt takes from a fast solid
-          if (onPush && o.body) { const inv = J / Math.max(1e-6, Math.hypot(o.vel[0], o.vel[1], o.vel[2])); push.x = -o.vel[0] * inv; push.y = -o.vel[1] * inv; push.z = -o.vel[2] * inv; onPush(o, x, lo, z, push); }
+          if (onDrag && o.body) onDrag(o, J); // the dirt takes momentum from the solid; it never pushes it
           // where the dirt goes: out of the solid's way, along its motion and away from its middle
           let ox2 = x - o.com[0] + o.vel[0] * 0.3, oz2 = z - o.com[2] + o.vel[2] * 0.3; const ol = Math.hypot(ox2, oz2) || 1; ox2 /= ol; oz2 /= ol;
           let ti = i, tj = j;
@@ -638,7 +646,9 @@
     }
     /** The water surface near x,z (the highest water within a few cells), or -Infinity. */
     /** The heights the solids' collider uses: the dirt, held down to the underside of a solid standing in it. */
-    function colliderH(a) { const h = H[a]; return occ[a] === occStamp && capC[a] < h ? Math.max(0, capC[a]) : h; }
+    // Under a solid the dirt is left as it is: no dirt is ever added there, so it can only hold the solid
+    // up, never lift it. Beside it, where dirt may stand higher than its underside, it is held down.
+    function colliderH(a) { const h = H[a]; return occ[a] === occStamp && under[a] !== occStamp && capC[a] < h ? Math.max(0, capC[a]) : h; }
     function waterTop(x, z) {
       const ii = ci(x), jj = cj(z); let top = -Infinity;
       for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
@@ -679,6 +689,7 @@
       takeDirty() { const d = hDirty; hDirty = false; return d; },
       hAt, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, dry, pour, kick, snapshot, restore, displace, dig, wake, colliderH, surf, thick, CV,
       set onPush(f) { onPush = f; },
+      set onDrag(f) { onDrag = f; },
     };
   }
   window.createGrains = createGrains;
