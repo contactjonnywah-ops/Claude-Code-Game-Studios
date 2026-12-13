@@ -735,7 +735,7 @@ function buildGrainMeshes() {
   speckU.uK.value = Math.max(1, Math.round(tune.dirtSpecks * (TOUCH ? 0.5 : 1)));
   waterMesh.count = 0; dirtMesh.castShadow = true;
   waterMesh.frustumCulled = dirtMesh.frustumCulled = false; // their bounds change every frame
-  scene3.add(waterMesh, dirtMesh);
+  scene3.add(dirtMesh); if (!WATER_OK) scene3.add(waterMesh); else if (!water.pts) buildWaterRender(); // the water is a surface drawn over the room, or balls where floats cannot be drawn to
   const NX = grains.NX, NZ = grains.NZ, S = grains.S;
   const geo = new THREE.PlaneGeometry((NX - 1) * S, (NZ - 1) * S, NX - 1, NZ - 1); geo.rotateX(-Math.PI / 2);
   geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(NX * NZ * 4), 4));
@@ -759,14 +759,29 @@ let dirtDrawn = -1, drawnH = null, drawnT = null, drawnW = null;
 function drawGrains() {
   const n = grains.np, P = speckU.uP.value.image.data, V = speckU.uV.value.image.data, MS = Math.max(1, Math.round(tune.dirtSinkSteps));
   let w = 0, d = 0;
+  const wg = water.pts ? water.pts.geometry.attributes : null, wp = wg ? wg.position.array : null, ws = wg ? wg.speed.array : null, wa = wg ? wg.ax.array : null, wr = wg ? wg.rs.array : null;
+  const MAXN_ = grains.MAXN, PD_ = grains.PD;
   for (let i = 0; i < n; i++) {
     if (grains.ph[i]) {
       const q = d++ * 4;
       P[q] = grains.px[i]; P[q + 1] = grains.py[i]; P[q + 2] = grains.pz[i]; P[q + 3] = grains.look[i];
       V[q] = grains.pvx[i]; V[q + 1] = grains.pvy[i]; V[q + 2] = grains.pvz[i]; V[q + 3] = grains.st[i] === 1 ? grains.mT[i] / MS : 0;
-    } else { dummy.position.set(grains.px[i], grains.py[i], grains.pz[i]); dummy.updateMatrix(); waterMesh.setMatrixAt(w++, dummy.matrix); }
+    } else if (wp) {
+      const q = w * 3, x = grains.px[i], y = grains.py[i], z = grains.pz[i], vx = grains.pvx[i], vy = grains.pvy[i], vz = grains.pvz[i], sp = Math.hypot(vx, vy, vz);
+      wp[q] = x; wp[q + 1] = y; wp[q + 2] = z; ws[w] = sp;
+      // its neighbours in the water: how many, and whether any lies over it
+      let nn = 0, over = false; const base = i * MAXN_, c = grains.nbc[i], r2 = (1.6 * PD_) ** 2;
+      for (let t = 0; t < c; t++) { const k = grains.nb[base + t]; if (grains.ph[k]) continue; const dx = grains.px[k] - x, dy = grains.py[k] - y, dz = grains.pz[k] - z; if (dx * dx + dy * dy + dz * dz < r2) { nn++; if (dy > 0.45 * PD_ && dx * dx + dz * dz < PD_ * PD_) over = true; } }
+      const onGround = y - PD_ * 0.5 - grains.hAt(x, z) < PD_ * 0.35;
+      let k = 1, axx = 0, axy = 1, axz = 0, rs = nn <= 1 && !onGround ? tune.waterDropSize : 1;
+      if (onGround && !over && sp < 2) { k = tune.waterFilm; rs = tune.waterFilmSize; } // water lying on the floor in one layer: a film, flat and wide so the layer joins up
+      else if (sp > 1.5) { k = 1 + Math.min((sp - 1.5) * tune.waterStretch, 2); axx = vx / sp; axy = vy / sp; axz = vz / sp; } // along its motion
+      const qa = w * 4; wa[qa] = axx; wa[qa + 1] = axy; wa[qa + 2] = axz; wa[qa + 3] = k; wr[w] = rs; w++;
+    }
+    else { dummy.position.set(grains.px[i], grains.py[i], grains.pz[i]); dummy.updateMatrix(); waterMesh.setMatrixAt(w++, dummy.matrix); }
   }
-  waterMesh.count = w; waterMesh.instanceMatrix.needsUpdate = true;
+  if (wp) { const g = water.pts.geometry; g.setDrawRange(0, w); g.attributes.position.needsUpdate = g.attributes.speed.needsUpdate = g.attributes.ax.needsUpdate = g.attributes.rs.needsUpdate = true; }
+  else { waterMesh.count = w; waterMesh.instanceMatrix.needsUpdate = true; }
   dirtMesh.geometry.instanceCount = d * speckU.uK.value;
   speckU.uR.value = grains.PR * tune.dirtSpeckSpread; speckU.uS.value = tune.dirtSpeckSize; speckU.uStreak.value = tune.dirtStreak;
   if (d) speckU.uP.value.needsUpdate = speckU.uV.value.needsUpdate = true;
@@ -1289,6 +1304,166 @@ function useTool(x, y, start) {
   }
 }
 
+
+// ---- Water as a liquid: a surface drawn from the particles on screen --------------------------------
+// Screen-space fluid rendering (van der Laan, Green and Sainz 2009): each particle is drawn as a sphere's
+// depth, those depths are smoothed into one surface (a bilateral blur, wider when nearer), and the
+// surface is shaded: what lies under it seen through it, bent and tinted by how much water the light
+// crossed, the room mirrored at grazing angles, and the sun's highlight. One particle is never seen.
+const WATER_OK = renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float');
+const water = { pts: null, rt: null };
+const fsTri = new THREE.BufferGeometry();
+fsTri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+function fsPass(frag, uniforms) {
+  const m = new THREE.ShaderMaterial({ uniforms, vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: frag, depthTest: false, depthWrite: false });
+  const sc = new THREE.Scene(); const q = new THREE.Mesh(fsTri, m); q.frustumCulled = false; sc.add(q); return { sc, m };
+}
+const wU = {
+  uScene: { value: null }, uSceneDepth: { value: null }, uDepth: { value: null }, uThick: { value: null }, uFoam: { value: null },
+  uRes: { value: new THREE.Vector2(1, 1) }, uTan: { value: new THREE.Vector2(1, 1) }, uNear: { value: 0.05 }, uFar: { value: 200 },
+  uR: { value: 0.1 }, uScale: { value: 1 }, uDir: { value: new THREE.Vector2(1, 0) }, uBlur: { value: 12 }, uFall: { value: 0.1 },
+  uSun: { value: new THREE.Vector3() }, uViewInv: { value: new THREE.Matrix3() }, uAbsorb: { value: new THREE.Vector3() }, uTint: { value: new THREE.Color() },
+  uSpace: { value: 0.14 }, uFine: { value: 0 }, uRefract: { value: 0.04 }, uFoamK: { value: 0.5 }, uProj: { value: new THREE.Matrix4() },
+};
+const depthGLSL = `
+uniform highp sampler2D uSceneDepth; uniform float uNear, uFar;
+float sceneZ(vec2 uv) { float d = texture2D(uSceneDepth, uv).x; float z = d * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }`;
+function buildWaterRender() {
+  if (!WATER_OK) return;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(15000 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('speed', new THREE.BufferAttribute(new Float32Array(15000), 1).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('ax', new THREE.BufferAttribute(new Float32Array(15000 * 4), 4).setUsage(THREE.DynamicDrawUsage)); // the axis it is squashed or stretched along, and by how much
+  g.setAttribute('rs', new THREE.BufferAttribute(new Float32Array(15000), 1).setUsage(THREE.DynamicDrawUsage)); // its radius, a share of the full one
+  g.setDrawRange(0, 0);
+  // each particle is an ellipsoid: round in the bulk, flattened into a film where it lies in a layer with no
+  // water over it, drawn out along its motion where it moves fast (a stream holds together), small alone
+  const vs = `attribute float speed, rs; attribute vec4 ax; uniform float uR, uScale; varying vec3 vC, vA; varying float vS, vK, vRr;
+void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vC = mv.xyz; vS = speed; vA = normalize(mat3(viewMatrix) * ax.xyz); vK = ax.w; vRr = uR * rs;
+  gl_Position = projectionMatrix * mv; gl_PointSize = 2. * vRr * max(vK, 1.) * uScale / -mv.z; }`;
+  const sphere = `vec2 ndc = gl_FragCoord.xy / uRes * 2. - 1.; vec3 d = normalize(vec3(ndc * uTan, -1.));
+float R2 = vRr * vRr, be = 1. / (R2 * vK * vK) - 1. / R2; vec3 o = -vC; float oa = dot(o, vA), da = dot(d, vA);
+float qa = 1. / R2 + da * da * be, qb = 2. * (dot(o, d) / R2 + oa * da * be), qc = dot(o, o) / R2 + oa * oa * be - 1.;
+float disc = qb * qb - 4. * qa * qc; if (disc <= 0.) discard; float sq = sqrt(disc);
+float t0 = (-qb - sq) / (2. * qa), t1 = (-qb + sq) / (2. * qa); vec3 P = d * t0;
+vec2 suv = gl_FragCoord.xy / uRes; float sz = sceneZ(suv); if (-P.z > sz + 0.01) discard;
+float chord = (min(t1, sz / max(-d.z, 1e-3)) - t0);`;
+  // depth: the sphere's front surface, nearest wins
+  const depthMat = new THREE.ShaderMaterial({ uniforms: wU, vertexShader: vs, depthTest: true, depthWrite: true,
+    fragmentShader: `uniform float uR; uniform vec2 uRes, uTan; uniform mat4 uProj; varying vec3 vC, vA; varying float vS, vK, vRr; ${depthGLSL}
+void main() { ${sphere} vec4 cp = uProj * vec4(P, 1.); gl_FragDepth = cp.z / cp.w * 0.5 + 0.5; gl_FragColor = vec4(-P.z, 0., 0., 1.); }` });
+  // thickness: how much water a ray crosses, summed over the particles; and the foam, fast water at the surface
+  const thickMat = new THREE.ShaderMaterial({ uniforms: wU, vertexShader: vs, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true,
+    fragmentShader: `uniform float uR, uFoamK; uniform vec2 uRes, uTan; varying vec3 vC, vA; varying float vS, vK, vRr; ${depthGLSL}
+void main() { ${sphere} float t = max(chord, 0.) * 0.6; gl_FragColor = vec4(t, smoothstep(4.5, 10., vS) * min(t * 6., 1.) * uFoamK, 0., 1.); }` });
+  water.pts = new THREE.Points(g, depthMat); water.pts.frustumCulled = false;
+  water.ptsScene = new THREE.Scene(); water.ptsScene.add(water.pts);
+  water.depthMat = depthMat; water.thickMat = thickMat;
+  // the blur: bilateral, so the surface is smoothed but an edge in front of water further back stays sharp
+  water.blur = fsPass(`uniform highp sampler2D uDepth; uniform vec2 uRes, uDir; uniform float uBlur, uFall, uScale, uR, uSpace, uFine; varying vec2 vUv;
+void main() {
+  float d = texture2D(uDepth, vUv).x; if (d <= 0.) { gl_FragColor = vec4(0.); return; }
+  // as wide as the particles lie apart on screen, and a half more: narrower leaves each particle a bump
+  float rad = min(uBlur, uSpace * uScale / d * 1.5); if (uFine > 0.) rad = min(rad, uFine); float sig = max(rad * 0.5, 0.5), stp = max(1., rad / 16.);
+  // in pairs, one each side, stopping where either side runs out of water: one-sided, the edge of the water
+  // (against a wall) would take its depth from inside only and slope away there, a bright band
+  float sum = d, ws = 1.;
+  for (int k = 1; k <= 16; k++) {
+    float fk = float(k) * stp; if (fk > rad) break;
+    float a = texture2D(uDepth, vUv + uDir * fk / uRes).x, b = texture2D(uDepth, vUv - uDir * fk / uRes).x;
+    if (a <= 0. || b <= 0.) break;
+    float g = exp(-fk * fk / (2. * sig * sig)), da = (a - d) / uFall, db = (b - d) / uFall;
+    float wa = g * exp(-da * da), wb = g * exp(-db * db), w = min(wa, wb);
+    sum += (a + b) * w; ws += 2. * w;
+  }
+  gl_FragColor = vec4(sum / ws, 0., 0., 1.);
+}`, wU);
+  // the thickness, smoothed (plain gaussian): each particle adds its own lump of it, which would show as dimples
+  water.tblur = fsPass(`uniform sampler2D uThick; uniform vec2 uRes, uDir; uniform float uBlur; varying vec2 vUv;
+void main() { vec4 s = vec4(0.); float ws = 0.; for (int k = -8; k <= 8; k++) { float fk = float(k), w = exp(-fk * fk / 32.); s += texture2D(uThick, vUv + uDir * fk * uBlur / uRes) * w; ws += w; } gl_FragColor = s / ws; }`, wU);
+  // the surface, shaded over the room
+  water.comp = fsPass(`uniform sampler2D uScene, uThick; uniform highp sampler2D uDepth; uniform vec2 uRes, uTan; uniform vec3 uSun, uAbsorb, uTint; uniform mat3 uViewInv; uniform float uRefract; varying vec2 vUv; ${depthGLSL}
+vec3 eye(vec2 uv) { float d = texture2D(uDepth, uv).x; return vec3((uv * 2. - 1.) * uTan * d, -d); }
+vec3 room(vec3 r) { // the grey room around the water, as a mirror shows it: light above, the walls and floor below
+  float y = r.y; return mix(vec3(0.62, 0.63, 0.64), mix(vec3(0.80, 0.82, 0.85), vec3(0.97, 0.98, 1.0), smoothstep(0.05, 0.6, y)), smoothstep(-0.2, 0.1, y)); }
+void main() {
+  vec4 base = texture2D(uScene, vUv); float d = texture2D(uDepth, vUv).x;
+  if (d <= 0. || d > sceneZ(vUv) + 0.02) {
+    gl_FragColor = base;
+    #include <colorspace_fragment>
+    return;
+  }
+  vec2 px = 1. / uRes; vec3 P = eye(vUv);
+  vec3 ddx = eye(vUv + vec2(px.x, 0.)) - P, ddx2 = P - eye(vUv - vec2(px.x, 0.)); if (abs(ddx2.z) < abs(ddx.z)) ddx = ddx2;
+  vec3 ddy = eye(vUv + vec2(0., px.y)) - P, ddy2 = P - eye(vUv - vec2(0., px.y)); if (abs(ddy2.z) < abs(ddy.z)) ddy = ddy2;
+  if (texture2D(uDepth, vUv + vec2(px.x, 0.)).x <= 0.) ddx = ddx2; if (texture2D(uDepth, vUv - vec2(px.x, 0.)).x <= 0.) ddx = ddx;
+  if (texture2D(uDepth, vUv + vec2(0., px.y)).x <= 0.) ddy = ddy2;
+  vec3 n = normalize(cross(ddx, ddy)); vec3 V = normalize(-P); if (dot(n, V) < 0.) n = -n;
+  vec2 th = texture2D(uThick, vUv).xy; float t = th.x;
+  // through it: what is behind, bent by the surface, dimmed and tinted by the water crossed
+  vec2 ruv = clamp(vUv + n.xy * uRefract * min(t, 1.5) / max(d * 0.25, 1.), 0.001, 0.999);
+  if (sceneZ(ruv) < d) ruv = vUv; // never what stands in front of the water
+  vec3 through = texture2D(uScene, ruv).rgb * exp(-uAbsorb * t) + uTint * (1. - exp(-t * 1.2)) * 0.25;
+  float F = 0.02 + 0.98 * pow(1. - max(dot(n, V), 0.), 5.);
+  vec3 R = uViewInv * reflect(-V, n);
+  vec3 H = normalize(uSun + V); float sp = pow(max(dot(n, H), 0.), 220.) * 2.5 + pow(max(dot(n, H), 0.), 40.) * 0.12;
+  vec3 c = mix(through, room(R), F) + vec3(sp);
+  c = mix(c, vec3(0.92), clamp(th.y, 0., 0.85)); // foam where it churns
+  float edge = smoothstep(0.0, 0.03, t); // a film thinner than a few millimetres fades out instead of ending in a hard rim
+  gl_FragColor = vec4(mix(base.rgb, c, edge), 1.);
+  #include <colorspace_fragment>
+}`, wU);
+}
+function waterTargets(w, h) {
+  const r = water.rt, q = Math.min(1, tune.waterRes / h), dw = Math.max(1, Math.round(w * q)), dh = Math.max(1, Math.round(h * q));
+  if (r && r.w === w && r.h === h && r.dw === dw) return r;
+  if (r) for (const k of ['scene', 'depth', 'blurA', 'thick', 'thickB']) r[k].dispose();
+  const ft = { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false };
+  const scene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: CHEAP ? 0 : 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+  // the water's own passes at most waterRes high: on a sharp screen at full size they cost more than the room
+  const depth = new THREE.WebGLRenderTarget(dw, dh, { ...ft, depthBuffer: true }), blurA = new THREE.WebGLRenderTarget(dw, dh, ft);
+  const thick = new THREE.WebGLRenderTarget(dw >> 1, dh >> 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+  const thickB = new THREE.WebGLRenderTarget(dw >> 1, dh >> 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+  water.rt = { w, h, dw, dh, scene, depth, blurA, thick, thickB };
+  return water.rt;
+}
+const wSize = new THREE.Vector2(), sunV = new THREE.Vector3();
+/** Draws the room with its water: the room into a target, then the water's surface over it, to the screen. */
+function renderWithWater() {
+  const n = water.pts ? water.pts.geometry.drawRange.count : 0;
+  if (!water.pts || !n) { renderer.render(scene3, camera); return; }
+  renderer.getDrawingBufferSize(wSize);
+  const T = waterTargets(wSize.x | 0, wSize.y | 0), w = T.dw, h = T.dh; // w, h: the water passes' size
+  renderer.setRenderTarget(T.scene); renderer.render(scene3, camera);
+  wU.uRes.value.set(w, h); wU.uSceneDepth.value = T.scene.depthTexture; wU.uNear.value = camera.near; wU.uFar.value = camera.far;
+  const tanY = Math.tan(camera.fov * Math.PI / 360); wU.uTan.value.set(tanY * camera.aspect, tanY);
+  wU.uR.value = grains.PR * tune.waterDrawSize; wU.uScale.value = h / tanY; // a point's size on screen: its radius over its depth
+  wU.uBlur.value = tune.waterSmooth * (h / 720); wU.uSpace.value = grains.PD; wU.uFall.value = grains.PD * tune.waterEdgeDepth; // depths further apart than this are two bodies of water (a stream before the basin): not blended
+  wU.uRefract.value = tune.waterRefract; wU.uFoamK.value = tune.waterFoam;
+  const ab = tune.waterClarity; wU.uAbsorb.value.set(0.9, 0.22, 0.12).multiplyScalar(1 / ab); wU.uTint.value.setRGB(0.05, 0.28, 0.36);
+  sunV.copy(sun.position).normalize().transformDirection(camera.matrixWorldInverse); wU.uSun.value.copy(sunV);
+  wU.uViewInv.value.setFromMatrix4(camera.matrixWorld); wU.uProj.value.copy(camera.projectionMatrix);
+  renderer.setClearColor(0x000000, 0);
+  water.pts.material = water.depthMat; renderer.setRenderTarget(T.depth); renderer.clear(true, true); renderer.render(water.ptsScene, camera);
+  water.pts.material = water.thickMat; wU.uRes.value.set(w >> 1, h >> 1); wU.uScale.value *= 0.5; renderer.setRenderTarget(T.thick); renderer.clear(true, false); renderer.render(water.ptsScene, camera);
+  // smoothed across and down, over about a particle's spacing on screen (the target is half size)
+  const tb = Math.max(1, grains.PD * (h / tanY) / Math.max(2, cam.dist) * 0.5 / 4);
+  wU.uBlur.value = tb;
+  wU.uThick.value = T.thick.texture; wU.uDir.value.set(1, 0); renderer.setRenderTarget(T.thickB); renderer.render(water.tblur.sc, fsCam);
+  wU.uThick.value = T.thickB.texture; wU.uDir.value.set(0, 1); renderer.setRenderTarget(T.thick); renderer.render(water.tblur.sc, fsCam);
+  wU.uRes.value.set(w, h); wU.uScale.value *= 2; wU.uBlur.value = tune.waterSmooth * (h / 720);
+  // the blur, across then down, twice
+  // wide passes, then a fine one that reads every pixel: the wide ones skip pixels and leave speckle
+  for (let k = 0; k < 4; k++) {
+    wU.uFine.value = k === 3 ? 6 * (h / 720) : 0;
+    wU.uDepth.value = T.depth.texture; wU.uDir.value.set(1, 0); renderer.setRenderTarget(T.blurA); renderer.render(water.blur.sc, fsCam);
+    wU.uDepth.value = T.blurA.texture; wU.uDir.value.set(0, 1); renderer.setRenderTarget(T.depth); renderer.render(water.blur.sc, fsCam);
+  }
+  wU.uDepth.value = T.depth.texture; wU.uScene.value = T.scene.texture; wU.uThick.value = T.thick.texture;
+  renderer.setRenderTarget(null); renderer.setClearColor(scene3.background, 1); renderer.render(water.comp.sc, fsCam);
+}
+
 // ---- Drawing ------------------------------------------------------------------------------------------
 const markGroup = new THREE.Group(); scene3.add(markGroup);
 const ringGeo = new THREE.SphereGeometry(1, 20, 12), ringMat = new THREE.MeshBasicMaterial({ color: 0xd2161e, wireframe: true, transparent: true, opacity: 0.35, depthTest: false });
@@ -1313,7 +1488,7 @@ function render3D() {
     if (a.P) { const s = SHAPES[shape], top = Math.max(a.P[1], 0); ghost.visible = true; ghost.scale.set(s.h[0] * 2, s.h[1] * 2, s.h[2] * 2); ghost.position.set(a.P[0], (t === 'drop' ? top + tune.dropHeight : top) + s.h[1], a.P[2]); ghost.rotation.set(0, cam.yaw, 0); }
   }
   placeCamera();
-  renderer.render(scene3, camera);
+  renderWithWater();
 }
 function drawHUD() {
   ctx.clearRect(0, 0, W, H);

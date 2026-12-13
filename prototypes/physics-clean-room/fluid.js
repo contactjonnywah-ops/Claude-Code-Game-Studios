@@ -51,6 +51,8 @@
     // cells around a cell, nearest first: dirt bound for a cell a solid stands in goes to the nearest free one
     const RING = []; for (let dj = -16; dj <= 16; dj++) for (let di = -16; di <= 16; di++) if (di * di + dj * dj <= 256 && (di || dj)) RING.push([di, dj, di * di + dj * dj]);
     RING.sort((a, b) => a[2] - b[2]);
+    const bSd = new Float32Array(MAXP), bNx = new Float32Array(MAXP), bNy = new Float32Array(MAXP), bNz = new Float32Array(MAXP); // the nearest solid's face: distance, normal
+    const rhoI = new Float32Array(MAXP); // each water particle's density as a share of water's, from the last pass
     const lam = new Float32Array(MAXP), dpx = new Float32Array(MAXP), dpy = new Float32Array(MAXP), dpz = new Float32Array(MAXP);
     const nb = new Int32Array(MAXP * MAXN), nbc = new Uint8Array(MAXP), pCellOf = new Int32Array(MAXP);
     const pStart = new Int32Array(GN + 1), pOrd = new Int32Array(MAXP), pFill = new Int32Array(GN);
@@ -65,6 +67,25 @@
         const g = KS * (PH - r) * (PH - r) / rho0; gradScale += g * g;
       }
     }
+    // A wall as water: the density a particle d from a flat wall would feel from a lattice of water mirrored
+    // behind it (WD), and the push of that phantom water along the wall's normal (WG). Without it a particle
+    // by the floor or a wall misses half its neighbours and packs in until it feels full: the water squashes
+    // under its own weight, a quarter of its height, and bounces back like a jelly.
+    const WN = 64, WD = new Float32Array(WN + 1), WG = new Float32Array(WN + 1);
+    for (let q = 0; q <= WN; q++) {
+      const d = q / WN * PH; let D = 0, Gs = 0;
+      for (let k = 0; k < 3; k++) for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
+        const dn = d + PR + k * PD, r2 = dn * dn + (i * i + j * j) * PD * PD; if (r2 >= PH2) continue;
+        const r = Math.sqrt(r2); D += poly6(r2); Gs += KS * (PH - r) * (PH - r) * dn / r;
+      }
+      WD[q] = D; WG[q] = Gs;
+    }
+    // cohesion (Akinci, Akinci and Teschner 2013): neighbours pull together across the kernel's outer half and
+    // push apart close in, so water holds together as a body, a stream or a puddle, without knotting into clumps;
+    // scaled so its strongest pull is 1
+    const cohRaw = r => r <= PH * 0.5 ? 2 * (PH - r) ** 3 * r ** 3 - PH ** 6 / 64 : r < PH ? (PH - r) ** 3 * r ** 3 : 0, cohMax = cohRaw(PH * 0.5);
+    const cohK = r => cohRaw(r) / cohMax;
+    const wTab = (T, d) => { const f = clamp(d / PH, 0, 1) * WN, i = Math.min(WN - 1, f | 0), t = f - i; return T[i] * (1 - t) + T[i + 1] * t; };
 
     // ---- dirt heightfield ----
     const ci = x => Math.floor((x - X0) / S), cj = z => Math.floor((z - Z0) / S);
@@ -302,9 +323,9 @@
       solids = list; sGrid.clear();
       for (let s = 0; s < list.length; s++) {
         const o = list[s];
-        for (let k = Math.floor(o.lo[2] - PR); k <= Math.floor(o.hi[2] + PR); k++)
-          for (let j = Math.floor(o.lo[1] - PR); j <= Math.floor(o.hi[1] + PR); j++)
-            for (let i = Math.floor(o.lo[0] - PR); i <= Math.floor(o.hi[0] + PR); i++) {
+        for (let k = Math.floor(o.lo[2] - PH); k <= Math.floor(o.hi[2] + PH); k++) // within a kernel's reach: the water feels a face that near (bSd)
+          for (let j = Math.floor(o.lo[1] - PH); j <= Math.floor(o.hi[1] + PH); j++)
+            for (let i = Math.floor(o.lo[0] - PH); i <= Math.floor(o.hi[0] + PH); i++) {
               const key = skey(i, j, k); let a = sGrid.get(key); if (!a) sGrid.set(key, a = []); a.push(s);
             }
       }
@@ -312,7 +333,7 @@
     const push = { x: 0, y: 0, z: 0 };
     let onPush = null; // (solid, point, impulse) for two-way coupling, set by the room
     let onDrag = null; // (solid, momentum): dirt slowing a solid; the room takes it off what the solid still has, never more
-    function collideP(i, full) {
+    function collideP(i, full, rub = true) {
       const r = PR;
       if (px[i] < X0 + r) px[i] = X0 + r; else if (px[i] > X1 - r) px[i] = X1 - r;
       if (pz[i] < Z0 + r) pz[i] = Z0 + r; else if (pz[i] > Z1 - r) pz[i] = Z1 - r;
@@ -323,7 +344,9 @@
         const n = normalAt(px[i], pz[i], hf), d = (h + r - py[i]) * n.y;
         px[i] += n.x * d; py[i] += n.y * d; pz[i] += n.z * d;
         const h2 = hf(px[i], pz[i]) + r * 0.8; if (py[i] < h2) py[i] = h2;
-        const f = ph[i] ? T.dirtFriction : T.waterFloorFriction;
+        // water rubs on the floor once a step, as it lands there (rub): in every solver pass as well, that took
+        // most of its motion each step and it stopped like a slime; dirt rubs in every pass, as it always has
+        const f = ph[i] ? T.dirtFriction : rub ? T.waterFloorFriction : 0;
         touch[i] = 1;
         const mx = px[i] - ox[i], my = py[i] - oy[i], mz = pz[i] - oz[i], mn = mx * n.x + my * n.y + mz * n.z;
         px[i] -= (mx - mn * n.x) * f; py[i] -= (my - mn * n.y) * f; pz[i] -= (mz - mn * n.z) * f;
@@ -335,9 +358,15 @@
         const o = solids[s];
         if (px[i] < o.lo[0] - r || px[i] > o.hi[0] + r || py[i] < o.lo[1] - r || py[i] > o.hi[1] + r || pz[i] < o.lo[2] - r || pz[i] > o.hi[2] + r) continue;
         let sd, nx, ny, nz;
+        let hitV = 0;
         if (o.ball) {
-          const dx = px[i] - o.ball.x, dy = py[i] - o.ball.y, dz = pz[i] - o.ball.z, dl = Math.hypot(dx, dy, dz) || 1e-6;
-          sd = dl - o.ball.r; nx = dx / dl; ny = dy / dl; nz = dz / dl;
+          // the whole path the ball swept this step, not only where it ended: a fast ball smaller than a particle
+          // would slip between the particles and leave the water still
+          const sv = o.vel || ZV, ax = o.ball.x - sv[0] * stepDt, ay = o.ball.y - sv[1] * stepDt, az = o.ball.z - sv[2] * stepDt;
+          const ex = o.ball.x - ax, ey = o.ball.y - ay, ez = o.ball.z - az, el = ex * ex + ey * ey + ez * ez;
+          const t = el > 1e-12 ? clamp(((px[i] - ax) * ex + (py[i] - ay) * ey + (pz[i] - az) * ez) / el, 0, 1) : 1;
+          const dx = px[i] - (ax + ex * t), dy = py[i] - (ay + ey * t), dz = pz[i] - (az + ez * t), dl = Math.hypot(dx, dy, dz) || 1e-6;
+          sd = dl - o.ball.r; nx = dx / dl; ny = dy / dl; nz = dz / dl; hitV = 1;
         } else {
           // signed distance to a convex solid: the largest face distance; push out along that face
           const pl = o.pl; sd = -1e9;
@@ -350,6 +379,8 @@
         if (ph[i] && ny < -0.3 && py[i] - hAt(px[i], pz[i]) < r * 2.2) { sq[i] = 1; continue; }
         const pu = r - sd;
         px[i] += nx * pu; py[i] += ny * pu; pz[i] += nz * pu;
+        // water struck by the ball is carried with it a share of the way, as well as pushed aside: the splash
+        if (hitV && !ph[i] && full) { const sv = o.vel, k = T.waterSplash * stepDt; px[i] += sv[0] * k; py[i] += sv[1] * k; pz[i] += sv[2] * k; }
         const f = ph[i] ? 0.5 : 0.05; // friction along the face
         const mx = px[i] - ox[i], my = py[i] - oy[i], mz = pz[i] - oz[i], mn = mx * nx + my * ny + mz * nz;
         px[i] -= (mx - mn * nx) * f; py[i] -= (my - mn * ny) * f; pz[i] -= (mz - mn * nz) * f;
@@ -361,7 +392,9 @@
         }
       }
     }
+    let stepDt = 1 / 60;
     function step(dt) {
+      stepDt = dt;
       const g = T.gravity;
       touch.fill(0, 0, np); sq.fill(0, 0, np);
       for (let i = 0; i < np; i++) {
@@ -374,6 +407,20 @@
       if (!np) return;
       buildPGrid();
       const eps = T.pbfRelax * gradScale, iters = T.pbfIterations, ms = PD * 0.95, mu = T.dirtStatic;
+      // each water particle's nearest solid face, once a step (the floor is read in each pass, it is cheap)
+      for (let i = 0; i < np; i++) {
+        bSd[i] = PH; if (ph[i] || !solids.length) continue;
+        const list = sGrid.get(skey(Math.floor(px[i]), Math.floor(py[i]), Math.floor(pz[i]))); if (!list) continue;
+        for (const si of list) {
+          const o = solids[si];
+          if (px[i] < o.lo[0] - PH || px[i] > o.hi[0] + PH || py[i] < o.lo[1] - PH || py[i] > o.hi[1] + PH || pz[i] < o.lo[2] - PH || pz[i] > o.hi[2] + PH) continue;
+          let sd = -1e9, nx = 0, ny = 1, nz = 0;
+          if (o.ball) { const dx = px[i] - o.ball.x, dy = py[i] - o.ball.y, dz = pz[i] - o.ball.z, dl = Math.hypot(dx, dy, dz) || 1e-6; sd = dl - o.ball.r; nx = dx / dl; ny = dy / dl; nz = dz / dl; }
+          else { const pl = o.pl; for (let f = 0; f < pl.length; f += 4) { const s2 = pl[f] * px[i] + pl[f + 1] * py[i] + pl[f + 2] * pz[i] - pl[f + 3]; if (s2 > sd) { sd = s2; nx = pl[f]; ny = pl[f + 1]; nz = pl[f + 2]; } } }
+          if (sd < bSd[i]) { bSd[i] = sd; bNx[i] = nx; bNy[i] = ny; bNz[i] = nz; }
+        }
+      }
+      const wallK = T.waterWallDensity;
       for (let it = 0; it < iters; it++) {
         for (let i = 0; i < np; i++) {
           if (ph[i]) continue;
@@ -388,7 +435,12 @@
             const ax = c * dx, ay = c * dy, az = c * dz;
             gx += ax; gy += ay; gz += az; s2 += ax * ax + ay * ay + az * az;
           }
-          const C = rho / rho0 - 1;
+          if (wallK > 0) { // the floor and the nearest solid face, as water
+            gY = y; const fd = y - gAt(x, z);
+            if (fd < PH) { const n = normalAt(x, z, gAt), w = WG[0] ? wTab(WG, fd) * wallK / rho0 : 0; rho += wTab(WD, fd) * wallK; gx -= n.x * w; gy -= n.y * w; gz -= n.z * w; s2 += w * w; }
+            const sd = bSd[i]; if (sd < PH) { const w = wTab(WG, sd) * wallK / rho0; rho += wTab(WD, sd) * wallK; gx -= bNx[i] * w; gy -= bNy[i] * w; gz -= bNz[i] * w; s2 += w * w; }
+          }
+          const C = rho / rho0 - 1; rhoI[i] = rho / rho0;
           lam[i] = C > 0 ? -C / (s2 + gx * gx + gy * gy + gz * gz + eps) : 0;
         }
         for (let i = 0; i < np; i++) {
@@ -403,6 +455,11 @@
               const r = Math.sqrt(r2), lsum = li + (ph[n] ? li : lam[n]);
               const c = -KS * (PH - r) * (PH - r) / (r * rho0) * lsum;
               ax += c * dx; ay += c * dy; az += c * dz;
+            }
+            if (wallK > 0 && li < 0) { // pushed off the floor and the solid face by the phantom water there
+              gY = y; const fd = y - gAt(x, z);
+              if (fd < PH) { const n = normalAt(x, z, gAt), w = -li * wTab(WG, fd) * wallK / rho0; ax += n.x * w; ay += n.y * w; az += n.z * w; }
+              const sd = bSd[i]; if (sd < PH) { const w = -li * wTab(WG, sd) * wallK / rho0; ax += bNx[i] * w; ay += bNy[i] * w; az += bNz[i] * w; }
             }
           } else {
             let cnt = 0;
@@ -425,20 +482,25 @@
           dpx[i] = ax; dpy[i] = ay; dpz[i] = az;
         }
         const last = it === iters - 1;
-        for (let i = 0; i < np; i++) { if (st[i]) continue; px[i] += dpx[i]; py[i] += dpy[i]; pz[i] += dpz[i]; collideP(i, last); }
+        for (let i = 0; i < np; i++) { if (st[i]) continue; px[i] += dpx[i]; py[i] += dpy[i]; pz[i] += dpz[i]; collideP(i, last, false); }
       }
-      const c = T.xsph, inv = 1 / dt;
+      const c = T.xsph, inv = 1 / dt, coh = T.waterCohesion * dt;
       for (let i = 0; i < np; i++) { pvx[i] = (px[i] - ox[i]) * inv; pvy[i] = (py[i] - oy[i]) * inv; pvz[i] = (pz[i] - oz[i]) * inv; }
       for (let i = 0; i < np; i++) {
         if (ph[i]) { dpx[i] = dpy[i] = dpz[i] = 0; continue; }
-        let ax = 0, ay = 0, az = 0; const base = i * MAXN;
+        let ax = 0, ay = 0, az = 0, cx = 0, cy = 0, cz = 0; const base = i * MAXN;
         for (let t = 0; t < nbc[i]; t++) {
           const n = nb[base + t]; if (ph[n]) continue;
-          const dx = px[i] - px[n], dy = py[i] - py[n], dz = pz[i] - pz[n], w = poly6(dx * dx + dy * dy + dz * dz) / rho0;
+          const dx = px[i] - px[n], dy = py[i] - py[n], dz = pz[i] - pz[n], r2 = dx * dx + dy * dy + dz * dz, w = poly6(r2) / rho0;
           ax += (pvx[n] - pvx[i]) * w; ay += (pvy[n] - pvy[i]) * w; az += (pvz[n] - pvz[i]) * w;
+          if (coh > 0 && r2 < PH2 && r2 > 1e-12) { const r = Math.sqrt(r2), k = cohK(r) / r; cx -= dx * k; cy -= dy * k; cz -= dz * k; }
         }
-        dpx[i] = ax * c; dpy[i] = ay * c; dpz[i] = az * c;
+        // only where water is short of neighbours (its surface, a stream, a film) does it pull together: in the
+        // bulk the pull from all round fights the pressure and the water churns without end
+        const sc = coh * clamp((1 - rhoI[i]) * 2.5, 0, 1);
+        dpx[i] = ax * c + cx * sc; dpy[i] = ay * c + cy * sc; dpz[i] = az * c + cz * sc;
       }
+      const stillV2 = T.waterStillSpeed * T.waterStillSpeed, stillK = 1 - T.waterStillDamp;
       const depV = T.dirtDepositSpeed, depS = T.dirtDepositSteps, MS = Math.max(1, Math.round(T.dirtSinkSteps));
       stepNo++;
       for (let i = np - 1; i >= 0; i--) {
@@ -452,6 +514,7 @@
         }
         if (st[i] === 2) continue;
         pvx[i] += dpx[i]; pvy[i] += dpy[i]; pvz[i] += dpz[i];
+        if (!ph[i]) { const v2 = pvx[i] * pvx[i] + pvy[i] * pvy[i] + pvz[i] * pvz[i]; if (v2 < stillV2) { pvx[i] *= stillK; pvy[i] *= stillK; pvz[i] *= stillK; } } // calm water goes still: the solver's leftover jiggle would shimmer its surface for ever
         if (ph[i] && touch[i] && Math.hypot(pvx[i], pvz[i]) + Math.max(0, pvy[i]) > T.dirtDampAbove) { // dirt hardly bounces: a landing grain loses most of its splash; slow sliding and rolling are left alone
           const k = 1 - T.dirtContactDamp; pvx[i] *= k; pvz[i] *= k; if (pvy[i] > 0) pvy[i] *= k;
         }
@@ -793,7 +856,7 @@
       ox.set(s.px); oy.set(s.py); oz.set(s.pz); pStill.fill(0, 0, np); H.set(s.H); WET.set(s.WET); CV.set(s.CV); TP.set(s.TP); hDirty = true; hVersion++;
     }
     return {
-      PR, PD, S, NX, NZ, X0, Z0, H, WET, px, py, pz, pvx, pvy, pvz, ph, st, mT, look, AV,
+      PR, PD, S, NX, NZ, X0, Z0, H, WET, px, py, pz, pvx, pvy, pvz, ph, st, mT, look, AV, nb, nbc, MAXN,
       get np() { return np; },
       get hVersion() { return hVersion; },
       takeDirty() { const d = hDirty; hDirty = false; return d; },

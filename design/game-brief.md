@@ -43,6 +43,8 @@ After play: "Breaking objects ontop of dirt throttles the lag. To stop this, the
 
 After play: "Breaking rocks on dirt with the launcher still lags, but only when the blocks are shattered into many pieces. This might just be a hardware limitation."
 
+After play: "Let's move to the water. It's currently a blue ball pit. The water needs to look and act like an actual liquid - not a viscous slime or particles."
+
 From the pivot note (Rubble Yard): keep its material physics, water as a particle fluid (Position Based Fluids), dirt that slumps past its angle of repose, rock and wood that break differently, support and toppling, with every physics value tunable in config.js.
 
 **Pitch:** A plain grey test room where smooth solid rock and wood shapes stay whole until a hit is hard enough, then crack at the point of impact into pieces that fall and fly with the force, beside water and dirt, with every number on screen and every value tunable.
@@ -96,6 +98,7 @@ No failure and no goals. What the person works against is the physics itself: fi
 - [x] Dirt meets a partly covered solid cleanly: by a solid's wall the dirt is drawn level with the dirt around it, never sloping down into a trench or cutting through the solid's faces
 - [x] A strike on or in dirt moves only its top layer: an object breaking in dirt throws only the top few centimetres as grains, a few a step (dirtSprayDepth, dirtSprayMax), and pushes the rest aside as ground; dirt lying on a struck solid throws a grain a cell and drops the rest (dirtCoverGrains); a too-steep face left by the break spills a few grains a step and slides the rest (dirtSpillMax); the ground redraws only where it changed, so breaking things in dirt keeps the frame rate
 - [x] Pieces lying on dirt come to rest and sleep, so a shattered block costs little once it has settled: the ground is split into tiles and only a tile whose dirt moved more than dirtColliderTol is updated, in place, so a change in one place wakes nothing elsewhere; slowing a piece in dirt never wakes it; a piece that stays within settleDistance of one spot for settleTime is damped (settleDamping) until it sleeps, so one piece jittering in a heap cannot keep the heap awake; the dirt keeps a sleeping piece's marks instead of tracing it again each step
+- [x] Water looks and acts like a liquid: it is drawn as one clear surface built from the particles on screen (depth smoothed into a surface, then refraction, colour that deepens with thickness, reflections, a sun glint and white foam where it moves fast; waterSmooth, waterRefract, waterClarity, waterFoam); it rubs the floor once a step instead of in every pass, so it runs freely instead of like slime; the floor and solids count toward its density, so it no longer squashes into the bottom; a little surface tension holds its edges together (waterCohesion) and still water settles (waterStillSpeed, waterStillDamp); a ball meets the water along its whole path in a step and throws it up (waterSplash). Without WebGL2 float targets it falls back to the old spheres
 
 ## Keep
 - Break physics look good *(you said)* · pins: rockToughness 2500, woodToughness 6000, grainStretch 3.2, fractureShare 0.5, crackArea 3, seedFocus 1.7

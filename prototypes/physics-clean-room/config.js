@@ -64,8 +64,24 @@ window.CONFIG = {
   pbfIterations: { value: 3, min: 1, max: 8, step: 1 },               // density solver iterations per step (paper: 3-4)
   pbfRelax: { value: 0.08, min: 0.001, max: 1, step: 0.005 },         // constraint softness (epsilon), share of the rest gradient
   xsph: { value: 0.06, min: 0, max: 0.5, step: 0.01 },               // XSPH viscosity
+  waterWallDensity: { value: 1.3, min: 0, max: 1.5, step: 0.05 },      // how much the floor and solids count as water to the water beside them (0: not at all, so it packs in against them)
+  waterCohesion: { value: 2, min: 0, max: 30, step: 0.5 },          // m/s^2 a neighbour pulls with at most: water holds together in streams and puddles instead of scattering
+  waterSplash: { value: 0.5, min: 0, max: 1, step: 0.05 },           // share of a ball's velocity the water it strikes takes with it
+  waterStillSpeed: { value: 0.05, min: 0, max: 0.5, step: 0.01 },   // m/s, water slower than this is calm and settles (waterStillDamp)
+  waterStillDamp: { value: 0.3, min: 0, max: 1, step: 0.05 },        // share of a calm particle's speed lost each step
   waterFloorFriction: { value: 0.04, min: 0, max: 1, step: 0.01 },
   maxParticles: { value: 6000, min: 500, max: 15000, step: 100 },
+  waterDrawSize: { value: 1.7, min: 0.8, max: 3, step: 0.05 },      // a particle's drawn radius, in particle radii: big enough that they join into one surface
+  waterSmooth: { value: 90, min: 0, max: 200, step: 1 },              // px (at 720 high), the most the surface is smoothed (it is smoothed over a particle and a half): more, flatter and glassier near the eye
+  waterEdgeDepth: { value: 4, min: 0.5, max: 10, step: 0.5 },        // particle spacings: water this far behind other water on screen is not smoothed into it
+  waterRes: { value: 720, min: 240, max: 2160, step: 60 },            // px, the most the water's surface is drawn high before it is laid over the room (it costs per pixel)
+  waterRefract: { value: 0.05, min: 0, max: 0.2, step: 0.005 },      // how far the water bends what is under it
+  waterClarity: { value: 0.6, min: 0.2, max: 6, step: 0.1 },          // m, how deep the water can be before it takes its own colour
+  waterFoam: { value: 0.6, min: 0, max: 2, step: 0.05 },              // white where water moves fast (spray and churn)
+  waterFilm: { value: 0.3, min: 0.1, max: 1, step: 0.05 },            // how flat a particle lying on the floor with no water over it is drawn (1 round)
+  waterFilmSize: { value: 1.5, min: 1, max: 3, step: 0.05 },         // how wide that film particle is drawn, so a thin layer on the floor joins into one sheet
+  waterStretch: { value: 0.25, min: 0, max: 1, step: 0.01 },         // how far a fast particle is drawn out along its motion, per m/s over 1.5
+  waterDropSize: { value: 0.6, min: 0.2, max: 1, step: 0.05 },        // a lone droplet's drawn size, a share of a particle's
   waterDensity: { value: 1000, min: 500, max: 2000, step: 10 },       // kg/m^3, for buoyancy
   waterDrag: { value: 2.2, min: 0, max: 20, step: 0.1 },              // 1/s velocity damping under water
   coupling: { value: 0.05, min: 0, max: 1, step: 0.01 },              // how hard particles push solids
