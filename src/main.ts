@@ -29,6 +29,7 @@ import {
 import { audioContext, clock, install, manual, params } from './hook';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
+import { Sound } from './audio';
 import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
 
 const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value: number }).value;
@@ -187,10 +188,22 @@ view.userData.camera = camera; // for words that face the camera
 buildGarden(view, house as HouseData);
 
 const outfit = shop.outfits.find(o => o.id === wallet.wearing) ?? shop.outfits[0];
-const ghost = new THREE.Mesh(
-  new THREE.CapsuleGeometry(0.35, 0.6, 6, 16),
-  new THREE.MeshStandardMaterial({ color: outfit.color, emissive: outfit.glow, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }),
-);
+// The poltergeist: a classic sheet ghost, a lathed dome with a wavy hem, hollow eyes and an "oo" mouth.
+const ghost = new THREE.Group();
+const sheetGeo = new THREE.LatheGeometry(Array.from({ length: 14 }, (_, i) => {
+  const k = i / 13; // 0 = crown, 1 = hem
+  return new THREE.Vector2(k < 0.45 ? Math.sin((k / 0.45) * Math.PI / 2) * 0.38 : 0.38 + (k - 0.45) * 0.22, 0.6 - k * 1.15);
+}), 28);
+const hem = sheetGeo.attributes.position;
+for (let i = 0; i < hem.count; i++) if (hem.getY(i) < -0.45) hem.setY(i, hem.getY(i) + Math.sin(Math.atan2(hem.getZ(i), hem.getX(i)) * 7) * 0.07);
+sheetGeo.computeVertexNormals();
+const sheet = new THREE.Mesh(sheetGeo, new THREE.MeshStandardMaterial({ color: outfit.color, emissive: outfit.glow, emissiveIntensity: 0.55, transparent: true, opacity: 0.88, side: THREE.DoubleSide, roughness: 0.6 }));
+sheet.castShadow = true;
+const hollow = new THREE.MeshBasicMaterial({ color: '#0a0a14' });
+for (const x of [-0.12, 0.12]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), hollow); e.position.set(x, 0.38, 0.32); e.scale.z = 0.4; ghost.add(e); }
+const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.02, 6, 12), hollow);
+mouth.position.set(0, 0.2, 0.36);
+ghost.add(sheet, mouth);
 ghost.add(new THREE.PointLight(outfit.glow, 2, 4, 2)); // the ghost's own eerie glow
 view.add(ghost);
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 24), new THREE.MeshBasicMaterial({ color: '#6fa8ff' }));
@@ -433,6 +446,7 @@ function useAbility(a: AbilityDef): string {
   }
   spend(state.energy, cost);
   state.ready[a.id] = state.t + a.cooldown;
+  sound?.scare(a.id);
   // The ghost hunter's EMF meter picks up any ability used near him.
   if (hunter.mode === 'working' && within(posOf(hunter), ghostAt(), threats.hunter.emfRange)) {
     hunter.detect(ghostAt());
@@ -477,6 +491,9 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   const stateBefore = fearState(victim.mind.fear);
   applyScare(victim.mind, a, key, state.t, r);
   victim.react(at);
+  const nowState = fearState(victim.mind.fear);
+  if (nowState !== stateBefore && (nowState === 'Terrified' || nowState === 'Petrified' || nowState === 'Dead')) sound?.scream(0.15, victimData.age > 60 ? 0.8 : 1.1);
+  else sound?.gasp();
   raiseSuspicion(a.suspicion);
   const got = earnFromScare(night, state.energy, r.gain, hour());
   // [GUESS] a devout victim prays each time their fright reaches a new state, from Scared up.
@@ -770,16 +787,23 @@ function roomEffect(a: AbilityDef, room: string, at: THREE.Vector3): void {
 }
 
 // ---- Witching hour: a colour shift and a chime -----------------------------------------------
-let audio: AudioContext | null = null;
-addEventListener('pointerdown', () => { audio ??= audioContext(); void audio.resume(); });
-addEventListener('keydown', () => { audio ??= audioContext(); void audio.resume(); });
+let audio: AudioContext | null = null, sound: Sound | null = null;
+const MUTE = 'scared-to-death.muted';
+/** Browsers start audio on the first tap or key: from then on, the ambient drone plays. */
+function wakeAudio(): void {
+  audio ??= audioContext();
+  void audio.resume();
+  if (!sound) { sound = new Sound(audio); sound.setMuted(localStorage.getItem(MUTE) === '1'); sound.ambient(state.witching); }
+}
+addEventListener('pointerdown', wakeAudio);
+addEventListener('keydown', wakeAudio);
 function chime(): void {
   if (!audio) return;
   [0, 0.9, 1.8].forEach(d => {
     const t0 = audio!.currentTime + d, o = audio!.createOscillator(), g = audio!.createGain();
     o.type = 'sine'; o.frequency.value = 196;
     g.gain.setValueAtTime(0.25, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 1.6);
-    o.connect(g).connect(audio!.destination); o.start(t0); o.stop(t0 + 1.6);
+    o.connect(g).connect(sound?.out ?? audio!.destination); o.start(t0); o.stop(t0 + 1.6);
   });
 }
 function tune(notes: [number, number, OscillatorType][], gap: number, len: number): void {
@@ -789,7 +813,7 @@ function tune(notes: [number, number, OscillatorType][], gap: number, len: numbe
     o.type = type; o.frequency.setValueAtTime(f, t0);
     if (type === 'sawtooth') o.frequency.exponentialRampToValueAtTime(f * 0.94, t0 + len);
     g.gain.setValueAtTime(0.18, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + len);
-    o.connect(g).connect(audio!.destination); o.start(t0); o.stop(t0 + len);
+    o.connect(g).connect(sound?.out ?? audio!.destination); o.start(t0); o.stop(t0 + len);
   });
 }
 /** Heaven: a rising harp arpeggio. Hell: a sad trombone. */
@@ -802,6 +826,7 @@ function setWitching(on: boolean): void {
   sky.groundColor.set(on ? '#3a1a40' : '#3a3040');
   (view.background as THREE.Color).set(on ? '#2a1838' : '#1b2236');
   view.fog!.color.set(on ? '#2a1838' : '#1b2236');
+  sound?.ambient(on);
   if (on) { chime(); note('The clock strikes three. The witching hour begins: abilities cost 25% less.'); }
 }
 
@@ -811,6 +836,7 @@ const axis = (plus: string, minus: string): number => (down.has(plus) ? 1 : 0) -
 function play(dt: number): void {
   if (pressed('Escape')) { scene = 'pause'; return; }
   if (pressed('KeyC')) { scene = 'file'; return; }
+  if (pressed('KeyM') && sound) { sound.setMuted(!sound.muted); localStorage.setItem(MUTE, sound.muted ? '1' : '0'); note(sound.muted ? 'Sound off (M)' : 'Sound on (M)'); }
   // Floors: the camera and the ghost change floor together. [GUESS] the brief does not say
   // whether changing floor moves the poltergeist or only the view. ] goes up, [ down (Jonny's
   // keyboard has no Page Up/Down); Page Up/Down still work.
@@ -913,6 +939,7 @@ function householdSenses(o: Occupant): void {
     if (ghostNear(o.pet.pos, o.pet.floor, pt.senseRange!) && state.t >= o.pet.nextBark && !priest.blessed.includes(ghostRoom() ?? '')) {
       o.pet.nextBark = state.t + pt.barkEvery!;
       o.pet.bark();
+      sound?.bark();
       effects.words('WOOF!', o.pet.pos.clone().setY(o.pet.pos.y + 1), '#ffd27a', 1.2, { rise: 0.5, size: 0.9 });
       const petRoom = roomAt(house.floors[o.pet.floor]?.rooms ?? [], o.pet.pos.x, o.pet.pos.z)?.name;
       for (const q of household) if (isAlive(q.v) && q.v.room === petRoom && q.v.floor === o.pet.floor) { q.v.mind.fear = Math.min(99, q.v.mind.fear + pt.barkFear!); q.v.mind.lastScareAt = state.t; }
@@ -983,10 +1010,13 @@ function draw(): void {
   camera.lookAt(o.focus.x, y, o.focus.z);
   levels.forEach((lvl, f) => { lvl.group.visible = f <= state.floor; });
   ghost.position.set(state.ghost.x, y + v('ghostHover') + Math.sin(t * 2) * 0.08, state.ghost.z);
+  // The sheet faces the camera a little and sways as it drifts.
+  ghost.rotation.y = state.orbit.yaw * Math.PI / 180 + Math.sin(t * 1.3) * 0.25;
+  sheet.rotation.z = Math.sin(t * 2.1) * 0.06;
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, y + 0.02, state.target.z);
   const floorName = house.floors[state.floor].name;
-  say(hud, `<b>${floorName}</b><br>${touch ? 'Tap: move · Drag: rotate · Pinch: zoom · Two fingers: pan<br>▲▼: floor · Tap a power to use it' : 'Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · Esc: pause'}${nearestClue() ? `<br><span style="color:#ffd27a">${touch ? '🔍' : 'F:'} inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
+  say(hud, `<b>${floorName}</b><br>${touch ? 'Tap: move · Drag: rotate · Pinch: zoom · Two fingers: pan<br>▲▼: floor · Tap a power to use it' : 'Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · M: sound · Esc: pause'}${nearestClue() ? `<br><span style="color:#ffd27a">${touch ? '🔍' : 'F:'} inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
   for (const o of household) o.v.draw(t);
   deathScene?.pose(victim.body);
   for (const vis of visitors) {

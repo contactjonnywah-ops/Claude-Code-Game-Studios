@@ -151,5 +151,6 @@ export class Victim extends Walker {
     if (this.mind.asleep) this.body.position.y += 0.6;
     if (this.mode === 'dead') this.body.position.y += 0.2;
     if (this.mode === 'frozen') this.body.position.x += Math.sin(t * 60) * 0.015; // trembling
+    if (this.mode === 'frozen' || this.mode === 'escape') this.panic(t);
   }
 }
