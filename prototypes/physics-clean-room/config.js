@@ -80,7 +80,7 @@ window.CONFIG = {
   dirtStatic: { value: 0.35, min: 0, max: 1.5, step: 0.05 },          // grain on grain static friction
   dirtDepositSpeed: { value: 0.45, min: 0.05, max: 2, step: 0.05 },   // m/s, a slower grain settles into the ground
   dirtDepositSteps: { value: 12, min: 1, max: 120, step: 1 },
-  dirtSinkSteps: { value: 24, min: 1, max: 120, step: 1 },           // frames a grain at rest on the ground takes to sink into it
+  dirtSinkSteps: { value: 2, min: 1, max: 120, step: 1 },           // frames a grain at rest on the ground takes to sink into it
   dirtWakeSpeed: { value: 0.12, min: 0.01, max: 2, step: 0.01 },     // m/s, a grain at rest moves again when what holds it moves faster
   dirtSpillAngle: { value: 52, min: 35, max: 90, step: 1 },          // deg, ground steeper than this spills off as grains, not as a sheet
   dirtYieldSpeed: { value: 0.35, min: 0, max: 3, step: 0.05 },       // m/s, a slower solid rests on dirt; a faster one pushes it aside

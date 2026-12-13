@@ -755,7 +755,7 @@ function drawGrains() {
     const NX = grains.NX, NZ = grains.NZ, pos = dirtGround.geometry.attributes.position, col = dirtGround.geometry.attributes.color;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
       const a = i + j * NX, h = grains.thick(a), k = i + j * NX; // plane vertices run row by row along x
-      pos.setY(k, grains.surf(a) + 0.002); // over a buried solid, the dirt lying on it
+      pos.setY(k, grains.drawH(a) + 0.002); // over a buried solid, the dirt lying on it; by a solid's wall, the dirt around it
       // the fade reads the cell and its neighbours, so a pile's edge feathers over a cell instead of in saw teeth
       let nh = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < NX && jj < NZ) nh += grains.thick(ii + jj * NX); }
       const wet = grains.WET[a], al = Math.min(1, Math.max(h, nh / 9 * 0.6) / tune.dirtEdgeFade);

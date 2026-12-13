@@ -77,12 +77,42 @@
     const isU = a => under[a] === occStamp;
     /** The dirt's top over cell a: on the solid standing there (the solid's top plus the dirt on it), or the ground. */
     const lvl = a => under[a] === occStamp ? TP[a] + CV[a] : H[a];
+    /**
+     * How high grain i rests above what it lies on: the blended level, its own cell's, or the top of a solid
+     * in a cell beside it that it overhangs (a turned solid's edge leaves cells it covers outside its column).
+     */
+    function restGap(i) {
+      const y = py[i] - PR, i0 = clamp(ci(px[i]), 0, NX - 1), j0 = clamp(cj(pz[i]), 0, NZ - 1);
+      let g = Math.max(lvlAt(px[i], pz[i]), lvl(i0 + j0 * NX));
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const ii = i0 + di, jj = j0 + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NZ) continue;
+        const b = ii + jj * NX; if (under[b] !== occStamp) continue;
+        const t = TP[b] + CV[b]; if (t <= y + PR * 0.5 && t > g) g = t;
+      }
+      return y - g;
+    }
     /** The dirt a cell can give: what lies on its solid, or its ground when no solid stands on it. */
     const own = a => under[a] === occStamp ? CV[a] : H[a];
     const give = (a, v) => { if (under[a] === occStamp) CV[a] += v; else H[a] += v; };
     /** The surface drawn over cell a, and its thickness: the dirt burying a solid, or the ground. */
     const surf = a => under[a] === occStamp && CV[a] > 0 ? TP[a] + CV[a] : H[a];
     const thick = a => under[a] === occStamp && CV[a] > 0 ? CV[a] : H[a];
+    /**
+     * The height the dirt is drawn at. In a column a solid stands in with nothing on its top, the ground
+     * there is hidden inside the solid: drawn at its underside, the dirt beside would slope down into a
+     * trench along the solid's wall and cut through its faces. It is drawn at the level of the dirt around
+     * it instead (never above the solid's top), so the dirt meets the wall level, as dirt heaped against it does.
+     */
+    function drawH(a) {
+      if (under[a] !== occStamp) return H[a];
+      if (CV[a] > 0) return TP[a] + CV[a];
+      const i = a % NX, j = (a / NX) | 0; let sum = 0, n = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NZ) continue;
+        const b = ii + jj * NX; if (under[b] !== occStamp) { sum += H[b]; n++; }
+      }
+      return n ? Math.max(H[a], Math.min(TP[a], sum / n)) : H[a];
+    }
     const cellAt = (x, z) => clamp(ci(x), 0, NX - 1) + clamp(cj(z), 0, NZ - 1) * NX;
     /** lvl between cell centres, as hAt is for the ground. */
     function lvlAt(x, z) {
@@ -429,8 +459,10 @@
         const gap = py[i] - PR - hAt(px[i], pz[i]);
         if (!ph[i]) {
           if (gap < 0.06) { const a = clamp(ci(px[i]), 0, NX - 1) + clamp(cj(pz[i]), 0, NZ - 1) * NX; if (H[a] > 0) WET[a] = 1; }
-        } else if (sp < depV) {
-          if (++pStill[i] > depS) { st[i] = py[i] - PR - lvlAt(px[i], pz[i]) < T.dirtSinkGap ? 1 : 2; mT[i] = 0; pvx[i] = pvy[i] = pvz[i] = 0; }
+        } else if (sp < depV && touch[i] && restGap(i) < T.dirtSinkGap) { // down on the dirt and slow: it becomes dirt at once
+          st[i] = 1; mT[i] = 0; pvx[i] = pvy[i] = pvz[i] = 0;
+        } else if (sp < depV) { // on other grains or a solid: it must hold still a while first, so a grain at the top of a bounce never freezes there
+          if (++pStill[i] > depS) { st[i] = restGap(i) < T.dirtSinkGap ? 1 : 2; mT[i] = 0; pvx[i] = pvy[i] = pvz[i] = 0; }
         } else pStill[i] = 0;
       }
       if (stepNo % 6 === 0) checkRest();
@@ -465,7 +497,7 @@
       for (let i = 0; i < np; i++) {
         if (st[i] !== 2) continue;
         const x = px[i], y = py[i], z = pz[i];
-        if (y - PR - lvlAt(x, z) < T.dirtSinkGap) { st[i] = 1; mT[i] = 0; continue; }
+        if (restGap(i) < T.dirtSinkGap) { st[i] = 1; mT[i] = 0; continue; }
         let held = false, knocked = false, under = 0;
         const list = sGrid.get(skey(Math.floor(x), Math.floor(y), Math.floor(z)));
         if (list) for (const s of list) {
@@ -743,7 +775,7 @@
       get np() { return np; },
       get hVersion() { return hVersion; },
       takeDirty() { const d = hDirty; hDirty = false; return d; },
-      hAt, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, dry, pour, kick, snapshot, restore, displace, dig, wake, colliderH, surf, thick, CV,
+      hAt, drawH, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, dry, pour, kick, snapshot, restore, displace, dig, wake, colliderH, surf, thick, CV,
       set onPush(f) { onPush = f; },
       set onDrag(f) { onDrag = f; },
     };

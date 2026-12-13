@@ -35,6 +35,10 @@ Object weight + velocity = dirt displacement amount"
 
 After play: "After dirt rests, it seems to push up from underneath. This could be causing undesired effects with objects ontop of the dirt. Dirt should not rise from underneath - it should rise from the surface"
 
+After play: "There is a delay between dirt specks falling, landing and forming on the ground. It gives a strange effect of dirt magically rising from the ground. There should be no delay between dirt specks hitting the ground and forming.
+
+Also, check the surface clipping issues that are happening when dirt partially covers objects."
+
 From the pivot note (Rubble Yard): keep its material physics, water as a particle fluid (Position Based Fluids), dirt that slumps past its angle of repose, rock and wood that break differently, support and toppling, with every physics value tunable in config.js.
 
 **Pitch:** A plain grey test room where smooth solid rock and wood shapes stay whole until a hit is hard enough, then crack at the point of impact into pieces that fall and fly with the force, beside water and dirt, with every number on screen and every value tunable.
@@ -84,6 +88,8 @@ No failure and no goals. What the person works against is the physics itself: fi
 - [x] Dirt damps what moves in it: a solid sunk in dirt, or touching loose grains, loses speed to them (dirtBuryDamp, dirtGrainDrag); dirt never kicks a solid, and grains can change a solid's speed only a little each step (couplingMaxDv), so chopped wood under dirt stays in its crater
 - [x] Dirt holds objects up: pushing dirt aside costs energy (dirtBearing), and dirt is firmer the deeper it lies below the dirt around the object (dirtBearDepth), so how far an object sinks comes from its weight and speed: a few centimetres for a dropped stone, more for a heavy block dropped from high; objects at rest never sink, small pieces included (dirtBuriedGap)
 - [x] Dirt rises at its surface, never from underneath: a resting grain melts into the ground only where it lies on it (dirtSinkGap); dirt a solid tips or slides over is pushed out beside it (dirtShedGap); a column that only grazes a solid's steep side counts as beside it (dirtUnderFace); dirt held down beside a solid follows where it is, not where it is heading; so dirt poured around a solid never lifts or tips it
+- [x] Dirt forms the moment a grain lands: a slow grain down on the dirt becomes ground at once and its specks melt in over two frames (dirtSinkSteps); grains on other grains or on a solid still hold still a while first, so none freezes mid-bounce; grains lying on a solid's top by its edge melt into the dirt on it instead of hovering
+- [x] Dirt meets a partly covered solid cleanly: by a solid's wall the dirt is drawn level with the dirt around it, never sloping down into a trench or cutting through the solid's faces
 
 ## Keep
 - Break physics look good *(you said)* · pins: rockToughness 2500, woodToughness 6000, grainStretch 3.2, fractureShare 0.5, crackArea 3, seedFocus 1.7
