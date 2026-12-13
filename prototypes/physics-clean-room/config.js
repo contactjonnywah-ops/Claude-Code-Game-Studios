@@ -89,10 +89,13 @@ window.CONFIG = {
   dirtDigDepth: { value: 0.22, min: 0.02, max: 0.8, step: 0.01 },    // m, deepest point of one scoop
   dirtDigThrow: { value: 2.6, min: 0, max: 8, step: 0.1 },           // m/s, how hard the scoop is thrown
   dirtDigRate: { value: 0.3, min: 0.05, max: 2, step: 0.05 },        // s between scoops while held
+  dirtEdgeSharp: { value: 0.18, min: 0.02, max: 0.5, step: 0.01 },    // how soft the dirt's edge is drawn (0.5 a wide fade, small a crisp edge)
   dirtEdgeFade: { value: 0.03, min: 0.005, max: 0.3, step: 0.005 },  // m, dirt thinner than this fades into the floor
   dirtContactDamp: { value: 0.35, min: 0, max: 0.95, step: 0.05 },   // share of a grain's sideways speed lost each frame it touches ground or grains
   dirtImpactShare: { value: 0.05, min: 0, max: 1, step: 0.05 },     // share of a hit's energy a solid takes when it lands on dirt
   dirtDampAbove: { value: 1.2, min: 0, max: 10, step: 0.1 },         // m/s, a grain faster than this on contact is landing, and loses its splash
+  dirtSinkGap: { value: 0.3, min: 0.02, max: 1, step: 0.01 },        // m, a grain at rest this close above the dirt sinks into it (a resting heap melts in as it lands)
+  dirtPeakAngle: { value: 24, min: 5, max: 60, step: 1 },             // deg, a cell standing above its neighbours' mean by more than this slope over a cell is rounded off
   dirtHoldGap: { value: 0.15, min: 0, max: 0.5, step: 0.01 },       // m, a solid this close above the dirt holds its cells: no dirt goes under it
   dirtSpecks: { value: 32, min: 4, max: 64, step: 1 },               // tiny grains drawn for each simulated grain (read on reset; half on touch)
   dirtSpeckSize: { value: 0.012, min: 0.005, max: 0.06, step: 0.001 },// m, a tiny grain's radius

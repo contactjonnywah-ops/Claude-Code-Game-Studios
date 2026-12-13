@@ -44,6 +44,10 @@
     // out. Within a cell of its outline (occ): dirt may lie against its sides, but the collider there
     // is held down to the solid's underside (capC), so dirt never lifts it
     const occ = new Int32Array(NX * NZ), under = new Int32Array(NX * NZ), capC = new Float32Array(NX * NZ); let occStamp = 1, occSig = 0;
+    // dirt lying on top of a solid that stands in the dirt, so dirt can bury a solid: CV thick on the
+    // solid's top TP. HS is the solid holding it (its index in this step's list); topN, hsN are this step's
+    const CV = new Float32Array(NX * NZ), TP = new Float32Array(NX * NZ), HS = new Int32Array(NX * NZ), topN = new Float32Array(NX * NZ), hsN = new Int32Array(NX * NZ);
+    const N8 = [1, -1, NX, -NX, NX + 1, NX - 1, 1 - NX, -1 - NX];
     // cells around a cell, nearest first: dirt bound for a cell a solid stands in goes to the nearest free one
     const RING = []; for (let dj = -16; dj <= 16; dj++) for (let di = -16; di <= 16; di++) if (di * di + dj * dj <= 256 && (di || dj)) RING.push([di, dj, di * di + dj * dj]);
     RING.sort((a, b) => a[2] - b[2]);
@@ -70,53 +74,98 @@
       const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, a = i + j * NX;
       return (H[a] * (1 - tx) + H[a + 1] * tx) * (1 - tz) + (H[a + NX] * (1 - tx) + H[a + NX + 1] * tx) * tz;
     }
+    const isU = a => under[a] === occStamp;
+    /** The dirt's top over cell a: on the solid standing there (the solid's top plus the dirt on it), or the ground. */
+    const lvl = a => under[a] === occStamp ? TP[a] + CV[a] : H[a];
+    /** The dirt a cell can give: what lies on its solid, or its ground when no solid stands on it. */
+    const own = a => under[a] === occStamp ? CV[a] : H[a];
+    const give = (a, v) => { if (under[a] === occStamp) CV[a] += v; else H[a] += v; };
+    /** The surface drawn over cell a, and its thickness: the dirt burying a solid, or the ground. */
+    const surf = a => under[a] === occStamp && CV[a] > 0 ? TP[a] + CV[a] : H[a];
+    const thick = a => under[a] === occStamp && CV[a] > 0 ? CV[a] : H[a];
+    const cellAt = (x, z) => clamp(ci(x), 0, NX - 1) + clamp(cj(z), 0, NZ - 1) * NX;
+    /** lvl between cell centres, as hAt is for the ground. */
+    function lvlAt(x, z) {
+      let fx = (x - X0) / S - 0.5, fz = (z - Z0) / S - 0.5;
+      fx = clamp(fx, 0, NX - 1.001); fz = clamp(fz, 0, NZ - 1.001);
+      const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, a = i + j * NX;
+      return (lvl(a) * (1 - tx) + lvl(a + 1) * tx) * (1 - tz) + (lvl(a + NX) * (1 - tx) + lvl(a + NX + 1) * tx) * tz;
+    }
+    // the ground a grain at height gY meets: over a solid standing in the dirt, its top and the dirt
+    // on it when the grain is above that top, else the ground; continuous across a solid's edge
+    let gY = 0;
+    const gCell = a => under[a] === occStamp && gY > TP[a] - PR ? TP[a] + CV[a] : H[a];
+    function gAt(x, z) {
+      let fx = (x - X0) / S - 0.5, fz = (z - Z0) / S - 0.5;
+      fx = clamp(fx, 0, NX - 1.001); fz = clamp(fz, 0, NZ - 1.001);
+      const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, a = i + j * NX;
+      return (gCell(a) * (1 - tx) + gCell(a + 1) * tx) * (1 - tz) + (gCell(a + NX) * (1 - tx) + gCell(a + NX + 1) * tx) * tz;
+    }
     const nrm = { x: 0, y: 1, z: 0 };
-    function normalAt(x, z) {
-      const gx = (hAt(x + S, z) - hAt(x - S, z)) / (2 * S), gz = (hAt(x, z + S) - hAt(x, z - S)) / (2 * S);
+    function normalAt(x, z, f = hAt) {
+      const gx = (f(x + S, z) - f(x - S, z)) / (2 * S), gz = (f(x, z + S) - f(x, z - S)) / (2 * S);
       const l = Math.hypot(gx, 1, gz); nrm.x = -gx / l; nrm.y = 1 / l; nrm.z = -gz / l; return nrm;
     }
-    /** One pass of slumping: any step steeper than the angle of repose sheds its excess downhill. */
-    function relax(blocked) {
-      if (!blocked) blocked = a => under[a] === occStamp;
+    /**
+     * One pass of slumping: any step steeper than the angle of repose sheds its excess downhill, onto
+     * the ground or onto the top of a solid standing in the dirt (so dirt can bury it); then any cell
+     * standing well above the mean of its eight neighbours sheds the excess to them, so settled dirt
+     * has no spikes or knife-edge ridges.
+     */
+    function relax() {
       const d2r = Math.PI / 180, tAv = Math.tan(T.dirtSpillAngle * d2r) * S;
       const tsD = Math.tan(T.reposeDry * d2r) * S, tdD = Math.tan(T.reposeDryDyn * d2r) * S;
       const tsW = Math.tan(T.reposeWet * d2r) * S, tdW = Math.tan(T.reposeWetDyn * d2r) * S;
-      const k = T.slumpRate * 0.5;
+      const k = T.slumpRate * 0.5, cap = Math.min(MAXP, T.maxParticles) - 50;
       let moved = 0;
       // eight neighbours (each pair once): the diagonals keep a pile round instead of a square pyramid
       for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-        const a = i + j * NX;
-        if (H[a] <= 0 && (i + 1 >= NX || H[a + 1] <= 0) && (j + 1 >= NZ || H[a + NX] <= 0) && (i < 1 || j + 1 >= NZ || H[a + NX - 1] <= 0) && (i + 1 >= NX || j + 1 >= NZ || H[a + NX + 1] <= 0)) continue;
+        const a = i + j * NX, la = lvl(a);
+        if (la <= 0 && (i + 1 >= NX || lvl(a + 1) <= 0) && (j + 1 >= NZ || lvl(a + NX) <= 0) && (i < 1 || j + 1 >= NZ || lvl(a + NX - 1) <= 0) && (i + 1 >= NX || j + 1 >= NZ || lvl(a + NX + 1) <= 0)) continue;
         for (let s = 0; s < 4; s++) {
           if ((s !== 1 && i + 1 >= NX) || (s !== 0 && j + 1 >= NZ) || (s === 3 && i < 1)) continue;
           const b = s === 0 ? a + 1 : s === 1 ? a + NX : s === 2 ? a + NX + 1 : a + NX - 1;
           const L = s < 2 ? 1 : Math.SQRT2, kk = s < 2 ? k : k * 0.5;
-          const d = (H[a] - H[b]) / L, ad = d < 0 ? -d : d;
+          const l1 = lvl(a), l2 = lvl(b), hi = l1 >= l2 ? a : b, lo = hi === a ? b : a, lh = l1 >= l2 ? l1 : l2;
+          const ad = Math.abs(l1 - l2) / L;
           const wet = WET[a] > 0.3 || WET[b] > 0.3;
           if (ad <= (wet ? tsW : tsD)) continue;
-          const hi = d > 0 ? a : b, lo = d > 0 ? b : a;
-          if (blocked && (blocked(lo) || blocked(hi))) continue; // a solid sits on that cell: dirt does not flow under it, nor out from under it
           let amt = (ad - (wet ? tdW : tdD)) * kk * L;
-          if (amt > H[hi]) amt = H[hi];
+          const av = own(hi); // a solid's top gives only the dirt on it; nothing flows out from under a solid
+          if (amt > av) amt = av;
           if (amt <= 1e-6) continue;
-          H[hi] -= amt; moved += amt;
-          if (ad > tAv && np < Math.min(MAXP, T.maxParticles) - 50) { // too steep to slide as a sheet: it spills as grains
+          give(hi, -amt); moved += amt;
+          if (ad > tAv && np < cap) { // too steep to slide as a sheet: it spills as grains
             AV[hi] += amt * S * S;
             while (AV[hi] >= PVOL) {
               AV[hi] -= PVOL;
               const hiI = hi % NX, hiJ = (hi / NX) | 0, dx = (lo % NX) - hiI, dz = Math.round((lo - hi - dx) / NX);
               const x = X0 + (hiI + 0.5 + dx * 0.3 + (rng() - 0.5) * 0.4) * S, z = Z0 + (hiJ + 0.5 + dz * 0.3 + (rng() - 0.5) * 0.4) * S;
-              addP(x, H[hi] + PR * 0.9, z, dx * 0.8, -0.2, dz * 0.8, 1);
+              addP(x, lh - amt + PR * 0.9, z, dx * 0.8, -0.2, dz * 0.8, 1);
             }
-          } else H[lo] += amt;
+          } else give(lo, amt);
         }
+      }
+      // rounding: a cone's tip or a ridge's crest stands above its neighbours' mean; a plain slope does not
+      const pk = Math.tan(T.dirtPeakAngle * d2r) * S;
+      for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) {
+        const a = i + j * NX, av = own(a); if (av <= 1e-4) continue;
+        const la = lvl(a); let sum = 0;
+        for (let q = 0; q < 8; q++) sum += lvl(a + N8[q]);
+        const e = la - sum / 8 - pk; if (e <= 1e-5) continue;
+        const take = Math.min(av, e * 0.5);
+        let nl = 0; for (let q = 0; q < 8; q++) if (lvl(a + N8[q]) < la - take) nl++;
+        if (!nl) continue;
+        for (let q = 0; q < 8; q++) { const b = a + N8[q]; if (lvl(b) < la - take) give(b, take / nl); }
+        give(a, -take); moved += take;
       }
       if (moved > 1e-5) { hDirty = true; hVersion++; }
       return moved;
     }
     /** Raises cell a by dh, or, when a solid stands on it, the nearest cell no solid stands on: dirt never lifts a solid. */
-    function putH(a, dh) {
+    function putH(a, dh, y) {
       if (under[a] !== occStamp) { H[a] += dh; return; }
+      if (y !== undefined && y >= TP[a] - PR) { CV[a] += dh; return; } // it came to rest on the solid's top: it lies there
       const i = a % NX, j = (a / NX) | 0;
       for (const [di, dj] of RING) {
         const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NZ) continue;
@@ -124,12 +173,12 @@
       }
       H[a] += dh;
     }
-    function addHeight(x, z, vol) {
+    function addHeight(x, z, vol, y) {
       const i = ci(x), j = cj(z);
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NZ) continue;
         const w = (di === 0 ? 0.5 : 0.25) * (dj === 0 ? 0.5 : 0.25);
-        putH(ii + jj * NX, vol * w / (S * S));
+        putH(ii + jj * NX, vol * w / (S * S), y);
       }
       hDirty = true; hVersion++;
     }
@@ -150,8 +199,8 @@
       for (let j = Math.max(0, j0); j <= Math.min(NZ - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(NX - 1, i1); i++) {
         const d = Math.hypot(X0 + (i + 0.5) * S - x, Z0 + (j + 0.5) * S - z) / R;
         if (d >= 1) continue;
-        const a = i + j * NX, cut = Math.min(H[a], depth * (1 - d * d));
-        H[a] -= cut; dug += cut * S * S;
+        const a = i + j * NX, cut = Math.min(own(a), depth * (1 - d * d));
+        give(a, -cut); dug += cut * S * S;
       }
       const n = Math.min(400, Math.floor(dug * T.craterShare / PVOL));
       let flew = 0;
@@ -236,11 +285,12 @@
       if (px[i] < X0 + r) px[i] = X0 + r; else if (px[i] > X1 - r) px[i] = X1 - r;
       if (pz[i] < Z0 + r) pz[i] = Z0 + r; else if (pz[i] > Z1 - r) pz[i] = Z1 - r;
       if (py[i] > TOP) py[i] = TOP;
-      const h = hAt(px[i], pz[i]);
+      gY = py[i]; const hf = gAt;
+      const h = hf(px[i], pz[i]);
       if (py[i] < h + r) {
-        const n = normalAt(px[i], pz[i]), d = (h + r - py[i]) * n.y;
+        const n = normalAt(px[i], pz[i], hf), d = (h + r - py[i]) * n.y;
         px[i] += n.x * d; py[i] += n.y * d; pz[i] += n.z * d;
-        const h2 = hAt(px[i], pz[i]) + r * 0.8; if (py[i] < h2) py[i] = h2;
+        const h2 = hf(px[i], pz[i]) + r * 0.8; if (py[i] < h2) py[i] = h2;
         const f = ph[i] ? T.dirtFriction : T.waterFloorFriction;
         touch[i] = 1;
         const mx = px[i] - ox[i], my = py[i] - oy[i], mz = pz[i] - oz[i], mn = mx * n.x + my * n.y + mz * n.z;
@@ -360,10 +410,10 @@
       stepNo++;
       for (let i = np - 1; i >= 0; i--) {
         if (sq[i]) { addHeight(px[i], pz[i], PVOL); remP(i); continue; }
-        if (st[i] === 1) { // sinking: the ground takes its volume a little each frame as it goes under
+        if (st[i] === 1) { // sinking: the dirt under it takes its volume a little each frame; it stays where it is until that dirt reaches it
           const f = ++mT[i] / MS;
-          addHeight(px[i], pz[i], PVOL / MS);
-          py[i] = hAt(px[i], pz[i]) + PR * (1 - 2 * f);
+          addHeight(px[i], pz[i], PVOL / MS, py[i]);
+          const y = lvlAt(px[i], pz[i]) + PR * (1 - 2 * f); if (py[i] > y) py[i] = y;
           if (mT[i] >= MS) remP(i);
           continue;
         }
@@ -378,7 +428,7 @@
         if (!ph[i]) {
           if (gap < 0.06) { const a = clamp(ci(px[i]), 0, NX - 1) + clamp(cj(pz[i]), 0, NZ - 1) * NX; if (H[a] > 0) WET[a] = 1; }
         } else if (sp < depV) {
-          if (++pStill[i] > depS) { st[i] = gap < PR * 0.6 ? 1 : 2; mT[i] = 0; pvx[i] = pvy[i] = pvz[i] = 0; }
+          if (++pStill[i] > depS) { st[i] = py[i] - PR - lvlAt(px[i], pz[i]) < T.dirtSinkGap ? 1 : 2; mT[i] = 0; pvx[i] = pvy[i] = pvz[i] = 0; }
         } else pStill[i] = 0;
       }
       if (stepNo % 6 === 0) checkRest();
@@ -413,7 +463,7 @@
       for (let i = 0; i < np; i++) {
         if (st[i] !== 2) continue;
         const x = px[i], y = py[i], z = pz[i];
-        if (y - PR - hAt(x, z) < PR * 0.6) { st[i] = 1; mT[i] = 0; continue; }
+        if (y - PR - lvlAt(x, z) < T.dirtSinkGap) { st[i] = 1; mT[i] = 0; continue; }
         let held = false, knocked = false, under = 0;
         const list = sGrid.get(skey(Math.floor(x), Math.floor(y), Math.floor(z)));
         if (list) for (const s of list) {
@@ -442,6 +492,7 @@
     // the height range [bot, top] a solid fills over the column at x,z, shifted by (vx,vy,vz) and
     // widened by most of a cell (a corner that only clips a cell still meets its dirt); false when it misses
     const span = { bot: 0, top: 0 }, CM = S * 0.7, ZV = [0, 0, 0];
+    const CH = S * 1.45; // the collider's triangles span a cell's diagonal: every corner whose triangles reach under a solid is held down
     function column(o, x, z, vx, vy, vz, m = CM) {
       if (o.ball) {
         const rr = o.ball.r + m * 0.5, dx = x - o.ball.x - vx, dz = z - o.ball.z - vz, r2 = rr * rr - dx * dx - dz * dz;
@@ -463,21 +514,47 @@
      * the dirt. Columns a solid stands in are marked so the slumping dirt does not flow into them.
      * Returns true when the ground changed.
      */
+    /** Dirt t thick lying on cell a's solid leaves it as grains, with solid o's motion (or none). */
+    function throwOff(a, t, o) {
+      const vol = t * S * S, x = X0 + (a % NX + 0.5) * S, z = Z0 + (((a / NX) | 0) + 0.5) * S, cap = Math.min(MAXP, T.maxParticles) - 50;
+      const v = o && o.vel ? o.vel : ZV;
+      let n = Math.floor(vol / PVOL), flew = 0;
+      for (let k = 0; k < n && np < cap; k++)
+        if (addP(x + (rng() - 0.5) * S, TP[a] + PR + rng() * t, z + (rng() - 0.5) * S, v[0] + (rng() - 0.5) * 0.4, v[1] + rng() * 0.3, v[2] + (rng() - 0.5) * 0.4, 1) >= 0) flew++;
+      const rest = vol - flew * PVOL; if (rest > 0) putH(a, rest / (S * S));
+      hDirty = true; hVersion++;
+    }
     function displace(dt) {
       occStamp++;
-      let hMax = 0; for (let a = 0; a < H.length; a++) if (H[a] > hMax) hMax = H[a];
+      let hMax = 0; for (let a = 0; a < H.length; a++) { const v = CV[a] > 0 ? TP[a] + CV[a] : H[a]; if (v > hMax) hMax = v; }
       // every solid on or in the dirt, moving or not, marks the columns it stands in
-      for (const o of solids) {
+      for (let si = 0; si < solids.length; si++) {
+        const o = solids[si];
         if (o.lo[1] > hMax + 0.2) continue;
         const v = o.vel || ZV, vx = v[0] * dt, vy = v[1] * dt, vz = v[2] * dt;
-        const i0 = Math.max(0, ci(Math.min(o.lo[0], o.lo[0] + vx) - CM)), i1 = Math.min(NX - 1, ci(Math.max(o.hi[0], o.hi[0] + vx) + CM));
-        const j0 = Math.max(0, cj(Math.min(o.lo[2], o.lo[2] + vz) - CM)), j1 = Math.min(NZ - 1, cj(Math.max(o.hi[2], o.hi[2] + vz) + CM));
+        const i0 = Math.max(0, ci(Math.min(o.lo[0], o.lo[0] + vx) - CH)), i1 = Math.min(NX - 1, ci(Math.max(o.hi[0], o.hi[0] + vx) + CH));
+        const j0 = Math.max(0, cj(Math.min(o.lo[2], o.lo[2] + vz) - CH)), j1 = Math.min(NZ - 1, cj(Math.max(o.hi[2], o.hi[2] + vz) + CH));
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const a = i + j * NX, x = X0 + (i + 0.5) * S, z = Z0 + (j + 0.5) * S;
-          if (!column(o, x, z, vx, vy, vz) || span.bot > H[a] + T.dirtHoldGap) continue;
+          if (!column(o, x, z, vx, vy, vz, CH) || span.bot > H[a] + T.dirtHoldGap) continue;
           if (occ[a] !== occStamp) { occ[a] = occStamp; capC[a] = span.bot; } else if (span.bot < capC[a]) capC[a] = span.bot;
-          if (column(o, x, z, vx, vy, vz, 0)) under[a] = occStamp;
+          if (column(o, x, z, vx, vy, vz, 0)) {
+            if (under[a] !== occStamp || span.top > topN[a]) { topN[a] = span.top; hsN[a] = si; }
+            under[a] = occStamp;
+          }
         }
+      }
+      // the dirt on a solid's top rides on it while it holds still, falls off as grains when it moves away or is knocked
+      const wakeV = T.dirtWakeSpeed;
+      for (let a = 0; a < CV.length; a++) {
+        if (under[a] !== occStamp) { if (CV[a] > 0) { throwOff(a, CV[a], null); CV[a] = 0; } continue; }
+        const o = solids[hsN[a]], x = X0 + (a % NX + 0.5) * S, z = Z0 + (((a / NX) | 0) + 0.5) * S;
+        if (CV[a] > 0) {
+          if (Math.abs(topN[a] - TP[a]) > 0.02 && solidSpeed(o, x, topN[a], z) > wakeV) { throwOff(a, CV[a], o); CV[a] = 0; continue; }
+          if (Math.abs(topN[a] - TP[a]) > 1e-3) { hDirty = true; hVersion++; }
+          if (onPush && o.body) { push.x = push.z = 0; push.y = -CV[a] * S * S * T.dirtDensity * T.gravity * dt; onPush(o, x, topN[a], z, push); } // its weight presses the solid down
+        }
+        TP[a] = topN[a]; HS[a] = hsN[a];
       }
       // the collider follows when the held-down columns change, not only when the dirt does
       let sig = 0; for (let a = 0; a < occ.length; a++) if (occ[a] === occStamp && capC[a] < H[a]) sig = (sig * 31 + a * 7 + Math.round(capC[a] * 100)) | 0;
@@ -496,6 +573,10 @@
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const x = X0 + (i + 0.5) * S, z = Z0 + (j + 0.5) * S, a = i + j * NX;
           if (!column(o, x, z, vx, vy, vz)) continue;
+          if (CV[a] > 0 && under[a] === occStamp && solids[HS[a]] !== o) { // into the dirt lying on another solid: it goes flying
+            const c = Math.min(span.top, TP[a] + CV[a]) - Math.max(span.bot, TP[a]);
+            if (c > 1e-4 && solidSpeed(o, x, TP[a] + CV[a], z) > yieldV) { const t = Math.min(c, CV[a]); CV[a] -= t; throwOff(a, t, o); changed = true; }
+          }
           const lo = Math.max(span.bot, 0), ov = Math.min(span.top, H[a]) - lo;
           if (ov <= 2e-4 || Jsum >= Jmax) continue;
           const sp = solidSpeed(o, x, lo, z);
@@ -533,13 +614,13 @@
      * and thrown along (tx, tz). Returns the volume moved.
      */
     function dig(x, z, tx, tz) {
-      const R = T.dirtDigRadius, D = T.dirtDigDepth, top = hAt(x, z);
+      const R = T.dirtDigRadius, D = T.dirtDigDepth, top = Math.max(hAt(x, z), lvlAt(x, z));
       let vol = 0;
       const i0 = Math.max(0, ci(x - R)), i1 = Math.min(NX - 1, ci(x + R)), j0 = Math.max(0, cj(z - R)), j1 = Math.min(NZ - 1, cj(z + R));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const d = Math.hypot(X0 + (i + 0.5) * S - x, Z0 + (j + 0.5) * S - z) / R; if (d >= 1) continue;
-        const a = i + j * NX, cut = Math.min(H[a], D * (1 - d * d)); if (cut <= 0) continue;
-        H[a] -= cut; vol += cut * S * S;
+        const a = i + j * NX, cut = Math.min(own(a), D * (1 - d * d)); if (cut <= 0) continue;
+        give(a, -cut); vol += cut * S * S;
       }
       if (vol <= 0) return 0;
       wake(x, top, z, R * 2);
@@ -585,18 +666,18 @@
       }
     }
     function snapshot() {
-      return { np, px: px.slice(0, np), py: py.slice(0, np), pz: pz.slice(0, np), pvx: pvx.slice(0, np), pvy: pvy.slice(0, np), pvz: pvz.slice(0, np), ph: ph.slice(0, np), st: st.slice(0, np), mT: mT.slice(0, np), H: H.slice(), WET: WET.slice() };
+      return { np, px: px.slice(0, np), py: py.slice(0, np), pz: pz.slice(0, np), pvx: pvx.slice(0, np), pvy: pvy.slice(0, np), pvz: pvz.slice(0, np), ph: ph.slice(0, np), st: st.slice(0, np), mT: mT.slice(0, np), H: H.slice(), WET: WET.slice(), CV: CV.slice(), TP: TP.slice() };
     }
     function restore(s) {
       np = s.np; px.set(s.px); py.set(s.py); pz.set(s.pz); pvx.set(s.pvx); pvy.set(s.pvy); pvz.set(s.pvz); ph.set(s.ph); st.set(s.st); mT.set(s.mT); AV.fill(0);
-      ox.set(s.px); oy.set(s.py); oz.set(s.pz); pStill.fill(0, 0, np); H.set(s.H); WET.set(s.WET); hDirty = true; hVersion++;
+      ox.set(s.px); oy.set(s.py); oz.set(s.pz); pStill.fill(0, 0, np); H.set(s.H); WET.set(s.WET); CV.set(s.CV); TP.set(s.TP); hDirty = true; hVersion++;
     }
     return {
       PR, PD, S, NX, NZ, X0, Z0, H, WET, px, py, pz, pvx, pvy, pvz, ph, st, mT, look, AV,
       get np() { return np; },
       get hVersion() { return hVersion; },
       takeDirty() { const d = hDirty; hDirty = false; return d; },
-      hAt, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, dry, pour, kick, snapshot, restore, displace, dig, wake, colliderH,
+      hAt, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, dry, pour, kick, snapshot, restore, displace, dig, wake, colliderH, surf, thick, CV,
       set onPush(f) { onPush = f; },
     };
   }

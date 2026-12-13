@@ -719,8 +719,17 @@ function buildGrainMeshes() {
   const geo = new THREE.PlaneGeometry((NX - 1) * S, (NZ - 1) * S, NX - 1, NZ - 1); geo.rotateX(-Math.PI / 2);
   geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(NX * NZ * 4), 4));
   dirtTex.repeat.set((NX - 1) * S / 1.2, (NZ - 1) * S / 1.2); // one tile every 1.2 m
-  // alpha hashed: thin dirt thins out into scattered specks instead of a hard or toothed edge
-  dirtGround = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: dirtTex, bumpMap: dirtTex, bumpScale: 2.5, alphaHash: true }));
+  // blended: thin dirt fades smoothly into the floor instead of a hard, toothed or speckled edge
+  // the thickness fades between vertices; each pixel sharpens that fade into a clean edge, which the grain texture nudges so it reads as crumbs, not a line
+  const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: dirtTex, bumpMap: dirtTex, bumpScale: 2.5, transparent: true, depthWrite: true });
+  groundMat.onBeforeCompile = sh => {
+    sh.uniforms.uEdge = { value: tune.dirtEdgeSharp };
+    groundMat.userData.sh = sh;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEdge;').replace('#include <alphatest_fragment>',
+      'diffuseColor.a = smoothstep(0.5 - uEdge, 0.5 + uEdge, diffuseColor.a + (sampledDiffuseColor.r - 0.72) * 0.45);\n#include <alphatest_fragment>');
+  };
+  dirtGround = new THREE.Mesh(geo, groundMat);
+  dirtGround.renderOrder = -1; // before the water, which is see-through too
   dirtGround.position.set(grains.X0 + NX * S / 2, 0, grains.Z0 + NZ * S / 2); dirtGround.receiveShadow = true; dirtGround.castShadow = true;
   scene3.add(dirtGround);
   dirtDrawn = -1;
@@ -740,14 +749,15 @@ function drawGrains() {
   dirtMesh.geometry.instanceCount = d * speckU.uK.value;
   speckU.uR.value = grains.PR * tune.dirtSpeckSpread; speckU.uS.value = tune.dirtSpeckSize; speckU.uStreak.value = tune.dirtStreak;
   if (d) speckU.uP.value.needsUpdate = speckU.uV.value.needsUpdate = true;
+  const gsh = dirtGround.material.userData.sh; if (gsh) gsh.uniforms.uEdge.value = tune.dirtEdgeSharp;
   if (dirtDrawn !== grains.hVersion || stepN % 30 === 0) {
     dirtDrawn = grains.hVersion;
     const NX = grains.NX, NZ = grains.NZ, pos = dirtGround.geometry.attributes.position, col = dirtGround.geometry.attributes.color;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-      const a = i + j * NX, h = grains.H[a], k = i + j * NX; // plane vertices run row by row along x
-      pos.setY(k, h + 0.002);
+      const a = i + j * NX, h = grains.thick(a), k = i + j * NX; // plane vertices run row by row along x
+      pos.setY(k, grains.surf(a) + 0.002); // over a buried solid, the dirt lying on it
       // the fade reads the cell and its neighbours, so a pile's edge feathers over a cell instead of in saw teeth
-      let nh = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < NX && jj < NZ) nh += grains.H[ii + jj * NX]; }
+      let nh = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < NX && jj < NZ) nh += grains.thick(ii + jj * NX); }
       const wet = grains.WET[a], al = Math.min(1, Math.max(h, nh / 9 * 0.6) / tune.dirtEdgeFade);
       const dk = 1 - wet * 0.38; col.setXYZW(k, DIRT_RGB.r * dk, DIRT_RGB.g * dk, DIRT_RGB.b * dk, al * al * (3 - 2 * al));
     }
