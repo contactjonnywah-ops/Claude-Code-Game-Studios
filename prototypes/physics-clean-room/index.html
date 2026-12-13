@@ -332,7 +332,7 @@ function pieceOverlay(piece) {
 
 // ---- The room: physics --------------------------------------------------------------------
 let world = null, eventQueue = null, grains = null;
-let bodies = [], balls = [], fixtures = [], heightCol = null, heightVersion = -1, heightLast = null;
+let bodies = [], balls = [], fixtures = [], heightCols = [], heightVersion = -1, heightLast = [];
 const colMap = new Map(); // collider handle -> { piece, body } | { ball } | { fixture }
 let pieceId = 1, bodyId = 1, cutCount = 0;
 let overlay = false, paused = false, slow = false, stepOnce = false, slowAcc = 0;
@@ -371,7 +371,7 @@ function newWorld() {
   world = new RAPIER.World({ x: 0, y: -tune.gravity, z: 0 });
   world.numSolverIterations = tune.solverIterations;
   if (!eventQueue) eventQueue = new RAPIER.EventQueue(true);
-  colMap.clear(); fixtures = []; heightCol = null; heightVersion = -1; heightLast = null;
+  colMap.clear(); fixtures = []; heightCols = []; heightVersion = -1; heightLast = [];
   const fixed = (desc, tag) => { const c = world.createCollider(desc.setFriction(tune.floorFriction)); colMap.set(c.handle, { fixture: tag }); fixtures.push(c); return c; };
   fixed(RAPIER.ColliderDesc.cuboid(10, 0.5, 10).setTranslation(0, -0.5, 0), 'floor');
   fixed(RAPIER.ColliderDesc.cuboid(10, 3, 0.5).setTranslation(0, 3, -10.5), 'wall');
@@ -394,19 +394,37 @@ function newWorld() {
   add(B.wall, B.h, B.d, B.x - B.w / 2 - B.wall / 2, B.h / 2, B.z);
   add(B.wall, B.h, B.d, B.x + B.w / 2 + B.wall / 2, B.h / 2, B.z);
 }
-/** The dirt's heightfield as a collider, rebuilt when the dirt has moved. */
+/**
+ * The dirt's heightfield as colliders, one a tile of HF_TILE by HF_TILE cells (neighbours share their edge row,
+ * so the ground is seamless), each changed only where the dirt has moved. A changed collider wakes every solid
+ * lying on it: one heightfield for the whole room would wake every heap of pieces on the dirt each time a grain
+ * landed anywhere, and a heap that never sleeps costs the physics its full price every step.
+ */
+const HF_TILE = 16;
 function syncHeightfield() {
   if (heightVersion === grains.hVersion) return;
   heightVersion = grains.hVersion;
-  const NX = grains.NX, NZ = grains.NZ, S = grains.S, h = new Float32Array(NX * NZ);
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const v = grains.colliderH(i + j * NX); h[j + i * NZ] = v > 0 ? v : -0.05; } // bare cells sit under the floor, so solids there touch only the floor
-  // a new collider makes the physics find every contact with the ground afresh: only when the heights it holds changed
-  if (heightCol && heightLast && heightLast.length === h.length) { let same = true; for (let k = 0; k < h.length; k++) if (h[k] !== heightLast[k]) { same = false; break; } if (same) return; }
-  heightLast = h;
-  if (heightCol) { colMap.delete(heightCol.handle); world.removeCollider(heightCol, true); }
-  const desc = RAPIER.ColliderDesc.heightfield(NZ - 1, NX - 1, h, { x: (NX - 1) * S, y: 1, z: (NZ - 1) * S })
-    .setTranslation(grains.X0 + NX * S / 2, 0, grains.Z0 + NZ * S / 2).setFriction(0.9); // cell centres, as hAt reads them
-  heightCol = world.createCollider(desc); colMap.set(heightCol.handle, { fixture: 'dirt' });
+  const NX = grains.NX, NZ = grains.NZ, S = grains.S, tol = tune.dirtColliderTol;
+  const h = new Float32Array(NX * NZ);
+  for (let a = 0; a < NX * NZ; a++) { const v = grains.colliderH(a); h[a] = v > 0 ? v : -0.05; } // bare cells sit under the floor, so solids there touch only the floor
+  const TX = Math.ceil((NX - 1) / HF_TILE), TZ = Math.ceil((NZ - 1) / HF_TILE);
+  for (let tj = 0; tj < TZ; tj++) for (let ti = 0; ti < TX; ti++) {
+    const t = ti + tj * TX, i0 = ti * HF_TILE, j0 = tj * HF_TILE, ni = Math.min(NX - 1, i0 + HF_TILE) - i0 + 1, nj = Math.min(NZ - 1, j0 + HF_TILE) - j0 + 1;
+    const last = heightLast[t], ht = new Float32Array(ni * nj);
+    // the tile changes only once a height has moved more than dirtColliderTol from the shape last given it: an
+    // awake piece's jitter moves the dirt held down under it by a hair, and must not wake it again
+    let same = !!(last && heightCols[t]);
+    for (let ii = 0; ii < ni; ii++) for (let jj = 0; jj < nj; jj++) {
+      const v = h[i0 + ii + (j0 + jj) * NX]; ht[jj + ii * nj] = v;
+      if (same && Math.abs(v - last[jj + ii * nj]) > tol) same = false;
+    }
+    if (same) continue;
+    heightLast[t] = ht;
+    const desc = RAPIER.ColliderDesc.heightfield(nj - 1, ni - 1, ht, { x: (ni - 1) * S, y: 1, z: (nj - 1) * S })
+      .setTranslation(grains.X0 + (i0 + 0.5 + (ni - 1) / 2) * S, 0, grains.Z0 + (j0 + 0.5 + (nj - 1) / 2) * S).setFriction(0.9); // cell centres, as hAt reads them
+    if (heightCols[t]) { heightCols[t].setShape(desc.shape); continue; } // in place: contacts with it carry over
+    heightCols[t] = world.createCollider(desc); colMap.set(heightCols[t].handle, { fixture: 'dirt' });
+  }
 }
 
 // ---- Solids: rigid bodies made of convex pieces joined by bonds ---------------------------------
@@ -829,6 +847,12 @@ function onParticlePush(o, x, y, z, J) {
 function solidsForGrains() {
   const list = [];
   for (const b of bodies) {
+    // a sleeping solid has not moved: the shapes the dirt saw last step serve again, and the dirt keeps its marks
+    if (b.rb.isSleeping() && b.gs && b.gs.length === b.pieces.length) {
+      for (const o of b.gs) { if (!o.sleep) { o.sleep = true; o.vel = [0, 0, 0]; o.ang = [0, 0, 0]; } list.push(o); }
+      continue;
+    }
+    b.gs = [];
     const q = b.rb.rotation(), t = b.rb.translation(), com = b.rb.worldCom();
     const cw = [com.x, com.y, com.z], lv = b.rb.linvel(), av = b.rb.angvel(), vel = [lv.x, lv.y, lv.z], ang = [av.x, av.y, av.z], mass = b.rb.mass();
     for (const p of b.pieces) {
@@ -840,7 +864,7 @@ function solidsForGrains() {
       for (const c of [[p.bounds.lo[0], p.bounds.lo[1], p.bounds.lo[2]], [p.bounds.hi[0], p.bounds.hi[1], p.bounds.hi[2]], [p.bounds.lo[0], p.bounds.hi[1], p.bounds.lo[2]], [p.bounds.hi[0], p.bounds.lo[1], p.bounds.hi[2]], [p.bounds.lo[0], p.bounds.lo[1], p.bounds.hi[2]], [p.bounds.hi[0], p.bounds.hi[1], p.bounds.lo[2]], [p.bounds.lo[0], p.bounds.hi[1], p.bounds.hi[2]], [p.bounds.hi[0], p.bounds.lo[1], p.bounds.lo[2]]]) {
         const w = qRot(q, c); for (let a = 0; a < 3; a++) { const v = w[a] + [t.x, t.y, t.z][a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
       }
-      list.push({ pl, lo, hi, body: b.rb, com: cw, vel, ang, mass });
+      const o = { pl, lo, hi, body: b.rb, com: cw, vel, ang, mass }; list.push(o); b.gs.push(o);
     }
   }
   for (const ball of balls) {
@@ -863,7 +887,8 @@ function applyDrag() {
     const v = rb.linvel(), w = rb.angvel(), s = Math.hypot(v.x, v.y, v.z) + Math.hypot(w.x, w.y, w.z) * 0.3;
     if (s < 1e-6) continue;
     const k = 1 - Math.min(1, J / (rb.mass() * s)); // the share of its motion the dirt leaves it
-    rb.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true); rb.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true);
+    // false: slowing a solid must not wake it, or one lying in dirt, whose drag never quite reaches zero, never sleeps
+    rb.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, false); rb.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, false);
   }
   dragAcc.clear();
 }
@@ -899,6 +924,27 @@ function applyWater() {
   }
 }
 
+/**
+ * Damps a solid that has stayed within settleDistance of one spot for settleTime, so it comes to rest and sleeps.
+ * A small piece wedged in a heap can jitter or spin in place for ever, and a heap sleeps only as a whole: one such
+ * piece keeps every piece touching it awake, and a heap of pieces that never sleeps is what slows a big break down.
+ * It is damped, not put to sleep outright: a piece forced asleep inside a heap still moving is woken by a hard
+ * shove, hard enough to break it. A solid that is travelling, falling or rolling moves further and is left alone.
+ */
+function settleBodies() {
+  const d = tune.settleDistance, n = tune.settleTime / STEP;
+  for (const b of bodies) {
+    const rb = b.rb; if (rb.isSleeping()) continue;
+    const t = rb.translation();
+    if (!b.anchor || Math.abs(t.x - b.anchor.x) > d || Math.abs(t.y - b.anchor.y) > d || Math.abs(t.z - b.anchor.z) > d) {
+      b.anchor = { x: t.x, y: t.y, z: t.z }; b.still = 0;
+      if (b.damped) { rb.setLinearDamping(0); rb.setAngularDamping(0.05); b.damped = false; }
+      continue;
+    }
+    if (++b.still >= n && !b.damped) { rb.setLinearDamping(tune.settleDamping); rb.setAngularDamping(tune.settleDamping); b.damped = true; }
+  }
+}
+
 // ---- One physics step ---------------------------------------------------------------------------
 const breakQueue = [];
 function physStep() {
@@ -912,6 +958,7 @@ function physStep() {
   applyDrag(); // before the step, so contacts (the floor, a support) still have the last word
   world.step(eventQueue);
   stepN++;
+  settleBodies();
   // hits strong enough to break something: the impulse of the contact this step, J = F dt,
   // carries the energy E = J^2 / (2 mu), mu the pair's reduced mass
   eventQueue.drainContactForceEvents(e => {
@@ -1073,7 +1120,7 @@ function pushUndo() {
   undoStack.push({
     world: world.takeSnapshot(), grains: grains.snapshot(), stepN, heightVersion,
     bodies: bodies.map(b => ({ b, rb: b.rb.handle, pieces: b.pieces.map(p => [p, p.col ? p.col.handle : -1]), bonds: b.bonds.slice(), lastBreak: b.lastBreak, born: b.born })),
-    balls: balls.map(ball => ({ ball, rb: ball.rb.handle, col: ball.col.handle })), fixtures: fixtures.map(c => [c.handle, colMap.get(c.handle).fixture]), heightCol: heightCol ? heightCol.handle : -1,
+    balls: balls.map(ball => ({ ball, rb: ball.rb.handle, col: ball.col.handle })), fixtures: fixtures.map(c => [c.handle, colMap.get(c.handle).fixture]), heightCols: heightCols.map(c => c.handle),
   });
   if (undoStack.length > 8) undoStack.shift();
 }
@@ -1084,10 +1131,11 @@ function undo() {
   world.free(); world = RAPIER.World.restoreSnapshot(s.world);
   colMap.clear();
   fixtures = s.fixtures.map(([h, tag]) => { const c = world.getCollider(h); colMap.set(h, { fixture: tag }); return c; });
-  heightLast = null; heightCol = s.heightCol >= 0 ? world.getCollider(s.heightCol) : null; if (heightCol) colMap.set(s.heightCol, { fixture: 'dirt' });
+  heightLast = []; heightCols = s.heightCols.map(hd => { colMap.set(hd, { fixture: 'dirt' }); return world.getCollider(hd); });
   grains.restore(s.grains); heightVersion = grains.hVersion; // the restored world holds the matching heightfield
   bodies = s.bodies.map(e => {
     const b = e.b; b.rb = world.getRigidBody(e.rb); b.pieces = e.pieces.map(x => x[0]); b.bonds = e.bonds; b.lastBreak = e.lastBreak; b.born = e.born;
+    b.gs = null; b.anchor = null; if (b.damped) { b.rb.setLinearDamping(0); b.rb.setAngularDamping(0.05); b.damped = false; } // settling starts afresh
     b.group = new THREE.Group(); scene3.add(b.group);
     for (const [p, h] of e.pieces) { p.col = world.getCollider(h); colMap.set(h, { piece: p, body: b }); b.group.add(p.mesh); if (p.over) { b.group.add(p.over); p.over.visible = overlay; } }
     return b;

@@ -12,6 +12,9 @@ window.CONFIG = {
   solverIterations: { value: 8, min: 1, max: 24, step: 1 },           // rigid-body solver iterations per step
   slowMotion: { value: 0.25, min: 0.05, max: 1, step: 0.05 },         // time scale while slow motion is on
   maxStepsPerFrame: { value: 3, min: 1, max: 8, step: 1 },            // a slow frame drops time past this
+  settleDistance: { value: 0.01, min: 0, max: 0.1, step: 0.001 },   // m: a solid that stays this close to one spot for settleTime is damped (settleDamping) until it sleeps
+  settleTime: { value: 1, min: 0.1, max: 10, step: 0.1 },            // s, see settleDistance
+  settleDamping: { value: 6, min: 0, max: 50, step: 0.5 },          // 1/s, damping on a settled solid's motion and spin, lifted once it moves off
 
   // ---- Materials (densities are real ones; friction and bounce are game values) ------------
   rockDensity: { value: 2650, min: 500, max: 8000, step: 10 },        // kg/m^3, granite about 2650
@@ -91,6 +94,7 @@ window.CONFIG = {
   dirtSprayMax: { value: 6, min: 0, max: 400, step: 1 },            // most grains one solid throws from the dirt in a step (its impact crater included)
   dirtCoverGrains: { value: 1, min: 0, max: 20, step: 1 },          // grains that fly from each cell of dirt lying on a solid when it is knocked; the rest drops to the ground
   dirtSpillMax: { value: 4, min: 0, max: 200, step: 1 },          // most grains a too-steep dirt face spills in a step; past it the dirt slides down as ground
+  dirtColliderTol: { value: 0.001, min: 0, max: 0.05, step: 0.001 },  // m, how far the dirt's height may move before the physics' ground follows; above 0 lets pieces lying on dirt sleep
   dirtPlowDrag: { value: 1.2, min: 0, max: 10, step: 0.1 },            // dirt's resistance: times the momentum the solid gives the dirt it moves
   dirtDigRadius: { value: 0.3, min: 0.1, max: 1, step: 0.05 },       // m, the spade's bowl (Dirt tool, Dig)
   dirtDigDepth: { value: 0.22, min: 0.02, max: 0.8, step: 0.01 },    // m, deepest point of one scoop

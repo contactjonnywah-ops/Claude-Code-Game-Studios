@@ -577,7 +577,21 @@
         // will be lets it fall through, and to where a rising one will be lifts it further
         const v = o.vel || ZV, vx = v[0] * dt, vy = 0, vz = v[2] * dt;
         let embed = 0;
-        const i0 = Math.max(0, ci(Math.min(o.lo[0], o.lo[0] + vx) - CH)), i1 = Math.min(NX - 1, ci(Math.max(o.hi[0], o.hi[0] + vx) + CH));
+        // a sleeping solid marks the same columns every step: it keeps those it found when it fell asleep (looked
+        // at again now and then, as the dirt around it may move), so a heap of sleeping pieces costs next to nothing
+        const mk = o.sleep && o.mk && o.mk.age++ < 30 ? o.mk : null;
+        if (mk) {
+          nOcc = mk.nOcc; if (nOcc * 2 > occBuf.length) occBuf = growF(occBuf, nOcc * 2 + 64);
+          occBuf.set(mk.occ); embed = mk.embed; nTight = mk.under.length / 3;
+          for (let c = 0; c < mk.under.length; c += 3) {
+            const a = mk.under[c], bot = mk.under[c + 1], top = mk.under[c + 2];
+            if (under[a] !== occStamp || bot < botN[a]) botN[a] = bot;
+            if (under[a] !== occStamp || top > topN[a]) { topN[a] = top; hsN[a] = si; }
+            under[a] = occStamp;
+          }
+        }
+        const und = o.sleep && !mk ? [] : null;
+        const i0 = mk ? 1 : Math.max(0, ci(Math.min(o.lo[0], o.lo[0] + vx) - CH)), i1 = mk ? 0 : Math.min(NX - 1, ci(Math.max(o.hi[0], o.hi[0] + vx) + CH));
         const j0 = Math.max(0, cj(Math.min(o.lo[2], o.lo[2] + vz) - CH)), j1 = Math.min(NZ - 1, cj(Math.max(o.hi[2], o.hi[2] + vz) + CH));
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const a = i + j * NX, x = X0 + (i + 0.5) * S, z = Z0 + (j + 0.5) * S;
@@ -591,8 +605,10 @@
             if (under[a] !== occStamp || span.bot < botN[a]) botN[a] = span.bot;
             if (under[a] !== occStamp || span.top > topN[a]) { topN[a] = span.top; hsN[a] = si; }
             under[a] = occStamp; nTight++;
+            if (und) und.push(a, span.bot, span.top);
           }
         }
+        if (und) o.mk = { age: 0, nOcc, occ: occBuf.slice(0, nOcc * 2), embed, under: und };
         // The dirt beside a solid is held down to its underside, so it cannot reach in under it. A solid less
         // than two cells across has no plateau of its own to stand on: resting on the dirt it stands on the
         // cells around it, which are left as they are; buried, every cell it is in is held down, a pit it lies in.
@@ -638,7 +654,7 @@
       let changed = false;
       const yieldV = T.dirtYieldSpeed, sprayV = T.dirtSpraySpeed, rhoD = T.dirtDensity, cap = Math.min(MAXP, T.maxParticles) - 50;
       for (const o of solids) {
-        if (!o.vel) continue;
+        if (!o.vel || o.sleep) continue; // a sleeping solid is still: it cuts nothing
         const vx = o.vel[0] * dt, vy = o.vel[1] * dt, vz = o.vel[2] * dt;
         if (Math.min(o.lo[1], o.lo[1] + vy) > hMax + 0.1) continue;
         const i0 = Math.max(0, ci(Math.min(o.lo[0], o.lo[0] + vx))), i1 = Math.min(NX - 1, ci(Math.max(o.hi[0], o.hi[0] + vx)));
