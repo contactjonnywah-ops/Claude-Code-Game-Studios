@@ -19,6 +19,8 @@ After play: Gathering pieces should be automatic when you walk over collectable 
 
 After play: When dirt is scooped, it should be held rigid on the shovel until it is dropped or tossed elsewhere. Currently, the dirt you dig is immediately placed back in its original spot. Also, when trees are chopped down, the branches are very rigid and the fallen tree is light enough to be pushed around easily. The fallen tree should have weight and cannot be pushed around. The branches should also react to the ground be bending naturally
 
+After play: The tree isn't cutting when it's on the ground
+
 **Pitch:** You wake on an empty plot in a valley made fresh from a seed, with an axe, a pick and a town down the path, and live off the land with real wood, rock, water and dirt: fell trees, break stone, dig channels and raise a snug cabin against rain and cold, grow crops and mine bright ore to sell in town, and breed creatures of your own from the valley's wildlife to help you.
 
 **Genre:** cosy survival-crafting, first person, with creature breeding *(inferred (strong))*
@@ -66,6 +68,7 @@ Rain and cold arrive at about 4-6 minutes. Standing in the rain or at night drai
 - [x] The whole plot is soil 0.5 m deep: turf that stays put until the spade bites it, then loose dirt you can move and dump anywhere
 - [x] A spadeful rides on the blade until the next swing throws it where you look (look down to drop it at your feet)
 - [x] A felled tree is green wood (850 kg/m^3) you cannot shove; its branches hang on sprung joints that bend against the ground and snap past a limit
+- [x] The axe cuts across a fallen log or branch whatever its tilt, and its edge still bites when the crosshair slips into a cut
 
 ## Your systems
 - seed-generated world, town near your base · in the slice

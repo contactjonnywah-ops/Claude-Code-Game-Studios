@@ -1716,7 +1716,10 @@ function buildRoom() {
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function aimAt(x, y, skipLeaves) {
   ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera);
-  const o = ray.ray.origin, d = ray.ray.direction;
+  return aimRay(ray.ray.origin.clone(), ray.ray.direction.clone(), skipLeaves);
+}
+/** What the line from o along d (unit) meets first: a piece of a body, a fixture or the water's surface. */
+function aimRay(o, d, skipLeaves) {
   // with the axe the aim passes through leaves and through chips lying in the cut (under chipMass), so the blade finds the wood
   const pass = c => { if (fp.col && c.handle === fp.col.handle) return false; const m = colMap.get(c.handle); if (m && m.leaf) return !skipLeaves; if (skipLeaves && m && m.body && !m.body.rb.isFixed() && m.body.rb.mass() < tune.chipMass) return false; return !(m && m.fixture === 'wall'); };
   const hitR = world.castRayAndGetNormal(new RAPIER.Ray({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }), 80, true, undefined, undefined, undefined, undefined, pass);
@@ -1747,16 +1750,53 @@ function tossLoad(dir) {
   grains.toss(b[0], Math.max(b[1], groundAt(b[0], b[2]) + 0.1), b[2], dir[0] * v, dir[1] * v + v * 0.35, dir[2] * v, state.load);
   state.load = 0; noise(0.25, 'lowpass', 700, 0.25, 0.8, 200);
 }
+/**
+ * The blade's tilt for a swing at body b. A log or branch that is down (not on its roots) is cut across its length
+ * whichever way you hold the blade, so a felled trunk always comes apart into lengths; axeAutoTilt 0
+ * leaves it to you (X or the wheel).
+ */
+function axeTilt(b, deg, dir) {
+  if (!tune.axeAutoTilt || b.rooted || b.rb.isFixed()) return deg;
+  const g = longAxis(b); if (!g) return deg;
+  let best = deg, bd = -1;
+  for (let t = -90; t <= 90; t += 5) { const N = swingFrame(t, dir).N, k = Math.abs(N[0] * g[0] + N[1] * g[1] + N[2] * g[2]); if (k > bd + 1e-3) { bd = k; best = t; } }
+  return best;
+}
+/** The world direction body b is longest along (a log's or a branch's length), or null for a chunk about as wide as it is long. */
+function longAxis(b) {
+  const vs = []; for (const p of b.pieces) for (const f of p.poly.f) for (const v of f.v) vs.push(v);
+  if (vs.length < 4) return null;
+  const m = [0, 0, 0]; for (const v of vs) for (let k = 0; k < 3; k++) m[k] += v[k] / vs.length;
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const v of vs) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i][j] += (v[i] - m[i]) * (v[j] - m[j]);
+  let a = [0.3, 1, 0.2], lam = 0;
+  for (let it = 0; it < 24; it++) { const n = [0, 1, 2].map(i => C[i][0] * a[0] + C[i][1] * a[1] + C[i][2] * a[2]); lam = Math.hypot(...n) || 1e-12; a = n.map(x => x / lam); }
+  const tr = C[0][0] + C[1][1] + C[2][2];
+  if (lam < tr * 0.6) return null; // not much longer than it is wide: the tilt stays yours
+  return qRot(b.rb.rotation(), a);
+}
+/** If the crosshair's line meets no wood within reach, the lines a blade's length to either side may: the first that does becomes the aim (a is changed in place). */
+function edgeBite(a, reach) {
+  if (a.P && a.t <= reach && a.what && a.what.body && a.what.body.mat === 'wood') return;
+  const d = a.d, f = Math.hypot(d.x, d.z) || 1, rgt = [-d.z / f, 0, d.x / f], up = [-d.x * d.y / f, f, -d.z * d.y / f];
+  const h = tune.axeBladeLength / 2;
+  for (const s of [h * 0.5, -h * 0.5, h, -h]) for (const ax of [up, rgt]) {
+    const b = aimRay(new THREE.Vector3(a.o.x + ax[0] * s, a.o.y + ax[1] * s, a.o.z + ax[2] * s), d, true);
+    if (b.P && b.t <= reach && b.what && b.what.body && b.what.body.mat === 'wood' && !b.what.leaf) { Object.assign(a, b); return; }
+  }
+}
 function swingLands(deg) {
-  const id = TOOLS[tool].id, a = aimAt(W / 2, H / 2, id === 'axe'), dir = [a.d.x, a.d.y, a.d.z], w = a.what || {};
+  const id = TOOLS[tool].id, a = aimAt(W / 2, H / 2, id === 'axe'), dir = [a.d.x, a.d.y, a.d.z];
   const reach = id === 'axe' ? tune.fpReach : tune.toolReach;
   if (id === 'build') return;
   if (id === 'shovel' && state.load > 0) { tossLoad(dir); return; } // a loaded spade throws its soil where you look, at the air or not
+  if (id === 'axe') edgeBite(a, reach); // the crosshair can slip through a slot already cut: the blade's edge still meets the wood beside it
   if (!a.P || a.t > reach) return; // a swing at the air
+  const w = a.what || {};
   if (id === 'axe') {
     if (w.body && w.body.mat === 'wood' && !w.leaf) {
       sfx.strike(tune.axeEnergy * 0.5);
-      const r = chopBody(w.body, a.P, swingFrame(deg, dir), tune.axeEnergy); note(r);
+      const r = chopBody(w.body, a.P, swingFrame(axeTilt(w.body, deg, dir), dir), tune.axeEnergy); note(r);
       if (r.why === 'glanced') { puff(a.P, 3, 'wood'); return; }
       if (r.why === 'felled') { sfx.timber(); toast('Timber!', 2); if (!state.goals.felled) { state.goals.felled = true; events.push({ t: state.t, felled: true }); } }
       if (w.body.built && r.broke) toast('That was one of your own logs', 2);
@@ -1812,7 +1852,7 @@ function gather() {
   }
   const near = looseNear(tune.gatherRange), heavy = near.find(it => it.m > tune.carryMax);
   if (collect(near)) return;
-  if (heavy) { sfx.nope(); toast(`Too heavy to carry (${Math.round(heavy.m)} kg): cut it into lengths. X stands the blade upright`, 3.5); }
+  if (heavy) { sfx.nope(); toast(`Too heavy to carry (${Math.round(heavy.m)} kg): chop it into lengths`, 3.5); }
   else { sfx.nope(); toast('Nothing loose to gather here', 1.5); }
 }
 /** Takes every piece in the list light enough to carry into the pack: they fly to you. Returns how many. */
@@ -2159,7 +2199,7 @@ function objective() {
   const g = GOALS.find(q => !q.done());
   if (!g) return state.built.roof ? null : { at: [0, 0], name: 'Your plot', tip: 'A roof over the hearth keeps the rain off you and the fire. B, then 3' };
   if (g.id === 'felled') return { at: V.trees, name: 'Trees', tip: 'Walk to the trees and chop low on a trunk: click swings the axe. X tilts the blade' };
-  if (g.id === 'logs') return { at: V.trees, name: 'Felled tree', tip: 'Cut the trunk into lengths (X stands the blade upright), then walk over them to pick them up' };
+  if (g.id === 'logs') return { at: V.trees, name: 'Felled tree', tip: 'Chop the trunk into lengths (the axe cuts across a fallen log), then walk over them to pick them up' };
   if (g.id === 'wall') return { at: [0, 0], name: 'Your plot', tip: 'B to build. Aim at the ground: a wall snaps to the nearest edge. Click to place it' };
   if (g.id === 'stone') return { at: V.rocks, name: 'Outcrop', tip: '2 for the pick: break stone off the outcrop, then walk over the pieces' };
   return { at: [0, 0], name: 'Your plot', tip: 'B, then 4: the hearth. It is lit as soon as it is built' };

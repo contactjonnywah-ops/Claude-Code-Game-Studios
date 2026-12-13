@@ -232,6 +232,7 @@ window.CONFIG = {
 
 
   axeAngle: { value: 0, min: -90, max: 90, step: 5 },                 // deg: the blade's tilt, 0 across, 90 straight down (wheel or X)
+  axeAutoTilt: { value: 1, min: 0, max: 1, step: 1 },                // 1: a log or branch that is down is always cut across its length, whatever the tilt; 0: the tilt is yours
 
   // ---- Axe: a blade that cuts a slot in the plane of its swing ----------------------------------
   axeEnergy: { value: 300, min: 10, max: 20000, step: 10 },           // J in one swing
