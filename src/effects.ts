@@ -9,6 +9,8 @@ interface Effect { until: number; tick(left: number, k: number): void; end(): vo
 /** Runs scare animations against the game clock (seconds). */
 export class Effects {
   private list: (Effect & { dur: number })[] = [];
+  /** The camera words face; defaults to the scene's. */
+  camera?: THREE.Camera;
   constructor(private view: THREE.Scene, private now: () => number) {}
 
   private add(dur: number, tick: Effect['tick'], end: () => void): void {
@@ -58,22 +60,25 @@ export class Effects {
   /** Words in the air or on a wall: writing (stays), a whisper (floats up and fades). */
   words(text: string, at: THREE.Vector3, color: string, dur: number, opts: { yaw?: number; rise?: number; size?: number } = {}): void {
     const c = document.createElement('canvas');
-    c.width = 512; c.height = 128;
+    const g0 = c.getContext('2d')!;
+    g0.font = 'bold 84px Georgia, serif';
+    c.width = Math.max(512, Math.ceil(g0.measureText(text).width) + 48); c.height = 128;
     const g = c.getContext('2d')!;
     g.font = 'bold 84px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = color; g.fillText(text, 256, 64);
+    g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.strokeText(text, c.width / 2, 64);
+    g.fillStyle = color; g.fillText(text, c.width / 2, 64);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
     const size = opts.size ?? 1.6;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size / 4), mat);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, (size * 128) / c.width), mat);
     m.position.copy(at);
     if (opts.yaw === undefined) m.userData.billboard = true; else m.rotation.y = opts.yaw;
     this.view.add(m);
     this.add(dur, (_, k) => {
       mat.opacity = Math.min(1, k * 20, (1 - k) * 4);
       m.position.y = at.y + (opts.rise ?? 0) * k;
-      if (m.userData.billboard) m.quaternion.copy((this.view.userData.camera as THREE.Camera).quaternion);
+      if (m.userData.billboard) m.quaternion.copy((this.camera ?? this.view.userData.camera as THREE.Camera).quaternion);
     }, () => this.view.remove(m));
   }
 

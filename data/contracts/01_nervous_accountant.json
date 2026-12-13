@@ -1,0 +1,9 @@
+{
+  "id": "01_nervous_accountant",
+  "number": 1,
+  "title": "The Nervous Accountant",
+  "victim": "gerald_finch",
+  "basePay": 300,
+  "stars": [500, 800],
+  "next": "02_deaf_organist"
+}

@@ -265,3 +265,37 @@ test('Milestone 5: the ghost cannot enter a blessed room or use powers in one', 
   await dbg(page, 'debug.ghost(9, 3); game.step(1)');
   expect(await dbg(page, "debug.use('knock')")).toBe('blessed');
 });
+
+type R = T & { score: null | { total: number; stars: number } };
+const rs = (page: Page): Promise<R> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)));
+
+test('Milestone 6: the Reaper judges Gerald (good Karma: heaven), then the results memo scores the contract', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, 'game.step(60); debug.ghost(9.5, 4.5); game.step(300); debug.fear(99)');
+  expect(await dbg(page, "debug.use('flicker')")).toBe('scared');
+  expect(await dbg(page, 'game.scene')).toBe('death');
+  await dbg(page, 'game.step(60 * 6)');
+  await page.screenshot({ path: 'production/qa/evidence/m6-heaven.png' });
+  await dbg(page, 'debug.finishDeath(); game.step(1)');
+  expect(await dbg(page, 'game.scene')).toBe('results');
+  const s = await rs(page);
+  expect(s.score!.total).toBeGreaterThan(300);
+  expect(s.score!.stars).toBeGreaterThanOrEqual(1);
+  await page.screenshot({ path: 'production/qa/evidence/m6-results.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Milestone 6: contract 2, Doris (bingo cheat) goes down the trapdoor', async ({ page }) => {
+  await open(page, 'manual=1&contract=02_deaf_organist');
+  await dbg(page, 'game.step(60); debug.ghost(3.5, 2.5); game.step(1); debug.fear(99)');
+  expect(await dbg(page, "debug.use('flicker')")).toBe('scared');
+  await dbg(page, 'game.step(60 * 6.5)');
+  await page.screenshot({ path: 'production/qa/evidence/m6-hell.png' });
+});
+
+test('Milestone 6: a loss ends in a Death Inc. performance review', async ({ page }) => {
+  await open(page, 'manual=1');
+  await dbg(page, 'debug.time(30); game.step(3)');
+  expect(await dbg(page, 'game.scene')).toBe('review');
+  await page.screenshot({ path: 'production/qa/evidence/m6-review.png' });
+});

@@ -1,0 +1,9 @@
+{
+  "id": "02_deaf_organist",
+  "number": 2,
+  "title": "The Deaf Organist",
+  "victim": "doris_pemberton",
+  "basePay": 400,
+  "stars": [650, 1000],
+  "next": null
+}

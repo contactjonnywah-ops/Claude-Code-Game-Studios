@@ -1,0 +1,10 @@
+{
+  "_comment": "Scoring (design/game-brief.md, Scoring and rewards), in soul credits. Karma at or above heavenAt goes up; below goes down.",
+  "perAbility": 15,
+  "perCombo": 10,
+  "perPhobiaHit": 25,
+  "perFinalFright": 2,
+  "perHourLeft": 40,
+  "perCalmSuspicion": 2,
+  "heavenAt": 5
+}

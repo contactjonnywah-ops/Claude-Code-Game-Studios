@@ -17,6 +17,9 @@ import { Effects } from './effects';
 import threatsData from '../data/threats.json';
 import { callsFor, exorcism, mash, within, type ThreatRules } from './game/threats';
 import { Hunter, Priest, type Visitor } from './threats';
+import scoringData from '../data/scoring.json';
+import { scoreRound, verdict, type Score } from './game/score';
+import { DeathScene } from './deathscene';
 import {
   STEP, approach, cameraOffset, cameraRelative, clamp, crossesWall, limitOrbit, stepToward, wallFaces,
   type Orbit, type Vec2,
@@ -40,8 +43,12 @@ type AbilityDef = Ability & { tier: number; target: 'room' | 'object' | 'victim'
 const abilities = abilitiesData as AbilityDef[];
 const night = nightData as Night;
 // The contract's victim: ?victim=<file name in data/victims/>, Gerald by default.
+// The contract: ?contract=<file name in data/contracts/>, the first by default. ?victim= swaps the victim.
+interface Contract { id: string; number: number; title: string; victim: string; basePay: number; stars: number[]; next: string | null }
+const contracts = Object.values(import.meta.glob<Contract>('../data/contracts/*.json', { eager: true, import: 'default' })).sort((a, b) => a.number - b.number);
+const contract = contracts.find(c => c.id === params.get('contract')) ?? contracts[0];
 const victimFiles = import.meta.glob<VictimData>('../data/victims/*.json', { eager: true, import: 'default' });
-const victimData = victimFiles[`../data/victims/${params.get('victim') ?? 'gerald_finch'}.json`] ?? victimFiles['../data/victims/gerald_finch.json'];
+const victimData = victimFiles[`../data/victims/${params.get('victim') ?? contract.victim}.json`] ?? victimFiles[`../data/victims/${contract.victim}.json`];
 const traitDefs = traitsData as unknown as Record<string, Trait>;
 const victimTraits = victimData.traits.map(id => traitDefs[id]).filter(t => t && !t.later);
 const fearTuning = (): FearTuning => ({
@@ -75,6 +82,9 @@ const state = {
   prayingUntil: -1,
   /** The spirit trap's escape mini-game, while caught. */
   capture: null as null | { presses: number; elapsed: number },
+  /** For the score: what landed on the victim tonight. */
+  stats: { abilities: [] as string[], combos: 0, phobiaHits: 0, finalFright: 0, finishHour: 0 },
+  score: null as Score | null,
   /** What the player has found out about the victim: 'phobia:dolls', 'trait:deaf'. */
   known: [] as string[],
   doorLockedUntil: -1,
@@ -146,6 +156,12 @@ function panel(css: string): HTMLDivElement {
   return d;
 }
 const top = panel('left:0;right:0;top:0;height:42px;display:flex;align-items:center;gap:16px;padding:0 14px;font-size:13px;overflow:hidden;background:rgba(14,12,22,0.85);pointer-events:auto;white-space:nowrap');
+const memo = panel('inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto');
+memo.addEventListener('click', e => {
+  const goTo = (e.target as HTMLElement).closest('[data-go]')?.getAttribute('data-go');
+  if (goTo === 'next' && contract.next) go(contract.next);
+  if (goTo === 'replay') go(contract.id);
+});
 const caseFile = panel('inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto;text-shadow:none');
 top.addEventListener('click', e => { if ((e.target as HTMLElement).closest('#file-btn')) toggleFile(); });
 caseFile.addEventListener('click', e => { if (e.target === caseFile || (e.target as HTMLElement).closest('#file-close')) toggleFile(); });
@@ -303,8 +319,72 @@ function useAbility(a: AbilityDef): string {
   if (victimData.traits.includes('sceptic') && !victim.mind.convinced) reveal('trait:sceptic', `${first} shrugs: "Old pipes." A sceptic.`);
   const bits = [r.matched && 'phobia ×2', r.freshness < 1 && 'stale', r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!', r.flight > 0 && `+${r.flight.toFixed(0)} Flight!`].filter(Boolean).join(', ');
   if (!r.matched || state.known.includes(`phobia:${r.matched}`)) note(`+${r.gain.toFixed(1)} fright, +${got.toFixed(0)} energy${bits ? ` (${bits})` : ''}`);
-  if (fearState(victim.mind.fear) === 'Dead') state.won = true;
+  if (!state.stats.abilities.includes(a.id)) state.stats.abilities.push(a.id);
+  if (r.combo > 1) state.stats.combos++;
+  if (r.matched) state.stats.phobiaHits++;
+  if (fearState(victim.mind.fear) === 'Dead') {
+    state.won = true;
+    state.stats.finalFright = r.gain;
+    state.stats.finishHour = hour();
+    startDeathScene();
+  }
   return 'scared';
+}
+
+// ---- Death, judgement and the results ------------------------------------------------------------
+let deathScene: DeathScene | null = null;
+function startDeathScene(): void {
+  const v = verdict(scoringData, (victimData as VictimData & { karma: number }).karma);
+  deathScene = new DeathScene(view, victim.pos.clone(), v, (victimData as VictimData & { reaperLine?: string }).reaperLine ?? 'Next!',
+    which => (which === 'heaven' ? harp() : trombone()));
+  // Frame the scene: the camera turns to the body.
+  state.floor = victim.floor;
+  state.orbit = limitOrbit({ ...state.orbit, focus: { x: victim.pos.x, z: victim.pos.z }, dist: 9, pitch: 35 }, limits);
+  scene = 'death';
+}
+function finishContract(): void {
+  state.score = scoreRound(scoringData, { ...state.stats, abilities: state.stats.abilities.length, nightEnd: night.end, suspicion: state.suspicion }, contract.basePay, contract.stars);
+  // Soul credits keep between contracts (upgrades to spend them on come later).
+  const credits = Number(localStorage.getItem('scared-to-death.credits') ?? 0) + state.score.total;
+  localStorage.setItem('scared-to-death.credits', String(credits));
+  const best = JSON.parse(localStorage.getItem('scared-to-death.stars') ?? '{}') as Record<string, number>;
+  best[contract.id] = Math.max(best[contract.id] ?? 0, state.score.stars);
+  localStorage.setItem('scared-to-death.stars', JSON.stringify(best));
+  scene = 'results';
+}
+const go = (id: string): void => { location.search = `?contract=${id}`; };
+
+/** A Death Inc. memo: the results of a contract, or a performance review after a loss. */
+function memoHtml(): string {
+  const paper = (body: string): string => `<div style="position:relative;width:540px;max-width:92vw;background:#f3ead2;color:#2e2410;font:15px 'Courier New',monospace;padding:30px 36px 24px;box-shadow:0 18px 50px rgba(0,0,0,.6);text-shadow:none">
+    <div style="font-size:12px;letter-spacing:2px;opacity:.7">DEATH INCORPORATED · INTERNAL MEMO</div>${body}</div>`;
+  if (scene === 'results' && state.score) {
+    const s = state.score, v = deathScene?.verdict ?? 'heaven';
+    const row = (k: string, n: number): string => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span>${k}</span><b>${n}</b></div>`;
+    const credits = Number(localStorage.getItem('scared-to-death.credits') ?? 0);
+    return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Contract ${contract.number} complete</div>
+      <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${victimData.name}, scared to death at ${formatTime(state.stats.finishHour)}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b></div>
+      ${row('Base pay', s.base)}${row(`Style (${state.stats.abilities.length} abilities, ${state.stats.combos} combos, ${state.stats.phobiaHits} phobia hits)`, s.style)}
+      ${row('Speed bonus', s.speed)}${row(`Subtlety bonus (Suspicion ${Math.floor(state.suspicion)})`, s.subtlety)}
+      <hr style="border:0;border-top:1px dashed #8a7240">${row('Soul credits earned', s.total)}
+      <div style="font-size:30px;color:#b8860b;margin:8px 0">${'★'.repeat(s.stars)}${'☆'.repeat(3 - s.stars)}</div>
+      <div style="opacity:.7">Soul credits banked: ${credits}. Upgrades to spend them on come later.</div>
+      <div style="margin-top:16px;display:flex;gap:10px">${contract.next ? '<button data-go="next" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Next contract (Enter)</button>' : '<span style="opacity:.7">That\'s every contract so far.</span>'}
+      <button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Replay (R)</button></div>`);
+  }
+  const notes: Record<string, [string, string]> = {
+    daybreak: ['Missed deadline: sunrise', 'We pay by the night, not the morning. Clock-watching course booked for Tuesday.'],
+    fled: [`Client left the premises: ${victimData.name}`, 'You are meant to scare them TO death, not OUT of the house. Build up. Slowly.'],
+    exorcised: [`Exorcised by ${threats.priest.name}`, 'Incense has been billed to your department. Please avoid clergy.'],
+    trapped: [`Captured by ${threats.hunter.name}`, 'Legal spent the afternoon getting you out of a jar. He is now posting about it.'],
+  };
+  const [why, quip] = notes[state.lostWhy] ?? ['', ''];
+  return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Performance review</div>
+    <div style="margin:10px 0"><span style="opacity:.7">Contract:</span> ${contract.number}, ${contract.title}</div>
+    <div style="margin:10px 0"><span style="opacity:.7">What went wrong:</span> <b>${why}</b></div>
+    <div style="margin:14px 0;font-style:italic">"${quip}"<br>— Management</div>
+    <div style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">FAILED</div>
+    <button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Retry contract (Enter)</button>`);
 }
 
 /** A priest or hunter in the room takes the scare too; at Fright 100 they flee the house. */
@@ -481,6 +561,20 @@ function chime(): void {
     o.connect(g).connect(audio!.destination); o.start(t0); o.stop(t0 + 1.6);
   });
 }
+function tune(notes: [number, number, OscillatorType][], gap: number, len: number): void {
+  if (!audio) return;
+  notes.forEach(([f, d, type], i) => {
+    const t0 = audio!.currentTime + i * gap + d, o = audio!.createOscillator(), g = audio!.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t0);
+    if (type === 'sawtooth') o.frequency.exponentialRampToValueAtTime(f * 0.94, t0 + len);
+    g.gain.setValueAtTime(0.18, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + len);
+    o.connect(g).connect(audio!.destination); o.start(t0); o.stop(t0 + len);
+  });
+}
+/** Heaven: a rising harp arpeggio. Hell: a sad trombone. */
+const harp = (): void => tune([523, 659, 784, 1047, 1319, 1568].map(f => [f, 0, 'triangle']), 0.12, 1.2);
+const trombone = (): void => tune([[294, 0, 'sawtooth'], [277, 0, 'sawtooth'], [262, 0, 'sawtooth'], [247, 0.15, 'sawtooth']], 0.45, 0.7);
+
 function setWitching(on: boolean): void {
   state.witching = on;
   sky.color.set(on ? '#c49bff' : '#b8c4ff');
@@ -541,7 +635,7 @@ function play(dt: number): void {
   }));
   state.fadedWalls = faded;
 
-  if (state.lost && pressed('Enter')) location.reload();
+  if (state.lost) { scene = 'review'; return; }
   if (over()) { effects.update(); victim.update(dt, hour()); state.t += state.won ? dt : 0; return; }
   for (const a of abilities) if (pressed(a.key)) useAbility(a);
   if (pressed('KeyF')) inspect();
@@ -601,14 +695,15 @@ function drawVictimHud(): void {
       <b>${keyLabel(a.key)}</b> ${a.name}<br><span style="opacity:.8">${locked ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡`}</span></div>`;
   }).join(''));
   const head = victim.body.position.clone().add(new THREE.Vector3(0, victim.mind.asleep || victim.mode === 'dead' ? 0.8 : 2, 0)).project(camera);
-  const onScreen = victim.body.visible && victim.floor === state.floor && head.z < 1;
+  const onScreen = victim.body.visible && victim.floor === state.floor && head.z < 1 && (scene === 'play' || scene === 'pause' || scene === 'trap');
   label.style.left = `${((head.x + 1) / 2) * innerWidth}px`;
   label.style.top = `${((1 - head.y) / 2) * innerHeight}px`;
   say(label, onScreen ? `${victimData.name.split(' ')[0]}${m.asleep ? ' 💤' : ''}<div style="font-size:11px;opacity:.85">${status}</div><div style="width:60px;height:5px;background:#333;margin:2px auto 0"><div style="height:100%;width:${f}%;background:${fearColour(f)}"></div></div><div style="width:60px;height:3px;background:#333;margin:1px auto 0"><div style="height:100%;width:${m.flight}%;background:#ff7a5a"></div></div>` : '');
   if (state.t > toastUntil) say(toast, '');
-  toast.style.display = shown.get(toast) && scene !== 'file' ? 'block' : 'none';
-  say(banner, state.won ? `<div><b>${victimData.name} was scared to death!</b></div><div style="font-size:18px;margin-top:8px">Contract complete at ${formatTime(hour())}. The Reaper arrives in Milestone 6.</div>`
-    : state.lost ? `<div><b>${({ fled: `${victimData.name} fled the house!`, exorcised: `${threats.priest.name} exorcised you!`, trapped: 'Caught in a spirit trap!', daybreak: 'The sun has risen.', '': '' })[state.lostWhy]}</b></div><div style="font-size:18px;margin-top:8px">${({ fled: 'Too much, too soon.', exorcised: 'Back to Death Inc. in a puff of incense.', trapped: `${threats.hunter.name} will be insufferable about this.`, daybreak: 'You are pulled back to Death Inc.', '': '' })[state.lostWhy]} Contract failed. Press Enter to try again.</div>`
+  toast.style.display = shown.get(toast) && (scene === 'play' || scene === 'trap') ? 'block' : 'none';
+  memo.style.display = scene === 'results' || scene === 'review' ? 'flex' : 'none';
+  if (memo.style.display === 'flex') say(memo, memoHtml());
+  say(banner, scene === 'death' ? `<div style="font-size:26px;margin-top:-40vh"><b>${victimData.name} was scared to death!</b></div>`
     : scene === 'trap' && state.capture ? `<div style="color:#ff6a6a"><b>Caught in a spirit trap!</b></div><div style="font-size:22px;margin-top:8px">Mash SPACE to escape: ${state.capture.presses} / ${threats.hunter.mashNeeded} · ${Math.max(0, threats.hunter.mashSeconds - state.capture.elapsed).toFixed(1)} s</div>`
     : scene === 'pause' ? '<div><b>Paused</b></div><div style="font-size:18px;margin-top:8px">Esc to resume</div>' : '');
 }
@@ -625,6 +720,7 @@ function draw(): void {
   const floorName = house.floors[state.floor].name;
   say(hud, `<b>${floorName}</b><br>Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · Esc: pause${nearestClue() ? `<br><span style="color:#ffd27a">F: inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
   victim.draw(t);
+  deathScene?.pose(victim.body);
   for (const vis of visitors) {
     vis.body.position.copy(vis.pos);
     vis.body.visible = vis.present && vis.floor <= state.floor;
@@ -635,11 +731,20 @@ function draw(): void {
 }
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------------
-let scene: 'play' | 'pause' | 'file' | 'trap' = 'play';
+let scene: 'play' | 'pause' | 'file' | 'trap' | 'death' | 'results' | 'review' = 'play';
 function step(): void {
   // Tab speeds up time between scares, but not in the witching hour (brief).
   const runs = scene === 'play' && down.has('Tab') && !state.witching && !over() ? v('timeSpeedUp') : 1;
   if (scene === 'play') for (let i = 0; i < runs; i++) { play(STEP); t += STEP; if (i === 0) hit.clear(); }
+  else if (scene === 'death' && deathScene) {
+    deathScene.update(STEP);
+    if (deathScene.done) finishContract();
+  }
+  else if (scene === 'results') {
+    if (pressed('Enter') && contract.next) go(contract.next);
+    if (pressed('KeyR')) go(contract.id);
+  }
+  else if (scene === 'review') { if (pressed('Enter') || pressed('KeyR')) go(contract.id); }
   else if (scene === 'trap' && state.capture) {
     state.capture.elapsed += STEP;
     if (pressed('Space')) state.capture.presses++;
@@ -680,6 +785,7 @@ Object.assign(window, { debug: {
   use(id: string) { return useAbility(abilities.find(a => a.id === id)!); },
   victimAt() { return { x: victim.pos.x, z: victim.pos.z }; },
   flight(f: number) { victim.mind.flight = f; },
+  finishDeath() { while (scene === 'death') step(); },
   suspicion(n: number) { raiseSuspicion(n - state.suspicion); },
   arrive() { for (const vis of visitors) if (vis.arriveAt !== Infinity) vis.arriveAt = state.t; },
   bless(...rooms: string[]) { priest.blessed.push(...rooms); },
