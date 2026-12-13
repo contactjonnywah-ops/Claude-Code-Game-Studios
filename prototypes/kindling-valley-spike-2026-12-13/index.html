@@ -560,8 +560,9 @@ function splitBody(b, P, dir, Ek, R) {
     const dc = Math.hypot(cw[0] - P[0], cw[1] - P[1], cw[2] - P[2]), w = Math.exp(-dc / Math.max(R, 1e-3));
     loose.push({ c, m, cw, w }); Wsum += w * m;
   }
+  const newBodies = [];
   for (const L of loose) {
-    const nb = newBody(b.mat, b.grain, [tr.x, tr.y, tr.z], rot);
+    const nb = newBody(b.mat, b.grain, [tr.x, tr.y, tr.z], rot); newBodies.push(nb);
     for (const p of L.c) { detachCollider(b, p); nb.pieces.push(p); attachCollider(nb, p); }
     nb.bonds = b.bonds.filter(bd => L.c.includes(bd.a) && L.c.includes(bd.b));
     // velocity of the parent at this piece's centre, plus the throw along the hit
@@ -577,8 +578,69 @@ function splitBody(b, P, dir, Ek, R) {
   b.pieces = comps[0] || [];
   b.bonds = b.bonds.filter(bd => b.pieces.includes(bd.a) && b.pieces.includes(bd.b));
   b.lastBreak = stepN; b.rb.wakeUp(); updateThreshold(b);
+  // branches hung on b go with the part their joint is in; a tree that has come down lets its branches bend
+  const parts = [b, ...newBodies]; rehang(b, parts);
+  for (const q of parts) if (q.pieces.length) limberUp(q);
   if (!b.pieces.length) removeBody(b);
   return loose.length;
+}
+
+// ---- Branches on a fallen tree: each its own solid, hung on the trunk by a springy joint --------------------
+/**
+ * Once a tree is down, every branch it still carries becomes its own solid, joined to the trunk where it grew
+ * by a joint that springs back to the shape it grew in (branchStiffness, branchDamping). Landing on it, the
+ * trunk's weight bends it; bent past branchBreakAngle it snaps off and is a loose piece.
+ */
+function limberUp(b) {
+  if (b.mat !== 'wood' || b.rb.isFixed() || b.limb || tune.branchStiffness <= 0) return;
+  const groups = new Map();
+  for (const p of b.pieces) if (p.branch) { if (!groups.has(p.branch)) groups.set(p.branch, []); groups.get(p.branch).push(p); }
+  for (const [, g] of groups) {
+    const root = g.find(p => p.limbAt); if (!root || g.length === b.pieces.length) continue;
+    const t = b.rb.translation(), q = b.rb.rotation();
+    const nb = newBody('wood', b.grain, [t.x, t.y, t.z], q);
+    for (const p of g) { detachCollider(b, p); b.pieces.splice(b.pieces.indexOf(p), 1); nb.pieces.push(p); attachCollider(nb, p); }
+    nb.bonds = b.bonds.filter(bd => g.includes(bd.a) && g.includes(bd.b));
+    b.bonds = b.bonds.filter(bd => !g.includes(bd.a) && !g.includes(bd.b));
+    const v = b.rb.linvel(), w = b.rb.angvel(); nb.rb.setLinvel(v, true); nb.rb.setAngvel(w, true);
+    nb.limb = { at: root.limbAt.slice(), parent: b, joint: null }; hang(nb, b);
+    updateThreshold(nb);
+  }
+  updateThreshold(b);
+}
+/** Joins branch body l to body b at its root: a ball joint with a spring on each turn, back to the shape it grew in. */
+function hang(l, b) {
+  const a = { x: l.limb.at[0], y: l.limb.at[1], z: l.limb.at[2] };
+  const j = world.createImpulseJoint(RAPIER.JointData.spherical(a, a), b.rb, l.rb, true);
+  j.setContactsEnabled(false);
+  for (const ax of [RAPIER.JointAxis.AngX, RAPIER.JointAxis.AngY, RAPIER.JointAxis.AngZ]) {
+    // this build hands a ball joint back without its motor methods; the joint set underneath has them
+    j.rawSet.jointConfigureMotorModel(j.handle, ax, RAPIER.MotorModel.AccelerationBased);
+    j.rawSet.jointConfigureMotorPosition(j.handle, ax, 0, tune.branchStiffness, tune.branchDamping);
+  }
+  l.limb.parent = b; l.limb.joint = j;
+}
+/** After b splits: each branch hung on it is joined again to whichever part now holds the wood at its root. */
+function rehang(b, parts) {
+  for (const l of bodies) {
+    if (!l.limb || l.limb.parent !== b || !l.limb.joint) continue;
+    const at = l.limb.at; let best = null, bd = 0.35; // its root must still be there, within a hand's width of some wood
+    for (const q of parts) for (const p of q.pieces) { const d = Math.hypot(p.c[0] - at[0], p.c[1] - at[1], p.c[2] - at[2]) - Math.cbrt(p.vol) * 0.6; if (d < bd) { bd = d; best = q; } }
+    if (best === b && b.pieces.length) continue;
+    if (world.getImpulseJoint(l.limb.joint.handle)) world.removeImpulseJoint(l.limb.joint, true);
+    l.limb.joint = null;
+    if (best && best.pieces.length && !best.rb.isFixed()) hang(l, best); else l.limb = null; // cut off with nothing to hang on: loose
+  }
+}
+/** Each step: a branch bent past branchBreakAngle snaps off. */
+function limbStep() {
+  for (const l of bodies) {
+    if (!l.limb || !l.limb.joint) continue;
+    const pb = l.limb.parent;
+    if (!bodies.includes(pb) || !world.getImpulseJoint(l.limb.joint.handle)) { l.limb = null; continue; }
+    const q1 = pb.rb.rotation(), q2 = l.rb.rotation(), w = Math.abs(q1.x * q2.x + q1.y * q2.y + q1.z * q2.z + q1.w * q2.w); // the turn between them
+    if (2 * Math.acos(Math.min(1, w)) > tune.branchBreakAngle) { world.removeImpulseJoint(l.limb.joint, true); l.limb = null; sfx.crack(4, true); puff(toWorld(l.rb, l.pieces[0] ? l.pieces[0].c : [0, 0, 0]), 3, 'wood'); }
+  }
 }
 
 
@@ -926,6 +988,7 @@ function physStep() {
   applyDrag(); // before the step, so contacts (the floor, a support) still have the last word
   world.step(eventQueue);
   stepN++;
+  limbStep();
   settleBodies();
   // hits strong enough to break something: the impulse of the contact this step, J = F dt,
   // carries the energy E = J^2 / (2 mu), mu the pair's reduced mass
@@ -1678,10 +1741,17 @@ const toolAngle = () => (TOOLS[tool].id === 'axe' ? tune.axeAngle : TOOLS[tool].
 function setTool(i) { if (i === tool) return; tool = i; if (TOOLS[i].id === 'build') toast('1 to 4 picks a piece. Wheel turns it, click places it, B puts the mallet away', 3); }
 
 // ---- The swing lands -----------------------------------------------------------------------------------
+/** Throws the soil on the spade from the blade along the view at spadeToss: aimed down at your feet, it drops there. */
+function tossLoad(dir) {
+  const e = fpEye(), b = [e[0] + dir[0] * 0.85, e[1] + dir[1] * 0.85 - 0.25, e[2] + dir[2] * 0.85], v = tune.spadeToss;
+  grains.toss(b[0], Math.max(b[1], groundAt(b[0], b[2]) + 0.1), b[2], dir[0] * v, dir[1] * v + v * 0.35, dir[2] * v, state.load);
+  state.load = 0; noise(0.25, 'lowpass', 700, 0.25, 0.8, 200);
+}
 function swingLands(deg) {
   const id = TOOLS[tool].id, a = aimAt(W / 2, H / 2, id === 'axe'), dir = [a.d.x, a.d.y, a.d.z], w = a.what || {};
   const reach = id === 'axe' ? tune.fpReach : tune.toolReach;
   if (id === 'build') return;
+  if (id === 'shovel' && state.load > 0) { tossLoad(dir); return; } // a loaded spade throws its soil where you look, at the air or not
   if (!a.P || a.t > reach) return; // a swing at the air
   if (id === 'axe') {
     if (w.body && w.body.mat === 'wood' && !w.leaf) {
@@ -1706,11 +1776,11 @@ function swingLands(deg) {
     return;
   }
   // the spade: the turf it bites comes loose (from then on it is dirt that slides and can be moved), and a
-  // scoop of it is thrown to your right
+  // spadeful of it rides on the blade until the next swing throws it
   if (w.fixture === 'dirt') {
     grains.loosen(a.P[0], a.P[2], tune.spadeLoosenRadius);
-    const l = Math.hypot(a.d.x, a.d.z) || 1, dug = grains.dig(a.P[0], a.P[2], -a.d.z / l, a.d.x / l);
-    if (dug > 0) { sfx.dig(); state.dug += dug; } else sfx.thud();
+    const got = grains.scoop(a.P[0], a.P[2], tune.spadeLoad);
+    if (got > 0) { sfx.dig(); state.dug += got; state.load = got; } else sfx.thud();
   } else if (w.water) { grains.kick(a.P[0], a.P[1], a.P[2], 0.6, 2.5); noise(0.3, 'bandpass', 1200, 0.2, 0.8, 500); }
   else if (w.fixture === 'floor') { sfx.thud(); toast('Bedrock: the soil ends here', 2); }
   else sfx.thud();
@@ -1718,9 +1788,10 @@ function swingLands(deg) {
 
 // ---- Gathering: loose wood and stone fly to you and go in the pack ------------------------------------------
 function looseNear(r) {
-  const e = fpEye(), out = [];
+  const e = fpEye(), out = [], hung = new Set();
+  for (const b of bodies) if (b.limb && b.limb.joint) { hung.add(b); hung.add(b.limb.parent); } // a tree still in its branches is too big to take whole
   for (const b of bodies) {
-    if (b.built || b.rooted || b.rb.isFixed()) continue;
+    if (b.built || b.rooted || b.rb.isFixed() || hung.has(b)) continue;
     const c = b.rb.worldCom(), d = Math.hypot(c.x - e[0], c.y - (e[1] - 1), c.z - e[2]);
     // a long piece reaches you from its nearer end
     let dmin = d; for (const p of b.pieces) { const w = toWorld(b.rb, p.c); dmin = Math.min(dmin, Math.hypot(w[0] - e[0], w[1] - (e[1] - 1), w[2] - e[2])); }
@@ -1916,6 +1987,7 @@ function warmthStep(dt) {
 function knockOut() {
   const e = fpEye();
   state.knocked = tune.knockedTime; state.knockouts++; sfx.knocked();
+  if (state.load > 0) { grains.toss(e[0], groundAt(e[0], e[2]) + 0.2, e[2], 0, 0, 0, state.load); state.load = 0; } // the spadeful spills where you fall
   if (state.pack.wood + state.pack.rock > 0.5) { satchels.push({ x: e[0], z: e[2], wood: state.pack.wood, rock: state.pack.rock, mesh: makeSatchel(e[0], e[2]) }); state.pack.wood = state.pack.rock = 0; }
   events.push({ t: state.t, knocked: true });
 }
@@ -2166,6 +2238,7 @@ function drawHUD() {
     else if (stepN % 15 === 0 || state.nearCache === undefined) { const l = looseNear(tune.gatherRange); state.nearCache = l.filter(q => q.m <= tune.carryMax).length; state.heavyCache = l.find(q => q.m > tune.carryMax); }
     if (!prompt && state.nearCache) prompt = `E  Gather ${state.nearCache} piece${state.nearCache > 1 ? 's' : ''}`;
     else if (!prompt && state.heavyCache) prompt = `Too heavy to carry (${Math.round(state.heavyCache.m)} kg): cut it smaller`;
+    if (TOOLS[tool].id === 'shovel' && state.load > 0) prompt = 'Click throws the soil where you look. Look down to drop it';
   }
   if (prompt) { ctx.save(); ctx.font = `600 16px ${FONT}`; const tw = ctx.measureText(prompt).width + 28; ctx.fillStyle = building && ghostPlan && !ghostPlan.ok ? 'rgba(120,40,30,0.85)' : 'rgba(40,28,18,0.75)'; rr(W / 2 - tw / 2, H / 2 + 46, tw, 30, 15); ctx.fill(); ctx.restore(); text(prompt, W / 2, H / 2 + 61, 16, '#fff6e6', 'center', '600'); }
   // toasts
@@ -2247,7 +2320,7 @@ function drawFigures() {
 // ---- Scenes ---------------------------------------------------------------------------------
 let scene, state, ready = false;
 function newState() {
-  return { t: 0, score: 0, gained: '', warmth: tune.warmthStart, warmthRate: 0, wet: 0, heat: 0, cover: 0, shield: 0, wx: weatherAt(0), pack: { wood: 0, rock: 0 }, gathered: { wood: 0, rock: 0 }, built: { wall: 0, floor: 0, roof: 0, hearth: 0 }, goals: { felled: false }, knocked: 0, knockouts: 0, wakeT: 0, dug: 0, readyBeforeRain: false, rainSaid: false, seed: valleySeed };
+  return { t: 0, score: 0, gained: '', warmth: tune.warmthStart, warmthRate: 0, wet: 0, heat: 0, cover: 0, shield: 0, wx: weatherAt(0), pack: { wood: 0, rock: 0 }, gathered: { wood: 0, rock: 0 }, built: { wall: 0, floor: 0, roof: 0, hearth: 0 }, goals: { felled: false }, knocked: 0, knockouts: 0, wakeT: 0, dug: 0, load: 0, readyBeforeRain: false, rainSaid: false, seed: valleySeed };
 }
 function reset() {
   seed = valleySeed;

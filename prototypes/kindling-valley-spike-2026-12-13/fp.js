@@ -17,13 +17,13 @@ const FP_START = { x: 0, z: 1.2, yaw: 0 }; // by the bedroll: the game sets it f
 
 /** The player's capsule in the current world: made on first use, again after a reset swaps the world. */
 function fpBody() {
-  if (fp.ctrlWorld !== world) { fp.ctrl = world.createCharacterController(0.02); fp.ctrlWorld = world; fp.ctrl.enableAutostep(tune.fpStepHeight, 0.15, false); fp.ctrl.enableSnapToGround(0.25); fp.ctrl.setApplyImpulsesToDynamicBodies(true); fp.ctrl.setMaxSlopeClimbAngle(50 * Math.PI / 180); }
+  if (fp.ctrlWorld !== world) { fp.ctrl = world.createCharacterController(0.02); fp.ctrlWorld = world; fp.ctrl.enableAutostep(tune.fpStepHeight, 0.15, false); fp.ctrl.enableSnapToGround(0.25); fp.ctrl.setApplyImpulsesToDynamicBodies(false); /* you shove only what is light enough (fpStep), never a fallen trunk */ fp.ctrl.setMaxSlopeClimbAngle(50 * Math.PI / 180); }
   if (fp.rb && world.getRigidBody(fp.rb.handle) === null) fp.rb = null;
   if (!fp.rb) {
     const p = fp.pos || { x: FP_START.x, y: 0, z: FP_START.z };
     const hh = Math.max(0.05, (tune.fpEyeHeight + 0.1) / 2 - tune.fpRadius);
     fp.rb = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, p.y + hh + tune.fpRadius + 0.02, p.z));
-    fp.col = world.createCollider(RAPIER.ColliderDesc.capsule(hh, tune.fpRadius).setFriction(0), fp.rb);
+    fp.col = world.createCollider(RAPIER.ColliderDesc.capsule(hh, tune.fpRadius).setFriction(0).setSolverGroups(0x00010000) /* the controller stops you at things; the solver never shoves them (fpStep nudges only the light) */, fp.rb);
     fp.hh = hh;
   }
   return fp.rb;
@@ -64,6 +64,14 @@ function fpStep(dt) {
   const mx = (fx * c + fz * s) * sp, mz = (-fx * s + fz * c) * sp;
   fp.vy = fp.grounded ? -0.5 : Math.max(-20, fp.vy - tune.gravity * dt);
   fp.ctrl.computeColliderMovement(fp.col, { x: mx, y: fp.vy * dt, z: mz }, undefined, undefined, c2 => { const m = colMap.get(c2.handle); return !(m && m.leaf); });
+  // walking into a loose piece light enough (under fpPushMax) nudges it along; anything heavier just stops you
+  for (let i = 0, n = fp.ctrl.numComputedCollisions(); i < n; i++) {
+    const hit = fp.ctrl.computedCollision(i), o = hit && hit.collider && hit.collider.parent();
+    if (!o || !o.isDynamic() || o.mass() > tune.fpPushMax) continue;
+    const l = Math.hypot(mx, mz); if (l < 1e-6) continue;
+    const J = o.mass() * tune.fpPushSpeed * (1 - o.mass() / tune.fpPushMax);
+    o.applyImpulse({ x: mx / l * J, y: 0, z: mz / l * J }, true);
+  }
   const mv = fp.ctrl.computedMovement(), t = rb.translation();
   fp.grounded = fp.ctrl.computedGrounded();
   const nx = Math.max(ROOM.x0 + tune.fpRadius, Math.min(ROOM.x1 - tune.fpRadius, t.x + mv.x)), nz = Math.max(ROOM.z0 + tune.fpRadius, Math.min(ROOM.z1 - tune.fpRadius, t.z + mv.z));
@@ -135,6 +143,9 @@ function fpBuildView() {
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.022, 0.022), darkWood); grip.position.set(0, 0, -0.25); t.add(grip);
     const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.22, 12, 1, true, -0.9, 1.8), steel); blade.material.side = THREE.DoubleSide;
     blade.rotation.x = Math.PI / 2; blade.position.set(0, -0.08, -1.0); t.add(blade);
+    // a spadeful of soil, heaped in the blade's dish: shown while the spade holds one
+    const load = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x6e4f33, roughness: 1, flatShading: true }));
+    load.position.set(0, -0.12, -1.0); load.visible = false; t.add(load); t.userData.load = load;
     tools.shovel = t;
   }
   { // the mallet you build with: a round wooden head, a wrapped grip
@@ -160,6 +171,10 @@ function fpAnimate(dt) {
   const id = heldTool(), show = fp.on && scene === 'play' && !!id;
   fp.view.visible = show;
   for (const k in fp.tools) fp.tools[k].visible = k === id;
+  { // the soil on the spade grows with what it holds
+    const L = fp.tools.shovel.userData.load, f = typeof state !== 'undefined' && state && state.load > 0 ? Math.cbrt(state.load / tune.spadeLoad) : 0;
+    L.visible = f > 0; if (f > 0) L.scale.set(0.085 * f, 0.05 * f, 0.1 * f);
+  }
   if (!show) { fp.swing = -1; return; }
   const target = (fp.swing >= 0 ? fp.swingDeg : toolAngle()) * Math.PI / 180;
   fp.roll += (target - fp.roll) * Math.min(1, dt * 14); fp.view.rotation.z = fp.roll;

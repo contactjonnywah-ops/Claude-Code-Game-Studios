@@ -830,6 +830,38 @@
       hDirty = true; hVersion++;
       return vol;
     }
+    /**
+     * A spadeful: up to maxVol of loose dirt lifted out of a bowl of dirtDigRadius at x,z (the deepest at the
+     * middle) and kept: nothing flies, the spade holds it. Returns the volume taken.
+     */
+    function scoop(x, z, maxVol) {
+      const R = T.dirtDigRadius, D = T.dirtDigDepth, cells = [];
+      let want = 0;
+      const i0 = Math.max(0, ci(x - R)), i1 = Math.min(NX - 1, ci(x + R)), j0 = Math.max(0, cj(z - R)), j1 = Math.min(NZ - 1, cj(z + R));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(X0 + (i + 0.5) * S - x, Z0 + (j + 0.5) * S - z) / R; if (d >= 1) continue;
+        const a = i + j * NX, cut = Math.min(own(a), D * (1 - d * d)); if (cut <= 0) continue;
+        cells.push(a, cut); want += cut * S * S;
+      }
+      if (want <= 0) return 0;
+      const k = Math.min(1, maxVol / want);
+      for (let c = 0; c < cells.length; c += 2) give(cells[c], -cells[c + 1] * k);
+      wake(x, hAt(x, z), z, R * 2);
+      hDirty = true; hVersion++;
+      return want * k;
+    }
+    /** Throws vol of dirt from x,y,z at vx,vy,vz as grains, a little spread; past the grain limit the rest lands under it. */
+    function toss(x, y, z, vx, vy, vz, vol) {
+      const cap = Math.min(MAXP, T.maxParticles) - 50, sp = Math.hypot(vx, vy, vz) * 0.12 + 0.15;
+      let n = Math.floor(vol / PVOL), rest = vol - n * PVOL;
+      while (n > 0 && np < cap) {
+        n--;
+        addP(x + (rng() - 0.5) * 0.12, y + (rng() - 0.5) * 0.06, z + (rng() - 0.5) * 0.12, vx + (rng() - 0.5) * sp, vy + (rng() - 0.5) * sp, vz + (rng() - 0.5) * sp, 1);
+      }
+      rest += n * PVOL;
+      if (rest > 0) addHeight(x, z, rest);
+      return vol;
+    }
     /** The water surface near x,z (the highest water within a few cells), or -Infinity. */
     /** The heights the solids' collider uses: the dirt, held down to the underside of a solid standing in it. */
     // Under a solid the dirt is left as it is: no dirt is ever added there, so it can only hold the solid
@@ -1106,7 +1138,7 @@
       if (s.F) { F.set(s.F); QX.set(s.QX); QZ.set(s.QZ); SP.set(s.SP); Object.assign(fBox, s.fBox); filmVer++; }
     }
     return {
-      PR, PD, S, NX, NZ, X0, Z0, H, FIX, WET, loosen, looseAt, F, FB, FS, FNX, FNZ, fBox, filmVol, deposit, px,
+      PR, PD, S, NX, NZ, X0, Z0, H, FIX, WET, loosen, looseAt, scoop, toss, F, FB, FS, FNX, FNZ, fBox, filmVol, deposit, px,
       get filmVer() { return filmVer; }, py, pz, pvx, pvy, pvz, ph, st, mT, look, AV, nb, nbc, MAXN,
       get np() { return np; },
       get hVersion() { return hVersion; },

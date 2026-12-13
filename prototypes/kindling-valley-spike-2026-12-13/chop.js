@@ -54,6 +54,7 @@ function bondTouching(pieces) {
  * the crown in stacked pieces; branches leave its sides in a spiral, each in two pieces that bend up,
  * with a leafy cluster at the tip and one on the top of the trunk.
  */
+let branchIds = 1;
 function buildTree(x, z, o = {}) { // o: { H, R, branches } for this tree, else the tuned values
   const H = o.H || tune.treeHeight, R = o.R || tune.treeRadius, sides = 10;
   const lean = rng() * Math.PI * 2, tilt = 0.035; // a slight lean, as trees have
@@ -100,6 +101,8 @@ function buildTree(x, z, o = {}) { // o: { H, R, branches } for this tree, else 
     poly = Frac.clip(poly, [-fn[0], -fn[1], -fn[2]], -best.d, 1, '');
     if (!poly) continue;
     const L1 = makePiece(poly);
+    // a branch remembers where it leaves the trunk: once the tree is down it hangs there on a springy joint (limberUp)
+    const bid = branchIds++; L1.branch = bid; L1.limbAt = cBase.slice();
     const c1 = [start[0] + d1[0] * (len1 + 0.2), start[1] + d1[1] * (len1 + 0.2), start[2] + d1[2] * (len1 + 0.2)];
     // the second piece bends up a little and turns a little
     const tw = (rng() - 0.5) * 0.6, s2 = [Math.cos(tw) * u[0] - Math.sin(tw) * u[2], 0, Math.sin(tw) * u[0] + Math.cos(tw) * u[2]];
@@ -110,7 +113,7 @@ function buildTree(x, z, o = {}) { // o: { H, R, branches } for this tree, else 
     poly2 = poly2 && Frac.clip(poly2, [-d1[0], -d1[1], -d1[2]], -Frac.dot(d1, c1), 1, '');
     pieces.push(L1);
     if (poly2) {
-      const L2 = makePiece(poly2); pieces.push(L2);
+      const L2 = makePiece(poly2); L2.branch = bid; pieces.push(L2);
       tipLeaf(L2, [st2[0] + d2[0] * (len2 + 0.2), st2[1] + d2[1] * (len2 + 0.2), st2[2] + d2[2] * (len2 + 0.2)], tune.treeLeafRadius * (0.85 + rng() * 0.3));
     } else tipLeaf(L1, c1, tune.treeLeafRadius);
   }
@@ -144,7 +147,8 @@ function leafMesh(leaf) {
 /** The cluster's collider: a light ball in the body's frame, so a fallen crown rests on its leaves. */
 function attachLeaf(body, piece) {
   const L = piece.leaf, r = L.r * 0.8;
-  const desc = RAPIER.ColliderDesc.ball(r).setTranslation(L.c[0], L.c[1], L.c[2]).setDensity(tune.leafDensity).setFriction(0.9).setRestitution(0.05);
+  const desc = RAPIER.ColliderDesc.ball(r).setTranslation(L.c[0], L.c[1], L.c[2]).setDensity(tune.leafDensity).setFriction(0.9).setRestitution(0.05)
+    .setCollisionGroups(0x0002fffd); // leaves pass through leaves: a fallen tree's branches, each its own solid, have crowns that overlap
   piece.leafCol = world.createCollider(desc, body.rb);
   colMap.set(piece.leafCol.handle, { piece, body, leaf: true });
   if (!piece.leafMesh) piece.leafMesh = leafMesh(L);
@@ -290,7 +294,7 @@ function holdCheck(b, Pl, N) {
   if (!far.size) return null;
   // the bonds that carry the far side's weight across the cut: those on faces that lie along it
   const cross = b.bonds.filter(bd => far.has(bd.a) !== far.has(bd.b) && Math.abs(Frac.dot(bd.n, N)) > 0.7);
-  if (!cross.length) return { area: 0, stress: Infinity, snapped: false };
+  if (!cross.length) return { area: 0, stress: Infinity, snapped: true }; // cut right through: nothing is left to hold it up, it comes down
   let A = 0, hc = [0, 0, 0];
   for (const bd of cross) { const c = Frac.centroid(bd.v); A += bd.area; for (let k = 0; k < 3; k++) hc[k] += c[k] * bd.area; }
   hc = hc.map(v => v / A);

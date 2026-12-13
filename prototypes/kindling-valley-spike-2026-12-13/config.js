@@ -41,6 +41,13 @@ window.CONFIG = {
 
   // ---- Gathering and the pack ---------------------------------------------------------------------------
   gatherRange: { value: 2.6, min: 1, max: 6, step: 0.1 },             // m from you: E gathers every loose piece this close
+  spadeLoad: { value: 0.012, min: 0.002, max: 0.05, step: 0.001 },    // m^3 a spadeful holds (about 18 kg of soil)
+  spadeToss: { value: 3.5, min: 0.5, max: 10, step: 0.1 },           // m/s the soil leaves the blade when thrown
+  fpPushMax: { value: 25, min: 0, max: 200, step: 1 },                // kg: walking into a loose piece lighter than this nudges it; anything heavier stops you
+  fpPushSpeed: { value: 0.08, min: 0, max: 1, step: 0.01 },           // m/s a step of walking into it gives the lightest piece
+  branchStiffness: { value: 400, min: 0, max: 4000, step: 10 },       // 1/s^2: how hard a fallen tree's branch springs back to its shape (0: branches stay rigid)
+  branchDamping: { value: 16, min: 0, max: 200, step: 1 },            // 1/s: how fast its bending settles
+  branchBreakAngle: { value: 1.1, min: 0.2, max: 3, step: 0.05 },     // rad a branch bends before it snaps off
   autoGatherRadius: { value: 1.3, min: 0, max: 4, step: 0.1 },        // m round your feet: loose wood and stone this close is picked up as you walk (0: E only)
   holdDelay: { value: 0.25, min: 0.05, max: 1, step: 0.05 },          // s a finger rests on the screen before it counts as held (the tool keeps swinging)
   carryMax: { value: 70, min: 5, max: 400, step: 5 },                 // kg: a piece heavier than this has to be cut smaller first
@@ -76,7 +83,7 @@ window.CONFIG = {
   townDistance: { value: 48, min: 30, max: 90, step: 1 },             // m from your plot to the town's square
   soilHeight: { value: 0.9, min: 0.2, max: 2, step: 0.05 },           // m, the bank of soil by the plot, over the ground
   soilDepth: { value: 0.5, min: 0.1, max: 1.5, step: 0.05 },          // m of soil over the bedrock, the whole plot (read on reset)
-  spadeLoosenRadius: { value: 0.4, min: 0.1, max: 1.5, step: 0.05 },  // m round where the spade bites: the turf there comes loose for good
+  spadeLoosenRadius: { value: 0.3, min: 0.1, max: 1.5, step: 0.05 },  // m round where the spade bites: the turf there comes loose for good
   rainDrops: { value: 260, min: 0, max: 1500, step: 10 },             // drops a second over the ground near you at the full storm
   rainDropVolume: { value: 0.00012, min: 0.00001, max: 0.001, step: 0.00001 }, // m^3 of water one drop leaves on what it lands on
   rainRadius: { value: 9, min: 3, max: 16, step: 0.5 },               // m around you the rain lands as water (beyond, it is only drawn)
@@ -94,7 +101,7 @@ window.CONFIG = {
 
   // ---- Materials (densities are real ones; friction and bounce are game values) ------------
   rockDensity: { value: 2650, min: 500, max: 8000, step: 10 },        // kg/m^3, granite about 2650
-  woodDensity: { value: 600, min: 200, max: 1200, step: 10 },         // kg/m^3, pine about 500-650
+  woodDensity: { value: 850, min: 200, max: 1200, step: 10 },         // kg/m^3: green wood, still full of sap (seasoned pine about 500-650)
   rockFriction: { value: 0.75, min: 0, max: 1.5, step: 0.05 },
   woodFriction: { value: 0.55, min: 0, max: 1.5, step: 0.05 },
   floorFriction: { value: 0.8, min: 0, max: 1.5, step: 0.05 },
