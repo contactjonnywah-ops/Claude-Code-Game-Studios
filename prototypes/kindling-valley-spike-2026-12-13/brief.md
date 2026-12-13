@@ -23,11 +23,15 @@ After play: The tree isn't cutting when it's on the ground
 
 After play: When chopping fallen trees, the player is only collecting small pieces of wood. This leaves small logs on the ground. The player should be able to collect small logs and branches too. When hitting the stone with the pickaxe, after a number of swings, the entire stone explodes. Mining rock should be gradual and not chaotic like this. Make the chunk sizes larger and the impact zone larger. Also stop the rock from exploding.
 
+After play: Digging soil is not enjoyable because of having to place the dirt somewhere. It's a lot of back and forth. I should be able to dig without having to do this all of the time. Give the player a container in the UI that shows how much dirt they are carrying. When you dig, the container will fill. You can empty the container at desired locations.
+
+Also open the map. Don't confine me to a fenced area. I want to to mine into a cliff face, chop trees in a forest and dig dirt near a river.
+
 **Pitch:** You wake on an empty plot in a valley made fresh from a seed, with an axe, a pick and a town down the path, and live off the land with real wood, rock, water and dirt: fell trees, break stone, dig channels and raise a snug cabin against rain and cold, grow crops and mine bright ore to sell in town, and breed creatures of your own from the valley's wildlife to help you.
 
 **Genre:** cosy survival-crafting, first person, with creature breeding *(inferred (strong))*
 
-**Controls:** WASD walk, mouse look, click to swing the held tool and hold to keep swinging, 1-4 tools, B build, wheel turns a ghost piece, walk over loose wood and stone to pick it up, E picks up your pack and feeds the fire; on touch the left stick walks, a drag looks, a tap swings and a held finger keeps swinging
+**Controls:** WASD walk, mouse look, click to swing the held tool and hold to keep swinging, 1-4 tools, B build, wheel turns a ghost piece, walk over loose wood and stone to pick it up, hold Q to pour the soil sack where you look, E picks up your pack and feeds the fire; on touch the left stick walks, a drag looks, a tap swings and a held finger keeps swinging, and the Pour button pours the sack
 
 **Question:** Does the starting point feel good: waking on your plot, felling a tree, cutting logs and snapping up a wall and a hearth before the first rain comes in?
 
@@ -68,11 +72,12 @@ Rain and cold arrive at about 4-6 minutes. Standing in the rain or at night drai
 - [ ] Crops and the town shop (thin stand-in)
 - [x] Loose wood and stone picked up as you walk over it; the axe, pick and spade keep swinging while held
 - [x] The whole plot is soil 0.5 m deep: turf that stays put until the spade bites it, then loose dirt you can move and dump anywhere
-- [x] A spadeful rides on the blade until the next swing throws it where you look (look down to drop it at your feet)
+- [x] ~~A spadeful rides on the blade until the next swing throws it~~ replaced: the spade digs into a soil sack (0.3 m^3, about 25 spadefuls) shown in the pack panel; hold Q (or Pour) to pour it out where you look
 - [x] A felled tree is green wood (850 kg/m^3) you cannot shove; its branches hang on sprung joints that bend against the ground and snap past a limit
 - [x] The axe cuts across a fallen log or branch whatever its tilt, and its edge still bites when the crosshair slips into a cut
 - [x] A log is picked up with the branches still hung on it, as one bundle, when the bundle is light enough to carry
 - [x] The pick mines the outcrop steadily: each swing takes a rough lump about 0.44 m across that drops off in a few big chunks; the boulder stays in the ground and never bursts
+- [x] An open 96 m map with no fence, only an invisible edge: a forest of about 24 trees, a rock cliff on the map's edge you mine into a block at a time, and a river with a carved bed and wet banks to dig by
 
 ## Your systems
 - seed-generated world, town near your base · in the slice

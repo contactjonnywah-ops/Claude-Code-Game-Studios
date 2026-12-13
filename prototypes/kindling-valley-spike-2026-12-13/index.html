@@ -45,13 +45,14 @@
       <div class="keys">
         <b>Mouse</b><span>look around · click to swing what you hold</span>
         <b>WASD</b><span>walk · Shift to run</span>
-        <b>1 2 3</b><span>axe · pick · spade</span>
+        <b>1 2 3</b><span>axe · pick · spade (it digs into your sack)</span>
+        <b>Q (hold)</b><span>pour the soil in your sack where you look</span>
         <b>X or wheel</b><span>tilt the axe: flat cuts across, upright cuts lengths</span>
         <b>E</b><span>gather loose wood and stone · feed the fire · pick up your pack</span>
         <b>B</b><span>build: 1 wall · 2 floor · 3 roof · 4 hearth · wheel turns · click places</span>
         <b>P or Esc</b><span>pause · M mute</span>
       </div>
-      <div class="touchkeys">Left thumb walks (push far to run) · drag to look · tap to swing · the buttons on the right gather, build and change tools</div>
+      <div class="touchkeys">Left thumb walks (push far to run) · drag to look · tap to swing · the buttons on the right gather, build, change tools and pour your sack</div>
       <div class="go" id="go">Click or press Enter to wake up</div>
       <div class="seed" id="seedline"></div>
     </div>
@@ -206,7 +207,7 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 scene3.add(sun); scene3.add(sun.target);
 
 // The plot and everything the physics touches lie in this square; past it is the valley, drawn only.
-const ROOM = { x0: -16, z0: -16, x1: 16, z1: 16, top: 7 };
+const ROOM = { x0: -tune.mapHalf, z0: -tune.mapHalf, x1: tune.mapHalf, z1: tune.mapHalf, top: 7 }; // the whole map you can walk, dig and build in (read on load)
 /** The plot's ground: a layer of soil soilDepth thick over the physics floor, so a spade can dig into it. Set on reset. */
 let GROUND = 0;
 /** The top of the ground or the dirt at x,z. */
@@ -321,7 +322,7 @@ function newWorld() {
   const fixed = (desc, tag) => { const c = world.createCollider(desc.setFriction(tune.floorFriction)); colMap.set(c.handle, { fixture: tag }); fixtures.push(c); return c; };
   const hx = (ROOM.x1 - ROOM.x0) / 2, hz = (ROOM.z1 - ROOM.z0) / 2;
   fixed(RAPIER.ColliderDesc.cuboid(hx, 0.5, hz).setTranslation(0, -0.5, 0), 'floor');
-  // the fence line: unseen walls that keep loose pieces and the water on the plot's ground
+  // the map's edge: unseen walls that keep you, loose pieces and the water in the valley's open ground
   fixed(RAPIER.ColliderDesc.cuboid(hx, 4, 0.5).setTranslation(0, 4, ROOM.z0 - 0.5), 'wall');
   fixed(RAPIER.ColliderDesc.cuboid(hx, 4, 0.5).setTranslation(0, 4, ROOM.z1 + 0.5), 'wall');
   fixed(RAPIER.ColliderDesc.cuboid(0.5, 4, hz).setTranslation(ROOM.x0 - 0.5, 4, 0), 'wall');
@@ -990,7 +991,7 @@ function applyWater() {
   // the water standing beside it: water lying on the piece, or falling past it, holds nothing up
   const g = tune.gravity, rho = tune.waterDensity, dt = STEP, kd = tune.waterDrag;
   for (const b of bodies) {
-    const rb = b.rb; if (rb.isSleeping()) continue;
+    const rb = b.rb; if (rb.isSleeping() || rb.isFixed()) continue; // nothing lifts a stump or the cliff
     const q = rb.rotation(), t = rb.translation(), v = rb.linvel(), w = rb.angvel(), com = rb.worldCom(), dm = density(b.mat);
     let jx = 0, jy = 0, jz = 0, tx = 0, ty = 0, tz = 0, any = false;
     for (const p of b.pieces) {
@@ -1097,7 +1098,7 @@ function physStep() {
   applyWater();
   if (stepN % 2 === 0) grains.relax();
   if (stepN % 4 === 0) syncHeightfield(); // settling grains raise the ground every frame: the collider follows
-  if (stepN % 20 === 0) grains.dry(STEP * 20);
+  if (stepN % 20 === 0) { grains.dry(STEP * 20); wetBanks(); }
   // anything that leaves the room is gone
   for (const b of bodies.slice()) if (b.rb.translation().y < -5) removeBody(b);
   for (const ball of balls.slice()) if (ball.rb.translation().y < -5) removeBall(ball);
@@ -1347,8 +1348,16 @@ function planValley() {
   P.rocks = at(-side * (1.35 + rng() * 0.5), 9 + rng() * 1.5);
   P.soil = at(Math.PI + (rng() - 0.5) * 0.7, 8);
   // where the path leaves the fence: the town's direction, out to the edge of the square
-  const k = 15.7 / Math.max(Math.abs(dir[0]), Math.abs(dir[1])); P.gate = [dir[0] * k, dir[1] * k];
+  const k = (ROOM.x1 - 0.3) / Math.max(Math.abs(dir[0]), Math.abs(dir[1])); P.gate = [dir[0] * k, dir[1] * k];
   P.gateAxis = Math.abs(dir[0]) > Math.abs(dir[1]) ? 'x' : 'z';
+  P.lane = [dir[0] * 3, dir[1] * 3]; // the track from your plot toward town starts here
+  // further out: a forest on the trees' side, a cliff face at the map's edge on the outcrop's side
+  { const v = rot2(dir, side * (1.5 + rng() * 0.3)), r = Math.min(30, ROOM.x1 - 16); P.forest = [v[0] * r, v[1] * r]; }
+  { const v = rot2(dir, -side * (1.45 + rng() * 0.3)), m = Math.max(Math.abs(v[0]), Math.abs(v[1])), r = (ROOM.x1 - 3.2) / m;
+    P.cliff = [v[0] * r, v[1] * r]; P.cliffOut = Math.abs(v[0]) > Math.abs(v[1]) ? [Math.sign(v[0]), 0] : [0, Math.sign(v[1])]; // the face looks back at you
+    const t = [-P.cliffOut[1], P.cliffOut[0]], L = tune.cliffLength / 2;
+    { const ct = P.cliff[0] * t[0] + P.cliff[1] * t[1], lim = Math.max(0, ROOM.x1 - 3 - L), d = clamp(ct, -lim, lim) - ct; P.cliff = [P.cliff[0] + t[0] * d, P.cliff[1] + t[1] * d]; } // its whole length on the map
+    P.cliffA = [P.cliff[0] - t[0] * L, P.cliff[1] - t[1] * L]; P.cliffB = [P.cliff[0] + t[0] * L, P.cliff[1] + t[1] * L]; }
   const sa = Math.PI + side * (0.35 + rng() * 0.5); P.streamN = rot2(dir, sa); P.streamD = 23 + rng() * 3; P.streamPhase = rng() * 10;
   // the bedroll: a little off the middle, toward the town; you wake facing between the town and the trees
   P.bed = [dir[0] * 1.6 - P.trees[0] * 0.08, dir[1] * 1.6 - P.trees[1] * 0.08];
@@ -1359,13 +1368,16 @@ function planValley() {
 }
 /** Height of the ground outside the plot, before the town, path and stream are cut in. */
 function terrainRaw(x, z, P = V) {
-  const e = Math.max(Math.abs(x), Math.abs(z)) - 15.8;
+  const e = Math.max(Math.abs(x), Math.abs(z)) - (ROOM.x1 - 0.2);
   if (e <= 0) return 0;
-  return Math.pow(e, 1.1) * 0.06 + (fbm(x * 0.022 + 3, z * 0.022 - 7) - 0.4) * 10 * smooth(0, 30, e) + Math.pow(Math.max(0, e - 70), 1.3) * 0.08; // a gentle bowl, about 40 m up at the map's edge
+  let h = Math.pow(e, 1.1) * 0.06 + (fbm(x * 0.022 + 3, z * 0.022 - 7) - 0.4) * 10 * smooth(0, 30, e) + Math.pow(Math.max(0, e - 70), 1.3) * 0.08; // a gentle bowl, about 40 m up at the map's edge
+  // over the cliff face: the hill it was cut from, steep at first and then rolling back
+  if (P && P.cliffA) { const c = segDist(x, z, P.cliffA, P.cliffB).d; if (c < 22) h += (tune.cliffHeight + 1 + fbm(x * 0.1, z * 0.1) * 3) * smooth(0, 2.5, e) * smooth(22, 9, c); }
+  return h;
 }
 function streamDist(x, z) { const n = V.streamN, along = -n[1] * x + n[0] * z; return n[0] * x + n[1] * z - V.streamD + Math.sin(along * 0.07 + V.streamPhase) * 4 + Math.sin(along * 0.19) * 1.2; }
 function terrainH(x, z) {
-  const e = Math.max(Math.abs(x), Math.abs(z)) - 15.8;
+  const e = Math.max(Math.abs(x), Math.abs(z)) - (ROOM.x1 - 0.2);
   if (e <= 0) return 0;
   let h = terrainRaw(x, z);
   const sd = streamDist(x, z), as = Math.abs(sd);
@@ -1387,7 +1399,7 @@ const GRASS_A = new THREE.Color(0x92b456), GRASS_B = new THREE.Color(0xb2c86a), 
 /** The grass's colour at x,z (under the grass texture): mottled green, the path's earth, the stream's bank. The plot's turf uses it too, so the two meet unseen. */
 function groundCol(x, z, c) {
   c.copy(GRASS_A).lerp(GRASS_B, fbm(x * 0.15, z * 0.15)).lerp(MOSS, clamp((fbm(x * 0.05 + 9, z * 0.05) - 0.5) * 2, 0, 1) * 0.6);
-  const pd = segDist(x, z, V.gate, V.town).d; if (pd < 1.6) c.lerp(PATH_C, smooth(1.6, 0.7, pd));
+  const pd = Math.min(segDist(x, z, V.gate, V.town).d, segDist(x, z, V.lane, V.gate).d); if (pd < 1.6) c.lerp(PATH_C, smooth(1.6, 0.7, pd));
   const sd = Math.abs(streamDist(x, z)); if (sd < 3.2) c.lerp(BANK_C, smooth(3.2, 1.8, sd));
   return c;
 }
@@ -1402,7 +1414,7 @@ function buildScenery() {
     // pull the grid in toward the middle, so the plot's surroundings are finely made
     let x = pos.getX(i), z = pos.getZ(i); const r = Math.max(Math.abs(x), Math.abs(z)) / (size / 2), k = 0.35 + 0.65 * r * r;
     // inside the plot the ground is the dirt's own surface (it can be dug), so the valley's mesh lies well under it there
-    x *= k; z *= k; const y = terrainH(x, z), m = Math.max(Math.abs(x), Math.abs(z)); pos.setXYZ(i, x, m < 15.3 ? -2 : y - (m < 16 ? 0.03 : 0), z);
+    x *= k; z *= k; const y = terrainH(x, z), m = Math.max(Math.abs(x), Math.abs(z)); pos.setXYZ(i, x, m < ROOM.x1 - 0.7 ? -2 : y - (m < ROOM.x1 ? 0.03 : 0), z);
     groundCol(x, z, c);
     const slope = Math.hypot(terrainH(x + 0.5, z) - y, terrainH(x, z + 0.5) - y) / 0.5;
     if (slope > 0.7) c.lerp(rock, smooth(0.7, 1.2, slope));
@@ -1420,7 +1432,7 @@ function buildScenery() {
       // the line where streamDist is 0, found from its rough place
       let x = n[0] * V.streamD + t[0] * s, z = n[1] * V.streamD + t[1] * s;
       for (let it = 0; it < 4; it++) { const d = streamDist(x, z); x -= n[0] * d; z -= n[1] * d; }
-      const y = terrainRaw(x, z) - 0.85;
+      const y = terrainRaw(x, z) - tune.riverDrop;
       pts.push(x - n[0] * 1.5, y, z - n[1] * 1.5, x + n[0] * 1.5, y, z + n[1] * 1.5);
       if (k) idx.push(2 * k - 2, 2 * k - 1, 2 * k, 2 * k - 1, 2 * k + 1, 2 * k);
     }
@@ -1428,28 +1440,9 @@ function buildScenery() {
     streamMat = new THREE.MeshStandardMaterial({ color: 0x5f8fa8, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
     valleyGroup.add(new THREE.Mesh(sg, streamMat));
   }
-  // the fence round the plot: split rails between posts, with a gate toward town
+  // no fence: the valley is open. A signpost where the track leaves the map, toward town
   {
-    const post = new THREE.CylinderGeometry(0.06, 0.07, 1.15, 6), rail = new THREE.BoxGeometry(2, 0.07, 0.05), wood = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.85 });
-    const posts = [], rails = [], E = 15.7;
-    const nearGate = (x, z) => Math.hypot(x - V.gate[0], z - V.gate[1]) < 1.6;
-    for (let s = -E; s < E - 0.01; s += 2) for (const [ax, sg] of [['x', -1], ['x', 1], ['z', -1], ['z', 1]]) {
-      const p0 = ax === 'x' ? [sg * E, s] : [s, sg * E], p1 = ax === 'x' ? [sg * E, s + 2] : [s + 2, sg * E];
-      posts.push(p0); const mx = (p0[0] + p1[0]) / 2, mz = (p0[1] + p1[1]) / 2;
-      if (!nearGate(mx, mz)) rails.push([mx, mz, ax === 'x' ? Math.PI / 2 : 0]);
-    }
-    const pm = new THREE.InstancedMesh(post, wood, posts.length), rm = new THREE.InstancedMesh(rail, wood, rails.length * 2), d = new THREE.Object3D();
-    posts.forEach((p, i) => { d.position.set(p[0], 0.55, p[1]); d.rotation.set((h2(i, 3) - 0.5) * 0.08, 0, (h2(i, 4) - 0.5) * 0.08); d.updateMatrix(); pm.setMatrixAt(i, d.matrix); });
-    rails.forEach((r, i) => { for (let k = 0; k < 2; k++) { d.position.set(r[0], 0.45 + k * 0.42, r[1]); d.rotation.set(0, r[2] + (h2(i, k) - 0.5) * 0.04, (h2(i + 9, k) - 0.5) * 0.05); d.updateMatrix(); rm.setMatrixAt(i * 2 + k, d.matrix); } });
-    pm.castShadow = rm.castShadow = true; valleyGroup.add(pm, rm);
-    // the gate: two leaves of boards, shut, and a sign to town
-    const gate = new THREE.Group(), gx = V.gate[0], gz = V.gate[1];
-    for (const s of [-1, 1]) {
-      const leaf = new THREE.Group();
-      for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.0, 0.04), wood); b.position.set(s * (0.15 + k * 0.2), 0.55, 0); leaf.add(b); }
-      const br = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 0.05), wood); br.position.set(s * 0.45, 0.8, 0.02); leaf.add(br);
-      const br2 = br.clone(); br2.position.y = 0.3; leaf.add(br2); gate.add(leaf);
-    }
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.85 }), gate = new THREE.Group(), gx = V.gate[0] - V.dir[0] * 1.5, gz = V.gate[1] - V.dir[1] * 1.5;
     const sign = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 0.04), new THREE.MeshStandardMaterial({ map: canvasTex(256, 86, (g, w, h) => { g.fillStyle = '#b48a5a'; g.fillRect(0, 0, w, h); g.fillStyle = '#4a3220'; g.font = 'italic 600 40px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('To town', w / 2, h / 2 + 2); }) }));
     sign.position.set(1.4, 1.35, 0); const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.4, 6), wood); sp.position.set(1.4, 0.7, 0.04);
     gate.add(sign, sp); gate.position.set(gx, 0, gz); gate.rotation.y = V.gateAxis === 'x' ? Math.PI / 2 : 0; gate.traverse(m => { if (m.isMesh) m.castShadow = true; });
@@ -1494,7 +1487,8 @@ function buildScenery() {
   {
     const pine = [], broad = [];
     for (let k = 0; k < 900 && pine.length + broad.length < 520; k++) {
-      const a = h2(k, 11) * Math.PI * 2, r = 19 + Math.pow(h2(k, 12), 0.7) * 120, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const a = h2(k, 11) * Math.PI * 2, r = ROOM.x1 + 3 + Math.pow(h2(k, 12), 0.7) * 110, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (Math.max(Math.abs(x), Math.abs(z)) < ROOM.x1 + 2.5) continue; // inside the map the trees are real
       if (Math.abs(streamDist(x, z)) < 4.5 || segDist(x, z, V.gate, V.town).d < 4.5 || Math.hypot(x - V.town[0], z - V.town[1]) < 17) continue;
       if (fbm(x * 0.04 + 40, z * 0.04) < 0.38) continue; // clearings
       const y = terrainH(x, z), s = 0.75 + h2(k, 13) * 0.7;
@@ -1660,7 +1654,43 @@ function rainStep(wx) {
   }
 }
 
-// ---- The solids of the valley: trees, the outcrop, built pieces ------------------------------------------
+// ---- The river: its bed cut down through the soil toward the bedrock, its banks kept wet --------------------
+let riverWet = null; // [cells, how wet each is kept]
+function carveRiver() {
+  const G = grains, W = tune.riverWidth, D = tune.soilDepth, cells = [], wets = [];
+  for (let j = 0; j < G.NZ; j++) for (let i = 0; i < G.NX; i++) {
+    const a = i + j * G.NX, x = G.X0 + (i + 0.5) * G.S, z = G.Z0 + (j + 0.5) * G.S, sd = Math.abs(streamDist(x, z));
+    if (sd < W) { const h = 0.04 + (D - 0.04) * smooth(W * 0.35, W, sd); if (h < G.H[a]) { G.H[a] = h; G.FIX[a] = Math.min(G.FIX[a], h); } }
+    if (sd < W + 3) { cells.push(a); wets.push(1 - 0.6 * smooth(W, W + 3, sd)); G.WET[a] = Math.max(G.WET[a], wets[wets.length - 1]); }
+  }
+  riverWet = [Int32Array.from(cells), Float32Array.from(wets)];
+}
+/** The river keeps its banks wet however long the sun shines: dirt dug there is mud. */
+function wetBanks() { if (!riverWet) return; const [c, w] = riverWet, WET = grains.WET; for (let k = 0; k < c.length; k++) if (WET[c[k]] < w[k]) WET[c[k]] = w[k]; }
+
+// ---- The solids of the valley: trees, the outcrop, the cliff, built pieces ---------------------------------
+/**
+ * The cliff face at the map's edge: tall blocks of rock side by side along it, sunk in the ground and fixed
+ * there like the outcrop's boulders, so the pick mines into them a lump at a time. The hill behind is scenery.
+ */
+function buildCliff() {
+  const out = V.cliffOut, t = [-out[1], out[0]], L = tune.cliffLength, th = Math.atan2(-t[1], t[0]), q = { x: 0, y: Math.sin(th / 2), z: 0, w: Math.cos(th / 2) };
+  for (let s = -L / 2; s < L / 2 - 1;) {
+    const w = 2.6 + rng() * 1.4, d = 2.4 + rng() * 1.0, h = tune.cliffHeight * (0.8 + rng() * 0.35), cs = s + w / 2; s += w + 0.03;
+    const back = rng() * 0.5, cx = V.cliff[0] + t[0] * cs + out[0] * back, cz = V.cliff[1] + t[1] * cs + out[1] * back;
+    if (Math.abs(streamDist(cx, cz)) < tune.riverWidth + 2.5) continue; // the river runs out past it
+    let poly = Frac.box(w / 2, h / 2, d / 2, 0, h / 2 - 0.12, 0);
+    for (let k = 0; k < 7; k++) { // a weathered face: corners and edges knocked back a little
+      const n0 = [rng() * 2 - 1, rng() * 0.9 + 0.1, rng() * 2 - 1], l = Frac.len(n0), n = [n0[0] / l, n0[1] / l, n0[2] / l];
+      const ext = Math.abs(n[0]) * w / 2 + Math.abs(n[1]) * h / 2 + Math.abs(n[2]) * d / 2, c2 = Frac.clip(poly, n, n[1] * (h / 2 - 0.12) + ext * (0.82 + rng() * 0.14), 0, '');
+      if (c2) poly = c2;
+    }
+    poly = Frac.clip(poly, [0, -1, 0], 0.12, 0, '') || poly;
+    const b = newBody('rock', null, [cx, GROUND, cz], q, true);
+    b.rooted = true; b.rootY = 0.05; b.boulder = true; b.cliff = true;
+    const p = makePiece(poly); b.pieces.push(p); attachCollider(b, p); updateThreshold(b);
+  }
+}
 /** A boulder: a rounded convex stone sunk a little into the ground, fixed there by its roots like a tree. */
 function buildBoulder(x, z, s) {
   let poly = Frac.box(s, s * 0.75, s * 0.85, 0, s * 0.6, 0);
@@ -1756,6 +1786,7 @@ function buildRoom() {
   grains.onPush = onParticlePush;
   grains.onDrag = onDirtDrag;
   grains.pile(V.soil[0], V.soil[1], 2.3, tune.soilHeight);
+  carveRiver();
   buildGrainMeshes();
   syncHeightfield();
   // the stand of trees: spaced, of the seed's own sizes
@@ -1765,7 +1796,15 @@ function buildRoom() {
     if (trees.some(t => Math.hypot(t[0] - x, t[1] - z) < 2.3) || Math.hypot(x, z) < 5.5) continue;
     trees.push([x, z]);
   }
+  // the forest further out: more of them, as close as trees grow, never in the river
+  const edge = ROOM.x1 - 3;
+  for (let tries = 0, n = trees.length; trees.length < n + tune.forestCount && tries < 2000; tries++) {
+    const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * tune.forestRadius, x = clamp(V.forest[0] + Math.cos(a) * r, -edge, edge), z = clamp(V.forest[1] + Math.sin(a) * r, -edge, edge);
+    if (trees.some(t => Math.hypot(t[0] - x, t[1] - z) < 2.4) || Math.hypot(x, z) < 10 || Math.abs(streamDist(x, z)) < tune.riverWidth + 2 || segDist(x, z, V.cliffA, V.cliffB).d < 5) continue;
+    trees.push([x, z]);
+  }
   for (const [x, z] of trees) buildTree(x, z, { H: lerp(tune.treeHeightMin, tune.treeHeightMax, rng()), R: lerp(tune.treeRadiusMin, tune.treeRadiusMax, rng()), branches: tune.treeBranches });
+  buildCliff();
   // the outcrop
   const rocks = [];
   for (let tries = 0; rocks.length < tune.boulderCount && tries < 200; tries++) {
@@ -1813,11 +1852,22 @@ const toolAngle = () => (TOOLS[tool].id === 'axe' ? tune.axeAngle : TOOLS[tool].
 function setTool(i) { if (i === tool) return; tool = i; if (TOOLS[i].id === 'build') toast('1 to 4 picks a piece. Wheel turns it, click places it, B puts the mallet away', 3); }
 
 // ---- The swing lands -----------------------------------------------------------------------------------
-/** Throws the soil on the spade from the blade along the view at spadeToss: aimed down at your feet, it drops there. */
-function tossLoad(dir) {
-  const e = fpEye(), b = [e[0] + dir[0] * 0.85, e[1] + dir[1] * 0.85 - 0.25, e[2] + dir[2] * 0.85], v = tune.spadeToss;
-  grains.toss(b[0], Math.max(b[1], groundAt(b[0], b[2]) + 0.1), b[2], dir[0] * v, dir[1] * v + v * 0.35, dir[2] * v, state.load);
-  state.load = 0; noise(0.25, 'lowpass', 700, 0.25, 0.8, 200);
+/**
+ * Pours from your sack where you look (within reach of the spade and a stride more), or at your feet:
+ * a stream of soil falling from about knee height, pourRate a second, while Q is held.
+ */
+function pourStep(dt) {
+  state.pourAcc = (state.pourAcc || 0) + dt;
+  if (state.pourAcc < 0.1) return;
+  const vol = Math.min(state.dirt, tune.pourRate * state.pourAcc); state.pourAcc = 0;
+  const a = aimAt(W / 2, H / 2, false, true), e = fpEye();
+  let P;
+  if (a.P && a.t <= tune.toolReach + 1.5 && !(a.what && a.what.fixture === 'wall')) P = a.P;
+  else { const f = Math.hypot(a.d.x, a.d.z) || 1, x = e[0] + a.d.x / f * 1.1, z = e[2] + a.d.z / f * 1.1; P = [x, groundAt(x, z), z]; }
+  grains.toss(P[0], P[1] + 0.5, P[2], (fx() - 0.5) * 0.3, -1.2, (fx() - 0.5) * 0.3, vol);
+  state.dirt = Math.max(0, state.dirt - vol); state.poured += vol;
+  if (fx() < 0.35) noise(0.18, 'lowpass', 600, 0.12, 0.8, 200);
+  if (state.dirt <= 1e-6) { state.dirt = 0; state.pourTouch = false; toast('Your sack is empty', 1.5); }
 }
 /**
  * The blade's tilt for a swing at body b. A log or branch that is down (not on its roots) is cut across its length
@@ -1858,7 +1908,6 @@ function swingLands(deg) {
   const id = TOOLS[tool].id, a = aimAt(W / 2, H / 2, id === 'axe', id === 'pick'), dir = [a.d.x, a.d.y, a.d.z];
   const reach = id === 'axe' ? tune.fpReach : tune.toolReach;
   if (id === 'build') return;
-  if (id === 'shovel' && state.load > 0) { tossLoad(dir); return; } // a loaded spade throws its soil where you look, at the air or not
   if (id === 'axe') edgeBite(a, reach); // the crosshair can slip through a slot already cut: the blade's edge still meets the wood beside it
   if (!a.P || a.t > reach) return; // a swing at the air
   const w = a.what || {};
@@ -1885,12 +1934,14 @@ function swingLands(deg) {
     else sfx.thud();
     return;
   }
-  // the spade: the turf it bites comes loose (from then on it is dirt that slides and can be moved), and a
-  // spadeful of it rides on the blade until the next swing throws it
+  // the spade: the turf it bites comes loose (from then on it is dirt that slides and can be moved), and the
+  // spadeful goes into your sack, until the sack is full (dirtCarry); Q pours it out wherever you want it
   if (w.fixture === 'dirt') {
+    const room = tune.dirtCarry - state.dirt;
+    if (room <= 1e-5) { sfx.thud(); toast('Your sack is full. Hold Q to pour the soil out where you look', 2.5); return; }
     grains.loosen(a.P[0], a.P[2], tune.spadeLoosenRadius);
-    const got = grains.scoop(a.P[0], a.P[2], tune.spadeLoad);
-    if (got > 0) { sfx.dig(); state.dug += got; state.load = got; } else sfx.thud();
+    const got = grains.scoop(a.P[0], a.P[2], Math.min(tune.spadeLoad, room));
+    if (got > 0) { sfx.dig(); state.dug += got; state.dirt += got; state.load = got; } else sfx.thud();
   } else if (w.water) { grains.kick(a.P[0], a.P[1], a.P[2], 0.6, 2.5); noise(0.3, 'bandpass', 1200, 0.2, 0.8, 500); }
   else if (w.fixture === 'floor') { sfx.thud(); toast('Bedrock: the soil ends here', 2); }
   else sfx.thud();
@@ -2036,7 +2087,7 @@ function planBuild() {
   const logs = Math.floor(state.pack.wood / tune.logMass + 1e-6), stones = Math.floor(state.pack.rock / tune.stoneMass + 1e-6);
   const other = builtSlots.get(key);
   if (other && bodies.includes(other)) why = 'Already built here';
-  else if (Math.max(Math.abs(pos[0]), Math.abs(pos[2])) > 15) why = 'Too near the fence';
+  else if (Math.max(Math.abs(pos[0]), Math.abs(pos[2])) > ROOM.x1 - 1) why = 'Too near the edge of the map';
   else if (dist > tune.buildReach + 1) why = 'Too far: walk closer';
   else if (kind === 'roof' && ![`w:${i},${j},x`, `w:${i + 1},${j},x`, `w:${i},${j},z`, `w:${i},${j + 1},z`].some(k => builtSlots.has(k) && bodies.includes(builtSlots.get(k)))) why = 'A roof needs a wall under it';
   else if ((kind === 'hearth' || kind === 'floor') && builtSlots.has((kind === 'floor' ? 'h:' : 'f:') + `${i},${j}`) && bodies.includes(builtSlots.get((kind === 'floor' ? 'h:' : 'f:') + `${i},${j}`))) why = kind === 'floor' ? 'The hearth is there' : 'Not on a wooden floor';
@@ -2108,7 +2159,6 @@ function warmthStep(dt) {
 function knockOut() {
   const e = fpEye();
   state.knocked = tune.knockedTime; state.knockouts++; sfx.knocked();
-  if (state.load > 0) { grains.toss(e[0], groundAt(e[0], e[2]) + 0.2, e[2], 0, 0, 0, state.load); state.load = 0; } // the spadeful spills where you fall
   if (state.pack.wood + state.pack.rock > 0.5) { satchels.push({ x: e[0], z: e[2], wood: state.pack.wood, rock: state.pack.rock, mesh: makeSatchel(e[0], e[2]) }); state.pack.wood = state.pack.rock = 0; }
   events.push({ t: state.t, knocked: true });
 }
@@ -2132,13 +2182,14 @@ if (TOUCH) document.getElementById('go').textContent = 'Tap to wake up';
 const lockOK = () => canvas.requestPointerLock && params.get('manual') !== '1';
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) hadLock = true; else if (hadLock && scene === 'play') { scene = 'pause'; hadLock = false; } });
 // the touch buttons, on the right: their boxes in the logical screen
-const TBTN = [{ id: 'gather', label: 'Gather', x: 1150, y: 330 }, { id: 'build', label: 'Build', x: 1150, y: 430 }, { id: 'tool', label: 'Tool', x: 1050, y: 430 }, { id: 'turn', label: 'Turn', x: 1050, y: 330 }];
+const TBTN = [{ id: 'gather', label: 'Gather', x: 1150, y: 330 }, { id: 'build', label: 'Build', x: 1150, y: 430 }, { id: 'tool', label: 'Tool', x: 1050, y: 430 }, { id: 'turn', label: 'Turn', x: 1050, y: 330 }, { id: 'pour', label: 'Pour', x: 1150, y: 230 }];
 function touchButton(p) { return TBTN.find(b => Math.abs(p.x - b.x) < 44 && Math.abs(p.y - b.y) < 40); }
 function pressTouchButton(b) {
   if (b.id === 'gather') hit.add('KeyE');
   else if (b.id === 'build') hit.add('KeyB');
   else if (b.id === 'tool') { if (TOOLS[tool].id === 'build') piece = (piece + 1) % PIECES.length; else setTool((tool + 1) % 3); }
   else if (b.id === 'turn') hit.add('KeyX');
+  else if (b.id === 'pour') { if (state.dirt > 1e-6) state.pourTouch = !state.pourTouch; else hit.add('KeyQ'); } // a tap starts the pour, another stops it
 }
 canvas.addEventListener('pointerdown', e => {
   startAudio();
@@ -2341,7 +2392,14 @@ function drawHUD() {
     if (building) text(S.stones ? `${S.stones} stone ${S.logs} log` : `${S.logs} logs`, x + bw / 2, y0 + 63, 11, 'rgba(58,42,28,0.75)');
   });
   // the pack
-  { const x = W - 196, y = H - 92; ctx.fillStyle = CARD; rr(x, y, 180, 70, 10); ctx.fill(); ctx.strokeStyle = EDGE; ctx.lineWidth = 1; ctx.stroke();
+  { const x = W - 276, y = H - 92; ctx.fillStyle = CARD; rr(x, y, 260, 70, 10); ctx.fill(); ctx.strokeStyle = EDGE; ctx.lineWidth = 1; ctx.stroke();
+    // the sack of soil: it fills as you dig and empties as you pour
+    { const f = clamp(state.dirt / tune.dirtCarry, 0, 1), sx = x + 196, sy = y + 8, sw = 46, sh = 40;
+      const bag = new Path2D(`M${sx + 8} ${sy + 4} L${sx + sw - 8} ${sy + 4} L${sx + sw - 2} ${sy + sh} Q${sx + sw / 2} ${sy + sh + 5} ${sx + 2} ${sy + sh} Z`);
+      ctx.fillStyle = 'rgba(58,42,28,0.12)'; ctx.fill(bag);
+      ctx.save(); ctx.clip(bag); ctx.fillStyle = f >= 0.999 ? '#7a4a24' : '#8a6038'; ctx.fillRect(sx, sy + 4 + (sh + 2) * (1 - f), sw, (sh + 2) * f); ctx.restore();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke(bag); ctx.beginPath(); ctx.moveTo(sx + 6, sy + 4); ctx.lineTo(sx + sw - 6, sy + 4); ctx.lineWidth = 3; ctx.strokeStyle = '#6a4a2a'; ctx.stroke();
+      text(`${Math.round(f * 100)}%`, sx + sw / 2, y + 60, 12, f >= 0.999 ? '#8a2a1a' : INK, 'center', '600'); }
     const logs = state.pack.wood / tune.logMass, stones = state.pack.rock / tune.stoneMass;
     icon('log', x + 30, y + 24, 30); text(`${Math.floor(logs + 1e-6)}`, x + 54, y + 24, 22, INK, 'left', '600');
     icon('stone', x + 110, y + 24, 28); text(`${Math.floor(stones + 1e-6)}`, x + 132, y + 24, 22, INK, 'left', '600');
@@ -2359,7 +2417,7 @@ function drawHUD() {
     else if (stepN % 15 === 0 || state.nearCache === undefined) { const l = looseNear(tune.gatherRange); state.nearCache = l.filter(q => q.m <= tune.carryMax).length; state.heavyCache = l.find(q => q.m > tune.carryMax); }
     if (!prompt && state.nearCache) prompt = `E  Gather ${state.nearCache} piece${state.nearCache > 1 ? 's' : ''}`;
     else if (!prompt && state.heavyCache) prompt = `Too heavy to carry (${Math.round(state.heavyCache.m)} kg): cut it smaller`;
-    if (TOOLS[tool].id === 'shovel' && state.load > 0) prompt = 'Click throws the soil where you look. Look down to drop it';
+    if (TOOLS[tool].id === 'shovel' && state.dirt >= tune.dirtCarry - 1e-5) prompt = 'Your sack is full: hold Q to pour it out where you look';
   }
   if (prompt) { ctx.save(); ctx.font = `600 16px ${FONT}`; const tw = ctx.measureText(prompt).width + 28; ctx.fillStyle = building && ghostPlan && !ghostPlan.ok ? 'rgba(120,40,30,0.85)' : 'rgba(40,28,18,0.75)'; rr(W / 2 - tw / 2, H / 2 + 46, tw, 30, 15); ctx.fill(); ctx.restore(); text(prompt, W / 2, H / 2 + 61, 16, '#fff6e6', 'center', '600'); }
   // toasts
@@ -2367,7 +2425,7 @@ function drawHUD() {
     ctx.font = `600 ${fs}px ${big ? SERIF : FONT}`; const tw = Math.min(W - 40, ctx.measureText(q.s).width + 28);
     ctx.fillStyle = 'rgba(40,30,20,0.62)'; rr(W / 2 - tw / 2, y - fs * 0.5 - 8, tw, fs + 16, (fs + 16) / 2); ctx.fill();
     text(q.s, W / 2, y, fs, '#fff2d8', 'center', '600', big ? SERIF : undefined); ctx.globalAlpha = 1; });
-  if (TOUCH && scene === 'play') { fpDrawStick(ctx); for (const b of TBTN) { ctx.fillStyle = 'rgba(40,28,18,0.45)'; rr(b.x - 44, b.y - 38, 88, 76, 16); ctx.fill(); text(b.id === 'tool' && building ? 'Piece' : b.label, b.x, b.y, 20, '#fff6e6', 'center', '600'); } }
+  if (TOUCH && scene === 'play') { fpDrawStick(ctx); for (const b of TBTN) { ctx.fillStyle = 'rgba(40,28,18,0.45)'; rr(b.x - 44, b.y - 38, 88, 76, 16); ctx.fill(); text(b.id === 'tool' && building ? 'Piece' : b.id === 'pour' && state.pourTouch ? 'Stop' : b.label, b.x, b.y, 20, '#fff6e6', 'center', '600'); } }
   // waking and being knocked out: the screen fades
   let dark = 0;
   if (state.wakeT < tune.wakeTime) dark = 1 - smooth(0, tune.wakeTime * 0.8, state.wakeT);
@@ -2441,7 +2499,7 @@ function drawFigures() {
 // ---- Scenes ---------------------------------------------------------------------------------
 let scene, state, ready = false;
 function newState() {
-  return { t: 0, score: 0, gained: '', warmth: tune.warmthStart, warmthRate: 0, wet: 0, heat: 0, cover: 0, shield: 0, wx: weatherAt(0), pack: { wood: 0, rock: 0 }, gathered: { wood: 0, rock: 0 }, built: { wall: 0, floor: 0, roof: 0, hearth: 0 }, goals: { felled: false }, knocked: 0, knockouts: 0, wakeT: 0, dug: 0, load: 0, readyBeforeRain: false, rainSaid: false, seed: valleySeed };
+  return { t: 0, score: 0, gained: '', warmth: tune.warmthStart, warmthRate: 0, wet: 0, heat: 0, cover: 0, shield: 0, wx: weatherAt(0), pack: { wood: 0, rock: 0 }, dirt: 0, poured: 0, pourTouch: false, gathered: { wood: 0, rock: 0 }, built: { wall: 0, floor: 0, roof: 0, hearth: 0 }, goals: { felled: false }, knocked: 0, knockouts: 0, wakeT: 0, dug: 0, load: 0, readyBeforeRain: false, rainSaid: false, seed: valleySeed };
 }
 function reset() {
   seed = valleySeed;
@@ -2478,6 +2536,9 @@ const scenes = {
       if (can && holding && TOOLS[tool].id !== 'build' && fp.swing < 0) fpSwing();
       if (can) autoGather();
       if (can && pressed('KeyE')) gather();
+      if (pressed('KeyQ') && state.dirt <= 1e-6) toast('Your sack is empty: dig with the spade (3) to fill it', 2);
+      if (can && (down.has('KeyQ') || state.pourTouch) && state.dirt > 1e-6) pourStep(dt); else state.pourAcc = 0;
+      if (state.load > 0) state.load = Math.max(0, state.load - tune.spadeLoad * dt * 2.5); // the spadeful on the blade tips into the sack
       mouse.click = false;
       // the day
       state.t += dt; state.wakeT += dt;

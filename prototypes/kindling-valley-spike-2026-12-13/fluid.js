@@ -118,7 +118,7 @@
     }
     /** The dirt a cell can give: what lies on its solid, or its ground when no solid stands on it. */
     const own = a => under[a] === occStamp ? CV[a] : free(a);
-    const give = (a, v) => { if (under[a] === occStamp) CV[a] += v; else H[a] += v; };
+    const give = (a, v) => { if (under[a] === occStamp) { CV[a] += v; cvSet.add(a); } else H[a] += v; };
     /** The surface drawn over cell a, and its thickness: the dirt burying a solid, or the ground. */
     const surf = a => under[a] === occStamp && CV[a] > 0 ? TP[a] + CV[a] : H[a];
     const thick = a => under[a] === occStamp && CV[a] > 0 ? CV[a] : H[a];
@@ -167,6 +167,7 @@
      * standing well above the mean of its eight neighbours sheds the excess to them, so settled dirt
      * has no spikes or knife-edge ridges.
      */
+    let relaxN = 0, relaxBox = null;
     function relax() {
       const d2r = Math.PI / 180, tAv = Math.tan(T.dirtSpillAngle * d2r) * S;
       const tsD = Math.tan(T.reposeDry * d2r) * S, tdD = Math.tan(T.reposeDryDyn * d2r) * S;
@@ -174,7 +175,15 @@
       const k = T.slumpRate * 0.5, cap = Math.min(MAXP, T.maxParticles) - 50;
       let moved = 0, spilled = 0; // spilled: grains a steep face has shed this pass, capped so a collapse slides instead of raining
       // eight neighbours (each pair once): the diagonals keep a pile round instead of a square pyramid
-      for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      // only where loose dirt lies (found over the whole map every few passes, with a margin it can slide into)
+      if (!(relaxN++ % 5)) {
+        let i0 = NX, i1 = -1, j0 = NZ, j1 = -1;
+        for (let j = 0; j < NZ; j++) { const r = j * NX; for (let i = 0; i < NX; i++) { const a = r + i; if (H[a] > FIX[a] + 1e-6 || CV[a] > 0) { if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; } } }
+        const m = 6; relaxBox = i1 < 0 ? null : [Math.max(0, i0 - m), Math.min(NX - 1, i1 + m), Math.max(0, j0 - m), Math.min(NZ - 1, j1 + m)];
+      }
+      if (!relaxBox) return 0;
+      const [bi0, bi1, bj0, bj1] = relaxBox;
+      for (let j = bj0; j <= bj1; j++) for (let i = bi0; i <= bi1; i++) {
         const a = i + j * NX, la = lvl(a);
         if (own(a) <= 1e-6 && (i + 1 >= NX || own(a + 1) <= 1e-6) && (j + 1 >= NZ || own(a + NX) <= 1e-6) && (i < 1 || j + 1 >= NZ || own(a + NX - 1) <= 1e-6) && (i + 1 >= NX || j + 1 >= NZ || own(a + NX + 1) <= 1e-6)) continue;
         for (let s = 0; s < 4; s++) {
@@ -204,7 +213,7 @@
       }
       // rounding: a cone's tip or a ridge's crest stands above its neighbours' mean; a plain slope does not
       const pk = Math.tan(T.dirtPeakAngle * d2r) * S;
-      for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) {
+      for (let j = Math.max(1, bj0); j <= Math.min(NZ - 2, bj1); j++) for (let i = Math.max(1, bi0); i <= Math.min(NX - 2, bi1); i++) {
         const a = i + j * NX, av = own(a); if (av <= 1e-4) continue;
         const la = lvl(a); let sum = 0;
         for (let q = 0; q < 8; q++) sum += lvl(a + N8[q]);
@@ -221,7 +230,7 @@
     /** Raises cell a by dh, or, when a solid stands on it, the nearest cell no solid stands on: dirt never lifts a solid. */
     function putH(a, dh, y) {
       if (under[a] !== occStamp) { H[a] += dh; return; }
-      if (y !== undefined && y >= TP[a] - PR) { CV[a] += dh; return; } // it came to rest on the solid's top: it lies there
+      if (y !== undefined && y >= TP[a] - PR) { CV[a] += dh; cvSet.add(a); return; } // it came to rest on the solid's top: it lies there
       const i = a % NX, j = (a / NX) | 0;
       for (const [di, dj] of RING) {
         const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NZ) continue;
@@ -291,10 +300,16 @@
     }
     const pcell = (x, y, z) => clamp(Math.floor((x - X0) / PH), 0, GX - 1) + GX * (clamp(Math.floor(y / PH), 0, GY - 1) + GY * clamp(Math.floor((z - Z0) / PH), 0, GZ - 1));
     function buildPGrid() {
-      pStart.fill(0);
+      // only the slabs of the grid (along z) the particles lie in, and one either side, are counted: the
+      // room can be wide while the water stays in one corner of it
+      let k0 = GZ, k1 = -1;
+      for (let i = 0; i < np; i++) { const k = clamp(Math.floor((pz[i] - Z0) / PH), 0, GZ - 1); if (k < k0) k0 = k; if (k > k1) k1 = k; }
+      if (k1 < 0) return;
+      const cLo = GX * GY * Math.max(0, k0 - 1), cHi = Math.min(GN, GX * GY * (k1 + 2));
+      pStart.fill(0, cLo, cHi + 1);
       for (let i = 0; i < np; i++) { const c = pcell(px[i], py[i], pz[i]); pCellOf[i] = c; pStart[c + 1]++; }
-      for (let c = 0; c < GN; c++) pStart[c + 1] += pStart[c];
-      pFill.set(pStart.subarray(0, GN));
+      for (let c = cLo; c < cHi; c++) pStart[c + 1] += pStart[c];
+      pFill.set(pStart.subarray(cLo, cHi), cLo);
       for (let i = 0; i < np; i++) pOrd[pFill[pCellOf[i]]++] = i;
       for (let i = 0; i < np; i++) {
         let cnt = 0; const base = i * MAXN, x = px[i], y = py[i], z = pz[i];
@@ -640,9 +655,15 @@
     let cutBuf = new Float64Array(768);
     let occBuf = new Float64Array(512);
     const growF = (b, n) => { const c = new Float64Array(n); c.set(b); return c; };
+    let hMaxC = 0, hMaxAge = 0;
+    // the cells solids stood in this step (under, occ, pit), so the passes below visit only those, not the map;
+    // cvSet: the cells with dirt lying on a solid's top
+    const uL = [], oL = [], pL = [], cvSet = new Set();
     function displace(dt) {
-      occStamp++;
-      let hMax = 0; for (let a = 0; a < H.length; a++) { const v = CV[a] > 0 ? TP[a] + CV[a] : H[a]; if (v > hMax) hMax = v; }
+      occStamp++; uL.length = oL.length = pL.length = 0;
+      // the dirt's highest point, found now and then over the whole map (a margin covers what is heaped in between)
+      if (!(hMaxAge++ % 20)) { hMaxC = 0; for (let a = 0; a < H.length; a++) { const v = CV[a] > 0 ? TP[a] + CV[a] : H[a]; if (v > hMaxC) hMaxC = v; } }
+      const hMax = hMaxC + 0.4;
       // every solid on or in the dirt, moving or not, marks the columns it stands in
       for (let si = 0; si < solids.length; si++) {
         const o = solids[si];
@@ -661,6 +682,7 @@
           occBuf.set(mk.occ); embed = mk.embed; nTight = mk.under.length / 3;
           for (let c = 0; c < mk.under.length; c += 3) {
             const a = mk.under[c], bot = mk.under[c + 1], top = mk.under[c + 2];
+            if (under[a] !== occStamp) uL.push(a);
             if (under[a] !== occStamp || bot < botN[a]) botN[a] = bot;
             if (under[a] !== occStamp || top > topN[a]) { topN[a] = top; hsN[a] = si; }
             under[a] = occStamp;
@@ -678,6 +700,7 @@
           eSum += clamp((Math.max(H[a], CV[a] > 0 ? TP[a] + CV[a] : 0) - span.bot) / Math.max(1e-3, span.top - span.bot), 0, 1); eN++;
           // under it: where the column meets its underside; one that only meets a steep side is beside it
           if (column(o, x, z, vx, vy, vz, 0) && span.botNy < -T.dirtUnderFace) {
+            if (under[a] !== occStamp) uL.push(a);
             if (under[a] !== occStamp || span.bot < botN[a]) botN[a] = span.bot;
             if (under[a] !== occStamp || span.top > topN[a]) { topN[a] = span.top; hsN[a] = si; }
             under[a] = occStamp; nTight++;
@@ -691,8 +714,8 @@
         const small = Math.min(o.hi[0] - o.lo[0], o.hi[2] - o.lo[2]) < 2 * S, buried = small && embed > T.dirtBuriedGap;
         if ((nTight && !small) || buried) for (let c = 0; c < nOcc; c++) {
           const a = occBuf[c * 2], bot = occBuf[c * 2 + 1];
-          if (occ[a] !== occStamp) { occ[a] = occStamp; capC[a] = bot; } else if (bot < capC[a]) capC[a] = bot;
-          if (buried) pit[a] = occStamp;
+          if (occ[a] !== occStamp) { occ[a] = occStamp; capC[a] = bot; oL.push(a); } else if (bot < capC[a]) capC[a] = bot;
+          if (buried && pit[a] !== occStamp) { pit[a] = occStamp; pL.push(a); }
         }
         // a solid sunk in dirt is held by it: the deeper, the more of its motion the dirt takes each step
         if (onDrag && o.body && o.vel && eN && eSum > 0) {
@@ -702,29 +725,30 @@
       }
       // dirt standing above a solid's underside in a column the solid now stands in (it tipped or slid over
       // it) is pushed out to the nearest free cell, where it rises at the surface: it never lifts the solid
-      for (let a = 0; a < under.length; a++) if (under[a] === occStamp) {
+      uL.sort((p, q) => p - q); oL.sort((p, q) => p - q); pL.sort((p, q) => p - q); // in the map's order, as a sweep over it would go
+      for (const a of uL) {
         const ex = Math.min(free(a), H[a] - Math.max(0, botN[a]));
         if (ex > T.dirtShedGap) { H[a] -= ex; putH(a, ex); hDirty = true; hVersion++; }
       }
       // a pit only deepens where the dirt was paid for (cut): resting in it, a solid's contact settling a hair
       // into it each step must not carry the pit, and the solid, down with it
-      for (let a = 0; a < pit.length; a++) if (pit[a] === occStamp) {
+      for (const a of pL) {
         if (pitSeen[a] === occStamp - 1) capC[a] = Math.max(capC[a], Math.min(pitMem[a], H[a]));
         pitMem[a] = capC[a]; pitSeen[a] = occStamp;
       }
       // the dirt on a solid's top rides on it while it holds still, falls off as grains when it moves away or is knocked
       const wakeV = T.dirtWakeSpeed;
-      for (let a = 0; a < CV.length; a++) {
-        if (under[a] !== occStamp) { if (CV[a] > 0) { throwOff(a, CV[a], null); CV[a] = 0; } continue; }
+      for (const a of Array.from(cvSet).sort((p, q) => p - q)) if (under[a] !== occStamp) { if (CV[a] > 0) throwOff(a, CV[a], null); CV[a] = 0; cvSet.delete(a); }
+      for (const a of uL) {
         const o = solids[hsN[a]], x = X0 + (a % NX + 0.5) * S, z = Z0 + (((a / NX) | 0) + 0.5) * S;
         if (CV[a] > 0) {
-          if (Math.abs(topN[a] - TP[a]) > 0.02 && solidSpeed(o, x, topN[a], z) > wakeV) { throwOff(a, CV[a], o); CV[a] = 0; continue; }
+          if (Math.abs(topN[a] - TP[a]) > 0.02 && solidSpeed(o, x, topN[a], z) > wakeV) { throwOff(a, CV[a], o); CV[a] = 0; cvSet.delete(a); continue; }
           if (Math.abs(topN[a] - TP[a]) > 1e-3) { hDirty = true; hVersion++; }
         }
         TP[a] = topN[a]; HS[a] = hsN[a];
       }
       // the collider follows when the held-down columns change, not only when the dirt does
-      let sig = 0; for (let a = 0; a < occ.length; a++) if (occ[a] === occStamp && capC[a] < H[a]) sig = (sig * 31 + a * 7 + Math.round(capC[a] * 100)) | 0;
+      let sig = 0; for (const a of oL) if (capC[a] < H[a]) sig = (sig * 31 + a * 7 + Math.round(capC[a] * 100)) | 0;
       const sigChanged = sig !== occSig;
       if (sigChanged) { occSig = sig; hDirty = true; hVersion++; }
       let changed = false;
@@ -1134,7 +1158,7 @@
     }
     function restore(s) {
       np = s.np; px.set(s.px); py.set(s.py); pz.set(s.pz); pvx.set(s.pvx); pvy.set(s.pvy); pvz.set(s.pvz); ph.set(s.ph); st.set(s.st); mT.set(s.mT); AV.fill(0);
-      ox.set(s.px); oy.set(s.py); oz.set(s.pz); pStill.fill(0, 0, np); H.set(s.H); if (s.FIX) FIX.set(s.FIX); WET.set(s.WET); CV.set(s.CV); TP.set(s.TP); hDirty = true; hVersion++;
+      ox.set(s.px); oy.set(s.py); oz.set(s.pz); pStill.fill(0, 0, np); H.set(s.H); if (s.FIX) FIX.set(s.FIX); WET.set(s.WET); CV.set(s.CV); TP.set(s.TP); cvSet.clear(); for (let a = 0; a < CV.length; a++) if (CV[a] > 0) cvSet.add(a); hDirty = true; hVersion++;
       if (s.F) { F.set(s.F); QX.set(s.QX); QZ.set(s.QZ); SP.set(s.SP); Object.assign(fBox, s.fBox); filmVer++; }
     }
     return {

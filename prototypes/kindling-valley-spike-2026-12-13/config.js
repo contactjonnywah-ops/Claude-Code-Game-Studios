@@ -42,7 +42,8 @@ window.CONFIG = {
   // ---- Gathering and the pack ---------------------------------------------------------------------------
   gatherRange: { value: 2.6, min: 1, max: 6, step: 0.1 },             // m from you: E gathers every loose piece this close
   spadeLoad: { value: 0.012, min: 0.002, max: 0.05, step: 0.001 },    // m^3 a spadeful holds (about 18 kg of soil)
-  spadeToss: { value: 3.5, min: 0.5, max: 10, step: 0.1 },           // m/s the soil leaves the blade when thrown
+  dirtCarry: { value: 0.3, min: 0.02, max: 2, step: 0.01 },          // m^3 of soil your sack holds (25 spadefuls); the spade digs into it
+  pourRate: { value: 0.08, min: 0.01, max: 0.5, step: 0.01 },         // m^3 a second the sack pours out while Q is held
   fpPushMax: { value: 25, min: 0, max: 200, step: 1 },                // kg: walking into a loose piece lighter than this nudges it; anything heavier stops you
   fpPushSpeed: { value: 0.08, min: 0, max: 1, step: 0.01 },           // m/s a step of walking into it gives the lightest piece
   branchStiffness: { value: 400, min: 0, max: 4000, step: 10 },       // 1/s^2: how hard a fallen tree's branch springs back to its shape (0: branches stay rigid)
@@ -85,7 +86,14 @@ window.CONFIG = {
   treeBranches: { value: 6, min: 0, max: 14, step: 1 },
   boulderCount: { value: 3, min: 1, max: 6, step: 1 },                // boulders in the outcrop
   boulderSize: { value: 0.75, min: 0.3, max: 1.6, step: 0.05 },       // m, half across the biggest
-  townDistance: { value: 48, min: 30, max: 90, step: 1 },             // m from your plot to the town's square
+  mapHalf: { value: 48, min: 16, max: 64, step: 1 },                  // m from your plot to the map's edge, each way (read on load: the map is twice this across)
+  forestCount: { value: 24, min: 0, max: 60, step: 1 },               // trees in the forest further out
+  forestRadius: { value: 12, min: 4, max: 24, step: 1 },              // m across half the forest
+  cliffLength: { value: 26, min: 6, max: 60, step: 1 },               // m of mineable cliff face along the map's edge
+  cliffHeight: { value: 6, min: 2, max: 10, step: 0.5 },              // m the face stands over the ground
+  riverDrop: { value: 0.18, min: 0, max: 0.6, step: 0.01 },           // m the river's surface lies under its banks
+  riverWidth: { value: 2.4, min: 1, max: 5, step: 0.1 },              // m from the river's middle to where its bed meets the bank
+  townDistance: { value: 78, min: 30, max: 120, step: 1 },            // m from your plot to the town's square (past the map's edge)
   soilHeight: { value: 0.9, min: 0.2, max: 2, step: 0.05 },           // m, the bank of soil by the plot, over the ground
   soilDepth: { value: 0.5, min: 0.1, max: 1.5, step: 0.05 },          // m of soil over the bedrock, the whole plot (read on reset)
   spadeLoosenRadius: { value: 0.3, min: 0.1, max: 1.5, step: 0.05 },  // m round where the spade bites: the turf there comes loose for good
