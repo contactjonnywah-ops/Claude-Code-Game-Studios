@@ -1,0 +1,63 @@
+{
+  "id": "mo_okafor",
+  "name": "Mo Okafor",
+  "age": 20,
+  "bio": "Music technology. Wears headphones in the shower. Has a podcast nobody has heard.",
+  "resolve": 1.0,
+  "phobias": [
+    "heights",
+    "spiders"
+  ],
+  "type_modifiers": {},
+  "traits": [],
+  "karma": 6,
+  "shirtColor": "#5a3a7a",
+  "hairColor": "#1a1a1a",
+  "start": {
+    "room": "Main bedroom",
+    "spot": [
+      4.6,
+      3.2
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Making a beat",
+      "room": "Main bedroom",
+      "spot": [
+        4.6,
+        3.2
+      ]
+    },
+    {
+      "time": "22:00",
+      "activity": "Having a bath",
+      "room": "Bathroom",
+      "spot": [
+        10.4,
+        8.6
+      ]
+    },
+    {
+      "time": "22:45",
+      "activity": "Making a beat",
+      "room": "Main bedroom",
+      "spot": [
+        4.6,
+        3.2
+      ]
+    },
+    {
+      "time": "23:50",
+      "activity": "Asleep",
+      "room": "Main bedroom",
+      "spot": [
+        2.0,
+        3.0
+      ]
+    }
+  ],
+  "clues": [],
+  "reaperLine": "Forty-two episodes, nobody listened. Up you go, Mo."
+}

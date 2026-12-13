@@ -1,0 +1,14 @@
+{
+  "id": "05_ghost_hunting_influencer",
+  "number": 5,
+  "title": "The Ghost-Hunting Influencer",
+  "victim": "kayden_vex",
+  "house": "manor",
+  "basePay": 650,
+  "stars": [
+    950,
+    1500
+  ],
+  "brief": "An old manor. Kayden brought a ghost hunter, and he's here from the start. Mind the EMF meter and the trap.",
+  "next": "06_student_house"
+}

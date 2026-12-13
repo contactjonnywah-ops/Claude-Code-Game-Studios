@@ -1,0 +1,76 @@
+{
+  "id": "bernard_crump",
+  "name": "Bernard Crump",
+  "age": 66,
+  "bio": "Retired lighthouse keeper. Deaf in one ear and selectively in the other. Collects ships in bottles.",
+  "resolve": 1.1,
+  "phobias": [
+    "water",
+    "heights"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "deaf"
+  ],
+  "karma": 6,
+  "shirtColor": "#2a4a6a",
+  "hairColor": "#c8c8c8",
+  "start": {
+    "room": "Kitchen",
+    "spot": [
+      8,
+      2.5
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Building a ship in a bottle",
+      "room": "Kitchen",
+      "spot": [
+        8,
+        2.5
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Polishing his telescope",
+      "room": "Box room",
+      "spot": [
+        7.2,
+        1.3
+      ]
+    },
+    {
+      "time": "23:00",
+      "activity": "Asleep",
+      "room": "Attic bedroom",
+      "spot": [
+        3.4,
+        1.2
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "bottle",
+      "at": [
+        8.5,
+        0.5,
+        0.15,
+        0.15,
+        0.3
+      ],
+      "floor": 1,
+      "y": 0.78,
+      "color": "#7ab8a0",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "trait:deaf",
+      "text": "A ship in a bottle and an ear trumpet. Bernard is deaf: sounds won't touch him."
+    }
+  ],
+  "reaperLine": "Kept the light on for forty years. Up you go, Mr Crump."
+}

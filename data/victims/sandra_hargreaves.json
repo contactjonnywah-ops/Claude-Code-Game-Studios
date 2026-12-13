@@ -1,0 +1,101 @@
+{
+  "id": "sandra_hargreaves",
+  "name": "Sandra Hargreaves",
+  "age": 49,
+  "bio": "Parish council treasurer. Keeps the minutes, and a grudge. Has never once let Clive finish a sentence.",
+  "resolve": 1.1,
+  "phobias": [
+    "the_dark",
+    "rats"
+  ],
+  "type_modifiers": {},
+  "traits": [],
+  "karma": 4,
+  "shirtColor": "#8a3a5a",
+  "hairColor": "#c9a060",
+  "start": {
+    "room": "Living room",
+    "spot": [
+      4.2,
+      1.2
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Doing the crossword",
+      "room": "Living room",
+      "spot": [
+        4.2,
+        1.2
+      ]
+    },
+    {
+      "time": "22:00",
+      "activity": "Making cocoa",
+      "room": "Kitchen",
+      "spot": [
+        8.9,
+        3.3
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Reading in bed",
+      "room": "Main bedroom",
+      "spot": [
+        3.6,
+        3.0
+      ]
+    },
+    {
+      "time": "23:20",
+      "activity": "Asleep",
+      "room": "Main bedroom",
+      "spot": [
+        3.6,
+        2.0
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "torch",
+      "at": [
+        1.6,
+        0.35,
+        0.3,
+        0.12,
+        0.12
+      ],
+      "floor": 1,
+      "y": 0.56,
+      "color": "#e8b84a",
+      "affords": [
+        "nudge"
+      ],
+      "reveals": "phobia:the_dark",
+      "text": "A wind-up torch under Sandra's pillow, fully wound. She does not like the dark."
+    },
+    {
+      "kind": "trap",
+      "at": [
+        11.4,
+        5.6,
+        0.3,
+        0.15,
+        0.08
+      ],
+      "floor": 0,
+      "y": 0.02,
+      "color": "#8a6a3a",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "phobia:rats",
+      "text": "Three mousetraps by the fridge, one labelled 'For HIM'. Rats, then."
+    }
+  ],
+  "reaperLine": "Fiddled the tombola for eleven years. Downstairs, Mrs Hargreaves."
+}

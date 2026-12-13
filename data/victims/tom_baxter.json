@@ -1,0 +1,66 @@
+{
+  "id": "tom_baxter",
+  "name": "Tom Baxter",
+  "age": 20,
+  "bio": "Second-year philosophy. Has not washed a mug since September. Thinks ghosts are a social construct.",
+  "resolve": 1.0,
+  "phobias": [
+    "spiders"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "sceptic"
+  ],
+  "karma": 5,
+  "shirtColor": "#3a6a3a",
+  "hairColor": "#5a3a1a",
+  "start": {
+    "room": "Living room",
+    "spot": [
+      3.5,
+      1.2
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Playing video games",
+      "room": "Living room",
+      "spot": [
+        3.5,
+        1.2
+      ]
+    },
+    {
+      "time": "23:30",
+      "activity": "Asleep",
+      "room": "Spare bedroom",
+      "spot": [
+        8.5,
+        2.0
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "essay",
+      "at": [
+        2.5,
+        4.5,
+        0.3,
+        0.2,
+        0.04
+      ],
+      "floor": 0,
+      "y": 0.46,
+      "color": "#f0f0e0",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "trait:sceptic",
+      "text": "An essay: 'Why Ghosts Are Obviously Fake', by Tom Baxter. Grade: C-. A sceptic: hold back, then hit him with tier 3 or above."
+    }
+  ],
+  "reaperLine": "Never washed a single mug. Up you go anyway, Tom."
+}

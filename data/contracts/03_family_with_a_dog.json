@@ -1,0 +1,17 @@
+{
+  "id": "03_family_with_a_dog",
+  "number": 3,
+  "title": "The Family with a Dog",
+  "victims": [
+    "clive_hargreaves",
+    "sandra_hargreaves"
+  ],
+  "needed": 2,
+  "basePay": 500,
+  "stars": [
+    800,
+    1300
+  ],
+  "brief": "A couple and their dog. Scare both to death. Mind Biscuit: he can sense you.",
+  "next": "04_devout_grandmother"
+}

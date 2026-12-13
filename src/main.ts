@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import config from '../data/config.json';
 import abilitiesData from '../data/abilities.json';
-import house from '../data/house.json';
+import defaultHouse from '../data/house.json';
 import traitsData from '../data/traits.json';
 import { applyScare, decayFear, fearState, resolveScare, type Ability, type FearTuning, type Trait } from './game/fear';
 import { formatTime, type Door } from './game/routine';
@@ -28,9 +28,20 @@ import {
 } from './game/rules';
 import { audioContext, clock, install, manual, params } from './hook';
 import { Victim, type VictimData } from './victim';
+import { Pet, type PetData } from './pet';
 import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
 
 const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value: number }).value;
+// The contract: ?contract=<file name in data/contracts/>, the first by default. It names the house
+// (data/houses/, data/house.json by default), the household and how many must die.
+interface Contract {
+  id: string; number: number; title: string; basePay: number; stars: number[]; next: string | null;
+  victim?: string; victims?: string[]; needed?: number; house?: string; brief?: string;
+}
+const contracts = Object.values(import.meta.glob<Contract>('../data/contracts/*.json', { eager: true, import: 'default' })).sort((a, b) => a.number - b.number);
+const contract = contracts.find(c => c.id === params.get('contract')) ?? contracts[0];
+const houseFiles = import.meta.glob<typeof defaultHouse>('../data/houses/*.json', { eager: true, import: 'default' });
+const house = (contract.house ? houseFiles[`../data/houses/${contract.house}.json`] : undefined) ?? defaultHouse;
 const limits = { pitchMin: v('cameraPitchMin'), pitchMax: v('cameraPitchMax'), distMin: v('cameraDistMin'), distMax: v('cameraDistMax') };
 
 // ---- House bounds, from the rooms of the ground floor -----------------------------------
@@ -50,15 +61,15 @@ type AbilityDef = Ability & {
 };
 const abilities = abilitiesData as AbilityDef[];
 const night = nightData as Night;
-// The contract's victim: ?victim=<file name in data/victims/>, Gerald by default.
-// The contract: ?contract=<file name in data/contracts/>, the first by default. ?victim= swaps the victim.
-interface Contract { id: string; number: number; title: string; victim: string; basePay: number; stars: number[]; next: string | null }
-const contracts = Object.values(import.meta.glob<Contract>('../data/contracts/*.json', { eager: true, import: 'default' })).sort((a, b) => a.number - b.number);
-const contract = contracts.find(c => c.id === params.get('contract')) ?? contracts[0];
-const victimFiles = import.meta.glob<VictimData>('../data/victims/*.json', { eager: true, import: 'default' });
-const victimData = victimFiles[`../data/victims/${params.get('victim') ?? contract.victim}.json`] ?? victimFiles[`../data/victims/${contract.victim}.json`];
-const traitDefs = traitsData as unknown as Record<string, Trait>;
-const victimTraits = victimData.traits.map(id => traitDefs[id]).filter(t => t && !t.later);
+// The household: ?victim=<file name in data/victims/> swaps in a single victim.
+type HouseholdData = VictimData & { karma: number; reaperLine?: string; pet?: PetData };
+const victimFiles = import.meta.glob<HouseholdData>('../data/victims/*.json', { eager: true, import: 'default' });
+const householdData = (params.get('victim') ? [params.get('victim')!] : contract.victims ?? [contract.victim!])
+  .map(id => victimFiles[`../data/victims/${id}.json`]).filter(Boolean);
+/** How many of the household must be scared to death (the contract says; all by default). */
+const needed = Math.min(contract.needed ?? householdData.length, householdData.length);
+type TraitDef = Trait & { callsHunter?: boolean; senseRange?: number; barkEvery?: number; barkSuspicion?: number; barkFear?: number; seeEvery?: number; seeSuspicion?: number };
+const traitDefs = traitsData as unknown as Record<string, TraitDef>;
 const fearTuning = (): FearTuning => ({
   comboWindow: v('comboWindow'), comboStep: v('comboStep'), comboMax: v('comboMax'),
   stateBonus: v('stateBonus'), decayPerSecond: v('fearDecayPerSecond'), decayDelay: v('fearDecayDelay'),
@@ -142,17 +153,33 @@ view.add(moon, moon.target);
 
 const levels = buildHouse(view, house as HouseData);
 const lampBase = (house as HouseData).lampIntensity;
-for (const c of victimData.clues ?? []) addObject(levels[c.floor], house as HouseData, c.floor, c);
-const victim = new Victim(victimData, house as HouseData, house.doors as Door[], () => ({
-  walk: v('victimSpeed'), run: v('victimRunSpeed'), investigate: v('investigateSeconds'), fallAsleep: v('fallAsleepSeconds'), flightAfterBlocked: v('flightAfterBlocked'),
-}), () => state.t < state.doorLockedUntil);
-view.add(victim.body);
+/** One member of the household: their walker, file, traits, head label and pet. */
+interface Occupant { v: Victim; data: HouseholdData; traits: TraitDef[]; first: string; label: HTMLDivElement; pet?: Pet; fledNoted?: boolean; seenAt: number }
+const household: Occupant[] = householdData.map(data => {
+  for (const c of data.clues ?? []) addObject(levels[c.floor], house as HouseData, c.floor, c);
+  const vic = new Victim(data, house as HouseData, house.doors as Door[], () => ({
+    walk: v('victimSpeed'), run: v('victimRunSpeed'), investigate: v('investigateSeconds'), fallAsleep: v('fallAsleepSeconds'), flightAfterBlocked: v('flightAfterBlocked'),
+  }), () => state.t < state.doorLockedUntil);
+  view.add(vic.body);
+  const pet = data.pet ? new Pet(data.pet, vic.pos.clone().add(new THREE.Vector3(0.6, 0, 0.4))) : undefined;
+  if (pet) view.add(pet.body);
+  const label = panel('transform:translate(-50%,-100%);text-align:center;font-size:12px;white-space:nowrap');
+  return { v: vic, data, traits: data.traits.map(id => traitDefs[id]).filter(t => t && !t.later), first: data.name.split(' ')[0], label, pet, seenAt: 0 };
+});
+// The occupant in focus: the case file, the death scene and messages about "the victim" use them.
+let victim: Victim, victimData: HouseholdData, victimTraits: TraitDef[], first: string, focusIx = 0;
+function setFocus(o: Occupant): void { focusIx = household.indexOf(o); victim = o.v; victimData = o.data; victimTraits = o.traits; first = o.first; }
+setFocus(household[0]);
+const isAlive = (w: Victim): boolean => w.mode !== 'dead' && w.mode !== 'gone';
+const deadCount = (): number => household.filter(o => o.v.mode === 'dead').length;
 const effects = new Effects(view, () => state.t);
 const threats = threatsData as ThreatRules & typeof threatsData;
 const visitorSpeed = (): number => threats.visitorSpeed;
 const priest = new Priest(threats.priest, house as HouseData, house.doors as Door[], visitorSpeed, () => threats.priest);
 const hunter = new Hunter(threats.hunter, house as HouseData, house.doors as Door[], visitorSpeed, () => threats.hunter);
 const visitors: Visitor[] = [priest, hunter];
+// A ghost-hunting victim has the hunter in the house from the start.
+if (householdData.some(d => d.traits.some(id => traitDefs[id]?.callsHunter))) hunter.call(0);
 view.add(priest.body, hunter.body);
 const ghostAt = (): { x: number; z: number; floor: number } => ({ ...state.ghost, floor: state.floor });
 const posOf = (w: { pos: THREE.Vector3; floor: number }): { x: number; z: number; floor: number } => ({ x: w.pos.x, z: w.pos.z, floor: w.floor });
@@ -214,7 +241,11 @@ memo.addEventListener('click', e => {
 });
 const caseFile = panel('inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto;text-shadow:none');
 top.addEventListener('click', e => { if ((e.target as HTMLElement).closest('#file-btn')) toggleFile(); });
-caseFile.addEventListener('click', e => { if (e.target === caseFile || (e.target as HTMLElement).closest('#file-close')) toggleFile(); });
+caseFile.addEventListener('click', e => {
+  const who = (e.target as HTMLElement).closest('[data-who]')?.getAttribute('data-who');
+  if (who !== null && who !== undefined) { setFocus(household[Number(who)]); return; }
+  if (e.target === caseFile || (e.target as HTMLElement).closest('#file-close')) toggleFile();
+});
 function toggleFile(): void { scene = scene === 'file' ? 'play' : scene === 'play' ? 'file' : scene; }
 const meter = (v: number, colour: string, w = 90): string =>
   `<span class="meter" style="display:inline-block;width:${w}px;height:8px;background:#333;border-radius:4px;overflow:hidden;vertical-align:middle"><span style="display:block;height:100%;width:${Math.min(100, v)}%;background:${colour}"></span></span>`;
@@ -222,7 +253,6 @@ const bar = panel('left:50%;bottom:calc(14px + env(safe-area-inset-bottom));tran
 bar.id = 'abilities';
 // Tap or click an ability to use it, just like its key.
 bar.addEventListener('click', e => { const k = (e.target as HTMLElement).closest('[data-key]')?.getAttribute('data-key'); if (k) hit.add(k); });
-const label = panel('transform:translate(-50%,-100%);text-align:center;font-size:12px;white-space:nowrap');
 const toast = panel('left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(560px, 90vw);text-align:center;font-size:16px;background:rgba(20,18,30,0.8);padding:6px 14px;border-radius:6px');
 const banner = panel('inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:34px;text-align:center');
 const shown = new Map<HTMLElement, string>();
@@ -353,7 +383,6 @@ const dist = (x: number, z: number): number => Math.hypot(x - state.ghost.x, z -
 const range = (): number => rangeFor(night, state.tier) + perks.rangeBonus;
 /** Energy cost now: the witching-hour cut, then the Thrifty upgrade. */
 const costOf = (a: AbilityDef): number => Math.max(1, Math.round(costAt(night, a.cost, hour()) * perks.costMult));
-const first = victimData.name.split(' ')[0];
 const keyLabel = (code: string): string => code.replace('Digit', '').replace('Key', '').replace('Minus', '-').replace('Equal', '=');
 
 /** Uses an ability where the poltergeist is; returns what happened, for the HUD and the checks. */
@@ -379,9 +408,10 @@ function useAbility(a: AbilityDef): string {
     if (o.kind === 'trap') { removeTrap(); hunter.breakTrap(state.t); note(`The spirit trap sparks and dies. ${threats.hunter.name.split(' ')[0]} is rattled.`); }
     if (o.kind === 'door' && a.id === 'slam') { state.doorLockedUntil = state.t + v('doorLockSeconds'); note(`The front door slams and locks for ${v('doorLockSeconds')} seconds`); }
   } else if (a.target === 'victim') {
-    if (!alive() || victim.floor !== state.floor || dist(victim.pos.x, victim.pos.z) > range()) {
-      note(`${first} must be within ${range()} m`); return 'no-target';
-    }
+    const near = household.filter(o => isAlive(o.v) && o.v.floor === state.floor && dist(o.v.pos.x, o.v.pos.z) <= range())
+      .sort((p, q) => dist(p.v.pos.x, p.v.pos.z) - dist(q.v.pos.x, q.v.pos.z))[0];
+    if (!near) { note(`${household.length > 1 ? 'Someone' : first} must be within ${range()} m`); return 'no-target'; }
+    setFocus(near);
     if (a.sleepersOnly && !victim.mind.asleep) { note(`${a.name} only works while ${first} is asleep`); return 'awake'; }
     room = victim.room; at = victim.pos.clone(); key = a.id;
     if (a.conjures) {
@@ -393,8 +423,8 @@ function useAbility(a: AbilityDef): string {
     else if (a.id === 'whisper') effects.words(`${first}…`, at.clone().setY(y + 1.9), '#dfe8ff', a.duration, { rise: 0.6, size: 1.2 });
     else effects.ripple(at, '#9fd0ff', a.duration, 1);
   } else if (a.target === 'house') {
-    // Every room at once: the victim feels it wherever they are.
-    room = victim.room; at = victim.pos.clone(); key = a.id;
+    // Every room at once: the whole household feels it wherever they are.
+    room = victim.room; at = new THREE.Vector3(state.ghost.x, y, state.ghost.z); key = a.id;
     houseEffect(a);
   } else {
     if (!room) { note('Float into a room first'); return 'no-target'; }
@@ -413,12 +443,22 @@ function useAbility(a: AbilityDef): string {
   const company = visitors.filter(vis => vis.mode === 'working' && here(vis));
   for (const vis of company) scareVisitor(vis, a, key, phobia, at);
   // [GUESS] a victim notices a scare only in the same room as its effect.
-  if (!alive() || (a.target !== 'house' && !here(victim))) {
+  const targets = a.target === 'victim' ? [household[focusIx]] : household.filter(o => isAlive(o.v) && (a.target === 'house' || here(o.v)));
+  if (!targets.length) {
     if (company.length) { raiseSuspicion(a.suspicion); return 'visitor'; }
     note('Nobody noticed'); return 'unseen';
   }
+  const results = targets.map(o => scareOne(o, a, key, phobia, at, company.length));
+  return results.find(r => r === 'scared') ?? results[0];
+}
+
+/** Lands a scare on one member of the household; returns what happened. */
+function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | undefined, at: THREE.Vector3, company: number): string {
+  const victim = o.v, victimData = o.data, victimTraits = o.traits, first = o.first;
+  // Company comforts: alone means no visitor and nobody else from the household in the room.
+  const others = household.filter(q => q !== o && isAlive(q.v) && q.v.room === victim.room && q.v.floor === victim.floor).length;
   const r = resolveScare(victim.mind, a, key, state.t, {
-    resolve: victimData.resolve, typeModifiers: victimData.type_modifiers, alone: company.length === 0, dark: false,
+    resolve: victimData.resolve, typeModifiers: victimData.type_modifiers, alone: company === 0 && others === 0, dark: false,
     phobias: victimData.phobias, traits: victimTraits, phobia,
   }, fearTuning());
   if (state.t < state.prayingUntil) { r.gain *= threats.devoutPrayMult; r.flight *= threats.devoutPrayMult; }
@@ -454,10 +494,13 @@ function useAbility(a: AbilityDef): string {
   if (r.combo > 1) state.stats.combos++;
   if (r.matched) state.stats.phobiaHits++;
   if (fearState(victim.mind.fear) === 'Dead') {
-    state.won = true;
-    state.stats.finalFright = r.gain;
-    state.stats.finishHour = hour();
-    startDeathScene();
+    if (deadCount() >= needed) {
+      setFocus(o);
+      state.won = true;
+      state.stats.finalFright = r.gain;
+      state.stats.finishHour = hour();
+      startDeathScene();
+    } else note(`${first} was scared to death! ${needed - deadCount()} more to go.`);
   }
   return 'scared';
 }
@@ -465,8 +508,8 @@ function useAbility(a: AbilityDef): string {
 // ---- Death, judgement and the results ------------------------------------------------------------
 let deathScene: DeathScene | null = null;
 function startDeathScene(): void {
-  const v = verdict(scoringData, (victimData as VictimData & { karma: number }).karma);
-  deathScene = new DeathScene(view, victim.pos.clone(), v, (victimData as VictimData & { reaperLine?: string }).reaperLine ?? 'Next!',
+  const v = verdict(scoringData, victimData.karma);
+  deathScene = new DeathScene(view, victim.pos.clone(), v, victimData.reaperLine ?? 'Next!',
     which => (which === 'heaven' ? harp() : trombone()));
   // Frame the scene: the camera turns to the body.
   state.floor = victim.floor;
@@ -494,7 +537,7 @@ function memoHtml(): string {
     const row = (k: string, n: number): string => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span>${k}</span><b>${n}</b></div>`;
     if (shopOpen) return paper(shopHtml());
     return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Contract ${contract.number} complete</div>
-      <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${victimData.name}, scared to death at ${formatTime(state.stats.finishHour)}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b></div>
+      <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${household.filter(o => o.v.mode === 'dead').map(o => o.data.name).join(' and ')}, scared to death by ${formatTime(state.stats.finishHour)}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b></div>
       ${row('Base pay', s.base)}${row(`Style (${state.stats.abilities.length} abilities, ${state.stats.combos} combos, ${state.stats.phobiaHits} phobia hits)`, s.style)}
       ${row('Speed bonus', s.speed)}${row(`Subtlety bonus (Suspicion ${Math.floor(state.suspicion)})`, s.subtlety)}
       <hr style="border:0;border-top:1px dashed #8a7240">${row('Soul credits earned', s.total)}
@@ -564,8 +607,11 @@ function scareVisitor(vis: Visitor, a: AbilityDef, key: string, phobia: string |
 function raiseSuspicion(n: number): void {
   const before = state.suspicion;
   state.suspicion = Math.min(100, before + n);
-  if (!alive()) return; // nobody left to pick up the phone
-  for (const who of callsFor(threats, before, state.suspicion, victimData.traits.includes('devout'))) {
+  const callers = household.filter(o => isAlive(o.v));
+  if (!callers.length) return; // nobody left to pick up the phone
+  const devout = callers.find(o => o.data.traits.includes('devout'));
+  const first = (devout ?? callers[0]).first;
+  for (const who of callsFor(threats, before, state.suspicion, !!devout)) {
     const vis = who === 'priest' ? priest : hunter;
     if (vis.mode !== 'away' || vis.arriveAt !== Infinity) continue;
     vis.call(state.t + threats.travelHours * v('hourSeconds'));
@@ -619,7 +665,9 @@ function caseFileHtml(status: string): string {
   const known = (what: string, label: string): string => state.known.includes(what) ? `<b>${label}</b>` : '<span style="opacity:.5">??? (unknown)</span>';
   const notes = state.notes.map(n => `<li style="margin:4px 0">${n}</li>`).join('') || '<li style="opacity:.6">Nothing yet. Inspect the house (F) and watch how they react.</li>';
   return `<div style="position:relative;width:560px;max-width:92vw;background:#e3c98f;color:#2e2410;font:15px 'Courier New',monospace;padding:34px 36px 28px;border-radius:3px 10px 10px 10px;box-shadow:0 18px 50px rgba(0,0,0,.6)">
-    <div style="position:absolute;top:-26px;left:0;width:190px;height:28px;background:#e3c98f;border-radius:8px 8px 0 0;padding:6px 14px;font-weight:bold;font-size:13px">CASE FILE No. 0001</div>
+    ${household.length > 1
+    ? household.map((o, i) => `<div data-who="${i}" style="position:absolute;top:-26px;left:${i * 118}px;width:112px;height:28px;background:${i === focusIx ? '#e3c98f' : '#b89a5e'};border-radius:8px 8px 0 0;padding:6px 10px;box-sizing:border-box;font-weight:bold;font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden">${o.v.mode === 'dead' ? '✝ ' : o.v.mode === 'gone' ? '🚪 ' : ''}${o.first}</div>`).join('')
+    : `<div style="position:absolute;top:-26px;left:0;width:190px;height:28px;background:#e3c98f;border-radius:8px 8px 0 0;padding:6px 14px;font-weight:bold;font-size:13px">CASE FILE No. ${String(contract.number).padStart(4, '0')}</div>`}
     <div id="file-close" style="position:absolute;top:10px;right:14px;cursor:pointer;font:bold 18px sans-serif">✕</div>
     <div style="display:flex;gap:18px;align-items:flex-start">
       <div style="width:96px;height:118px;background:#cdb47a;border:3px solid #fff8e8;box-shadow:0 2px 6px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font:bold 34px Georgia,serif;color:#7a6234;transform:rotate(-3deg)">${victimData.name.split(' ').map(w => w[0]).join('')}</div>
@@ -630,7 +678,7 @@ function caseFileHtml(status: string): string {
       </div>
     </div>
     <hr style="border:0;border-top:1px dashed #8a7240;margin:16px 0">
-    ${row('Contract', 'Scare to death before 6:00 am')}
+    ${row('Contract', household.length > 1 ? `Scare ${needed} of ${household.length} to death before 6:00 am` : 'Scare to death before 6:00 am')}${contract.brief ? row('Notes', contract.brief) : ''}
     ${row('Phobias', victimData.phobias.map(p => known(`phobia:${p}`, nice(p))).join(', ') || 'none')}
     ${row('Traits', victimData.traits.map(id => known(`trait:${id}`, traitDefs[id]?.name ?? id) + (state.known.includes(`trait:${id}`) && traitDefs[id]?.counter ? ` <span style="opacity:.7">(${traitDefs[id].counter})</span>` : '')).join('<br><span style="display:inline-block;width:110px"></span>') || 'none')}
     ${row('Now', status)}
@@ -642,7 +690,7 @@ function caseFileHtml(status: string): string {
   </div>`;
 }
 
-const alive = (): boolean => victim.mode !== 'dead' && victim.mode !== 'gone';
+const alive = (): boolean => isAlive(victim);
 const nice = (id: string): string => id.replace('the_', 'the ').replace('_', ' ');
 /** Adds a discovery to the case file, once, and says it. */
 function reveal(what: string, text: string): void {
@@ -809,15 +857,23 @@ function play(dt: number): void {
   state.fadedWalls = faded;
 
   if (state.lost) { scene = 'review'; return; }
-  if (over()) { effects.update(); victim.update(dt, hour()); state.t += state.won ? dt : 0; return; }
+  if (over()) { effects.update(); for (const o of household) o.v.update(dt, hour()); state.t += state.won ? dt : 0; return; }
   for (const a of abilities) if (pressed(a.key)) useAbility(a);
   if (pressed('KeyF')) inspect();
   effects.update();
   const before = hour();
   state.t += dt;
   const h = hour();
-  victim.update(dt, h);
-  decayFear(victim.mind, state.t, dt, fearTuning());
+  for (const o of household) {
+    o.v.update(dt, h);
+    decayFear(o.v.mind, state.t, dt, fearTuning());
+    if (!isAlive(o.v)) continue;
+    // Company: someone else from the household in the room talks them down (Flight falls faster).
+    if (!o.v.mind.asleep && household.some(q => q !== o && isAlive(q.v) && !q.v.mind.asleep && q.v.room === o.v.room && q.v.floor === o.v.floor)) {
+      o.v.mind.flight = Math.max(0, o.v.mind.flight - v('comfortFlightPerSecond') * dt);
+    }
+    householdSenses(o);
+  }
   trickle(night, state.energy, dt);
   const tier = tierFor(night, state.energy.earned);
   if (tier > state.tier) { state.tier = tier; note(`Tier ${tier} unlocked: ${night.tiers[tier - 1].name}. Range ${range()} m.`); }
@@ -841,7 +897,38 @@ function play(dt: number): void {
     : exorcism(threats, state.exorcism, false, dt);
   if (state.exorcism >= 100) { state.lost = true; state.lostWhy = 'exorcised'; }
   if (isDaybreak(night, h)) { state.lost = true; state.lostWhy = 'daybreak'; }
-  if (victim.mode === 'gone') { state.lost = true; state.lostWhy = 'fled'; }
+  for (const o of household) if (o.v.mode === 'gone' && !o.fledNoted) {
+    o.fledNoted = true;
+    if (household.filter(q => q.v.mode !== 'gone').length < needed) { setFocus(o); state.lost = true; state.lostWhy = 'fled'; }
+    else note(`${o.first} fled the house! Never mind: ${needed - deadCount()} still to go.`);
+  }
+}
+
+/** A pet that senses the ghost barks; a medium who sees it says so. Both raise Suspicion. */
+function householdSenses(o: Occupant): void {
+  const ghostNear = (p: { x: number; z: number }, floor: number, r: number): boolean => floor === state.floor && dist(p.x, p.z) <= r;
+  if (o.pet) {
+    const pt = traitDefs.has_pets;
+    o.pet.follow(o.v.pos, STEP, v('petSpeed'));
+    if (ghostNear(o.pet.pos, o.pet.floor, pt.senseRange!) && state.t >= o.pet.nextBark && !priest.blessed.includes(ghostRoom() ?? '')) {
+      o.pet.nextBark = state.t + pt.barkEvery!;
+      o.pet.bark();
+      effects.words('WOOF!', o.pet.pos.clone().setY(o.pet.pos.y + 1), '#ffd27a', 1.2, { rise: 0.5, size: 0.9 });
+      const petRoom = roomAt(house.floors[o.pet.floor]?.rooms ?? [], o.pet.pos.x, o.pet.pos.z)?.name;
+      for (const q of household) if (isAlive(q.v) && q.v.room === petRoom && q.v.floor === o.pet.floor) { q.v.mind.fear = Math.min(99, q.v.mind.fear + pt.barkFear!); q.v.mind.lastScareAt = state.t; }
+      raiseSuspicion(pt.barkSuspicion!);
+      if (!state.known.includes('trait:has_pets')) reveal('trait:has_pets', `${o.pet.data.name} growls at thin air. ${o.first}'s ${o.pet.data.kind} can sense you!`);
+      else note(`${o.pet.data.name} barks at you! Suspicion +${pt.barkSuspicion}`);
+    }
+  }
+  const medium = o.data.traits.includes('medium') ? traitDefs.medium : null;
+  if (medium && !o.v.mind.asleep && o.v.room === ghostRoom() && o.v.floor === state.floor && state.t >= o.seenAt) {
+    o.seenAt = state.t + medium.seeEvery!;
+    raiseSuspicion(medium.seeSuspicion!);
+    effects.words('👁️', o.v.pos.clone().setY(o.v.pos.y + 2.3), '#d9a6ff', 1.5, { rise: 0.3, size: 0.6 });
+    if (!state.known.includes('trait:medium')) reveal('trait:medium', `${o.first} looks straight at you. "Hello, spirit." A medium!`);
+    else note(`${o.first}: "I can see you, dear. Shall we talk?"`);
+  }
 }
 
 // ---- Draw ------------------------------------------------------------------------------------
@@ -853,7 +940,9 @@ function drawVictimHud(): void {
   const tierPct = next ? Math.min(100, (e.earned / next.at) * 100) : 100;
   say(top, `<span style="font-size:15px;color:${pulse ? '#ff5050' : state.witching ? '#d9a6ff' : '#eee'}"><b>${formatTime(h)}</b> · ${periodAt(night, h).name} <span style="opacity:.7">×${periodAt(night, h).energy}</span></span>
     <span>⚡ <b>${Math.floor(e.current)}</b> · Tier ${state.tier} ${night.tiers[state.tier - 1].name} ${meter(tierPct, '#8fb8ff', 60)}</span>
-    <span><b>${victimData.name.split(' ')[0]}</b> &nbsp;Fright <b>${Math.floor(f)}</b> ${meter(f, fearColour(f))} &nbsp;Flight <b>${Math.floor(m.flight)}</b> ${meter(m.flight, '#ff7a5a')}${m.flight > 60 ? ' <span style="color:#ff7a5a">about to bolt!</span>' : ''}</span>
+    ${household.length === 1
+    ? `<span><b>${first}</b> &nbsp;Fright <b>${Math.floor(f)}</b> ${meter(f, fearColour(f))} &nbsp;Flight <b>${Math.floor(m.flight)}</b> ${meter(m.flight, '#ff7a5a')}${m.flight > 60 ? ' <span style="color:#ff7a5a">about to bolt!</span>' : ''}</span>`
+    : `<span>${deadCount()}/${needed} ✝</span>${household.map(o => `<span><b>${o.first}</b> ${o.v.mode === 'dead' ? '✝' : o.v.mode === 'gone' ? 'fled' : `${meter(o.v.mind.fear, fearColour(o.v.mind.fear), 40)} ${meter(o.v.mind.flight, '#ff7a5a', 26)}`}</span>`).join('')}`}
     <span>Suspicion <b>${Math.floor(state.suspicion)}</b> ${meter(state.suspicion, '#c9a0ff', 60)}</span>
     ${visitors.filter(vis => vis.arriveAt !== Infinity && vis.mode !== 'gone').map(vis => `<span style="color:#ffd27a">${vis === priest ? '⛪' : '🔦'} ${vis.data.name.split(' ').pop()}: ${vis.mode === 'away' ? `arrives ${formatTime(night.start + vis.arriveAt / v('hourSeconds'))}` : vis === priest ? (priest.rite ? 'the rite!' : `blessed ${priest.blessed.length}`) : hunter.trap ? 'trap set' : 'hunting'}</span>`).join('')}
     ${state.exorcism > 0 ? `<span style="color:#ff9a9a">Exorcism ${meter(state.exorcism, '#ff4040', 70)}</span>` : ''}
@@ -870,11 +959,14 @@ function drawVictimHud(): void {
     return `<div data-key="${a.key}" style="background:rgba(20,18,30,0.8);padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px">
       ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${locked ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡`}</span></div>`;
   }).join(''));
-  const head = victim.body.position.clone().add(new THREE.Vector3(0, victim.mind.asleep || victim.mode === 'dead' ? 0.8 : 2, 0)).project(camera);
-  const onScreen = victim.body.visible && victim.floor === state.floor && head.z < 1 && (scene === 'play' || scene === 'pause' || scene === 'trap');
-  label.style.left = `${((head.x + 1) / 2) * innerWidth}px`;
-  label.style.top = `${((1 - head.y) / 2) * innerHeight}px`;
-  say(label, onScreen ? `${victimData.name.split(' ')[0]}${m.asleep ? ' 💤' : ''}<div style="font-size:11px;opacity:.85">${status}</div><div style="width:60px;height:5px;background:#333;margin:2px auto 0"><div style="height:100%;width:${f}%;background:${fearColour(f)}"></div></div><div style="width:60px;height:3px;background:#333;margin:1px auto 0"><div style="height:100%;width:${m.flight}%;background:#ff7a5a"></div></div>` : '');
+  for (const o of household) {
+    const w = o.v, wm = w.mind, label = o.label;
+    const head = w.body.position.clone().add(new THREE.Vector3(0, wm.asleep || w.mode === 'dead' ? 0.8 : 2, 0)).project(camera);
+    const onScreen = w.body.visible && w.floor === state.floor && head.z < 1 && (scene === 'play' || scene === 'pause' || scene === 'trap');
+    label.style.left = `${((head.x + 1) / 2) * innerWidth}px`;
+    label.style.top = `${((1 - head.y) / 2) * innerHeight}px`;
+    say(label, onScreen ? `${o.first}${wm.asleep ? ' 💤' : ''}<div style="font-size:11px;opacity:.85">${wm.asleep ? 'Asleep' : w.doing}</div><div style="width:60px;height:5px;background:#333;margin:2px auto 0"><div style="height:100%;width:${wm.fear}%;background:${fearColour(wm.fear)}"></div></div><div style="width:60px;height:3px;background:#333;margin:1px auto 0"><div style="height:100%;width:${wm.flight}%;background:#ff7a5a"></div></div>` : '');
+  }
   if (state.t > toastUntil) say(toast, '');
   toast.style.display = shown.get(toast) && (scene === 'play' || scene === 'trap') ? 'block' : 'none';
   memo.style.display = scene === 'results' || scene === 'review' ? 'flex' : 'none';
@@ -895,13 +987,16 @@ function draw(): void {
   if (state.target) marker.position.set(state.target.x, y + 0.02, state.target.z);
   const floorName = house.floors[state.floor].name;
   say(hud, `<b>${floorName}</b><br>${touch ? 'Tap: move · Drag: rotate · Pinch: zoom · Two fingers: pan<br>▲▼: floor · Tap a power to use it' : 'Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · Esc: pause'}${nearestClue() ? `<br><span style="color:#ffd27a">${touch ? '🔍' : 'F:'} inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
-  victim.draw(t);
+  for (const o of household) o.v.draw(t);
   deathScene?.pose(victim.body);
   for (const vis of visitors) {
     vis.body.position.copy(vis.pos);
     vis.body.visible = vis.present && vis.floor <= state.floor;
   }
-  victim.body.visible = victim.mode !== 'gone' && victim.floor <= state.floor;
+  for (const o of household) {
+    o.v.body.visible = o.v.mode !== 'gone' && o.v.floor <= state.floor;
+    if (o.pet) o.pet.body.visible = o.v.mode !== 'gone' && o.pet.floor <= state.floor;
+  }
   drawVictimHud();
   renderer.render(view, camera);
 }
@@ -968,29 +1063,31 @@ function fallback(): void { if (document.visibilityState === 'visible' && clock.
 /** For checks: teleport the ghost, set fear, use an ability by id. */
 Object.assign(window, { debug: {
   ghost(x: number, z: number, floor = state.floor) { state.ghost = { x, z }; state.floor = floor; state.target = null; },
-  fear(f: number) { victim.mind.fear = f; },
+  fear(f: number, i = 0) { household[i].v.mind.fear = f; },
   use(id: string) { return useAbility(abilities.find(a => a.id === id)!); },
-  victimAt() { return { x: victim.pos.x, z: victim.pos.z }; },
-  flight(f: number) { victim.mind.flight = f; },
+  victimAt(i = 0) { const w = household[i].v; return { x: w.pos.x, z: w.pos.z, floor: w.floor }; },
+  flight(f: number, i?: number) { for (const o of i === undefined ? household : [household[i]]) o.v.mind.flight = f; },
   finishDeath() { while (scene === 'death') step(); },
   suspicion(n: number) { raiseSuspicion(n - state.suspicion); },
   arrive() { for (const vis of visitors) if (vis.arriveAt !== Infinity) vis.arriveAt = state.t; },
   bless(...rooms: string[]) { priest.blessed.push(...rooms); },
   inspect,
   wallet(credits: number) { wallet = { ...wallet, credits }; saveWallet(); },
-  asleep(on: boolean) { victim.mind.asleep = on; },
+  asleep(on: boolean, i = 0) { household[i].v.mind.asleep = on; },
   energy(current: number, earned = state.energy.earned) { state.energy.current = current; state.energy.earned = earned; },
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
 } });
 
+const who = (o: Occupant): Record<string, unknown> => ({ name: o.data.name, flight: o.v.mind.flight, fear: o.v.mind.fear, state: fearState(o.v.mind.fear), mode: o.v.mode, room: o.v.room, floor: o.v.floor, asleep: o.v.mind.asleep, doing: o.v.doing, pet: o.pet ? { x: o.pet.pos.x, z: o.pet.pos.z, floor: o.pet.floor } : null });
 install({
   get scene() { return scene; },
-  get state() { return { ...state, hour: hour(), priest: { mode: priest.mode, doing: priest.doing, blessed: priest.blessed, rite: priest.rite, fear: priest.mind.fear, ...posOf(priest) }, hunter: { mode: hunter.mode, doing: hunter.doing, trap: hunter.trap, ...posOf(hunter) }, victim: { flight: victim.mind.flight, fear: victim.mind.fear, state: fearState(victim.mind.fear), mode: victim.mode, room: victim.room, floor: victim.floor, asleep: victim.mind.asleep, doing: victim.doing } }; },
+  get state() { return { ...state, hour: hour(), priest: { mode: priest.mode, doing: priest.doing, blessed: priest.blessed, rite: priest.rite, fear: priest.mind.fear, ...posOf(priest) }, hunter: { mode: hunter.mode, doing: hunter.doing, trap: hunter.trap, ...posOf(hunter) }, victim: who(household[0]), victims: household.map(who), needed, dead: deadCount(), house: contract.house ?? 'house' }; },
   press(code) { hit.add(code); },
   hold(code, on) { if (on) down.add(code); else down.delete(code); },
   step(n = 1, redraw = true) { for (let i = 0; i < n; i++) step(); if (redraw) draw(); },
 });
 
 if (params.get('scene') === 'pause') scene = 'pause';
+if (contract.brief) { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
 addEventListener('resize', fit); fit();
 if (!manual) { timer.update(clock.now() * 1000); renderer.setAnimationLoop(tick); setInterval(fallback, 50); }

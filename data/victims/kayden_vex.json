@@ -1,0 +1,106 @@
+{
+  "id": "kayden_vex",
+  "name": "Kayden Vex",
+  "age": 26,
+  "bio": "Runs 'VEX HUNTS GHOSTS' (11 subscribers, mostly his mum). Brought a professional ghost hunter and a ring light. Does not believe in any of it.",
+  "resolve": 0.9,
+  "phobias": [
+    "clowns",
+    "the_dark"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "ghost_hunter",
+    "sceptic"
+  ],
+  "karma": 3,
+  "shirtColor": "#2a2a2a",
+  "hairColor": "#e0d040",
+  "start": {
+    "room": "Hall",
+    "spot": [
+      3,
+      8
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Filming an intro",
+      "room": "Hall",
+      "spot": [
+        3,
+        8
+      ]
+    },
+    {
+      "time": "21:40",
+      "activity": "Eating crisps",
+      "room": "Kitchen",
+      "spot": [
+        10,
+        8.0
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Editing a video",
+      "room": "Guest room",
+      "spot": [
+        14,
+        4
+      ]
+    },
+    {
+      "time": "23:30",
+      "activity": "Asleep",
+      "room": "Guest room",
+      "spot": [
+        12,
+        1.6
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "ringlight",
+      "at": [
+        13.8,
+        4.6,
+        0.4,
+        0.4,
+        0.4
+      ],
+      "floor": 1,
+      "y": 0.75,
+      "color": "#f0f0f0",
+      "affords": [
+        "nudge",
+        "throw",
+        "appliance"
+      ],
+      "reveals": "trait:sceptic",
+      "text": "A ring light and a script: 'Act scared at 2:14.' Kayden is a sceptic: only something undeniable (tier 3 or above) will get to him."
+    },
+    {
+      "kind": "costume",
+      "at": [
+        7.6,
+        4.5,
+        0.4,
+        0.3,
+        0.3
+      ],
+      "floor": 0,
+      "y": 0.01,
+      "color": "#e03030",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "phobia:clowns",
+      "text": "A clown costume from a cancelled prank video, stuffed behind the bookcase. He couldn't bear to wear it."
+    }
+  ],
+  "reaperLine": "Faked forty-one hauntings for the views. This one's real, Kayden. Downstairs."
+}

@@ -1,0 +1,77 @@
+{
+  "id": "jake_fenwick",
+  "name": "Jake Fenwick",
+  "age": 19,
+  "bio": "Rugby, protein shakes, shouting. Pretends not to be scared of anything. Is scared of everything.",
+  "resolve": 0.8,
+  "phobias": [
+    "clowns",
+    "rats"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "scaredy_cat"
+  ],
+  "karma": 4,
+  "shirtColor": "#9a2a2a",
+  "hairColor": "#c09050",
+  "start": {
+    "room": "Kitchen",
+    "spot": [
+      10.2,
+      1.0
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Making a protein shake",
+      "room": "Kitchen",
+      "spot": [
+        10.2,
+        1.0
+      ]
+    },
+    {
+      "time": "21:30",
+      "activity": "Playing video games",
+      "room": "Living room",
+      "spot": [
+        4.6,
+        1.2
+      ]
+    },
+    {
+      "time": "23:00",
+      "activity": "Asleep",
+      "room": "Main bedroom",
+      "spot": [
+        3,
+        2.0
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "nightlight",
+      "at": [
+        3.4,
+        0.3,
+        0.2,
+        0.2,
+        0.2
+      ],
+      "floor": 1,
+      "y": 0.6,
+      "color": "#e0c060",
+      "affords": [
+        "nudge",
+        "throw",
+        "appliance"
+      ],
+      "reveals": "trait:scaredy_cat",
+      "text": "A teddy-bear night-light labelled 'NOT MINE'. Jake is a scaredy-cat: he scares fast and bolts fast."
+    }
+  ],
+  "reaperLine": "Ate everyone's labelled food. Downstairs, Jake."
+}

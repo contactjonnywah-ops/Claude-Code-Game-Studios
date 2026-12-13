@@ -1,0 +1,19 @@
+{
+  "id": "06_student_house",
+  "number": 6,
+  "title": "The Student House",
+  "victims": [
+    "tom_baxter",
+    "priya_nair",
+    "jake_fenwick",
+    "mo_okafor"
+  ],
+  "needed": 2,
+  "basePay": 700,
+  "stars": [
+    1000,
+    1600
+  ],
+  "brief": "Four students. Any two will do. Company calms them down, so catch them alone.",
+  "next": "07_medium_and_husband"
+}

@@ -1,0 +1,54 @@
+{
+  "id": "priya_nair",
+  "name": "Priya Nair",
+  "age": 21,
+  "bio": "Medical student. Revises with flashcards, highlighters and contempt for her housemates.",
+  "resolve": 1.2,
+  "phobias": [
+    "the_dark",
+    "dolls"
+  ],
+  "type_modifiers": {},
+  "traits": [],
+  "karma": 8,
+  "shirtColor": "#3a5a9a",
+  "hairColor": "#1a1a1a",
+  "start": {
+    "room": "Spare bedroom",
+    "spot": [
+      9.5,
+      3.2
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Revising",
+      "room": "Spare bedroom",
+      "spot": [
+        9.5,
+        3.2
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Making toast",
+      "room": "Kitchen",
+      "spot": [
+        8.9,
+        3.3
+      ]
+    },
+    {
+      "time": "23:45",
+      "activity": "Asleep",
+      "room": "Spare bedroom",
+      "spot": [
+        8.5,
+        2.6
+      ]
+    }
+  ],
+  "clues": [],
+  "reaperLine": "Top of the year, kind to the cat next door. Up you go, Dr Nair."
+}

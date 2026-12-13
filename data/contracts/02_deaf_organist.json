@@ -4,6 +4,9 @@
   "title": "The Deaf Organist",
   "victim": "doris_pemberton",
   "basePay": 400,
-  "stars": [650, 1000],
-  "next": null
+  "stars": [
+    650,
+    1000
+  ],
+  "next": "03_family_with_a_dog"
 }

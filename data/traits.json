@@ -1,10 +1,70 @@
 {
-  "_comment": "Victim traits (design/game-brief.md, Traits). typeModifiers multiply per scare type; fearMult and flightMult scale fear and Flight; a sceptic takes fearMult until they witness an ability of convertTier or above, then convertedMult; wakeOnly lists the only scare types that wake them. Traits marked later have no effect yet.",
-  "deaf": { "name": "Deaf", "typeModifiers": { "sound": 0 }, "counter": "Use Sight, Touch, Temperature and Smell" },
-  "blind": { "name": "Blind", "typeModifiers": { "sight": 0, "sound": 1.25, "touch": 1.25, "temperature": 1.25, "smell": 1.25, "illusion": 1.25 }, "counter": "Sound and Touch" },
-  "sceptic": { "name": "Sceptic", "fearMult": 0.5, "convertedMult": 1.5, "convertTier": 3, "counter": "Hold back, then land one undeniable scare" },
-  "scaredy_cat": { "name": "Scaredy-cat", "fearMult": 1.5, "flightMult": 2, "counter": "Build fear slowly" },
-  "heavy_sleeper": { "name": "Heavy sleeper", "wakeOnly": ["touch"], "counter": "Phantom touch or Nightmare" },
-  "devout": { "name": "Devout", "later": "Milestone 5: calls a priest, prays", "counter": "Scare them before Suspicion builds" },
-  "ghost_hunter": { "name": "Ghost hunter", "later": "Milestone 5: hunts the poltergeist", "counter": "Avoid detected zones, use decoys" }
+  "_comment": "Victim traits (design/game-brief.md, Traits). typeModifiers multiply per scare type; fearMult and flightMult scale fear and Flight; a sceptic takes fearMult until they witness an ability of convertTier or above, then convertedMult; wakeOnly lists the only scare types that wake them. Traits marked later have no effect yet. has_pets: the pet senses the ghost within senseRange m and barks every barkEvery s (Suspicion +barkSuspicion, fright +barkFear to everyone in its room). medium: sees the ghost in her room every seeEvery s (Suspicion +seeSuspicion). ghost_hunter: the hunter is in the house from the start.",
+  "deaf": {
+    "name": "Deaf",
+    "typeModifiers": {
+      "sound": 0
+    },
+    "counter": "Use Sight, Touch, Temperature and Smell"
+  },
+  "blind": {
+    "name": "Blind",
+    "typeModifiers": {
+      "sight": 0,
+      "sound": 1.25,
+      "touch": 1.25,
+      "temperature": 1.25,
+      "smell": 1.25,
+      "illusion": 1.25
+    },
+    "counter": "Sound and Touch"
+  },
+  "sceptic": {
+    "name": "Sceptic",
+    "fearMult": 0.5,
+    "convertedMult": 1.5,
+    "convertTier": 3,
+    "counter": "Hold back, then land one undeniable scare"
+  },
+  "scaredy_cat": {
+    "name": "Scaredy-cat",
+    "fearMult": 1.5,
+    "flightMult": 2,
+    "counter": "Build fear slowly"
+  },
+  "heavy_sleeper": {
+    "name": "Heavy sleeper",
+    "wakeOnly": [
+      "touch"
+    ],
+    "counter": "Phantom touch or Nightmare"
+  },
+  "devout": {
+    "name": "Devout",
+    "later": "Milestone 5: calls a priest, prays",
+    "counter": "Scare them before Suspicion builds"
+  },
+  "ghost_hunter": {
+    "name": "Ghost hunter",
+    "callsHunter": true,
+    "counter": "Avoid his EMF meter, break his trap"
+  },
+  "has_pets": {
+    "name": "Has pets",
+    "senseRange": 3.5,
+    "barkEvery": 6,
+    "barkSuspicion": 3,
+    "barkFear": 4,
+    "counter": "Keep clear of the pet, or let it frighten its owner"
+  },
+  "medium": {
+    "name": "Medium",
+    "fearMult": 0.6,
+    "typeModifiers": {
+      "illusion": 2
+    },
+    "seeEvery": 8,
+    "seeSuspicion": 2,
+    "counter": "Win them over with illusions, or ignore them"
+  }
 }

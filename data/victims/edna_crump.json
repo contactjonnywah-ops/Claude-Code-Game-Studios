@@ -1,0 +1,76 @@
+{
+  "id": "edna_crump",
+  "name": "Madame Edna Crump",
+  "age": 63,
+  "bio": "Psychic to the stars (of the Little Snoring am-dram society). Talks to spirits. Has opinions about yours.",
+  "resolve": 1.3,
+  "phobias": [
+    "clowns",
+    "water"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "medium"
+  ],
+  "karma": 7,
+  "shirtColor": "#7a2a8a",
+  "hairColor": "#a03030",
+  "start": {
+    "room": "Prayer room",
+    "spot": [
+      6.5,
+      8.0
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Reading tarot",
+      "room": "Prayer room",
+      "spot": [
+        6.5,
+        8.0
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Holding a s\u00e9ance",
+      "room": "Parlour",
+      "spot": [
+        3,
+        2.0
+      ]
+    },
+    {
+      "time": "23:30",
+      "activity": "Asleep",
+      "room": "Attic bedroom",
+      "spot": [
+        2.6,
+        1.2
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "crystal",
+      "at": [
+        5.9,
+        8.5,
+        0.25,
+        0.25,
+        0.25
+      ],
+      "floor": 0,
+      "y": 0.92,
+      "color": "#c0a0ff",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "trait:medium",
+      "text": "A crystal ball, polished to a shine. Edna is a medium: she can see you, and talking is her first instinct. Illusions hit her twice as hard."
+    }
+  ],
+  "reaperLine": "Read every palm in Little Snoring. Up you go, Madame. They're expecting you."
+}

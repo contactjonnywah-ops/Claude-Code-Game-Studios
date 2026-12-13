@@ -347,6 +347,57 @@ test('Milestone 7: soul credits buy upgrades that last between nights', async ({
   expect(await dbg(page, "debug.use('haunted')")).not.toBe('no-energy');
 });
 
+type H = { victims: { name: string; mode: string; room: string; floor: number; pet: { x: number; z: number; floor: number } | null }[]; needed: number; dead: number; suspicion: number; hunter: { mode: string }; won: boolean };
+const hs = (page: Page): Promise<H> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)));
+
+for (const [id, shot] of [['03_family_with_a_dog', 'm7-contract3'], ['04_devout_grandmother', 'm7-contract4-cottage'], ['05_ghost_hunting_influencer', 'm7-contract5-manor'], ['06_student_house', 'm7-contract6'], ['07_medium_and_husband', 'm7-contract7']]) {
+  test(`Milestone 7: contract ${id} boots and its household follows their routines`, async ({ page }) => {
+    const errors = await open(page, `manual=1&contract=${id}`);
+    await dbg(page, 'game.step(600)');
+    const s = await hs(page);
+    expect(s.victims.length).toBeGreaterThan(0);
+    for (const vic of s.victims) expect(vic.mode).not.toBe('gone');
+    await page.screenshot({ path: `production/qa/evidence/${shot}.png` });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Milestone 7: a household needs every death the contract asks for; the dog barks at the ghost', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=03_family_with_a_dog');
+  await dbg(page, 'game.step(120)');
+  let s = await hs(page);
+  expect(s.needed).toBe(2);
+  // Biscuit follows Clive and barks when the ghost comes close.
+  const pet = s.victims[0].pet!;
+  const before = s.suspicion;
+  await dbg(page, `debug.ghost(${pet.x + 1}, ${pet.z}, ${pet.floor}); game.step(2)`);
+  s = await hs(page);
+  expect(s.suspicion).toBeGreaterThan(before);
+  // Scare Clive to death: the contract goes on until Sandra goes too.
+  const kill = (i: number): string => `(() => { const at = debug.victimAt(${i}); debug.ghost(at.x, at.z, at.floor); game.step(1); debug.fear(99.5, ${i}); debug.energy(200, 300); game.step(1); for (const id of ['knock', 'flicker', 'coldspot', 'nudge']) { const r = debug.use(id); if (r === 'scared') return r; } return 'none'; })()`;
+  expect(await dbg(page, kill(0))).toBe('scared');
+  s = await hs(page);
+  expect(s.dead).toBe(1);
+  expect(s.won).toBe(false);
+  await dbg(page, 'game.step(200)');
+  expect(await dbg(page, kill(1))).toBe('scared');
+  s = await hs(page);
+  expect(s.dead).toBe(2);
+  expect(s.won).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('Milestone 7: the ghost-hunting influencer has the hunter in from the start; the medium sees you', async ({ page }) => {
+  await open(page, 'manual=1&contract=05_ghost_hunting_influencer');
+  await dbg(page, 'game.step(600)');
+  expect((await hs(page)).hunter.mode).not.toBe('away');
+  await open(page, 'manual=1&contract=07_medium_and_husband');
+  await dbg(page, 'game.step(60)');
+  const before = (await hs(page)).suspicion;
+  await dbg(page, '(() => { const at = debug.victimAt(0); debug.ghost(at.x + 0.5, at.z, at.floor); game.step(2); })()');
+  expect((await hs(page)).suspicion).toBeGreaterThan(before);
+});
+
 test.describe('Mobile', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   type T = S & { target: { x: number; z: number } | null; orbit: { yaw: number; dist: number; focus: { x: number; z: number } }; ready: Record<string, number> };

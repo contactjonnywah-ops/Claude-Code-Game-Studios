@@ -1,0 +1,18 @@
+{
+  "id": "07_medium_and_husband",
+  "number": 7,
+  "title": "The Medium and her Husband",
+  "victims": [
+    "edna_crump",
+    "bernard_crump"
+  ],
+  "needed": 2,
+  "house": "cottage",
+  "basePay": 800,
+  "stars": [
+    1100,
+    1800
+  ],
+  "brief": "A lighthouse keeper's cottage. Edna can see you. Bernard can't hear you. End of act one.",
+  "next": null
+}
