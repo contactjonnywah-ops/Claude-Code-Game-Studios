@@ -6,18 +6,21 @@ import * as THREE from 'three';
 import type { Wall } from './game/rules';
 
 export interface RoomData { name: string; rect: number[]; floor: string; floorColor: string; wallColor: string }
-export interface FurnitureData { kind: string; at: number[]; color: string; rot?: number }
+export interface FurnitureData { kind: string; at: number[]; color: string; rot?: number; y?: number; nudge?: boolean }
 export interface FloorData { name: string; rooms: RoomData[]; walls: number[][]; furniture: FurnitureData[] }
 export interface HouseData {
   wallHeight: number; wallThickness: number; floorHeight: number;
   exteriorColor: string; wallCapColor: string; lampColor: string; lampIntensity: number;
   garden: { path: number[]; trees: number[][]; hedges: number[][] };
+  stairs: { from: number[]; to: number[]; width: number; steps: number };
   floors: FloorData[];
 }
 
 /** A wall whose opacity the cutaway drives. */
 export interface WallMesh { wall: Wall; mesh: THREE.Mesh; mats: THREE.MeshStandardMaterial[] }
-export interface Level { group: THREE.Group; walls: WallMesh[] }
+/** An object the Nudge scare can tip over. */
+export interface Nudgeable { group: THREE.Group; floor: number; room: string; tipped: boolean; id: string }
+export interface Level { group: THREE.Group; walls: WallMesh[]; lamps: Map<string, THREE.PointLight>; nudgeables: Nudgeable[] }
 
 // ---- Canvas textures --------------------------------------------------------------------
 function canvasTexture(draw: (g: CanvasRenderingContext2D, s: number) => void, size = 256): THREE.CanvasTexture {
@@ -111,13 +114,14 @@ function furniture(f: FurnitureData, y: number): THREE.Group {
     m.castShadow = m.receiveShadow = f.kind !== 'rug';
     g.add(m);
   }
-  g.position.set(x, y, z);
+  g.position.set(x, y + (f.y ?? 0), z);
   g.rotation.y = ((f.rot ?? 0) * Math.PI) / 180;
   return g;
 }
 
 // ---- House -------------------------------------------------------------------------------
-function roomAt(rooms: RoomData[], x: number, z: number): RoomData | undefined {
+/** The room containing a point on a floor's plan, if any. */
+export function roomAt(rooms: RoomData[], x: number, z: number): RoomData | undefined {
   return rooms.find(({ rect: [rx, rz, rw, rd] }) => x > rx && x < rx + rw && z > rz && z < rz + rd);
 }
 
@@ -126,6 +130,7 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
   return house.floors.map((fl, f) => {
     const group = new THREE.Group();
     const y = f * house.floorHeight;
+    const lamps = new Map<string, THREE.PointLight>();
     for (const room of fl.rooms) {
       const [x, z, w, d] = room.rect;
       const tex = (textures[room.floor] ?? textures.carpet)(room.floorColor);
@@ -137,8 +142,16 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
       const lamp = new THREE.PointLight(house.lampColor, house.lampIntensity, 0, 2);
       lamp.position.set(x + w / 2, y + house.wallHeight - 0.3, z + d / 2);
       group.add(lamp);
+      lamps.set(room.name, lamp);
     }
-    for (const furn of fl.furniture) group.add(furniture(furn, y));
+    const nudgeables: Nudgeable[] = [];
+    fl.furniture.forEach((furn, i) => {
+      const g = furniture(furn, y);
+      group.add(g);
+      const room = roomAt(fl.rooms, furn.at[0], furn.at[1])?.name;
+      if (furn.nudge && room) nudgeables.push({ group: g, floor: f, room, tipped: false, id: `${f}:${i}:${furn.kind}` });
+    });
+    if (f === 0) group.add(stairs(house));
     const walls = (fl.walls as Wall[]).map(wall => {
       const [x1, z1, x2, z2] = wall;
       const len = Math.hypot(x2 - x1, z2 - z1) + house.wallThickness; // overlap at the corners
@@ -157,8 +170,25 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
       return { wall, mesh, mats };
     });
     view.add(group);
-    return { group, walls };
+    return { group, walls, lamps, nudgeables };
   });
+}
+
+/** A straight flight of steps from the ground floor up to the next. */
+function stairs(house: HouseData): THREE.Group {
+  const { from: [x0, z0], to: [x1, z1], width, steps } = house.stairs;
+  const g = new THREE.Group();
+  const rise = house.floorHeight / steps, run = Math.hypot(x1 - x0, z1 - z0) / steps;
+  const angle = Math.atan2(x1 - x0, z1 - z0);
+  for (let i = 0; i < steps; i++) {
+    const k = (i + 0.5) / steps;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(width, rise * (i + 1), run), mat('#6b4a2c'));
+    step.position.set(x0 + (x1 - x0) * k, (rise * (i + 1)) / 2, z0 + (z1 - z0) * k);
+    step.rotation.y = angle;
+    step.castShadow = step.receiveShadow = true;
+    g.add(step);
+  }
+  return g;
 }
 
 /** Lawn, a front path, hedges and a few trees around the house. */

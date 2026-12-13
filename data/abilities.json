@@ -1,0 +1,5 @@
+[
+  { "id": "flicker", "name": "Flicker lights", "key": "Digit1", "target": "room", "types": ["sight"], "cost": 5, "baseFear": 4, "suspicion": 2, "cooldown": 4, "duration": 3 },
+  { "id": "knock", "name": "Knock", "key": "Digit2", "target": "room", "types": ["sound"], "cost": 5, "baseFear": 4, "suspicion": 2, "cooldown": 4, "duration": 1.2 },
+  { "id": "nudge", "name": "Nudge", "key": "Digit3", "target": "object", "types": ["sight"], "cost": 6, "baseFear": 5, "suspicion": 3, "cooldown": 5, "duration": 0.6 }
+]

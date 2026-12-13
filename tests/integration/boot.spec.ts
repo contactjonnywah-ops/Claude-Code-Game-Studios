@@ -39,3 +39,42 @@ test('WASD moves the ghost, Q rotates the camera, Page Up changes floor', async 
   expect((await state(page)).floor).toBe(1);
   await page.screenshot({ path: 'production/qa/evidence/m1-upstairs-rotated.png' });
 });
+
+type Debug = { ghost(x: number, z: number, floor?: number): void; fear(f: number): void; use(id: string): string; victimAt(): { x: number; z: number } };
+type V = { fear: number; state: string; mode: string; room: string; asleep: boolean };
+const victim = (page: Page): Promise<V> => page.evaluate(() => JSON.parse(JSON.stringify((window.game!.state as { victim: unknown }).victim)));
+
+test('Milestone 2: scares raise fear, repeats go stale, Fear 100 is death', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await page.evaluate(() => window.game!.step(60)); // Gerald walks to dinner in the kitchen
+  expect((await victim(page)).room).toBe('Kitchen');
+  // From the living room he notices nothing.
+  expect(await page.evaluate(() => (window as unknown as { debug: Debug }).debug.use('knock'))).toBe('unseen');
+  await page.evaluate(() => { const d = (window as unknown as { debug: Debug }).debug; d.ghost(9.5, 4.5); window.game!.step(300); });
+  expect(await page.evaluate(() => (window as unknown as { debug: Debug }).debug.use('flicker'))).toBe('scared');
+  const first = (await victim(page)).fear;
+  expect(first).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as unknown as { debug: Debug }).debug.use('flicker'))).toBe('cooldown');
+  await page.evaluate(() => window.game!.step(60));
+  await page.evaluate(() => { window.game!.step(300); (window as unknown as { debug: Debug }).debug.use('flicker'); });
+  const second = (await victim(page)).fear - first;
+  expect(second).toBeLessThan(first); // the same scare in the same room is stale
+  await page.screenshot({ path: 'production/qa/evidence/m2-scare.png' });
+  await page.evaluate(() => { const d = (window as unknown as { debug: Debug }).debug; window.game!.step(400); d.fear(99); d.use('knock'); window.game!.step(30); });
+  const v = await victim(page);
+  expect(v.state).toBe('Dead');
+  expect(v.mode).toBe('dead');
+  await page.screenshot({ path: 'production/qa/evidence/m2-death.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Milestone 2: Gerald follows his routine up the stairs to bed and falls asleep', async ({ page }) => {
+  await open(page, 'manual=1');
+  // 23:50 is 2h50m after 9 pm; at 80 s an hour that is 226.7 s, then walking and dozing off.
+  await page.evaluate(() => window.game!.step(60 * 300));
+  const v = await victim(page);
+  expect(v.room).toBe('Main bedroom');
+  expect(v.asleep).toBe(true);
+  await page.evaluate(() => { (window as unknown as { debug: Debug }).debug.ghost(3, 3, 1); window.game!.step(1); });
+  await page.screenshot({ path: 'production/qa/evidence/m2-asleep.png' });
+});

@@ -1,16 +1,22 @@
-// Milestone 1: a grey-box house, a Sims-style orbit camera with wall cutaway, and a poltergeist
-// that floats through walls. The maths is in game/rules.ts; what the checks drive is in hook.ts.
-// Every tuning value is in data/config.json; the house layout is in data/house.json.
+// Milestones 1–2: the house, a Sims-style orbit camera with wall cutaway, a poltergeist that
+// floats through walls, and one victim to scare to death with three tier-1 scares. The maths
+// is in game/; what the checks drive is in hook.ts. Every tuning value is in data/config.json;
+// the house is data/house.json, scares data/abilities.json, the victim data/victims/.
 
 import * as THREE from 'three';
 import config from '../data/config.json';
+import abilitiesData from '../data/abilities.json';
 import house from '../data/house.json';
+import victimData from '../data/victims/gerald_finch.json';
+import { applyScare, decayFear, fearState, resolveScare, type Ability, type FearTuning } from './game/fear';
+import { NIGHT_START, formatTime, type Door } from './game/routine';
 import {
   STEP, approach, cameraOffset, cameraRelative, clamp, limitOrbit, stepToward, wallFaces,
   type Orbit, type Vec2,
 } from './game/rules';
 import { clock, install, manual, params } from './hook';
-import { buildGarden, buildHouse, type HouseData } from './world';
+import { Victim, type VictimData } from './victim';
+import { buildGarden, buildHouse, roomAt, type HouseData, type Nudgeable } from './world';
 
 const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value: number }).value;
 const limits = { pitchMin: v('cameraPitchMin'), pitchMax: v('cameraPitchMax'), distMin: v('cameraDistMin'), distMax: v('cameraDistMax') };
@@ -23,6 +29,11 @@ const bounds = {
 };
 const centre: Vec2 = { x: (bounds.x0 + bounds.x1) / 2, z: (bounds.z0 + bounds.z1) / 2 };
 const floorY = (f: number): number => f * house.floorHeight;
+const abilities = abilitiesData as (Ability & { target: 'room' | 'object' })[];
+const fearTuning = (): FearTuning => ({
+  comboWindow: v('comboWindow'), comboStep: v('comboStep'), comboMax: v('comboMax'),
+  stateBonus: v('stateBonus'), decayPerSecond: v('fearDecayPerSecond'), decayDelay: v('fearDecayDelay'),
+});
 
 // ---- State --------------------------------------------------------------------------------
 const state = {
@@ -31,7 +42,13 @@ const state = {
   target: null as Vec2 | null, // a clicked point the ghost floats to
   orbit: limitOrbit({ focus: { ...centre }, yaw: v('cameraYawStart'), pitch: v('cameraPitchStart'), dist: v('cameraDistStart') }, limits) as Orbit,
   fadedWalls: 0,
+  /** Seconds since 9:00 pm. */
+  t: 0,
+  /** When each ability can be used again (state.t). */
+  ready: {} as Record<string, number>,
+  won: false,
 };
+const hour = (): number => Math.min(NIGHT_START + 9, NIGHT_START + state.t / v('hourSeconds'));
 
 // ---- Screen ---------------------------------------------------------------------------------
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -55,6 +72,11 @@ moon.shadow.bias = -0.0005;
 view.add(moon, moon.target);
 
 const levels = buildHouse(view, house as HouseData);
+const lampBase = (house as HouseData).lampIntensity;
+const victim = new Victim(victimData as VictimData, house as HouseData, house.doors as Door[], () => ({
+  walk: v('victimSpeed'), run: v('victimRunSpeed'), investigate: v('investigateSeconds'), fallAsleep: v('fallAsleepSeconds'),
+}));
+view.add(victim.body);
 buildGarden(view, house as HouseData);
 
 const ghost = new THREE.Mesh(
@@ -71,8 +93,22 @@ view.add(marker);
 const hud = document.createElement('div');
 hud.style.cssText = 'position:fixed;left:12px;top:10px;color:#eee;font:14px sans-serif;pointer-events:none;line-height:1.5;text-shadow:0 1px 2px #000';
 document.body.appendChild(hud);
-let shown = '';
-function say(html: string): void { if (html !== shown) { hud.innerHTML = html; shown = html; } }
+function panel(css: string): HTMLDivElement {
+  const d = document.createElement('div');
+  d.style.cssText = `position:fixed;color:#eee;font:14px sans-serif;pointer-events:none;text-shadow:0 1px 2px #000;${css}`;
+  document.body.appendChild(d);
+  return d;
+}
+const card = panel('right:12px;top:10px;width:260px;background:rgba(20,18,30,0.78);padding:10px 12px;border-radius:8px;line-height:1.4');
+const bar = panel('left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px');
+const label = panel('transform:translate(-50%,-100%);text-align:center;font-size:12px;white-space:nowrap');
+const toast = panel('left:50%;top:14px;transform:translateX(-50%);font-size:16px;background:rgba(20,18,30,0.7);padding:4px 12px;border-radius:6px');
+const banner = panel('inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:34px;text-align:center');
+const shown = new Map<HTMLElement, string>();
+function say(el: HTMLElement, html: string): void { if (shown.get(el) !== html) { el.innerHTML = html; shown.set(el, html); } }
+let toastUntil = 0;
+function note(text: string): void { say(toast, text); toastUntil = state.t + 2.5; }
+const fearColour = (f: number): string => `hsl(${120 - f * 1.2},70%,50%)`;
 
 function fit(): void {
   renderer.setSize(innerWidth, innerHeight);
@@ -126,6 +162,64 @@ function clampToHouse(p: Vec2): Vec2 {
   return { x: clamp(p.x, bounds.x0, bounds.x1), z: clamp(p.z, bounds.z0, bounds.z1) };
 }
 
+// ---- Scares -----------------------------------------------------------------------------------
+interface Effect { until: number; tick(left: number): void; end(): void }
+const effects: Effect[] = [];
+const ghostRoom = (): string | undefined => roomAt(house.floors[state.floor].rooms, state.ghost.x, state.ghost.z)?.name;
+const near = (o: Nudgeable): number => Math.hypot(o.group.position.x - state.ghost.x, o.group.position.z - state.ghost.z);
+
+/** Uses an ability where the poltergeist is; returns what happened, for the HUD and the checks. */
+function useAbility(a: (typeof abilities)[number]): string {
+  if (state.won) return 'done';
+  if ((state.ready[a.id] ?? 0) > state.t) { note(`${a.name} is recharging`); return 'cooldown'; }
+  let room = ghostRoom(), at: Vec2 = { ...state.ghost }, key: string;
+  if (a.target === 'object') {
+    const objs = levels[state.floor].nudgeables.filter(o => near(o) <= v('abilityRange')).sort((p, q) => near(p) - near(q));
+    if (!objs.length) { note(`Nothing to nudge within ${v('abilityRange')} m`); return 'no-target'; }
+    const o = objs[0];
+    room = o.room; at = { x: o.group.position.x, z: o.group.position.z }; key = `${a.id}:${o.id}`;
+    nudge(o, a.duration);
+  } else {
+    if (!room) { note('Float into a room first'); return 'no-target'; }
+    key = `${a.id}:${room}`;
+    if (a.id === 'flicker') flicker(levels[state.floor].lamps.get(room)!, a.duration);
+    else ripple(at, a.duration);
+  }
+  state.ready[a.id] = state.t + a.cooldown;
+  // [GUESS] a victim notices a scare only in the same room as its effect.
+  if (victim.mode === 'dead' || victim.room !== room || victim.floor !== state.floor) { note('Nobody noticed'); return 'unseen'; }
+  const r = resolveScare(victim.mind, a, key, state.t, {
+    resolve: victimData.resolve, typeModifiers: victimData.type_modifiers, alone: true, dark: false,
+  }, fearTuning());
+  if (r.typeMod === 0) { note(`${victimData.name.split(' ')[0]} is asleep and didn't see it`); return 'asleep'; }
+  applyScare(victim.mind, a, key, state.t, r);
+  victim.react(at);
+  const bits = [r.freshness < 1 && 'stale', r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!'].filter(Boolean).join(', ');
+  note(`+${r.gain.toFixed(1)} fear${bits ? ` (${bits})` : ''}`);
+  if (fearState(victim.mind.fear) === 'Dead') state.won = true;
+  return 'scared';
+}
+
+function flicker(lamp: THREE.PointLight, dur: number): void {
+  effects.push({ until: state.t + dur, tick: left => { lamp.intensity = lampBase * (Math.sin(left * 47) > 0.2 ? 1 : 0.05); }, end: () => { lamp.intensity = lampBase; } });
+}
+function ripple(at: Vec2, dur: number): void {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32), new THREE.MeshBasicMaterial({ color: '#cfe0ff', transparent: true, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(at.x, floorY(state.floor) + 0.05, at.z);
+  view.add(ring);
+  effects.push({
+    until: state.t + dur,
+    tick: left => { const k = 1 - left / dur; ring.scale.setScalar(0.2 + k * 2.5); (ring.material as THREE.MeshBasicMaterial).opacity = 1 - k; },
+    end: () => view.remove(ring),
+  });
+}
+function nudge(o: Nudgeable, dur: number): void {
+  const from = o.group.rotation.x, to = o.tipped ? 0 : Math.PI / 2.2;
+  o.tipped = !o.tipped;
+  effects.push({ until: state.t + dur, tick: left => { o.group.rotation.x = to + (from - to) * (left / dur); }, end: () => { o.group.rotation.x = to; } });
+}
+
 // ---- Update ----------------------------------------------------------------------------------
 const axis = (plus: string, minus: string): number => (down.has(plus) ? 1 : 0) - (down.has(minus) ? 1 : 0);
 
@@ -161,9 +255,42 @@ function play(dt: number): void {
     w.mesh.castShadow = o > 0.99; // a faded wall stops blocking the moonlight
   }));
   state.fadedWalls = faded;
+
+  for (const a of abilities) if (pressed(a.key)) useAbility(a);
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const e = effects[i], left = e.until - state.t;
+    if (left <= 0) { e.end(); effects.splice(i, 1); } else e.tick(left);
+  }
+  state.t += dt;
+  victim.update(dt, hour());
+  decayFear(victim.mind, state.t, dt, fearTuning());
 }
 
 // ---- Draw ------------------------------------------------------------------------------------
+function drawVictimHud(): void {
+  const m = victim.mind, f = m.fear, st = fearState(f);
+  const status = m.asleep ? 'Asleep' : victim.doing;
+  say(card, `<div style="font-size:13px;opacity:.8">${formatTime(hour())} · Contract 1</div>
+    <div style="font-size:17px;margin-top:4px"><b>${victimData.name}</b>, ${victimData.age}</div>
+    <div style="font-size:12px;opacity:.85;margin:2px 0 6px">${victimData.bio}</div>
+    <div>Fear <b>${Math.floor(f)}</b> · ${st}</div>
+    <div style="height:8px;background:#333;border-radius:4px;overflow:hidden"><div style="height:100%;width:${f}%;background:${fearColour(f)}"></div></div>
+    <div style="margin-top:6px;font-size:13px">${status}</div>`);
+  say(bar, abilities.map((a, i) => {
+    const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t);
+    return `<div style="background:rgba(20,18,30,0.8);padding:6px 10px;border-radius:6px;opacity:${wait ? 0.5 : 1}">
+      <b>${i + 1}</b> ${a.name}${wait ? ` <span style="opacity:.8">${wait.toFixed(0)}s</span>` : ''}</div>`;
+  }).join(''));
+  const head = victim.body.position.clone().add(new THREE.Vector3(0, victim.mind.asleep || victim.mode === 'dead' ? 0.8 : 2, 0)).project(camera);
+  const onScreen = victim.body.visible && head.z < 1;
+  label.style.left = `${((head.x + 1) / 2) * innerWidth}px`;
+  label.style.top = `${((1 - head.y) / 2) * innerHeight}px`;
+  say(label, onScreen ? `${victimData.name.split(' ')[0]}${m.asleep ? ' 💤' : ''}<div style="width:60px;height:5px;background:#333;margin:2px auto 0"><div style="height:100%;width:${f}%;background:${fearColour(f)}"></div></div>` : '');
+  if (state.t > toastUntil) say(toast, '');
+  toast.style.display = shown.get(toast) ? 'block' : 'none';
+  say(banner, state.won ? `<div><b>${victimData.name} was scared to death!</b></div><div style="font-size:18px;margin-top:8px">Contract complete. The Reaper arrives in Milestone 6.</div>` : '');
+}
+
 let t = 0;
 function draw(): void {
   const o = state.orbit, off = cameraOffset(o), y = floorY(state.floor);
@@ -174,9 +301,10 @@ function draw(): void {
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, y + 0.02, state.target.z);
   const floorName = house.floors[state.floor].name;
-  say(scene === 'pause'
-    ? `<b>Paused</b> · Esc to resume`
-    : `<b>${floorName}</b><br>Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · Page Up/Down: floor · Esc: pause`);
+  say(hud, `<b>${floorName}</b><br>Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · Page Up/Down: floor · Esc: pause`);
+  victim.draw(t);
+  victim.body.visible = victim.floor <= state.floor;
+  drawVictimHud();
   renderer.render(view, camera);
 }
 
@@ -200,9 +328,17 @@ function tick(): void {
 // A headless browser runs timers but few animation frames; tick from a timer when frames stall.
 function fallback(): void { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 
+/** For checks: teleport the ghost, set fear, use an ability by id. */
+Object.assign(window, { debug: {
+  ghost(x: number, z: number, floor = state.floor) { state.ghost = { x, z }; state.floor = floor; state.target = null; },
+  fear(f: number) { victim.mind.fear = f; },
+  use(id: string) { return useAbility(abilities.find(a => a.id === id)!); },
+  victimAt() { return { x: victim.pos.x, z: victim.pos.z }; },
+} });
+
 install({
   get scene() { return scene; },
-  get state() { return state; },
+  get state() { return { ...state, victim: { fear: victim.mind.fear, state: fearState(victim.mind.fear), mode: victim.mode, room: victim.room, floor: victim.floor, asleep: victim.mind.asleep, doing: victim.doing } }; },
   press(code) { hit.add(code); },
   hold(code, on) { if (on) down.add(code); else down.delete(code); },
   step(n = 1, redraw = true) { for (let i = 0; i < n; i++) step(); if (redraw) draw(); },

@@ -1,0 +1,21 @@
+{
+  "id": "gerald_finch",
+  "name": "Gerald Finch",
+  "age": 44,
+  "bio": "Chartered accountant. Alphabetises his spice rack. Has never once filed a tax return late, and is quietly certain the house makes noises at night.",
+  "resolve": 0.8,
+  "phobias": [],
+  "type_modifiers": {},
+  "traits": [],
+  "karma": 7,
+  "shirtColor": "#4f6d8f",
+  "hairColor": "#4a3426",
+  "start": { "room": "Kitchen", "spot": [8.9, 3.3] },
+  "routine": [
+    { "time": "21:00", "activity": "Eating dinner", "room": "Kitchen", "spot": [8.9, 3.3] },
+    { "time": "21:45", "activity": "Watching TV", "room": "Living room", "spot": [3.5, 1.2] },
+    { "time": "23:00", "activity": "Having a bath", "room": "Bathroom", "spot": [10.4, 8.6] },
+    { "time": "23:30", "activity": "Reading in bed", "room": "Main bedroom", "spot": [3, 3] },
+    { "time": "23:50", "activity": "Asleep", "room": "Main bedroom", "spot": [3, 2.0] }
+  ]
+}
