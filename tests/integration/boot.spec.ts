@@ -1,7 +1,7 @@
 // Playwright: the single-file build opened from disk, driven through the game-state hook
 // (src/hook.ts). npm run smoke runs only the @boot test.
 import { expect, test, type Page } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -120,4 +120,17 @@ test('Milestone 3: writing costs 25% less in the witching hour', async ({ page }
   await dbg(page, 'debug.time(27.5); debug.energy(100, 300); debug.ghost(6, 9); game.step(2)');
   await dbg(page, "debug.use('writing')");
   expect((await g(page)).energy.current).toBeCloseTo(100 - Math.round(25 * 0.75), 0);
+});
+
+test('passing through a wall costs energy; with none left the wall stops the ghost', async ({ page }) => {
+  await open(page, 'manual=1');
+  const cost = JSON.parse(readFileSync('data/config.json', 'utf8')).wallPassCost.value;
+  // From the living room, D at this camera angle heads through the wall into the kitchen.
+  await dbg(page, "game.hold('KeyD', true); game.step(60); game.hold('KeyD', false)");
+  const s = await g(page) as G & { ghost: { x: number } };
+  expect(s.ghost.x).toBeGreaterThan(7);
+  expect(s.energy.current).toBe(20 - cost);
+  await dbg(page, "debug.ghost(6, 5); debug.energy(0); game.hold('KeyD', true); game.step(60); game.hold('KeyD', false)");
+  const t = await g(page) as G & { ghost: { x: number } };
+  expect(t.ghost.x).toBeLessThan(7);
 });

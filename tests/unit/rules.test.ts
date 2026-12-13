@@ -1,7 +1,7 @@
 // Vitest: Milestone 1's camera, cutaway and movement maths, run in Node.
 import { describe, expect, it } from 'vitest';
 import config from '../../data/config.json';
-import { approach, cameraOffset, cameraRelative, limitOrbit, stepToward, wallFaces, type Orbit } from '../../src/game/rules';
+import { approach, cameraOffset, cameraRelative, crossesWall, limitOrbit, stepToward, wallFaces, type Orbit } from '../../src/game/rules';
 
 const limits = {
   pitchMin: config.cameraPitchMin.value, pitchMax: config.cameraPitchMax.value,
@@ -72,5 +72,16 @@ describe('stepToward and approach', () => {
   it('approach never overshoots', () => {
     expect(approach(1, 0.1, 8, 1)).toBe(0.1);
     expect(approach(0.1, 1, 1, 0.5)).toBeCloseTo(0.6, 9);
+  });
+});
+
+describe('crossesWall', () => {
+  const wall: [number, number, number, number] = [0, 0, 10, 0];
+  it('crossing the wall counts', () => {
+    expect(crossesWall({ x: 5, z: -0.1 }, { x: 5, z: 0.1 }, wall)).toBe(true);
+  });
+  it('moving alongside, or past its end through a doorway, does not', () => {
+    expect(crossesWall({ x: 5, z: 0.1 }, { x: 6, z: 0.1 }, wall)).toBe(false);
+    expect(crossesWall({ x: 11, z: -0.1 }, { x: 11, z: 0.1 }, wall)).toBe(false);
   });
 });

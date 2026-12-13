@@ -71,3 +71,11 @@ export function stepToward(from: Vec2, to: Vec2, maxStep: number): Vec2 {
 export function approach(value: number, target: number, rate: number, dt: number): number {
   return value < target ? Math.min(target, value + rate * dt) : Math.max(target, value - rate * dt);
 }
+
+/** True when moving from a to b crosses the wall segment (touching an end does not count). */
+export function crossesWall(a: Vec2, b: Vec2, w: Wall): boolean {
+  const side = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number): number =>
+    Math.sign((qx - px) * (rz - pz) - (qz - pz) * (rx - px));
+  return side(w[0], w[1], w[2], w[3], a.x, a.z) * side(w[0], w[1], w[2], w[3], b.x, b.z) < 0
+    && side(a.x, a.z, b.x, b.z, w[0], w[1]) * side(a.x, a.z, b.x, b.z, w[2], w[3]) < 0;
+}

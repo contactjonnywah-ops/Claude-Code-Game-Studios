@@ -15,7 +15,7 @@ import nightData from '../data/night.json';
 import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, rangeFor, spend, tierFor, trickle, type Night } from './game/energy';
 import { Effects } from './effects';
 import {
-  STEP, approach, cameraOffset, cameraRelative, clamp, limitOrbit, stepToward, wallFaces,
+  STEP, approach, cameraOffset, cameraRelative, clamp, crossesWall, limitOrbit, stepToward, wallFaces,
   type Orbit, type Vec2,
 } from './game/rules';
 import { audioContext, clock, install, manual, params } from './hook';
@@ -310,13 +310,20 @@ function play(dt: number): void {
 
   const move = cameraRelative(axis('KeyW', 'KeyS'), axis('KeyD', 'KeyA'), state.orbit.yaw);
   const gs = v('ghostSpeed') * dt;
+  let next = state.ghost;
   if (move.x || move.z) {
     state.target = null;
-    state.ghost = clampToHouse({ x: state.ghost.x + move.x * gs, z: state.ghost.z + move.z * gs });
-  } else if (state.target) {
-    state.ghost = stepToward(state.ghost, state.target, gs);
-    if (state.ghost.x === state.target.x && state.ghost.z === state.target.z) state.target = null;
+    next = clampToHouse({ x: state.ghost.x + move.x * gs, z: state.ghost.z + move.z * gs });
+  } else if (state.target) next = stepToward(state.ghost, state.target, gs);
+  // Passing through a wall costs energy (Jonny, 2026-12-13); doorways are free. Without the
+  // energy the wall stops the poltergeist.
+  const walls = levels[state.floor].walls.filter(w => crossesWall(state.ghost, next, w.wall)).length;
+  if (walls && !spend(state.energy, walls * v('wallPassCost'))) {
+    next = state.ghost; state.target = null;
+    if (state.t > toastUntil) note(`Passing through a wall costs ${v('wallPassCost')} energy`);
   }
+  state.ghost = next;
+  if (state.target && next.x === state.target.x && next.z === state.target.z) state.target = null;
 
   // Cutaway: walls on the viewed floor between the camera and its focus fade out.
   let faded = 0;

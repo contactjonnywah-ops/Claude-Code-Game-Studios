@@ -167,5 +167,11 @@
     "min": 2,
     "max": 10,
     "step": 1
+  },
+  "wallPassCost": {
+    "value": 2,
+    "min": 0,
+    "max": 10,
+    "step": 1
   }
 }
