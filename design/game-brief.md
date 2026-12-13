@@ -33,6 +33,8 @@ After play: "The dirt allows small objects to sink. The dirt should be able to s
 
 Object weight + velocity = dirt displacement amount"
 
+After play: "After dirt rests, it seems to push up from underneath. This could be causing undesired effects with objects ontop of the dirt. Dirt should not rise from underneath - it should rise from the surface"
+
 From the pivot note (Rubble Yard): keep its material physics, water as a particle fluid (Position Based Fluids), dirt that slumps past its angle of repose, rock and wood that break differently, support and toppling, with every physics value tunable in config.js.
 
 **Pitch:** A plain grey test room where smooth solid rock and wood shapes stay whole until a hit is hard enough, then crack at the point of impact into pieces that fall and fly with the force, beside water and dirt, with every number on screen and every value tunable.
@@ -81,6 +83,7 @@ No failure and no goals. What the person works against is the physics itself: fi
 - [x] Dirt edges drawn as a clean, slightly crumbly line; settled dirt has no spikes or knife ridges (dirtPeakAngle); a landing heap melts into the mound as it rests
 - [x] Dirt damps what moves in it: a solid sunk in dirt, or touching loose grains, loses speed to them (dirtBuryDamp, dirtGrainDrag); dirt never kicks a solid, and grains can change a solid's speed only a little each step (couplingMaxDv), so chopped wood under dirt stays in its crater
 - [x] Dirt holds objects up: pushing dirt aside costs energy (dirtBearing), and dirt is firmer the deeper it lies below the dirt around the object (dirtBearDepth), so how far an object sinks comes from its weight and speed: a few centimetres for a dropped stone, more for a heavy block dropped from high; objects at rest never sink, small pieces included (dirtBuriedGap)
+- [x] Dirt rises at its surface, never from underneath: a resting grain melts into the ground only where it lies on it (dirtSinkGap); dirt a solid tips or slides over is pushed out beside it (dirtShedGap); a column that only grazes a solid's steep side counts as beside it (dirtUnderFace); dirt held down beside a solid follows where it is, not where it is heading; so dirt poured around a solid never lifts or tips it
 
 ## Keep
 - Break physics look good *(you said)* · pins: rockToughness 2500, woodToughness 6000, grainStretch 3.2, fractureShare 0.5, crackArea 3, seedFocus 1.7

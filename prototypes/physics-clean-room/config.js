@@ -97,11 +97,13 @@ window.CONFIG = {
   dirtContactDamp: { value: 0.35, min: 0, max: 0.95, step: 0.05 },   // share of a grain's sideways speed lost each frame it touches ground or grains
   dirtImpactShare: { value: 0.05, min: 0, max: 1, step: 0.05 },     // share of a hit's energy a solid takes when it lands on dirt
   dirtDampAbove: { value: 1.2, min: 0, max: 10, step: 0.1 },         // m/s, a grain faster than this on contact is landing, and loses its splash
-  dirtSinkGap: { value: 0.3, min: 0.02, max: 1, step: 0.01 },        // m, a grain at rest this close above the dirt sinks into it (a resting heap melts in as it lands)
+  dirtSinkGap: { value: 0.04, min: 0.02, max: 1, step: 0.01 },        // m, a grain at rest this close above the dirt sinks into it (a resting heap melts in as it lands)
   dirtPeakAngle: { value: 24, min: 5, max: 60, step: 1 },             // deg, a cell standing above its neighbours' mean by more than this slope over a cell is rounded off
   dirtBuryDamp: { value: 4, min: 0, max: 30, step: 0.5 },            // 1/s, how fast dirt takes the motion of a solid sunk in it (times how deep it sits)
   dirtGrainDrag: { value: 0.5, min: 0, max: 5, step: 0.05 },        // share of a touching dirt grain's mass a solid must carry along each step (loose dirt damps what moves in it)
-  dirtBuriedGap: { value: 0.05, min: 0, max: 0.3, step: 0.005 },   // m, a solid under two dirt cells across with dirt this far above its underside is buried: the dirt it lies in is held down to it
+  dirtShedGap: { value: 0.01, min: 0.001, max: 0.1, step: 0.001 },  // m, dirt standing more than this above the underside of a solid over it is pushed out beside it
+  dirtUnderFace: { value: 0.1, min: 0, max: 0.9, step: 0.05 },      // a face whose normal points down by more than this is a solid's underside, which dirt holds up; a steeper face is a side, which dirt only presses against
+  dirtBuriedGap: { value: 0.015, min: 0, max: 0.3, step: 0.005 },   // m, a solid under two dirt cells across with dirt this far above its underside is buried: the dirt it lies in is held down to it
   dirtHoldGap: { value: 0.15, min: 0, max: 0.5, step: 0.01 },       // m, a solid this close above the dirt holds its cells: no dirt goes under it
   dirtSpecks: { value: 32, min: 4, max: 64, step: 1 },               // tiny grains drawn for each simulated grain (read on reset; half on touch)
   dirtSpeckSize: { value: 0.012, min: 0.005, max: 0.06, step: 0.001 },// m, a tiny grain's radius
