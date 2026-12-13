@@ -7,20 +7,19 @@ import config from '../data/config.json';
 import house from '../data/house.json';
 import {
   STEP, approach, cameraOffset, cameraRelative, clamp, limitOrbit, stepToward, wallFaces,
-  type Orbit, type Vec2, type Wall,
+  type Orbit, type Vec2,
 } from './game/rules';
 import { clock, install, manual, params } from './hook';
+import { buildGarden, buildHouse, type HouseData } from './world';
 
 const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value: number }).value;
 const limits = { pitchMin: v('cameraPitchMin'), pitchMax: v('cameraPitchMax'), distMin: v('cameraDistMin'), distMax: v('cameraDistMax') };
-type Room = [string, number, number, number, number];
-type Box = [number, number, number, number, number];
 
 // ---- House bounds, from the rooms of the ground floor -----------------------------------
-const rooms0 = house.floors[0].rooms as Room[];
+const rects = house.floors[0].rooms.map(r => r.rect);
 const bounds = {
-  x0: Math.min(...rooms0.map(r => r[1])), z0: Math.min(...rooms0.map(r => r[2])),
-  x1: Math.max(...rooms0.map(r => r[1] + r[3])), z1: Math.max(...rooms0.map(r => r[2] + r[4])),
+  x0: Math.min(...rects.map(r => r[0])), z0: Math.min(...rects.map(r => r[1])),
+  x1: Math.max(...rects.map(r => r[0] + r[2])), z1: Math.max(...rects.map(r => r[1] + r[3])),
 };
 const centre: Vec2 = { x: (bounds.x0 + bounds.x1) / 2, z: (bounds.z0 + bounds.z1) / 2 };
 const floorY = (f: number): number => f * house.floorHeight;
@@ -39,50 +38,30 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(devicePixelRatio || 1);
 const view = new THREE.Scene();
-view.background = new THREE.Color('#14121f');
+view.background = new THREE.Color('#1b2236');
+view.fog = new THREE.Fog('#1b2236', 40, 90);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
-view.add(new THREE.HemisphereLight('#d8d8ff', '#302838', 1.6));
-const moon = new THREE.DirectionalLight('#ffffff', 1.8);
-moon.position.set(-8, 20, 12);
-view.add(moon);
+view.add(new THREE.HemisphereLight('#b8c4ff', '#3a3040', 1.1));
+const moon = new THREE.DirectionalLight('#c8d4ff', 1.4);
+moon.position.set(-10, 22, 14);
+moon.target.position.set(6, 0, 5);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
+moon.shadow.bias = -0.0005;
+view.add(moon, moon.target);
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#232a22' }));
-ground.rotation.x = -Math.PI / 2;
-ground.position.y = -0.02;
-view.add(ground);
-
-/** One floor's meshes, so floors above the viewed one can be hidden. */
-const levels = house.floors.map((fl, f) => {
-  const group = new THREE.Group();
-  const y = floorY(f);
-  (fl.rooms as Room[]).forEach(([, x, z, w, d], i) => {
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), new THREE.MeshStandardMaterial({ color: i % 2 ? '#8a8a8a' : '#9c9c9c' }));
-    slab.position.set(x + w / 2, y - 0.05, z + d / 2);
-    group.add(slab);
-  });
-  (fl.furniture as Box[]).forEach(([x, z, w, d, h]) => {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: '#6d6d75' }));
-    box.position.set(x, y + h / 2, z);
-    group.add(box);
-  });
-  const walls = (fl.walls as Wall[]).map(wall => {
-    const [x1, z1, x2, z2] = wall;
-    const len = Math.hypot(x2 - x1, z2 - z1) + house.wallThickness; // overlap at the corners
-    const mat = new THREE.MeshStandardMaterial({ color: '#d4d0c8', transparent: true });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, house.wallHeight, house.wallThickness), mat);
-    mesh.position.set((x1 + x2) / 2, y + house.wallHeight / 2, (z1 + z2) / 2);
-    mesh.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
-    group.add(mesh);
-    return { wall, mat };
-  });
-  view.add(group);
-  return { group, walls };
-});
+const levels = buildHouse(view, house as HouseData);
+buildGarden(view, house as HouseData);
 
 const ghost = new THREE.Mesh(
   new THREE.CapsuleGeometry(0.35, 0.6, 6, 16),
   new THREE.MeshStandardMaterial({ color: '#e8f4ff', emissive: '#6fa8ff', emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }),
 );
+ghost.add(new THREE.PointLight('#8fbaff', 2, 4, 2)); // the ghost's own eerie glow
 view.add(ghost);
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 24), new THREE.MeshBasicMaterial({ color: '#6fa8ff' }));
 marker.rotation.x = -Math.PI / 2;
@@ -177,8 +156,9 @@ function play(dt: number): void {
   levels.forEach((lvl, f) => lvl.walls.forEach(w => {
     const fade = f === state.floor && wallFaces(w.wall, state.orbit, v('wallFadeMargin'));
     if (fade) faded++;
-    w.mat.opacity = approach(w.mat.opacity, fade ? v('wallFadedOpacity') : 1, v('wallFadeSpeed'), dt);
-    w.mat.depthWrite = w.mat.opacity > 0.99;
+    const o = approach(w.mats[4].opacity, fade ? v('wallFadedOpacity') : 1, v('wallFadeSpeed'), dt);
+    for (const m of w.mats) { m.opacity = o; m.depthWrite = o > 0.99; }
+    w.mesh.castShadow = o > 0.99; // a faded wall stops blocking the moonlight
   }));
   state.fadedWalls = faded;
 }
