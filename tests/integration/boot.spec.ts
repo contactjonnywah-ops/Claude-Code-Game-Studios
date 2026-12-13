@@ -28,14 +28,14 @@ test('boots into the house with no errors @boot', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('WASD moves the ghost, Q rotates the camera, Page Up changes floor', async ({ page }) => {
+test('WASD moves the ghost, Q rotates the camera, ] changes floor', async ({ page }) => {
   await open(page, 'manual=1');
   const s0 = await state(page);
   await page.evaluate(() => { const g = window.game!; g.hold('KeyW', true); g.hold('KeyQ', true); g.step(60); g.hold('KeyW', false); g.hold('KeyQ', false); });
   const s1 = await state(page);
   expect(Math.hypot(s1.ghost.x - s0.ghost.x, s1.ghost.z - s0.ghost.z)).toBeGreaterThan(1);
   expect(s1.orbit.yaw).not.toBe(s0.orbit.yaw);
-  await page.evaluate(() => { window.game!.press('PageUp'); window.game!.step(30); });
+  await page.evaluate(() => { window.game!.press('BracketRight'); window.game!.step(30); });
   expect((await state(page)).floor).toBe(1);
   await page.screenshot({ path: 'production/qa/evidence/m1-upstairs-rotated.png' });
 });
@@ -183,4 +183,17 @@ test('Milestone 4: a deaf victim (from her own file) ignores Sound, and that giv
   expect(await dbg(page, "debug.use('flicker')")).toBe('scared');
   await dbg(page, 'game.step(20)');
   await page.screenshot({ path: 'production/qa/evidence/m4-doris-deaf.png' });
+});
+
+test('the File button opens the manila case file and pauses the game', async ({ page }) => {
+  await open(page, 'manual=1');
+  await dbg(page, 'debug.ghost(11, 4.2, 1); game.step(2); debug.inspect(); game.step(2)');
+  await page.click('#file-btn');
+  const t0 = await dbg(page, 'game.step(2); game.state.t');
+  await dbg(page, 'game.step(60)');
+  expect(await dbg(page, 'game.state.t')).toBe(t0); // paused
+  expect(await dbg(page, 'game.scene')).toBe('file');
+  await page.screenshot({ path: 'production/qa/evidence/m4-case-file.png' });
+  await dbg(page, "game.press('KeyC'); game.step(1)");
+  expect(await dbg(page, 'game.scene')).toBe('play');
 });

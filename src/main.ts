@@ -67,6 +67,8 @@ const state = {
   /** What the player has found out about the victim: 'phobia:dolls', 'trait:deaf'. */
   known: [] as string[],
   doorLockedUntil: -1,
+  /** Field notes for the case file: what clues and reactions told you. */
+  notes: [] as string[],
 };
 const hour = (): number => Math.min(night.end, night.start + state.t / v('hourSeconds'));
 const over = (): boolean => state.won || state.lost;
@@ -116,7 +118,7 @@ marker.visible = false;
 view.add(marker);
 
 const hud = document.createElement('div');
-hud.style.cssText = 'position:fixed;left:12px;top:10px;color:#eee;font:14px sans-serif;pointer-events:none;line-height:1.5;text-shadow:0 1px 2px #000';
+hud.style.cssText = 'position:fixed;left:12px;top:50px;color:#eee;font:12px sans-serif;opacity:.85;pointer-events:none;line-height:1.5;text-shadow:0 1px 2px #000';
 document.body.appendChild(hud);
 function panel(css: string): HTMLDivElement {
   const d = document.createElement('div');
@@ -124,7 +126,13 @@ function panel(css: string): HTMLDivElement {
   document.body.appendChild(d);
   return d;
 }
-const card = panel('right:12px;top:10px;width:260px;background:rgba(20,18,30,0.78);padding:10px 12px;border-radius:8px;line-height:1.4');
+const top = panel('left:0;right:0;top:0;height:42px;display:flex;align-items:center;gap:26px;padding:0 16px;background:rgba(14,12,22,0.85);pointer-events:auto;white-space:nowrap');
+const caseFile = panel('inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto;text-shadow:none');
+top.addEventListener('click', e => { if ((e.target as HTMLElement).closest('#file-btn')) toggleFile(); });
+caseFile.addEventListener('click', e => { if (e.target === caseFile || (e.target as HTMLElement).closest('#file-close')) toggleFile(); });
+function toggleFile(): void { scene = scene === 'file' ? 'play' : scene === 'play' ? 'file' : scene; }
+const meter = (v: number, colour: string, w = 90): string =>
+  `<span style="display:inline-block;width:${w}px;height:8px;background:#333;border-radius:4px;overflow:hidden;vertical-align:middle"><span style="display:block;height:100%;width:${Math.min(100, v)}%;background:${colour}"></span></span>`;
 const bar = panel('left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:5px');
 const label = panel('transform:translate(-50%,-100%);text-align:center;font-size:12px;white-space:nowrap');
 const toast = panel('left:50%;bottom:92px;transform:translateX(-50%);max-width:560px;text-align:center;font-size:16px;background:rgba(20,18,30,0.8);padding:6px 14px;border-radius:6px');
@@ -251,16 +259,46 @@ function useAbility(a: AbilityDef): string {
   if (r.flight > 0 && victimData.traits.includes('scaredy_cat')) reveal('trait:scaredy_cat', `${first} is halfway to the door already. A scaredy-cat!`);
   if (victimData.traits.includes('sceptic') && !victim.mind.convinced) reveal('trait:sceptic', `${first} shrugs: "Old pipes." A sceptic.`);
   const bits = [r.matched && 'phobia ×2', r.freshness < 1 && 'stale', r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!', r.flight > 0 && `+${r.flight.toFixed(0)} Flight!`].filter(Boolean).join(', ');
-  if (!r.matched || state.known.includes(`phobia:${r.matched}`)) note(`+${r.gain.toFixed(1)} fear, +${got.toFixed(0)} energy${bits ? ` (${bits})` : ''}`);
+  if (!r.matched || state.known.includes(`phobia:${r.matched}`)) note(`+${r.gain.toFixed(1)} fright, +${got.toFixed(0)} energy${bits ? ` (${bits})` : ''}`);
   if (fearState(victim.mind.fear) === 'Dead') state.won = true;
   return 'scared';
+}
+
+/** The victim's case file, Death Inc. style: what the contract says and what you have found out. */
+function caseFileHtml(status: string): string {
+  const m = victim.mind, f = m.fear;
+  const row = (k: string, v: string): string => `<div style="margin:5px 0"><span style="display:inline-block;width:110px;opacity:.7">${k}</span>${v}</div>`;
+  const known = (what: string, label: string): string => state.known.includes(what) ? `<b>${label}</b>` : '<span style="opacity:.5">??? (unknown)</span>';
+  const notes = state.notes.map(n => `<li style="margin:4px 0">${n}</li>`).join('') || '<li style="opacity:.6">Nothing yet. Inspect the house (F) and watch how they react.</li>';
+  return `<div style="position:relative;width:560px;max-width:92vw;background:#e3c98f;color:#2e2410;font:15px 'Courier New',monospace;padding:34px 36px 28px;border-radius:3px 10px 10px 10px;box-shadow:0 18px 50px rgba(0,0,0,.6)">
+    <div style="position:absolute;top:-26px;left:0;width:190px;height:28px;background:#e3c98f;border-radius:8px 8px 0 0;padding:6px 14px;font-weight:bold;font-size:13px">CASE FILE No. 0001</div>
+    <div id="file-close" style="position:absolute;top:10px;right:14px;cursor:pointer;font:bold 18px sans-serif">✕</div>
+    <div style="display:flex;gap:18px;align-items:flex-start">
+      <div style="width:96px;height:118px;background:#cdb47a;border:3px solid #fff8e8;box-shadow:0 2px 6px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font:bold 34px Georgia,serif;color:#7a6234;transform:rotate(-3deg)">${victimData.name.split(' ').map(w => w[0]).join('')}</div>
+      <div style="flex:1">
+        <div style="font-size:12px;letter-spacing:2px;opacity:.7">DEATH INCORPORATED · FRIGHT DIVISION</div>
+        <div style="font:bold 24px Georgia,serif;margin:4px 0">${victimData.name}, ${victimData.age}</div>
+        <div style="font-style:italic">${victimData.bio}</div>
+      </div>
+    </div>
+    <hr style="border:0;border-top:1px dashed #8a7240;margin:16px 0">
+    ${row('Contract', 'Scare to death before 6:00 am')}
+    ${row('Phobias', victimData.phobias.map(p => known(`phobia:${p}`, nice(p))).join(', ') || 'none')}
+    ${row('Traits', victimData.traits.map(id => known(`trait:${id}`, traitDefs[id]?.name ?? id) + (state.known.includes(`trait:${id}`) && traitDefs[id]?.counter ? ` <span style="opacity:.7">(${traitDefs[id].counter})</span>` : '')).join('<br><span style="display:inline-block;width:110px"></span>') || 'none')}
+    ${row('Now', status)}
+    ${row('Fright', `${meter(f, fearColour(f), 160)} ${Math.floor(f)} · ${fearState(f)}`)}
+    ${row('Flight', `${meter(m.flight, '#ff7a5a', 160)} ${Math.floor(m.flight)}`)}
+    <div style="margin-top:12px;opacity:.7">Field notes</div><ul style="margin:4px 0 0 18px;padding:0">${notes}</ul>
+    ${state.won ? '<div style="position:absolute;right:30px;bottom:30px;border:4px solid #a01818;color:#a01818;font:bold 26px sans-serif;padding:4px 12px;transform:rotate(-12deg);opacity:.85">DECEASED</div>' : ''}
+    <div style="margin-top:16px;font-size:12px;opacity:.6">Game paused. Press C or Esc to close.</div>
+  </div>`;
 }
 
 const alive = (): boolean => victim.mode !== 'dead' && victim.mode !== 'gone';
 const nice = (id: string): string => id.replace('the_', 'the ').replace('_', ' ');
 /** Adds a discovery to the case file, once, and says it. */
 function reveal(what: string, text: string): void {
-  if (!state.known.includes(what)) { state.known.push(what); note(text); }
+  if (!state.known.includes(what)) { state.known.push(what); state.notes.push(text); note(text); }
 }
 /** F: inspect the nearest clue in range. */
 function nearestClue(): Interactable | undefined {
@@ -274,7 +312,8 @@ function inspect(): string {
   const what = o.clue.reveals;
   if (state.known.includes(what)) { note(o.clue.text); return 'known'; }
   state.known.push(what);
-  note(o.clue.text);
+  state.notes.push(o.clue.text);
+  note(`${o.clue.text} (added to the case file)`);
   toastUntil = state.t + 6;
   return what;
 }
@@ -348,9 +387,12 @@ const axis = (plus: string, minus: string): number => (down.has(plus) ? 1 : 0) -
 
 function play(dt: number): void {
   if (pressed('Escape')) { scene = 'pause'; return; }
+  if (pressed('KeyC')) { scene = 'file'; return; }
   // Floors: the camera and the ghost change floor together. [GUESS] the brief does not say
-  // whether Page Up/Down moves the poltergeist or only the view.
-  const nf = clamp(state.floor + (pressed('PageUp') ? 1 : 0) - (pressed('PageDown') ? 1 : 0), 0, house.floors.length - 1);
+  // whether changing floor moves the poltergeist or only the view. ] goes up, [ down (Jonny's
+  // keyboard has no Page Up/Down); Page Up/Down still work.
+  const up = pressed('BracketRight') || pressed('PageUp'), downKey = pressed('BracketLeft') || pressed('PageDown');
+  const nf = clamp(state.floor + (up ? 1 : 0) - (downKey ? 1 : 0), 0, house.floors.length - 1);
   if (nf !== state.floor) { state.floor = nf; state.target = null; }
 
   rotate(axis('KeyQ', 'KeyE') * v('cameraRotateSpeed') * dt, 0);
@@ -411,19 +453,14 @@ function drawVictimHud(): void {
   const status = m.asleep ? 'Asleep' : victim.doing;
   const h = hour(), pulse = h >= night.clockPulse && Math.sin(t * 8) > 0;
   const e = state.energy, next = night.tiers[state.tier];
-  say(card, `<div style="font-size:15px;color:${pulse ? '#ff5050' : state.witching ? '#d9a6ff' : '#eee'}"><b>${formatTime(h)}</b> · ${periodAt(night, h).name} (energy ×${periodAt(night, h).energy})</div>
-    <div style="margin-top:4px">Energy <b>${Math.floor(e.current)}</b> · Tier ${state.tier} ${night.tiers[state.tier - 1].name}</div>
-    <div style="font-size:12px;opacity:.8">${next ? `${Math.floor(e.earned)} / ${next.at} earned to reach ${next.name}` : 'Top tier'} · range ${range()} m</div>
-    <div style="height:4px;background:#333;border-radius:2px;overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${next ? Math.min(100, (e.earned / next.at) * 100) : 100}%;background:#8fb8ff"></div></div>
-    <div style="font-size:17px;margin-top:4px"><b>${victimData.name}</b>, ${victimData.age}</div>
-    <div style="font-size:12px;opacity:.85;margin:2px 0 6px">${victimData.bio}</div>
-    <div style="font-size:13px">Phobias: ${victimData.phobias.map(p => state.known.includes(`phobia:${p}`) ? `<b>${nice(p)}</b>` : '???').join(', ') || 'none'}</div>
-    <div style="font-size:13px;margin-bottom:4px">Traits: ${victimData.traits.map(id => state.known.includes(`trait:${id}`) ? `<b>${traitDefs[id]?.name ?? id}</b>` : '???').join(', ') || 'none'}</div>
-    <div>Fear <b>${Math.floor(f)}</b> · ${st}</div>
-    <div style="height:8px;background:#333;border-radius:4px;overflow:hidden"><div style="height:100%;width:${f}%;background:${fearColour(f)}"></div></div>
-    <div style="font-size:13px;margin-top:3px">Flight <b>${Math.floor(m.flight)}</b>${m.flight > 60 ? ' · <span style="color:#ff7a5a">about to bolt!</span>' : ''}</div>
-    <div style="height:5px;background:#333;border-radius:3px;overflow:hidden"><div style="height:100%;width:${m.flight}%;background:#ff7a5a"></div></div>
-    <div style="margin-top:6px;font-size:13px">${status}</div>`);
+  const tierPct = next ? Math.min(100, (e.earned / next.at) * 100) : 100;
+  say(top, `<span style="font-size:15px;color:${pulse ? '#ff5050' : state.witching ? '#d9a6ff' : '#eee'}"><b>${formatTime(h)}</b> · ${periodAt(night, h).name} <span style="opacity:.7">×${periodAt(night, h).energy}</span></span>
+    <span>⚡ <b>${Math.floor(e.current)}</b> · Tier ${state.tier} ${night.tiers[state.tier - 1].name} ${meter(tierPct, '#8fb8ff', 60)}</span>
+    <span><b>${victimData.name.split(' ')[0]}</b> &nbsp;Fright <b>${Math.floor(f)}</b> ${meter(f, fearColour(f))} &nbsp;Flight <b>${Math.floor(m.flight)}</b> ${meter(m.flight, '#ff7a5a')}${m.flight > 60 ? ' <span style="color:#ff7a5a">about to bolt!</span>' : ''}</span>
+    <span style="flex:1"></span>
+    <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File (C)</button>`);
+  caseFile.style.display = scene === 'file' ? 'flex' : 'none';
+  if (scene === 'file') say(caseFile, caseFileHtml(status));
   say(bar, abilities.map(a => {
     const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), locked = a.tier > state.tier;
     const cost = costAt(night, a.cost, h), poor = cost > e.current;
@@ -434,11 +471,12 @@ function drawVictimHud(): void {
   const onScreen = victim.body.visible && victim.floor === state.floor && head.z < 1;
   label.style.left = `${((head.x + 1) / 2) * innerWidth}px`;
   label.style.top = `${((1 - head.y) / 2) * innerHeight}px`;
-  say(label, onScreen ? `${victimData.name.split(' ')[0]}${m.asleep ? ' 💤' : ''}<div style="width:60px;height:5px;background:#333;margin:2px auto 0"><div style="height:100%;width:${f}%;background:${fearColour(f)}"></div></div>` : '');
+  say(label, onScreen ? `${victimData.name.split(' ')[0]}${m.asleep ? ' 💤' : ''}<div style="font-size:11px;opacity:.85">${status}</div><div style="width:60px;height:5px;background:#333;margin:2px auto 0"><div style="height:100%;width:${f}%;background:${fearColour(f)}"></div></div><div style="width:60px;height:3px;background:#333;margin:1px auto 0"><div style="height:100%;width:${m.flight}%;background:#ff7a5a"></div></div>` : '');
   if (state.t > toastUntil) say(toast, '');
-  toast.style.display = shown.get(toast) ? 'block' : 'none';
+  toast.style.display = shown.get(toast) && scene !== 'file' ? 'block' : 'none';
   say(banner, state.won ? `<div><b>${victimData.name} was scared to death!</b></div><div style="font-size:18px;margin-top:8px">Contract complete at ${formatTime(hour())}. The Reaper arrives in Milestone 6.</div>`
-    : state.lost ? `<div><b>${state.lostWhy === 'fled' ? `${victimData.name} fled the house!` : 'The sun has risen.'}</b></div><div style="font-size:18px;margin-top:8px">${state.lostWhy === 'fled' ? 'Too much, too soon.' : 'You are pulled back to Death Inc.'} Contract failed. Press Enter to try again.</div>` : '');
+    : state.lost ? `<div><b>${state.lostWhy === 'fled' ? `${victimData.name} fled the house!` : 'The sun has risen.'}</b></div><div style="font-size:18px;margin-top:8px">${state.lostWhy === 'fled' ? 'Too much, too soon.' : 'You are pulled back to Death Inc.'} Contract failed. Press Enter to try again.</div>`
+    : scene === 'pause' ? '<div><b>Paused</b></div><div style="font-size:18px;margin-top:8px">Esc to resume</div>' : '');
 }
 
 let t = 0;
@@ -451,7 +489,7 @@ function draw(): void {
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, y + 0.02, state.target.z);
   const floorName = house.floors[state.floor].name;
-  say(hud, `<b>${floorName}</b><br>Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · Page Up/Down: floor · F: inspect · Tab: speed up time · Esc: pause${nearestClue() ? `<br><span style="color:#ffd27a">F: inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
+  say(hud, `<b>${floorName}</b><br>Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · Esc: pause${nearestClue() ? `<br><span style="color:#ffd27a">F: inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
   victim.draw(t);
   victim.body.visible = victim.mode !== 'gone' && victim.floor <= state.floor;
   drawVictimHud();
@@ -459,12 +497,12 @@ function draw(): void {
 }
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------------
-let scene: 'play' | 'pause' = 'play';
+let scene: 'play' | 'pause' | 'file' = 'play';
 function step(): void {
   // Tab speeds up time between scares, but not in the witching hour (brief).
   const runs = scene === 'play' && down.has('Tab') && !state.witching && !over() ? v('timeSpeedUp') : 1;
   if (scene === 'play') for (let i = 0; i < runs; i++) { play(STEP); t += STEP; if (i === 0) hit.clear(); }
-  else if (pressed('Escape')) scene = 'play';
+  else if (pressed('Escape') || (scene === 'file' && pressed('KeyC'))) scene = 'play';
   hit.clear();
 }
 const timer = new THREE.Timer();
