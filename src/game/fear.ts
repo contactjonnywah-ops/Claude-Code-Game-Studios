@@ -9,6 +9,10 @@ export interface Ability {
   /** The phobia this scare touches on its own (Flicker: the dark); objects can add one. */
   phobia?: string;
   cost: number; baseFear: number; suspicion: number; cooldown: number; duration: number;
+  /** Nightmare: only works on a sleeper, and reaches even a heavy sleeper. */
+  sleepersOnly?: boolean;
+  /** Nightmare: the fear a victim it wakes is left at, at least (Petrified = 80). */
+  wakeFear?: number;
 }
 
 /** The fear tuning from data/config.json. */
@@ -96,7 +100,7 @@ export function resolveScare(mind: Mind, ability: Ability, scareKey: string, t: 
   const traits = v.traits ?? [];
   const mod = (ty: ScareType): number => traits.reduce((m, tr) => m * (tr.typeModifiers?.[ty] ?? 1), v.typeModifiers[ty] ?? 1);
   const wakeOnly = traits.flatMap(tr => tr.wakeOnly ?? []);
-  const perceivable = (ty: ScareType): boolean => !mind.asleep || (wakeOnly.length ? wakeOnly.includes(ty) : ty !== 'sight');
+  const perceivable = (ty: ScareType): boolean => !mind.asleep || !!ability.sleepersOnly || (wakeOnly.length ? wakeOnly.includes(ty) : ty !== 'sight');
   const typeMod = Math.max(...ability.types.map(ty => (perceivable(ty) ? mod(ty) : 0)));
   const slept = mind.asleep && !ability.types.some(perceivable);
   const woke = mind.asleep && typeMod > 0;
@@ -127,7 +131,7 @@ export function applyScare(mind: Mind, ability: Ability, scareKey: string, t: nu
   mind.recent = mind.recent.filter(x => t - x.t <= 60);
   mind.lastScareAt = t;
   mind.flight = Math.min(FEAR_MAX, mind.flight + r.flight);
-  if (r.woke) mind.asleep = false;
+  if (r.woke) { mind.asleep = false; if (ability.wakeFear !== undefined) mind.fear = Math.min(FEAR_MAX, Math.max(mind.fear, ability.wakeFear)); }
   if ((ability.tier ?? 1) >= 3) mind.convinced = true; // a sceptic has now seen the undeniable
 }
 

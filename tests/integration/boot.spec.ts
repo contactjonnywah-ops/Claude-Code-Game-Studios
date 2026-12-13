@@ -300,6 +300,53 @@ test('Milestone 6: a loss ends in a Death Inc. performance review', async ({ pag
   await page.screenshot({ path: 'production/qa/evidence/m6-review.png' });
 });
 
+test('Milestone 7: tier 4 and 5 powers', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, 'game.step(60); debug.ghost(9.5, 4.5); game.step(300); debug.energy(900, 900); game.step(1)');
+  const calm = 'debug.fear(0); debug.flight(0); game.step(1);';
+  // Use a power beside Gerald (a Terrified victim flees the room), then clear Flight at once so Gerald stays put for the next one.
+  const use = (id: string): string => `(() => { debug.fear(0); debug.flight(0); const at = debug.victimAt(); debug.ghost(at.x, at.z, 0); game.step(1); const r = debug.use('${id}'); debug.flight(0); return r; })()`;
+  expect(await dbg(page, `${calm} (() => { const at = debug.victimAt(); debug.ghost(at.x, at.z, 0); return debug.use('nightmare'); })()`)).toBe('awake');
+  // Nightmare on a sleeper leaves him Petrified.
+  await dbg(page, `${calm} debug.asleep(true); debug.energy(900, 900)`);
+  expect((await victim(page)).asleep).toBe(true);
+  expect(await dbg(page, use('nightmare'))).toBe('scared');
+  expect((await victim(page)).state).toBe('Petrified');
+  await dbg(page, 'debug.energy(900, 900)');
+  expect(await dbg(page, use('apparition'))).toBe('scared');
+  await dbg(page, 'game.step(40)');
+  await page.screenshot({ path: 'production/qa/evidence/m7-apparition.png' });
+  expect(await dbg(page, use('illusion'))).toBe('scared');
+  await dbg(page, 'game.step(60)');
+  await page.screenshot({ path: 'production/qa/evidence/m7-illusion.png' });
+  expect(await dbg(page, use('possess'))).toBe('scared');
+  // Haunted house reaches Gerald from upstairs (and is enough to finish him).
+  expect(await dbg(page, `${calm} debug.ghost(3, 3, 1); game.step(1); debug.use('haunted')`)).toBe('scared');
+  await dbg(page, 'game.step(30)');
+  await page.screenshot({ path: 'production/qa/evidence/m7-haunted.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Milestone 7: soul credits buy upgrades that last between nights', async ({ page }) => {
+  await open(page, 'manual=1');
+  await dbg(page, 'debug.wallet(2000); debug.time(30); game.step(3)');
+  expect(await dbg(page, 'game.scene')).toBe('review');
+  await dbg(page, "game.press('KeyU'); game.step(1)");
+  await page.locator('[data-buy="thrift"]').click();
+  await page.locator('[data-buy="ember"]').click();
+  await dbg(page, 'game.step(1)');
+  await page.screenshot({ path: 'production/qa/evidence/m7-shop.png' });
+  const w = JSON.parse((await dbg(page, "localStorage.getItem('scared-to-death.wallet')")) as string);
+  expect(w.levels.thrift).toBe(1);
+  expect(w.wearing).toBe('ember');
+  expect(w.credits).toBe(2000 - 300 - 400);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function');
+  // Knock costs 5; 10% off rounds to 5, so check a dearer power: Haunted house 100 → 90.
+  await dbg(page, 'debug.energy(95, 900); debug.ghost(3, 3, 1); game.step(1)');
+  expect(await dbg(page, "debug.use('haunted')")).not.toBe('no-energy');
+});
+
 test.describe('Mobile', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   type T = S & { target: { x: number; z: number } | null; orbit: { yaw: number; dist: number; focus: { x: number; z: number } }; ready: Record<string, number> };

@@ -20,6 +20,8 @@ import { Hunter, Priest, type Visitor } from './threats';
 import scoringData from '../data/scoring.json';
 import { scoreRound, verdict, type Score } from './game/score';
 import { DeathScene } from './deathscene';
+import upgradesData from '../data/upgrades.json';
+import { buy, effectsOf, newWallet, priceOf, type Upgrades, type Wallet } from './game/upgrades';
 import {
   STEP, approach, cameraOffset, cameraRelative, clamp, crossesWall, limitOrbit, stepToward, wallFaces,
   type Orbit, type Vec2,
@@ -39,7 +41,13 @@ const bounds = {
 };
 const centre: Vec2 = { x: (bounds.x0 + bounds.x1) / 2, z: (bounds.z0 + bounds.z1) / 2 };
 const floorY = (f: number): number => f * house.floorHeight;
-type AbilityDef = Ability & { tier: number; target: 'room' | 'object' | 'victim'; text?: string };
+type AbilityDef = Ability & {
+  tier: number; target: 'room' | 'object' | 'victim' | 'house'; text?: string;
+  /** Possess object: works on any object that affords one of these abilities. */
+  via?: string[];
+  /** Phobia illusion: conjures a phobia the player has found, drawn as looks[phobia]. */
+  conjures?: 'known_phobia'; looks?: Record<string, string>;
+};
 const abilities = abilitiesData as AbilityDef[];
 const night = nightData as Night;
 // The contract's victim: ?victim=<file name in data/victims/>, Gerald by default.
@@ -57,6 +65,17 @@ const fearTuning = (): FearTuning => ({
   fearMatch: v('fearMatch'), flightMargin: v('flightMargin'), flightScale: v('flightScale'), flightDecayPerSecond: v('flightDecayPerSecond'),
 });
 
+// ---- Soul credits and upgrades, kept between contracts --------------------------------------
+const shop = upgradesData as Upgrades;
+const WALLET = 'scared-to-death.wallet';
+function loadWallet(): Wallet {
+  try { const w = JSON.parse(localStorage.getItem(WALLET) ?? 'null') as Wallet | null; if (w) return w; } catch { /* fresh wallet */ }
+  return newWallet(Number(localStorage.getItem('scared-to-death.credits') ?? 0)); // credits banked before the shop existed
+}
+let wallet = loadWallet();
+const saveWallet = (): void => localStorage.setItem(WALLET, JSON.stringify(wallet));
+const perks = effectsOf(shop, wallet);
+
 // ---- State --------------------------------------------------------------------------------
 const state = {
   floor: 0,
@@ -68,7 +87,7 @@ const state = {
   t: 0,
   /** When each ability can be used again (state.t). */
   ready: {} as Record<string, number>,
-  energy: newEnergy(night),
+  energy: { ...newEnergy(night), current: night.energyStart + perks.energyBonus },
   tier: 1,
   witching: false,
   won: false,
@@ -140,11 +159,12 @@ const posOf = (w: { pos: THREE.Vector3; floor: number }): { x: number; z: number
 view.userData.camera = camera; // for words that face the camera
 buildGarden(view, house as HouseData);
 
+const outfit = shop.outfits.find(o => o.id === wallet.wearing) ?? shop.outfits[0];
 const ghost = new THREE.Mesh(
   new THREE.CapsuleGeometry(0.35, 0.6, 6, 16),
-  new THREE.MeshStandardMaterial({ color: '#e8f4ff', emissive: '#6fa8ff', emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }),
+  new THREE.MeshStandardMaterial({ color: outfit.color, emissive: outfit.glow, emissiveIntensity: 0.6, transparent: true, opacity: 0.85 }),
 );
-ghost.add(new THREE.PointLight('#8fbaff', 2, 4, 2)); // the ghost's own eerie glow
+ghost.add(new THREE.PointLight(outfit.glow, 2, 4, 2)); // the ghost's own eerie glow
 view.add(ghost);
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 24), new THREE.MeshBasicMaterial({ color: '#6fa8ff' }));
 marker.rotation.x = -Math.PI / 2;
@@ -156,7 +176,7 @@ const css = document.createElement('style');
 css.textContent = `
   body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:none; }
   #abilities { touch-action:pan-x; }
-  #abilities > div { pointer-events:auto; cursor:pointer; }
+  #abilities > div { pointer-events:auto; cursor:pointer; flex:none; }
   #touchpad button { width:52px; height:52px; border-radius:50%; border:0; background:rgba(20,18,30,0.75); color:#eee; font:bold 20px sans-serif; pointer-events:auto; touch-action:none; }
   #touchpad button:active, #touchpad button.on { background:rgba(111,168,255,0.7); }
   @media (max-height: 500px) {
@@ -166,7 +186,7 @@ css.textContent = `
   @media (max-width: 820px), (max-height: 500px) {
     #topbar { height:auto !important; flex-wrap:wrap; gap:3px 10px !important; padding:4px 8px !important; font-size:11px !important; }
     #topbar .meter { width:44px !important; }
-    #abilities { left:0 !important; right:0; transform:none !important; overflow-x:auto; padding:0 8px; scrollbar-width:none; }
+    #abilities { left:0 !important; right:0; transform:none !important; width:auto !important; max-width:none !important; flex-wrap:nowrap !important; justify-content:flex-start !important; overflow-x:auto; padding:0 8px; scrollbar-width:none; }
     #abilities > div { flex:none; min-width:46px !important; font-size:11px !important; }
     #help { font-size:11px !important; }
   }`;
@@ -188,6 +208,9 @@ memo.addEventListener('click', e => {
   const goTo = (e.target as HTMLElement).closest('[data-go]')?.getAttribute('data-go');
   if (goTo === 'next' && contract.next) go(contract.next);
   if (goTo === 'replay') go(contract.id);
+  if (goTo === 'shop' || goTo === 'back') { shopOpen = !shopOpen; }
+  const id = (e.target as HTMLElement).closest('[data-buy]:not([disabled])')?.getAttribute('data-buy');
+  if (id) shopBuy(id);
 });
 const caseFile = panel('inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto;text-shadow:none');
 top.addEventListener('click', e => { if ((e.target as HTMLElement).closest('#file-btn')) toggleFile(); });
@@ -195,7 +218,7 @@ caseFile.addEventListener('click', e => { if (e.target === caseFile || (e.target
 function toggleFile(): void { scene = scene === 'file' ? 'play' : scene === 'play' ? 'file' : scene; }
 const meter = (v: number, colour: string, w = 90): string =>
   `<span class="meter" style="display:inline-block;width:${w}px;height:8px;background:#333;border-radius:4px;overflow:hidden;vertical-align:middle"><span style="display:block;height:100%;width:${Math.min(100, v)}%;background:${colour}"></span></span>`;
-const bar = panel('left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:5px');
+const bar = panel('left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:5px;width:max-content;max-width:96vw');
 bar.id = 'abilities';
 // Tap or click an ability to use it, just like its key.
 bar.addEventListener('click', e => { const k = (e.target as HTMLElement).closest('[data-key]')?.getAttribute('data-key'); if (k) hit.add(k); });
@@ -327,24 +350,27 @@ function clampToHouse(p: Vec2): Vec2 {
 // ---- Scares -----------------------------------------------------------------------------------
 const ghostRoom = (): string | undefined => roomAt(house.floors[state.floor].rooms, state.ghost.x, state.ghost.z)?.name;
 const dist = (x: number, z: number): number => Math.hypot(x - state.ghost.x, z - state.ghost.z);
-const range = (): number => rangeFor(night, state.tier);
+const range = (): number => rangeFor(night, state.tier) + perks.rangeBonus;
+/** Energy cost now: the witching-hour cut, then the Thrifty upgrade. */
+const costOf = (a: AbilityDef): number => Math.max(1, Math.round(costAt(night, a.cost, hour()) * perks.costMult));
 const first = victimData.name.split(' ')[0];
-const keyLabel = (code: string): string => code.replace('Digit', '').replace('Minus', '-').replace('Equal', '=');
+const keyLabel = (code: string): string => code.replace('Digit', '').replace('Key', '').replace('Minus', '-').replace('Equal', '=');
 
 /** Uses an ability where the poltergeist is; returns what happened, for the HUD and the checks. */
 function useAbility(a: AbilityDef): string {
   if (over()) return 'over';
   if (a.tier > state.tier) { note(`${a.name} unlocks at tier ${a.tier}`); return 'locked'; }
   if ((state.ready[a.id] ?? 0) > state.t) { note(`${a.name} is recharging`); return 'cooldown'; }
-  const cost = costAt(night, a.cost, hour());
+  const cost = costOf(a);
   if (state.energy.current < cost) { note(`${a.name} needs ${cost} energy`); return 'no-energy'; }
   if (priest.blessed.includes(ghostRoom() ?? '')) { note('This room is blessed. Your powers fail here.'); return 'blessed'; }
   const y = floorY(state.floor);
   let room = ghostRoom(), at = new THREE.Vector3(state.ghost.x, y, state.ghost.z), key: string, phobia: string | undefined;
   if (a.target === 'object') {
     const objs = levels[state.floor].objects
-      .filter(o => o.affords.includes(a.id) && !o.busy && dist(o.group.position.x, o.group.position.z) <= range())
-      .sort((p, q) => dist(p.group.position.x, p.group.position.z) - dist(q.group.position.x, q.group.position.z));
+      .filter(o => (o.affords.includes(a.id) || !!a.via?.some(id => o.affords.includes(id))) && !o.busy && dist(o.group.position.x, o.group.position.z) <= range())
+      // Objects in the poltergeist's own room first, then the nearest.
+      .sort((p, q) => (p.room === ghostRoom() ? 0 : 1e3) + dist(p.group.position.x, p.group.position.z) - (q.room === ghostRoom() ? 0 : 1e3) - dist(q.group.position.x, q.group.position.z));
     if (!objs.length) { note(`Nothing for ${a.name} within ${range()} m`); return 'no-target'; }
     const o = objs[0];
     room = o.room; at = o.group.position.clone(); key = `${a.id}:${o.id}`; phobia = o.phobia;
@@ -356,9 +382,20 @@ function useAbility(a: AbilityDef): string {
     if (!alive() || victim.floor !== state.floor || dist(victim.pos.x, victim.pos.z) > range()) {
       note(`${first} must be within ${range()} m`); return 'no-target';
     }
+    if (a.sleepersOnly && !victim.mind.asleep) { note(`${a.name} only works while ${first} is asleep`); return 'awake'; }
     room = victim.room; at = victim.pos.clone(); key = a.id;
-    if (a.id === 'whisper') effects.words(`${first}…`, at.clone().setY(y + 1.9), '#dfe8ff', a.duration, { rise: 0.6, size: 1.2 });
+    if (a.conjures) {
+      // [GUESS] the illusion is a phobia you have found; with none found it is just a vague shape.
+      phobia = victimData.phobias.find(p => state.known.includes(`phobia:${p}`));
+      if (!phobia) note(`You don't know what ${first} fears yet. A vague shape will have to do.`);
+      effects.swarm(a.looks?.[phobia ?? 'unknown'] ?? '👁️', at.clone().setY(y), a.duration);
+    } else if (a.sleepersOnly) effects.words('💭', at.clone().setY(y + 1.2), '#d9a6ff', a.duration, { rise: 0.8, size: 1.4 });
+    else if (a.id === 'whisper') effects.words(`${first}…`, at.clone().setY(y + 1.9), '#dfe8ff', a.duration, { rise: 0.6, size: 1.2 });
     else effects.ripple(at, '#9fd0ff', a.duration, 1);
+  } else if (a.target === 'house') {
+    // Every room at once: the victim feels it wherever they are.
+    room = victim.room; at = victim.pos.clone(); key = a.id;
+    houseEffect(a);
   } else {
     if (!room) { note('Float into a room first'); return 'no-target'; }
     key = `${a.id}:${room}`;
@@ -376,7 +413,7 @@ function useAbility(a: AbilityDef): string {
   const company = visitors.filter(vis => vis.mode === 'working' && here(vis));
   for (const vis of company) scareVisitor(vis, a, key, phobia, at);
   // [GUESS] a victim notices a scare only in the same room as its effect.
-  if (!alive() || !here(victim)) {
+  if (!alive() || (a.target !== 'house' && !here(victim))) {
     if (company.length) { raiseSuspicion(a.suspicion); return 'visitor'; }
     note('Nobody noticed'); return 'unseen';
   }
@@ -439,8 +476,8 @@ function startDeathScene(): void {
 function finishContract(): void {
   state.score = scoreRound(scoringData, { ...state.stats, abilities: state.stats.abilities.length, nightEnd: night.end, suspicion: state.suspicion }, contract.basePay, contract.stars);
   // Soul credits keep between contracts (upgrades to spend them on come later).
-  const credits = Number(localStorage.getItem('scared-to-death.credits') ?? 0) + state.score.total;
-  localStorage.setItem('scared-to-death.credits', String(credits));
+  wallet = { ...wallet, credits: wallet.credits + state.score.total };
+  saveWallet();
   const best = JSON.parse(localStorage.getItem('scared-to-death.stars') ?? '{}') as Record<string, number>;
   best[contract.id] = Math.max(best[contract.id] ?? 0, state.score.stars);
   localStorage.setItem('scared-to-death.stars', JSON.stringify(best));
@@ -455,16 +492,17 @@ function memoHtml(): string {
   if (scene === 'results' && state.score) {
     const s = state.score, v = deathScene?.verdict ?? 'heaven';
     const row = (k: string, n: number): string => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span>${k}</span><b>${n}</b></div>`;
-    const credits = Number(localStorage.getItem('scared-to-death.credits') ?? 0);
+    if (shopOpen) return paper(shopHtml());
     return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Contract ${contract.number} complete</div>
       <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${victimData.name}, scared to death at ${formatTime(state.stats.finishHour)}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b></div>
       ${row('Base pay', s.base)}${row(`Style (${state.stats.abilities.length} abilities, ${state.stats.combos} combos, ${state.stats.phobiaHits} phobia hits)`, s.style)}
       ${row('Speed bonus', s.speed)}${row(`Subtlety bonus (Suspicion ${Math.floor(state.suspicion)})`, s.subtlety)}
       <hr style="border:0;border-top:1px dashed #8a7240">${row('Soul credits earned', s.total)}
       <div style="font-size:30px;color:#b8860b;margin:8px 0">${'★'.repeat(s.stars)}${'☆'.repeat(3 - s.stars)}</div>
-      <div style="opacity:.7">Soul credits banked: ${credits}. Upgrades to spend them on come later.</div>
+      <div style="opacity:.7">Soul credits banked: ${wallet.credits}.</div>
       <div style="margin-top:16px;display:flex;gap:10px">${contract.next ? '<button data-go="next" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Next contract (Enter)</button>' : '<span style="opacity:.7">That\'s every contract so far.</span>'}
-      <button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Replay (R)</button></div>`);
+      <button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Replay (R)</button>
+      <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
   }
   const notes: Record<string, [string, string]> = {
     daybreak: ['Missed deadline: sunrise', 'We pay by the night, not the morning. Clock-watching course booked for Tuesday.'],
@@ -473,12 +511,40 @@ function memoHtml(): string {
     trapped: [`Captured by ${threats.hunter.name}`, 'Legal spent the afternoon getting you out of a jar. He is now posting about it.'],
   };
   const [why, quip] = notes[state.lostWhy] ?? ['', ''];
+  if (shopOpen) return paper(shopHtml());
   return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Performance review</div>
     <div style="margin:10px 0"><span style="opacity:.7">Contract:</span> ${contract.number}, ${contract.title}</div>
     <div style="margin:10px 0"><span style="opacity:.7">What went wrong:</span> <b>${why}</b></div>
     <div style="margin:14px 0;font-style:italic">"${quip}"<br>— Management</div>
     <div style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">FAILED</div>
-    <button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Retry contract (Enter)</button>`);
+    <div style="display:flex;gap:10px"><button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Retry contract (Enter)</button>
+    <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
+}
+
+let shopOpen = false;
+/** The Death Inc. requisitions catalogue: upgrades and outfits for soul credits. */
+function shopHtml(): string {
+  const btn = (id: string, label: string, ok: boolean): string =>
+    `<button data-buy="${id}" ${ok ? '' : 'disabled'} style="font:bold 13px sans-serif;padding:5px 10px;min-width:92px;background:${ok ? '#2e2410' : '#b9a57a'};color:#f3ead2;border:0;border-radius:4px;cursor:${ok ? 'pointer' : 'default'}">${label}</button>`;
+  const line = (name: string, text: string, b: string): string =>
+    `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:7px 0"><div><b>${name}</b><div style="font-size:12px;opacity:.75">${text}</div></div>${b}</div>`;
+  const ups = shop.upgrades.map(u => {
+    const lvl = wallet.levels[u.id] ?? 0, price = priceOf(u, wallet);
+    return line(`${u.name} ${'●'.repeat(lvl)}${'○'.repeat(u.prices.length - lvl)}`, u.text, price === null ? btn(u.id, 'Maxed', false) : btn(u.id, `${price} ✦`, price <= wallet.credits));
+  }).join('');
+  const fits = shop.outfits.map(o => line(`<span style="color:${o.glow}">●</span> ${o.name}`, wallet.wearing === o.id ? 'Wearing' : wallet.outfits.includes(o.id) ? 'Owned' : 'Outfit',
+    wallet.wearing === o.id ? btn(o.id, 'Worn', false) : wallet.outfits.includes(o.id) ? btn(o.id, 'Wear', true) : btn(o.id, `${o.price} ✦`, o.price <= wallet.credits))).join('');
+  return `<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Requisitions</div>
+    <div style="margin-bottom:8px">Soul credits: <b>${wallet.credits} ✦</b> <span style="font-size:12px;opacity:.7">(upgrades apply from your next night)</span></div>
+    ${ups}<hr style="border:0;border-top:1px dashed #8a7240">${fits}
+    <button data-go="back" style="margin-top:12px;font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Back (U)</button>`;
+}
+/** Buys an upgrade or outfit, or puts on one already owned. */
+function shopBuy(id: string): void {
+  if (wallet.outfits.includes(id)) wallet = { ...wallet, wearing: id };
+  else wallet = buy(shop, wallet, id) ?? wallet;
+  saveWallet();
+  shown.delete(memo);
 }
 
 /** A priest or hunter in the room takes the scare too; at Fright 100 they flee the house. */
@@ -605,6 +671,7 @@ function objectEffect(a: AbilityDef, o: Interactable): void {
   else if (a.id === 'slam') effects.jolt(o, a.duration);
   else if (a.id === 'appliance') effects.possess(o, a.duration);
   else if (a.id === 'levitate') effects.lift(o, a.duration);
+  else if (a.id === 'possess') effects.wander(o, a.duration);
   else if (a.id === 'throw') {
     // Across the room: mirror the object's spot through the room's centre.
     const [rx, rz, rw, rd] = house.floors[o.floor].rooms.find(r => r.name === o.room)!.rect;
@@ -613,10 +680,22 @@ function objectEffect(a: AbilityDef, o: Interactable): void {
   }
 }
 
+/** Haunted house: every lamp flickers, every free object rattles, every room on this floor knocks. */
+function houseEffect(a: AbilityDef): void {
+  levels.forEach(lvl => lvl.lamps.forEach(lamp => effects.flicker(lamp, lampBase, a.duration)));
+  levels.forEach(lvl => lvl.objects.filter(o => !o.busy && o.kind !== 'trap').forEach(o => effects.jolt(o, a.duration)));
+  for (const r of house.floors[state.floor].rooms) {
+    const [rx, rz, rw, rd] = r.rect;
+    effects.ripple(new THREE.Vector3(rx + rw / 2, floorY(state.floor), rz + rd / 2), '#ff9a9a', a.duration, 3);
+  }
+  effects.words('AAAAH!', new THREE.Vector3(victim.pos.x, floorY(victim.floor) + 2.4, victim.pos.z), '#ff5050', 2.5, { rise: 0.8, size: 1.6 });
+}
+
 function roomEffect(a: AbilityDef, room: string, at: THREE.Vector3): void {
   if (a.id === 'flicker') effects.flicker(levels[state.floor].lamps.get(room)!, lampBase, a.duration);
   else if (a.id === 'knock') effects.ripple(at, '#cfe0ff', a.duration);
   else if (a.id === 'coldspot') effects.cloud(at, '#bfe6ff', a.duration);
+  else if (a.id === 'apparition') effects.apparition(at, outfit.color, outfit.glow, a.duration);
   else if (a.id === 'smell') {
     const [rx, rz, rw, rd] = house.floors[state.floor].rooms.find(r => r.name === room)!.rect;
     effects.cloud(new THREE.Vector3(rx + rw / 2, at.y, rz + rd / 2), '#8fbf4a', a.duration);
@@ -781,12 +860,13 @@ function drawVictimHud(): void {
     <span style="flex:1"></span>
     <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File${touch ? '' : ' (C)'}</button>`);
   hud.style.top = `${top.offsetHeight + 8}px`;
+  toast.style.bottom = `calc(${bar.offsetHeight + 24}px + env(safe-area-inset-bottom))`;
   pad.style.display = touch && (scene === 'play' || scene === 'pause') ? 'flex' : 'none';
   caseFile.style.display = scene === 'file' ? 'flex' : 'none';
   if (scene === 'file') say(caseFile, caseFileHtml(status));
   say(bar, abilities.map(a => {
     const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), locked = a.tier > state.tier;
-    const cost = costAt(night, a.cost, h), poor = cost > e.current;
+    const cost = costOf(a), poor = cost > e.current;
     return `<div data-key="${a.key}" style="background:rgba(20,18,30,0.8);padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px">
       ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${locked ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡`}</span></div>`;
   }).join(''));
@@ -837,10 +917,11 @@ function step(): void {
     if (deathScene.done) finishContract();
   }
   else if (scene === 'results') {
+    if (pressed('KeyU')) shopOpen = !shopOpen;
     if (pressed('Enter') && contract.next) go(contract.next);
     if (pressed('KeyR')) go(contract.id);
   }
-  else if (scene === 'review') { if (pressed('Enter') || pressed('KeyR')) go(contract.id); }
+  else if (scene === 'review') { if (pressed('KeyU')) shopOpen = !shopOpen; if (pressed('Enter') || pressed('KeyR')) go(contract.id); }
   else if (scene === 'trap' && state.capture) {
     state.capture.elapsed += STEP;
     if (pressed('Space')) state.capture.presses++;
@@ -896,6 +977,8 @@ Object.assign(window, { debug: {
   arrive() { for (const vis of visitors) if (vis.arriveAt !== Infinity) vis.arriveAt = state.t; },
   bless(...rooms: string[]) { priest.blessed.push(...rooms); },
   inspect,
+  wallet(credits: number) { wallet = { ...wallet, credits }; saveWallet(); },
+  asleep(on: boolean) { victim.mind.asleep = on; },
   energy(current: number, earned = state.energy.earned) { state.energy.current = current; state.energy.earned = earned; },
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
 } });

@@ -1,5 +1,5 @@
 // What each scare looks like: short-lived animations on lamps, objects and the air. Each
-// runs for its ability's duration (data/abilities.json). Placeholder looks until Milestone 7.
+// runs for its ability's duration (data/abilities.json). 
 
 import * as THREE from 'three';
 import type { Interactable } from './world';
@@ -126,6 +126,61 @@ export class Effects {
     this.add(dur, (left, k) => {
       o.group.position.y = base.y + Math.min(1, k * 5, (1 - k) * 10) * 1.1;
       o.group.rotation.z = Math.sin(left * 5) * 0.12;
+    }, () => { o.group.position.copy(base); o.group.rotation.z = 0; o.busy = false; });
+  }
+
+  /** Phobia illusion: a ring of the phobia's picture swirling round the victim. */
+  swarm(glyph: string, at: THREE.Vector3, dur: number): void {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    g.font = '96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(glyph, 64, 70);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const bits = Array.from({ length: 8 }, (_, i) => { const sp = new THREE.Sprite(mat); sp.scale.setScalar(0.7); sp.userData.a = (i / 8) * Math.PI * 2; this.view.add(sp); return sp; });
+    this.add(dur, (_, k) => {
+      mat.opacity = Math.min(1, k * 6, (1 - k) * 4);
+      for (const b of bits) {
+        const a = b.userData.a + k * 7, r = 1.6 - k * 0.9;
+        b.position.set(at.x + Math.cos(a) * r, at.y + 0.8 + Math.sin(a * 2) * 0.3 + k * 0.6, at.z + Math.sin(a) * r);
+      }
+    }, () => bits.forEach(b => this.view.remove(b)));
+  }
+
+  /** Apparition: the poltergeist rears up, huge and glowing, then fades. */
+  apparition(at: THREE.Vector3, color: string, glow: string, dur: number): void {
+    const mat = new THREE.MeshStandardMaterial({ color, emissive: glow, emissiveIntensity: 1.2, transparent: true, opacity: 0, depthWrite: false });
+    const fig = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.6, 20, 1, true), mat);
+    body.position.y = 1.3;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 14), mat);
+    head.position.y = 2.7;
+    const eyeMat = new THREE.MeshBasicMaterial({ color: '#05050a' });
+    for (const x of [-0.2, 0.2]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), eyeMat); e.position.set(x, 2.78, 0.48); fig.add(e); }
+    const light = new THREE.PointLight(glow, 0, 8, 2);
+    light.position.y = 2;
+    fig.add(body, head, light);
+    fig.position.copy(at);
+    this.view.add(fig);
+    this.add(dur, (left, k) => {
+      const show = Math.min(1, k * 5, (1 - k) * 4);
+      mat.opacity = 0.75 * show; light.intensity = 6 * show;
+      fig.scale.setScalar(0.6 + show * 0.6);
+      fig.rotation.y = Math.sin(left * 3) * 0.3;
+      fig.position.y = at.y + Math.sin(left * 4) * 0.1;
+    }, () => this.view.remove(fig));
+  }
+
+  /** Possess object: it shuffles around in a little circle on its own, rocking as it goes. */
+  wander(o: Interactable, dur: number): void {
+    const base = o.group.position.clone();
+    o.busy = true;
+    this.add(dur, (left, k) => {
+      const a = k * Math.PI * 6, r = 0.5 * Math.min(1, k * 8, (1 - k) * 8);
+      o.group.position.set(base.x + Math.sin(a) * r, base.y + Math.abs(Math.sin(left * 9)) * 0.08, base.z + (1 - Math.cos(a)) * r * 0.5);
+      o.group.rotation.z = Math.sin(left * 9) * 0.15;
     }, () => { o.group.position.copy(base); o.group.rotation.z = 0; o.busy = false; });
   }
 }

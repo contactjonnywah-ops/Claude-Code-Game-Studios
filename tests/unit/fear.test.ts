@@ -128,3 +128,20 @@ describe('Milestone 4: phobias, traits and Flight', () => {
     expect(m.flight).toBeCloseTo(10 - 4 * tun.flightDecayPerSecond, 9);
   });
 });
+
+describe('Nightmare (tier 5)', () => {
+  const nightmare = byId('nightmare');
+  it('reaches even a heavy sleeper and leaves them Petrified', () => {
+    const m = { ...newMind(), asleep: true }, v = { ...plain, traits: [traits.heavy_sleeper] };
+    const r = resolveScare(m, nightmare, 'nightmare', 0, v, tun);
+    expect(r.slept).toBe(false);
+    applyScare(m, nightmare, 'nightmare', 0, r);
+    expect(m.asleep).toBe(false);
+    expect(fearState(m.fear)).toBe('Petrified');
+  });
+  it('does not lower fear that is already higher', () => {
+    const m = { ...newMind(), asleep: true, fear: 90 };
+    applyScare(m, nightmare, 'nightmare', 0, resolveScare(m, nightmare, 'nightmare', 0, plain, tun));
+    expect(m.fear).toBeGreaterThan(90);
+  });
+});

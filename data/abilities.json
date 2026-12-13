@@ -10,5 +10,10 @@
   {"id": "throw", "name": "Throw", "tier": 3, "key": "Digit9", "target": "object", "types": ["sight", "touch"], "cost": 25, "baseFear": 15, "suspicion": 8, "cooldown": 15, "duration": 0.8},
   {"id": "levitate", "name": "Levitate furniture", "tier": 3, "key": "Digit0", "target": "object", "types": ["sight"], "cost": 30, "baseFear": 18, "suspicion": 10, "cooldown": 20, "duration": 4},
   {"id": "writing", "name": "Writing on the wall", "tier": 3, "key": "Minus", "target": "room", "types": ["sight"], "cost": 25, "baseFear": 16, "suspicion": 8, "cooldown": 18, "duration": 8, "text": "GET OUT"},
-  {"id": "touch", "name": "Phantom touch", "tier": 3, "key": "Equal", "target": "victim", "types": ["touch"], "cost": 20, "baseFear": 14, "suspicion": 6, "cooldown": 15, "duration": 1}
+  {"id": "touch", "name": "Phantom touch", "tier": 3, "key": "Equal", "target": "victim", "types": ["touch"], "cost": 20, "baseFear": 14, "suspicion": 6, "cooldown": 15, "duration": 1},
+  {"id": "apparition", "name": "Apparition", "tier": 4, "key": "KeyZ", "target": "room", "types": ["sight"], "cost": 45, "baseFear": 25, "suspicion": 15, "cooldown": 25, "duration": 3},
+  {"id": "illusion", "name": "Phobia illusion", "tier": 4, "key": "KeyX", "target": "victim", "types": ["illusion"], "cost": 50, "baseFear": 22, "suspicion": 12, "cooldown": 25, "duration": 4, "conjures": "known_phobia", "looks": {"dolls": "🪆", "the_dark": "🌑", "spiders": "🕷️", "clowns": "🤡", "rats": "🐀", "fire": "🔥", "water": "🌊", "heights": "🧗", "unknown": "👁️"}},
+  {"id": "possess", "name": "Possess object", "tier": 4, "key": "KeyV", "target": "object", "via": ["levitate", "nudge", "appliance"], "types": ["sight", "sound"], "cost": 40, "baseFear": 20, "suspicion": 12, "cooldown": 25, "duration": 15},
+  {"id": "haunted", "name": "Haunted house", "tier": 5, "key": "KeyB", "target": "house", "types": ["sound", "sight", "touch", "temperature", "smell", "illusion"], "cost": 100, "baseFear": 40, "suspicion": 30, "cooldown": 30, "duration": 10},
+  {"id": "nightmare", "name": "Nightmare", "tier": 5, "key": "KeyN", "target": "victim", "types": ["illusion"], "cost": 80, "baseFear": 35, "suspicion": 20, "cooldown": 30, "duration": 4, "sleepersOnly": true, "wakeFear": 80}
 ]
