@@ -76,12 +76,26 @@ window.CONFIG = {
   slumpRate: { value: 0.35, min: 0.05, max: 1, step: 0.05 },          // share of the excess moved per step
   dryRate: { value: 0.02, min: 0, max: 0.5, step: 0.005 },            // wetness lost per second
   dirtFriction: { value: 0.75, min: 0, max: 1, step: 0.05 },          // grain on ground (0 slides, 1 sticks)
-  dirtStatic: { value: 0.55, min: 0, max: 1.5, step: 0.05 },          // grain on grain static friction
+  dirtStatic: { value: 0.35, min: 0, max: 1.5, step: 0.05 },          // grain on grain static friction
   dirtDepositSpeed: { value: 0.45, min: 0.05, max: 2, step: 0.05 },   // m/s, a slower grain settles into the ground
   dirtDepositSteps: { value: 12, min: 1, max: 120, step: 1 },
+  dirtSinkSteps: { value: 24, min: 1, max: 120, step: 1 },           // frames a grain at rest on the ground takes to sink into it
+  dirtWakeSpeed: { value: 0.12, min: 0.01, max: 2, step: 0.01 },     // m/s, a grain at rest moves again when what holds it moves faster
+  dirtSpillAngle: { value: 52, min: 35, max: 90, step: 1 },          // deg, ground steeper than this spills off as grains, not as a sheet
+  dirtYieldSpeed: { value: 0.35, min: 0, max: 3, step: 0.05 },       // m/s, a slower solid rests on dirt; a faster one pushes it aside
+  dirtSpraySpeed: { value: 2.2, min: 0.2, max: 20, step: 0.1 },      // m/s, faster than this the pushed dirt is thrown as grains
+  dirtPlowDrag: { value: 1.2, min: 0, max: 10, step: 0.1 },            // dirt's resistance: times the momentum the solid gives the dirt it moves
+  dirtDigRadius: { value: 0.3, min: 0.1, max: 1, step: 0.05 },       // m, the spade's bowl (Dirt tool, Dig)
+  dirtDigDepth: { value: 0.22, min: 0.02, max: 0.8, step: 0.01 },    // m, deepest point of one scoop
+  dirtDigThrow: { value: 2.6, min: 0, max: 8, step: 0.1 },           // m/s, how hard the scoop is thrown
+  dirtDigRate: { value: 0.3, min: 0.05, max: 2, step: 0.05 },        // s between scoops while held
+  dirtEdgeFade: { value: 0.03, min: 0.005, max: 0.3, step: 0.005 },  // m, dirt thinner than this fades into the floor
+  dirtContactDamp: { value: 0.35, min: 0, max: 0.95, step: 0.05 },   // share of a grain's sideways speed lost each frame it touches ground or grains
+  dirtImpactShare: { value: 0.05, min: 0, max: 1, step: 0.05 },     // share of a hit's energy a solid takes when it lands on dirt
+  dirtDampAbove: { value: 1.2, min: 0, max: 10, step: 0.1 },         // m/s, a grain faster than this on contact is landing, and loses its splash
   dirtDensity: { value: 1600, min: 800, max: 2500, step: 10 },        // kg/m^3
-  craterShare: { value: 0.25, min: 0, max: 1, step: 0.05 },           // share of a strike's dug dirt thrown as grains
-  digToughness: { value: 60000, min: 1000, max: 1000000, step: 1000 },// J per m^3 of dirt a strike moves
+  craterShare: { value: 0.5, min: 0, max: 1, step: 0.05 },           // share of a strike's dug dirt thrown as grains
+  digToughness: { value: 20000, min: 1000, max: 1000000, step: 1000 },// J per m^3 of dirt a strike moves
 
   // ---- Camera -----------------------------------------------------------------------------------
   orbitSpeed: { value: 0.006, min: 0.001, max: 0.03, step: 0.001 },   // rad per pixel dragged

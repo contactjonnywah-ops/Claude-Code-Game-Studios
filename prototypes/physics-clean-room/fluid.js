@@ -4,9 +4,14 @@
 //
 // Water and dirt, carried over from Rubble Yard. Water is Position Based Fluids (Macklin and
 // Muller 2013: poly6 density, spiky gradient, the constraint clamped at >= 0, XSPH viscosity).
-// Dirt is a heightfield that slumps past its angle of repose, plus loose grains (the same
-// particles in a friction phase) that settle back into it. Both touch any convex solid the room
-// hands over each step, and push it back.
+// Dirt has two forms that hand volume to each other without a jump. Still dirt on the ground is a
+// heightfield that slumps past its angle of repose; moving dirt is grains (the same particles in a
+// friction phase). A grain that comes to rest on the ground sinks into it over a few frames while
+// the ground rises by exactly its volume; one that comes to rest on a solid or on other grains
+// stays as that same grain, frozen, until its support moves or goes or something knocks it. Ground
+// too steep to hold spills off as grains, and solids moving into the dirt push it aside: slowly,
+// into a rim; fast, as a spray, losing the momentum they give it. Everything touches any convex
+// solid the room hands over each step, and pushes it back.
 (function () {
   'use strict';
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -30,6 +35,11 @@
     const ox = new Float32Array(MAXP), oy = new Float32Array(MAXP), oz = new Float32Array(MAXP);
     const pvx = new Float32Array(MAXP), pvy = new Float32Array(MAXP), pvz = new Float32Array(MAXP);
     const ph = new Uint8Array(MAXP), pStill = new Uint16Array(MAXP);
+    // a dirt grain's state: 0 moving, 1 sinking into the ground (mT counts its frames), 2 at rest
+    const st = new Uint8Array(MAXP), mT = new Uint8Array(MAXP), touch = new Uint8Array(MAXP);
+    const look = new Uint16Array(MAXP); let lookN = 0; // each grain's own turn, for drawing: kept as grains are added and removed
+    const AV = new Float32Array(NX * NZ); // volume shed off too-steep ground, waiting to leave as a grain
+    const occ = new Int32Array(NX * NZ); let occStamp = 1; // columns a solid stands in: dirt does not flow into them
     const lam = new Float32Array(MAXP), dpx = new Float32Array(MAXP), dpy = new Float32Array(MAXP), dpz = new Float32Array(MAXP);
     const nb = new Int32Array(MAXP * MAXN), nbc = new Uint8Array(MAXP), pCellOf = new Int32Array(MAXP);
     const pStart = new Int32Array(GN + 1), pOrd = new Int32Array(MAXP), pFill = new Int32Array(GN);
@@ -60,26 +70,38 @@
     }
     /** One pass of slumping: any step steeper than the angle of repose sheds its excess downhill. */
     function relax(blocked) {
-      const d2r = Math.PI / 180;
+      if (!blocked) blocked = a => occ[a] === occStamp;
+      const d2r = Math.PI / 180, tAv = Math.tan(T.dirtSpillAngle * d2r) * S;
       const tsD = Math.tan(T.reposeDry * d2r) * S, tdD = Math.tan(T.reposeDryDyn * d2r) * S;
       const tsW = Math.tan(T.reposeWet * d2r) * S, tdW = Math.tan(T.reposeWetDyn * d2r) * S;
       const k = T.slumpRate * 0.5;
       let moved = 0;
+      // eight neighbours (each pair once): the diagonals keep a pile round instead of a square pyramid
       for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
         const a = i + j * NX;
-        if (H[a] <= 0 && (i + 1 >= NX || H[a + 1] <= 0) && (j + 1 >= NZ || H[a + NX] <= 0)) continue;
-        for (let s = 0; s < 2; s++) {
-          if (s === 0 ? i + 1 >= NX : j + 1 >= NZ) continue;
-          const b = s === 0 ? a + 1 : a + NX;
-          const d = H[a] - H[b], ad = d < 0 ? -d : d;
+        if (H[a] <= 0 && (i + 1 >= NX || H[a + 1] <= 0) && (j + 1 >= NZ || H[a + NX] <= 0) && (i < 1 || j + 1 >= NZ || H[a + NX - 1] <= 0) && (i + 1 >= NX || j + 1 >= NZ || H[a + NX + 1] <= 0)) continue;
+        for (let s = 0; s < 4; s++) {
+          if ((s !== 1 && i + 1 >= NX) || (s !== 0 && j + 1 >= NZ) || (s === 3 && i < 1)) continue;
+          const b = s === 0 ? a + 1 : s === 1 ? a + NX : s === 2 ? a + NX + 1 : a + NX - 1;
+          const L = s < 2 ? 1 : Math.SQRT2, kk = s < 2 ? k : k * 0.5;
+          const d = (H[a] - H[b]) / L, ad = d < 0 ? -d : d;
           const wet = WET[a] > 0.3 || WET[b] > 0.3;
           if (ad <= (wet ? tsW : tsD)) continue;
           const hi = d > 0 ? a : b, lo = d > 0 ? b : a;
           if (blocked && blocked(lo)) continue; // a solid sits on that cell: dirt does not flow under it
-          let amt = (ad - (wet ? tdW : tdD)) * k;
+          let amt = (ad - (wet ? tdW : tdD)) * kk * L;
           if (amt > H[hi]) amt = H[hi];
           if (amt <= 1e-6) continue;
-          H[hi] -= amt; H[lo] += amt; moved += amt;
+          H[hi] -= amt; moved += amt;
+          if (ad > tAv && np < Math.min(MAXP, T.maxParticles) - 50) { // too steep to slide as a sheet: it spills as grains
+            AV[hi] += amt * S * S;
+            while (AV[hi] >= PVOL) {
+              AV[hi] -= PVOL;
+              const hiI = hi % NX, hiJ = (hi / NX) | 0, dx = (lo % NX) - hiI, dz = Math.round((lo - hi - dx) / NX);
+              const x = X0 + (hiI + 0.5 + dx * 0.3 + (rng() - 0.5) * 0.4) * S, z = Z0 + (hiJ + 0.5 + dz * 0.3 + (rng() - 0.5) * 0.4) * S;
+              addP(x, H[hi] + PR * 0.9, z, dx * 0.8, -0.2, dz * 0.8, 1);
+            }
+          } else H[lo] += amt;
         }
       }
       if (moved > 1e-5) { hDirty = true; hVersion++; }
@@ -106,6 +128,7 @@
     function crater(x, z, vol, dir, speed) {
       const R = clamp(Math.cbrt(vol * 1.3), S, 2.5), depth = vol / (Math.PI * R * R * 0.5);
       let dug = 0;
+      wake(x, hAt(x, z), z, R * 2);
       const i0 = ci(x - R * 1.6), i1 = ci(x + R * 1.6), j0 = cj(z - R * 1.6), j1 = cj(z + R * 1.6);
       for (let j = Math.max(0, j0); j <= Math.min(NZ - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(NX - 1, i1); i++) {
         const d = Math.hypot(X0 + (i + 0.5) * S - x, Z0 + (j + 0.5) * S - z) / R;
@@ -132,12 +155,12 @@
       if (np >= Math.min(MAXP, T.maxParticles)) return -1;
       const i = np++;
       px[i] = x; py[i] = y; pz[i] = z; ox[i] = x; oy[i] = y; oz[i] = z; pvx[i] = vx; pvy[i] = vy; pvz[i] = vz;
-      ph[i] = phase; pStill[i] = 0; return i;
+      ph[i] = phase; pStill[i] = 0; st[i] = 0; mT[i] = 0; look[i] = (lookN = (lookN + 7919) % 65521); return i;
     }
     function remP(i) {
       const j = --np; if (i === j) return;
       px[i] = px[j]; py[i] = py[j]; pz[i] = pz[j]; ox[i] = ox[j]; oy[i] = oy[j]; oz[i] = oz[j];
-      pvx[i] = pvx[j]; pvy[i] = pvy[j]; pvz[i] = pvz[j]; ph[i] = ph[j]; pStill[i] = pStill[j];
+      pvx[i] = pvx[j]; pvy[i] = pvy[j]; pvz[i] = pvz[j]; ph[i] = ph[j]; pStill[i] = pStill[j]; st[i] = st[j]; mT[i] = mT[j]; look[i] = look[j];
     }
     /** A block of water at rest, x0..x1 by z0..z1 from y0 up to y1. */
     function fillWater(x0, x1, z0, z1, y0, y1) {
@@ -202,6 +225,7 @@
         px[i] += n.x * d; py[i] += n.y * d; pz[i] += n.z * d;
         const h2 = hAt(px[i], pz[i]) + r * 0.8; if (py[i] < h2) py[i] = h2;
         const f = ph[i] ? T.dirtFriction : T.waterFloorFriction;
+        touch[i] = 1;
         const mx = px[i] - ox[i], my = py[i] - oy[i], mz = pz[i] - oz[i], mn = mx * n.x + my * n.y + mz * n.z;
         px[i] -= (mx - mn * n.x) * f; py[i] -= (my - mn * n.y) * f; pz[i] -= (mz - mn * n.z) * f;
       }
@@ -238,9 +262,11 @@
     }
     function step(dt) {
       const g = T.gravity;
+      touch.fill(0, 0, np);
       for (let i = 0; i < np; i++) {
-        pvy[i] -= g * dt;
         ox[i] = px[i]; oy[i] = py[i]; oz[i] = pz[i];
+        if (st[i]) { pvx[i] = pvy[i] = pvz[i] = 0; continue; } // sinking or at rest: it holds still
+        pvy[i] -= g * dt;
         px[i] += pvx[i] * dt; py[i] += pvy[i] * dt; pz[i] += pvz[i] * dt;
         collideP(i, true);
       }
@@ -267,6 +293,7 @@
         for (let i = 0; i < np; i++) {
           let ax = 0, ay = 0, az = 0;
           const base = i * MAXN, x = px[i], y = py[i], z = pz[i];
+          if (st[i]) { dpx[i] = dpy[i] = dpz[i] = 0; continue; }
           if (!ph[i]) {
             const li = lam[i];
             for (let t = 0; t < nbc[i]; t++) {
@@ -282,7 +309,7 @@
               const n = nb[base + t], dx = x - px[n], dy = y - py[n], dz = z - pz[n], r2 = dx * dx + dy * dy + dz * dz;
               if (r2 >= ms * ms || r2 < 1e-12) continue;
               const r = Math.sqrt(r2), ov = ms - r, nx = dx / r, ny = dy / r, nz = dz / r;
-              const w = ph[n] ? 0.5 : 0.25;
+              const w = ph[n] ? (st[n] ? 1 : 0.5) : 0.25; // a still grain does not give way
               ax += nx * ov * w; ay += ny * ov * w; az += nz * ov * w; cnt++;
               if (ph[n]) { // positional friction between grains (static, then kinetic)
                 let rx = (px[i] - ox[i]) - (px[n] - ox[n]), ry = (py[i] - oy[i]) - (py[n] - oy[n]), rz = (pz[i] - oz[i]) - (pz[n] - oz[n]);
@@ -291,12 +318,13 @@
                 if (rt > 1e-7) { const f = rt < mu * ov ? 0.5 : 0.5 * Math.min(1, mu * 0.8 * ov / rt); ax -= rx * f; ay -= ry * f; az -= rz * f; }
               }
             }
+            if (cnt > 0) touch[i] = 1;
             if (cnt > 1) { const s = 1.4 / cnt; ax *= s; ay *= s; az *= s; }
           }
           dpx[i] = ax; dpy[i] = ay; dpz[i] = az;
         }
         const last = it === iters - 1;
-        for (let i = 0; i < np; i++) { px[i] += dpx[i]; py[i] += dpy[i]; pz[i] += dpz[i]; collideP(i, last); }
+        for (let i = 0; i < np; i++) { if (st[i]) continue; px[i] += dpx[i]; py[i] += dpy[i]; pz[i] += dpz[i]; collideP(i, last); }
       }
       const c = T.xsph, inv = 1 / dt;
       for (let i = 0; i < np; i++) { pvx[i] = (px[i] - ox[i]) * inv; pvy[i] = (py[i] - oy[i]) * inv; pvz[i] = (pz[i] - oz[i]) * inv; }
@@ -310,18 +338,31 @@
         }
         dpx[i] = ax * c; dpy[i] = ay * c; dpz[i] = az * c;
       }
-      const depV = T.dirtDepositSpeed, depS = T.dirtDepositSteps;
+      const depV = T.dirtDepositSpeed, depS = T.dirtDepositSteps, MS = Math.max(1, Math.round(T.dirtSinkSteps));
+      stepNo++;
       for (let i = np - 1; i >= 0; i--) {
+        if (st[i] === 1) { // sinking: the ground takes its volume a little each frame as it goes under
+          const f = ++mT[i] / MS;
+          addHeight(px[i], pz[i], PVOL / MS);
+          py[i] = hAt(px[i], pz[i]) + PR * (1 - 2 * f);
+          if (mT[i] >= MS) remP(i);
+          continue;
+        }
+        if (st[i] === 2) continue;
         pvx[i] += dpx[i]; pvy[i] += dpy[i]; pvz[i] += dpz[i];
+        if (ph[i] && touch[i] && Math.hypot(pvx[i], pvz[i]) + Math.max(0, pvy[i]) > T.dirtDampAbove) { // dirt hardly bounces: a landing grain loses most of its splash; slow sliding and rolling are left alone
+          const k = 1 - T.dirtContactDamp; pvx[i] *= k; pvz[i] *= k; if (pvy[i] > 0) pvy[i] *= k;
+        }
         const sp = Math.hypot(pvx[i], pvy[i], pvz[i]);
         if (sp > 60) { pvx[i] *= 60 / sp; pvy[i] *= 60 / sp; pvz[i] *= 60 / sp; }
-        const onGround = py[i] - PR - hAt(px[i], pz[i]) < 0.06;
+        const gap = py[i] - PR - hAt(px[i], pz[i]);
         if (!ph[i]) {
-          if (onGround) { const a = clamp(ci(px[i]), 0, NX - 1) + clamp(cj(pz[i]), 0, NZ - 1) * NX; if (H[a] > 0) WET[a] = 1; }
-        } else if (sp < depV && onGround) {
-          if (++pStill[i] > depS) { addHeight(px[i], pz[i], PVOL); remP(i); continue; }
+          if (gap < 0.06) { const a = clamp(ci(px[i]), 0, NX - 1) + clamp(cj(pz[i]), 0, NZ - 1) * NX; if (H[a] > 0) WET[a] = 1; }
+        } else if (sp < depV) {
+          if (++pStill[i] > depS) { st[i] = gap < PR * 0.6 ? 1 : 2; mT[i] = 0; pvx[i] = pvy[i] = pvz[i] = 0; }
         } else pStill[i] = 0;
       }
+      if (stepNo % 6 === 0) checkRest();
       // the water's top in each column, for buoyancy
       colStamp++;
       for (let i = 0; i < np; i++) {
@@ -330,6 +371,154 @@
         const a = ii + jj * NX;
         if (colSt[a] !== colStamp) { colSt[a] = colStamp; colTop[a] = py[i]; } else if (py[i] > colTop[a]) colTop[a] = py[i];
       }
+    }
+    let stepNo = 0;
+    /** The velocity of solid o at a point, or 0 for a fixed one. */
+    function solidSpeed(o, x, y, z) {
+      if (!o.vel) return 0;
+      const w = o.ang, rx = x - o.com[0], ry = y - o.com[1], rz = z - o.com[2];
+      return Math.hypot(o.vel[0] + w[1] * rz - w[2] * ry, o.vel[1] + w[2] * rx - w[0] * rz, o.vel[2] + w[0] * ry - w[1] * rx);
+    }
+    function solidDist(o, x, y, z) {
+      if (o.ball) return Math.hypot(x - o.ball.x, y - o.ball.y, z - o.ball.z) - o.ball.r;
+      const pl = o.pl; let sd = -1e9;
+      for (let f = 0; f < pl.length; f += 4) { const s2 = pl[f] * x + pl[f + 1] * y + pl[f + 2] * z - pl[f + 3]; if (s2 > sd) sd = s2; }
+      return sd;
+    }
+    /**
+     * Grains at rest keep their place while something holds them: the ground (then they sink into
+     * it), a solid that is not moving, or a still grain under them. Otherwise they move again.
+     */
+    function checkRest() {
+      const wakeV = T.dirtWakeSpeed;
+      for (let i = 0; i < np; i++) {
+        if (st[i] !== 2) continue;
+        const x = px[i], y = py[i], z = pz[i];
+        if (y - PR - hAt(x, z) < PR * 0.6) { st[i] = 1; mT[i] = 0; continue; }
+        let held = false, knocked = false, under = 0;
+        const list = sGrid.get(skey(Math.floor(x), Math.floor(y), Math.floor(z)));
+        if (list) for (const s of list) {
+          const o = solids[s];
+          if (x < o.lo[0] - PD || x > o.hi[0] + PD || y < o.lo[1] - PD || y > o.hi[1] + PD || z < o.lo[2] - PD || z > o.hi[2] + PD) continue;
+          if (solidDist(o, x, y, z) < PR * 1.35) { if (solidSpeed(o, x, y, z) > wakeV) knocked = true; else held = true; }
+        }
+        if (!knocked) {
+          const base = i * MAXN;
+          for (let t = 0; t < nbc[i]; t++) {
+            const n = nb[base + t];
+            const dx = x - px[n], dy = y - py[n], dz = z - pz[n], d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > PD * PD * 1.3) continue;
+            if (!st[n]) { if (Math.hypot(pvx[n], pvy[n], pvz[n]) > wakeV * 4) knocked = true; continue; }
+            if (ph[n] && dy > PR * 0.25) { under++; if (dy * dy > d2 * 0.8) held = true; } // one grain right under it, or two or more around below
+          }
+        }
+        if (under >= 2) held = true;
+        if (knocked || !held) { st[i] = 0; pStill[i] = 0; }
+      }
+    }
+    /** Grains at rest within R of a point move again. */
+    function wake(x, y, z, R) {
+      for (let i = 0; i < np; i++) if (st[i] === 2 && Math.hypot(px[i] - x, py[i] - y, pz[i] - z) < R) { st[i] = 0; pStill[i] = 0; }
+    }
+    // the height range [bot, top] a solid fills over the column at x,z, shifted by (vx,vy,vz) and
+    // widened by most of a cell (a corner that only clips a cell still meets its dirt); false when it misses
+    const span = { bot: 0, top: 0 }, CM = S * 0.7;
+    function column(o, x, z, vx, vy, vz) {
+      if (o.ball) {
+        const rr = o.ball.r + CM * 0.5, dx = x - o.ball.x - vx, dz = z - o.ball.z - vz, r2 = rr * rr - dx * dx - dz * dz;
+        if (r2 <= 0) return false;
+        const s = Math.sqrt(r2); span.bot = o.ball.y + vy - s; span.top = o.ball.y + vy + s; return true;
+      }
+      const pl = o.pl; let bot = -1e9, top = 1e9;
+      for (let f = 0; f < pl.length; f += 4) {
+        const nx = pl[f], ny = pl[f + 1], nz = pl[f + 2], rhs = pl[f + 3] + CM * Math.hypot(nx, nz) + nx * vx + ny * vy + nz * vz - nx * x - nz * z;
+        if (ny < -1e-5) { const v = rhs / ny; if (v > bot) bot = v; } else if (ny > 1e-5) { const v = rhs / ny; if (v < top) top = v; } else if (rhs < 0) return false;
+      }
+      if (bot >= top) return false;
+      span.bot = bot; span.top = top; return true;
+    }
+    /**
+     * Solids moving into the ground push the dirt in their way aside, at the pose they will have
+     * next step: slowly, into a rim beside them; faster than dirtSpraySpeed, as thrown grains. The
+     * dirt's momentum, times dirtPlowDrag, slows them. A solid slower than dirtYieldSpeed rests on
+     * the dirt. Columns a solid stands in are marked so the slumping dirt does not flow into them.
+     * Returns true when the ground changed.
+     */
+    function displace(dt) {
+      occStamp++;
+      let hMax = 0; for (let a = 0; a < H.length; a++) if (H[a] > hMax) hMax = H[a];
+      let changed = false;
+      const yieldV = T.dirtYieldSpeed, sprayV = T.dirtSpraySpeed, rhoD = T.dirtDensity, cap = Math.min(MAXP, T.maxParticles) - 50;
+      for (const o of solids) {
+        if (!o.vel) continue;
+        const vx = o.vel[0] * dt, vy = o.vel[1] * dt, vz = o.vel[2] * dt;
+        if (Math.min(o.lo[1], o.lo[1] + vy) > hMax + 0.1) continue;
+        const i0 = Math.max(0, ci(Math.min(o.lo[0], o.lo[0] + vx))), i1 = Math.min(NX - 1, ci(Math.max(o.hi[0], o.hi[0] + vx)));
+        const j0 = Math.max(0, cj(Math.min(o.lo[2], o.lo[2] + vz))), j1 = Math.min(NZ - 1, cj(Math.max(o.hi[2], o.hi[2] + vz)));
+        let Jsum = 0; const Jmax = o.mass * Math.hypot(o.vel[0], o.vel[1], o.vel[2]) * 0.95;
+        let spray = 0, sx = 0, sz = 0, sn = 0, Ed = 0, ex = 0, ez = 0;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const x = X0 + (i + 0.5) * S, z = Z0 + (j + 0.5) * S, a = i + j * NX;
+          if (!column(o, x, z, vx, vy, vz)) continue;
+          if (span.bot < H[a] + 0.1) occ[a] = occStamp;
+          const lo = Math.max(span.bot, 0), ov = Math.min(span.top, H[a]) - lo;
+          if (ov <= 2e-4 || Jsum >= Jmax) continue;
+          const sp = solidSpeed(o, x, lo, z);
+          if (sp < yieldV) continue;
+          H[a] -= ov; changed = true;
+          const vol = ov * S * S, J = Math.min(Jmax - Jsum, vol * rhoD * sp * T.dirtPlowDrag); Jsum += J;
+          if (sp > sprayV) { const e = J * sp * 0.5; Ed += e; ex += x * e; ez += z * e; } // the energy the dirt takes from a fast solid
+          if (onPush && o.body) { const inv = J / Math.max(1e-6, Math.hypot(o.vel[0], o.vel[1], o.vel[2])); push.x = -o.vel[0] * inv; push.y = -o.vel[1] * inv; push.z = -o.vel[2] * inv; onPush(o, x, lo, z, push); }
+          // where the dirt goes: out of the solid's way, along its motion and away from its middle
+          let ox2 = x - o.com[0] + o.vel[0] * 0.3, oz2 = z - o.com[2] + o.vel[2] * 0.3; const ol = Math.hypot(ox2, oz2) || 1; ox2 /= ol; oz2 /= ol;
+          let ti = i, tj = j;
+          for (let k = 1; k <= 10; k++) {
+            const ni = clamp(Math.round(i + ox2 * k), 0, NX - 1), nj = clamp(Math.round(j + oz2 * k), 0, NZ - 1);
+            ti = ni; tj = nj;
+            if (!column(o, X0 + (ni + 0.5) * S, Z0 + (nj + 0.5) * S, vx, vy, vz) || span.bot > H[ni + nj * NX] + PR) break;
+          }
+          if (sp > sprayV && np < cap) {
+            spray += vol; sx += ox2; sz += oz2; sn++;
+            while (spray >= PVOL && np < cap) {
+              spray -= PVOL;
+              const up = 0.35 + rng() * 0.35, out = 0.35 + rng() * 0.3;
+              addP(X0 + (ti + 0.5 + (rng() - 0.5)) * S, H[ti + tj * NX] + PR * 1.1 + rng() * PR, Z0 + (tj + 0.5 + (rng() - 0.5)) * S,
+                o.vel[0] * 0.25 + ox2 * sp * out, sp * up, o.vel[2] * 0.25 + oz2 * sp * out, 1);
+            }
+          } else H[ti + tj * NX] += vol / (S * S);
+        }
+        if (Ed > 0) crater(ex / Ed, ez / Ed, Ed / T.digToughness, [o.vel[0], o.vel[1], o.vel[2]].map(v => v / Math.max(1e-6, Math.hypot(o.vel[0], o.vel[1], o.vel[2]))), Math.sqrt(Ed) * 0.08); // an impact digs a crater by the energy it loses, as a strike does
+        if (spray > 0 && sn) { const ti = clamp(ci(o.com[0] + sx / sn * (o.hi[0] - o.lo[0])), 0, NX - 1), tj = clamp(cj(o.com[2] + sz / sn * (o.hi[2] - o.lo[2])), 0, NZ - 1); H[ti + tj * NX] += spray / (S * S); }
+      }
+      if (changed) { hDirty = true; hVersion++; }
+      return changed;
+    }
+    /**
+     * A spade's scoop at x,z: a bowl of dirtDigRadius, up to dirtDigDepth deep, lifted out as grains
+     * and thrown along (tx, tz). Returns the volume moved.
+     */
+    function dig(x, z, tx, tz) {
+      const R = T.dirtDigRadius, D = T.dirtDigDepth, top = hAt(x, z);
+      let vol = 0;
+      const i0 = Math.max(0, ci(x - R)), i1 = Math.min(NX - 1, ci(x + R)), j0 = Math.max(0, cj(z - R)), j1 = Math.min(NZ - 1, cj(z + R));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(X0 + (i + 0.5) * S - x, Z0 + (j + 0.5) * S - z) / R; if (d >= 1) continue;
+        const a = i + j * NX, cut = Math.min(H[a], D * (1 - d * d)); if (cut <= 0) continue;
+        H[a] -= cut; vol += cut * S * S;
+      }
+      if (vol <= 0) return 0;
+      wake(x, top, z, R * 2);
+      const cap = Math.min(MAXP, T.maxParticles) - 50, th = T.dirtDigThrow;
+      let n = Math.floor(vol / PVOL), rest = vol - n * PVOL;
+      while (n > 0 && np < cap) {
+        n--;
+        const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * R * 0.6, s = th * (0.75 + rng() * 0.5);
+        addP(x + Math.cos(a) * r, top + PR + rng() * 0.2, z + Math.sin(a) * r, tx * s * 0.7 + (rng() - 0.5) * 0.6, s * 0.75, tz * s * 0.7 + (rng() - 0.5) * 0.6, 1);
+      }
+      rest += n * PVOL; // past the grain limit, the rest lands at once beside the hole
+      if (rest > 0) addHeight(x + tx * R * 2, z + tz * R * 2, rest);
+      hDirty = true; hVersion++;
+      return vol;
     }
     /** The water surface near x,z (the highest water within a few cells), or -Infinity. */
     function waterTop(x, z) {
@@ -351,6 +540,7 @@
     }
     /** Pushes particles near P outward (a blow or a landing). */
     function kick(x, y, z, R, speed) {
+      wake(x, y, z, R);
       for (let i = 0; i < np; i++) {
         const dx = px[i] - x, dy = py[i] - y, dz = pz[i] - z, d = Math.hypot(dx, dy, dz);
         if (d > R || d < 1e-6) continue;
@@ -358,18 +548,18 @@
       }
     }
     function snapshot() {
-      return { np, px: px.slice(0, np), py: py.slice(0, np), pz: pz.slice(0, np), pvx: pvx.slice(0, np), pvy: pvy.slice(0, np), pvz: pvz.slice(0, np), ph: ph.slice(0, np), H: H.slice(), WET: WET.slice() };
+      return { np, px: px.slice(0, np), py: py.slice(0, np), pz: pz.slice(0, np), pvx: pvx.slice(0, np), pvy: pvy.slice(0, np), pvz: pvz.slice(0, np), ph: ph.slice(0, np), st: st.slice(0, np), mT: mT.slice(0, np), H: H.slice(), WET: WET.slice() };
     }
     function restore(s) {
-      np = s.np; px.set(s.px); py.set(s.py); pz.set(s.pz); pvx.set(s.pvx); pvy.set(s.pvy); pvz.set(s.pvz); ph.set(s.ph);
+      np = s.np; px.set(s.px); py.set(s.py); pz.set(s.pz); pvx.set(s.pvx); pvy.set(s.pvy); pvz.set(s.pvz); ph.set(s.ph); st.set(s.st); mT.set(s.mT); AV.fill(0);
       ox.set(s.px); oy.set(s.py); oz.set(s.pz); pStill.fill(0, 0, np); H.set(s.H); WET.set(s.WET); hDirty = true; hVersion++;
     }
     return {
-      PR, PD, S, NX, NZ, X0, Z0, H, WET, px, py, pz, pvx, pvy, pvz, ph,
+      PR, PD, S, NX, NZ, X0, Z0, H, WET, px, py, pz, pvx, pvy, pvz, ph, st, look,
       get np() { return np; },
       get hVersion() { return hVersion; },
       takeDirty() { const d = hDirty; hDirty = false; return d; },
-      hAt, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, dry, pour, kick, snapshot, restore,
+      hAt, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, dry, pour, kick, snapshot, restore, displace, dig, wake,
       set onPush(f) { onPush = f; },
     };
   }

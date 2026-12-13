@@ -91,6 +91,7 @@
       <p>Solid rock and wood stay whole until a hit is hard enough, then break at the point of impact.</p>
       <p class="keys">Click to use the tool · 1-6 pick a tool · right-drag orbit · middle-drag or WASD move · wheel zoom</p>
       <p class="keys">Space pause · period step one frame · T slow motion · V vertex and crack overlay · Z undo · R reset · M mute</p>
+      <p>Dirt tool: Pour or Dig in the panel, hold to keep going</p>
       <p>On a phone: one finger orbits, two fingers pinch and pan, tap uses the tool, hold to pour</p>
       <div class="go" id="go">Click or press Enter to start</div>
     </div>
@@ -655,17 +656,47 @@ function updatePuffs(dt) {
 // ---- Water and dirt rendering ------------------------------------------------------------------
 let waterMesh = null, dirtMesh = null, dirtGround = null;
 const dummy = new THREE.Object3D();
+/** One grain drawn as a crumb of a few small clods filling its sphere, so moving dirt reads as soil. */
+function clodGeometry(r) {
+  const parts = [], pos = [];
+  let s = 11; const f = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 7; k++) {
+    const g = new THREE.IcosahedronGeometry(r * (0.38 + f() * 0.3), 0);
+    const a = f() * Math.PI * 2, b = Math.acos(f() * 2 - 1), d = k === 0 ? 0 : r * (0.45 + f() * 0.3);
+    g.scale(1, 0.7 + f() * 0.4, 1).rotateX(f() * 3).rotateY(f() * 3);
+    g.translate(Math.sin(b) * Math.cos(a) * d, Math.cos(b) * d * 0.8, Math.sin(b) * Math.sin(a) * d);
+    parts.push(g);
+  }
+  for (const g of parts) { const p = g.toNonIndexed().attributes.position.array; for (let i = 0; i < p.length; i++) pos.push(p[i]); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+  return geo;
+}
+const DIRT_RGB = new THREE.Color(0x6e4f33); // the grains' colour, so ground and grains are one material
+// the dirt's surface: crumbs and pits, lighter and darker around white, so the ground's form catches the light
+const dirtTex = canvasTex(256, 256, (g, w, h) => {
+  let s = 77; const f = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#dcdcdc'; g.fillRect(0, 0, w, h);
+  for (let k = 0; k < 2600; k++) {
+    const x = f() * w, y = f() * h, r = 0.6 + f() * f() * 3.2, v = Math.round(150 + f() * 105);
+    g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath();
+    for (const [ox, oy] of [[0, 0], [-w, 0], [0, -h], [-w, -h]]) { g.moveTo(x + ox + r, y + oy); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); }
+    g.fill();
+  }
+}, true);
 function buildGrainMeshes() {
   if (waterMesh) { scene3.remove(waterMesh); scene3.remove(dirtMesh); scene3.remove(dirtGround); }
   const r = grains.PR;
   waterMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r * 1.25, 1), new THREE.MeshStandardMaterial({ color: 0x3b86d6, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.78 }), 15000);
-  dirtMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r * 1.05, 0), new THREE.MeshStandardMaterial({ color: 0x6e4f33, roughness: 1, flatShading: true }), 15000);
+  dirtMesh = new THREE.InstancedMesh(clodGeometry(r), new THREE.MeshStandardMaterial({ color: DIRT_RGB.clone().multiplyScalar(0.69), roughness: 1, flatShading: true }), 15000); // the ground's colour under its texture
   waterMesh.count = dirtMesh.count = 0; dirtMesh.castShadow = true;
+  waterMesh.frustumCulled = dirtMesh.frustumCulled = false; // their bounds change every frame
   scene3.add(waterMesh, dirtMesh);
   const NX = grains.NX, NZ = grains.NZ, S = grains.S;
   const geo = new THREE.PlaneGeometry((NX - 1) * S, (NZ - 1) * S, NX - 1, NZ - 1); geo.rotateX(-Math.PI / 2);
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(NX * NZ * 3), 3));
-  dirtGround = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(NX * NZ * 4), 4));
+  dirtTex.repeat.set((NX - 1) * S / 1.2, (NZ - 1) * S / 1.2); // one tile every 1.2 m
+  // alpha hashed: thin dirt thins out into scattered specks instead of a hard or toothed edge
+  dirtGround = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: dirtTex, bumpMap: dirtTex, bumpScale: 2.5, alphaHash: true }));
   dirtGround.position.set(grains.X0 + NX * S / 2, 0, grains.Z0 + NZ * S / 2); dirtGround.receiveShadow = true; dirtGround.castShadow = true;
   scene3.add(dirtGround);
   dirtDrawn = -1;
@@ -674,8 +705,9 @@ let dirtDrawn = -1;
 function drawGrains() {
   const n = grains.np; let w = 0, d = 0;
   for (let i = 0; i < n; i++) {
-    dummy.position.set(grains.px[i], grains.py[i], grains.pz[i]); dummy.updateMatrix();
-    if (grains.ph[i]) dirtMesh.setMatrixAt(d++, dummy.matrix); else waterMesh.setMatrixAt(w++, dummy.matrix);
+    dummy.position.set(grains.px[i], grains.py[i], grains.pz[i]);
+    if (grains.ph[i]) { const k = grains.look[i]; dummy.rotation.set(k * 0.37, k * 0.11, k * 0.73); dummy.updateMatrix(); dummy.rotation.set(0, 0, 0); dirtMesh.setMatrixAt(d++, dummy.matrix); }
+    else { dummy.updateMatrix(); waterMesh.setMatrixAt(w++, dummy.matrix); }
   }
   waterMesh.count = w; dirtMesh.count = d;
   waterMesh.instanceMatrix.needsUpdate = dirtMesh.instanceMatrix.needsUpdate = true;
@@ -684,9 +716,11 @@ function drawGrains() {
     const NX = grains.NX, NZ = grains.NZ, pos = dirtGround.geometry.attributes.position, col = dirtGround.geometry.attributes.color;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
       const a = i + j * NX, h = grains.H[a], k = i + j * NX; // plane vertices run row by row along x
-      pos.setY(k, h > 0.004 ? h : -0.02);
-      const wet = grains.WET[a];
-      col.setXYZ(k, 0.43 - wet * 0.15, 0.31 - wet * 0.11, 0.2 - wet * 0.07);
+      pos.setY(k, h + 0.002);
+      // the fade reads the cell and its neighbours, so a pile's edge feathers over a cell instead of in saw teeth
+      let nh = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < NX && jj < NZ) nh += grains.H[ii + jj * NX]; }
+      const wet = grains.WET[a], al = Math.min(1, Math.max(h, nh / 9 * 0.6) / tune.dirtEdgeFade);
+      const dk = 1 - wet * 0.38; col.setXYZW(k, DIRT_RGB.r * dk, DIRT_RGB.g * dk, DIRT_RGB.b * dk, al * al * (3 - 2 * al));
     }
     pos.needsUpdate = col.needsUpdate = true; dirtGround.geometry.computeVertexNormals();
   }
@@ -729,7 +763,7 @@ function solidsForGrains() {
   const list = [];
   for (const b of bodies) {
     const q = b.rb.rotation(), t = b.rb.translation(), com = b.rb.worldCom();
-    const cw = [com.x, com.y, com.z];
+    const cw = [com.x, com.y, com.z], lv = b.rb.linvel(), av = b.rb.angvel(), vel = [lv.x, lv.y, lv.z], ang = [av.x, av.y, av.z], mass = b.rb.mass();
     for (const p of b.pieces) {
       const pl = new Float32Array(p.poly.f.length * 4), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
       p.poly.f.forEach((f, i) => {
@@ -739,12 +773,12 @@ function solidsForGrains() {
       for (const c of [[p.bounds.lo[0], p.bounds.lo[1], p.bounds.lo[2]], [p.bounds.hi[0], p.bounds.hi[1], p.bounds.hi[2]], [p.bounds.lo[0], p.bounds.hi[1], p.bounds.lo[2]], [p.bounds.hi[0], p.bounds.lo[1], p.bounds.hi[2]], [p.bounds.lo[0], p.bounds.lo[1], p.bounds.hi[2]], [p.bounds.hi[0], p.bounds.hi[1], p.bounds.lo[2]], [p.bounds.lo[0], p.bounds.hi[1], p.bounds.hi[2]], [p.bounds.hi[0], p.bounds.lo[1], p.bounds.lo[2]]]) {
         const w = qRot(q, c); for (let a = 0; a < 3; a++) { const v = w[a] + [t.x, t.y, t.z][a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
       }
-      list.push({ pl, lo, hi, body: b.rb, com: cw });
+      list.push({ pl, lo, hi, body: b.rb, com: cw, vel, ang, mass });
     }
   }
   for (const ball of balls) {
-    const t = ball.rb.translation(), com = [t.x, t.y, t.z];
-    list.push({ ball: { x: t.x, y: t.y, z: t.z, r: ball.r }, lo: [t.x - ball.r, t.y - ball.r, t.z - ball.r], hi: [t.x + ball.r, t.y + ball.r, t.z + ball.r], body: ball.rb, com });
+    const t = ball.rb.translation(), com = [t.x, t.y, t.z], lv = ball.rb.linvel(), av = ball.rb.angvel();
+    list.push({ ball: { x: t.x, y: t.y, z: t.z, r: ball.r }, lo: [t.x - ball.r, t.y - ball.r, t.z - ball.r], hi: [t.x + ball.r, t.y + ball.r, t.z + ball.r], body: ball.rb, com, vel: [lv.x, lv.y, lv.z], ang: [av.x, av.y, av.z], mass: ball.m });
   }
   // the basin's walls
   const B = BASIN, box = (cx, cy, cz, hx, hy, hz) => ({ pl: new Float32Array([1, 0, 0, cx + hx, -1, 0, 0, -(cx - hx), 0, 1, 0, cy + hy, 0, -1, 0, -(cy - hy), 0, 0, 1, cz + hz, 0, 0, -1, -(cz - hz)]), lo: [cx - hx, cy - hy, cz - hz], hi: [cx + hx, cy + hy, cz + hz], body: null });
@@ -786,6 +820,9 @@ function physStep() {
   world.gravity = { x: 0, y: -tune.gravity, z: 0 };
   world.numSolverIterations = tune.solverIterations;
   world.timestep = STEP;
+  // dirt in the way of a moving solid gives way first, so the solid moves into the room it made
+  grains.setSolids(solidsForGrains());
+  if (grains.displace(STEP)) syncHeightfield();
   world.step(eventQueue);
   stepN++;
   // hits strong enough to break something: the impulse of the contact this step, J = F dt,
@@ -797,7 +834,7 @@ function physStep() {
     const mA = A.body ? A.body.rb.mass() : A.ball ? A.ball.m : Infinity, mB = B.body ? B.body.rb.mass() : B.ball ? B.ball.m : Infinity;
     const mu = isFinite(mA) && isFinite(mB) ? mA * mB / (mA + mB) : isFinite(mA) ? mA : mB;
     if (!isFinite(mu) || mu <= 0) return;
-    const E = J * J / (2 * mu);
+    const E = J * J / (2 * mu) * (A.fixture === 'dirt' || B.fixture === 'dirt' ? tune.dirtImpactShare : 1); // dirt gives way: a landing on it delivers less
     for (const [S, O, sign] of [[A, B, 1], [B, A, -1]]) {
       if (!S.body || stepN - S.body.lastBreak < tune.breakCooldown / STEP || stepN - S.body.born < 3) continue;
       const Eth = Math.PI * tune.crackArea * toughness(S.body.mat) * tune.minRadius ** 2 / tune.fractureShare;
@@ -826,7 +863,8 @@ function physStep() {
   grains.step(STEP);
   applyWater();
   if (stepN % 2 === 0) grains.relax();
-  if (stepN % 20 === 0) { syncHeightfield(); grains.dry(STEP * 20); }
+  if (stepN % 4 === 0) syncHeightfield(); // settling grains raise the ground every frame: the collider follows
+  if (stepN % 20 === 0) grains.dry(STEP * 20);
   // anything that leaves the room is gone
   for (const b of bodies.slice()) if (b.rb.translation().y < -5) removeBody(b);
   for (const ball of balls.slice()) if (ball.rb.translation().y < -5) removeBall(ball);
@@ -859,8 +897,8 @@ function drawReadouts() {
     } else { im.innerHTML = ''; vd.className = ''; vd.textContent = 'Nothing hit yet'; }
   }
   if ((frameN++) % 10 === 0 || params.get('manual') === '1') { // a manual run draws only the frames it asks for
-    let w = 0, d = 0; for (let i = 0; i < grains.np; i++) grains.ph[i] ? d++ : w++;
-    document.getElementById('room').innerHTML = [['Solids', bodies.length], ['Pieces', totalPieces()], ['Balls', balls.length], ['Water particles', w], ['Dirt grains', d], ['Step time', stats.ms.toFixed(1) + ' ms'], ['Sim time', (stepN * STEP).toFixed(1) + ' s']]
+    let w = 0, d = 0, dr = 0; for (let i = 0; i < grains.np; i++) grains.ph[i] ? (grains.st[i] === 2 ? dr++ : d++) : w++;
+    document.getElementById('room').innerHTML = [['Solids', bodies.length], ['Pieces', totalPieces()], ['Balls', balls.length], ['Water particles', w], ['Dirt grains moving', d], ['Dirt grains at rest', dr], ['Step time', stats.ms.toFixed(1) + ' ms'], ['Sim time', (stepN * STEP).toFixed(1) + ' s']]
       .map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
   }
 }
@@ -902,7 +940,9 @@ const SLIDERS = {
   place: [],
   water: [['pourRate', 'Pour rate', 'per step', false]],
   dirt: [['pourRate', 'Pour rate', 'per step', false]],
+  dig: [['dirtDigRadius', 'Spade width', 'm', false], ['dirtDigDepth', 'Scoop depth', 'm', false], ['dirtDigThrow', 'Throw speed', 'm/s', false]],
 };
+let dirtMode = 'pour', lastDig = -1; // the Dirt tool pours grains or digs them out
 let panelDirty = true;
 function drawPanel() {
   if (!panelDirty) return; panelDirty = false;
@@ -911,7 +951,8 @@ function drawPanel() {
   document.getElementById('paused').style.display = paused ? 'block' : 'none';
   const t = TOOLS[tool].id, el = document.getElementById('toolset');
   let h = `<h2>${TOOLS[tool].name}</h2>`;
-  for (const [k, name, unit, log] of SLIDERS[t]) {
+  if (t === 'dirt') h += `<div id="shapes" class="modes">${['pour', 'dig'].map(m => `<button data-mode="${m}" class="${m === dirtMode ? 'on' : ''}">${m === 'pour' ? 'Pour' : 'Dig'}</button>`).join('')}</div><div style="height:8px"></div>`;
+  for (const [k, name, unit, log] of SLIDERS[t === 'dirt' && dirtMode === 'dig' ? 'dig' : t]) {
     const c = CONFIG[k], pos = log ? Math.round(1000 * Math.log(c.value / c.min) / Math.log(c.max / c.min)) : c.value;
     h += `<div class="slider"><label for="s-${k}">${name} <b id="v-${k}">${fmt(c.value, unit)}</b></label><input id="s-${k}" type="range" data-k="${k}" data-log="${log ? 1 : 0}" data-unit="${unit}" min="${log ? 0 : c.min}" max="${log ? 1000 : c.max}" step="${log ? 1 : c.step}" value="${pos}"></div>`;
   }
@@ -929,7 +970,7 @@ function drawPanel() {
     document.getElementById('v-' + k).textContent = fmt(c.value, inp.dataset.unit);
     if (t === 'launch') { const r = Math.cbrt(3 * tune.ballMass / (4 * Math.PI * tune.ironDensity)); el.lastElementChild.textContent = `Iron ball ${fmt(r * 200, 'cm')} across, ${fmt(0.5 * tune.ballMass * tune.ballSpeed ** 2, 'J')} at launch.`; }
   }));
-  el.querySelectorAll('#shapes button').forEach(b => b.addEventListener('click', () => { shape = +b.dataset.i; panelDirty = true; }));
+  el.querySelectorAll('#shapes button').forEach(b => b.addEventListener('click', () => { if (b.dataset.mode) dirtMode = b.dataset.mode; else shape = +b.dataset.i; panelDirty = true; }));
 }
 function setOverlay(on) {
   overlay = on;
@@ -1041,7 +1082,9 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function aimAt(x, y) {
   ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera);
   const o = ray.ray.origin, d = ray.ray.direction;
-  const hitR = world.castRayAndGetNormal(new RAPIER.Ray({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }), 80, true);
+  // a wall the camera is outside of is not drawn, so the aim passes through it
+  const seeThrough = c => { const m = colMap.get(c.handle); if (!m || m.fixture !== 'wall') return true; const t = c.translation(); return !(Math.abs(t.x) > 10 ? (o.x - t.x) * Math.sign(t.x) > 0 : (o.z - t.z) * Math.sign(t.z) > 0); };
+  const hitR = world.castRayAndGetNormal(new RAPIER.Ray({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }), 80, true, undefined, undefined, undefined, undefined, seeThrough);
   let res = { o, d, P: null, n: null, what: null };
   if (hitR) {
     const t = hitR.timeOfImpact, P = [o.x + d.x * t, o.y + d.y * t, o.z + d.z * t];
@@ -1056,6 +1099,17 @@ function aimAt(x, y) {
 }
 function useTool(x, y, start) {
   const t = TOOLS[tool].id, a = aimAt(x, y), dir = [a.d.x, a.d.y, a.d.z];
+  if (t === 'dirt' && dirtMode === 'dig') {
+    const now = clock.now();
+    if (!start && now - lastDig < tune.dirtDigRate) return;
+    if (!a.P) return;
+    if (start) pushUndo();
+    lastDig = now;
+    const l = Math.hypot(a.d.x, a.d.z) || 1; // the spade throws to the right of the view
+    const dug = grains.dig(a.P[0], a.P[2], -a.d.z / l, a.d.x / l);
+    if (dug > 0) { sfx.dig(); note({ source: 'Dig', mat: 'Dirt', broke: false, why: 'dug', dug }); }
+    return;
+  }
   if (t === 'water' || t === 'dirt') {
     if (start) pushUndo();
     const P = a.P || [a.o.x + a.d.x * 6, 0, a.o.z + a.d.z * 6];
@@ -1075,6 +1129,7 @@ function useTool(x, y, start) {
   const E = tune.strikeEnergy; sfx.strike(E);
   const w = a.what || {};
   if (w.body) {
+    grains.wake(a.P[0], a.P[1], a.P[2], 0.8); // the blow shakes loose the dirt resting near it
     const r = breakBody(w.body, a.P, dir, E, 'Strike');
     // what the break did not spend pushes what is left
     const m = w.body.rb.mass();
@@ -1265,7 +1320,7 @@ window.game = {
   },
   get ready() { return ready; },
   // for looking inside while tuning: the room's own objects
-  get room() { return { world, bodies, balls, grains, breakBody, aimAt, useTool, spawnShape, launchBall, cam, get lastImpact() { return lastImpact; }, setOverlay, stats }; },
+  get room() { return { world, bodies, balls, grains, breakBody, aimAt, useTool, spawnShape, launchBall, solidsForGrains, cam, get lastImpact() { return lastImpact; }, setOverlay, stats }; },
 };
 
 reset();

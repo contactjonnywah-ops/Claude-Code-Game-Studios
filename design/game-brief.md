@@ -7,13 +7,19 @@ Also - I want to test a destruction physics idea: A solid object remains solid u
 
 1-8. "you pick, go with the usual for all"
 
+After play: "Create an artifact for this sandbox with mobile controls"
+
+After play: "Break physics look good.  Dirt physics next.  The dirt must move and react like real dirt. Moving, digging, pouring, and stacking.
+
+It may be possible to use particles for the dirt in movement then drawing 1:1 replica rigid body dirt when it is static. It must look seamless and gradual."
+
 From the pivot note (Rubble Yard): keep its material physics, water as a particle fluid (Position Based Fluids), dirt that slumps past its angle of repose, rock and wood that break differently, support and toppling, with every physics value tunable in config.js.
 
 **Pitch:** A plain grey test room where smooth solid rock and wood shapes stay whole until a hit is hard enough, then crack at the point of impact into pieces that fall and fly with the force, beside water and dirt, with every number on screen and every value tunable.
 
 **Genre:** physics sandbox (test room)
 
-**Controls:** right-drag to orbit, middle-drag or WASD to move, wheel to zoom; left click uses the tool; 1-6 pick a tool; a strength slider for the strike and the launcher; Space pause, period steps one frame, T slow motion, V the vertex and crack overlay, Z undo, R reset. On a phone: one finger orbits, two pinch and pan, tap uses the tool, buttons for the rest *(provisional)*
+**Controls:** right-drag to orbit, middle-drag or WASD to move, wheel to zoom; left click uses the tool; 1-6 pick a tool; a strength slider for the strike and the launcher; the Dirt tool pours or digs (Pour and Dig in the panel), hold to keep pouring or digging; Space pause, period steps one frame, T slow motion, V the vertex and crack overlay, Z undo, R reset. On a phone: one finger orbits, two pinch and pan, tap uses the tool, buttons for the rest *(provisional)*
 
 **Question:** Does breaking a smooth solid by cutting new vertices in at the point of impact, more and further with more force, look and behave like real fracture, without the blocky look of voxels?
 
@@ -48,9 +54,10 @@ No failure and no goals. What the person works against is the physics itself: fi
 - [x] Tools: strike at a set strength, launcher with set speed and mass, drop a shape from a height, place shapes, pour water and dirt
 - [x] Measuring: last impact's energy, impulse and pieces made; pause, step one frame, slow motion; overlay of new vertices and crack lines
 - [x] Every physics value tunable in config.js, with live sliders; undo and reset
+- [x] Dirt that moves and reacts like real dirt: grains are particles while they move and settle seamlessly into the ground, or stay as the same grains at rest on solids and on each other; steep slopes spill as grains; solids push dirt aside and crater it; dig and pour with the Dirt tool
 
 ## Keep
--
+- Break physics look good *(you said)* · pins: rockToughness 2500, woodToughness 6000, grainStretch 3.2, fractureShare 0.5, crackArea 3, seedFocus 1.7
 
 ## Avoid
 - A theme: no yard, cabin, tower, pond, trees, fence, sky dressing or story
