@@ -19,7 +19,7 @@
   .card { position: absolute; background: rgba(250,250,251,0.94); border: 1px solid #c3c8ce; border-radius: 8px; box-shadow: 0 1px 4px rgba(20,30,40,0.12); }
   #tools { left: 12px; top: 12px; display: flex; gap: 4px; padding: 6px; }
   #tools button, #time button, #shapes button { font-family: inherit; font-size: 13px; font-weight: 600; border: 1px solid #c3c8ce; background: #fff; color: #1d2228; border-radius: 6px; cursor: pointer; }
-  #tools button { width: 82px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  #tools button { width: 74px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
   #tools button svg { width: 26px; height: 22px; }
   #tools button small, #time button small { font-weight: 400; color: #68717b; font-size: 11px; }
   #tools button.on, #time button.on, #shapes button.on { background: #1f5fbf; border-color: #1f5fbf; color: #fff; }
@@ -51,7 +51,7 @@
   #title p { margin: 4px; font-size: 17px; color: #39414a; }
   #title .go { margin-top: 26px; font-size: 20px; font-weight: 600; color: #1f5fbf; }
   #paused { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 6px 16px; background: #1d2228; color: #fff; border-radius: 6px; font-weight: 600; display: none; }
-  #hint { position: absolute; left: 548px; top: 24px; max-width: 380px; padding: 6px 12px; font-size: 13px; color: #39414a; background: rgba(250,250,251,0.85); border-radius: 6px; pointer-events: none; }
+  #hint { position: absolute; left: 578px; top: 24px; max-width: 360px; padding: 6px 12px; font-size: 13px; color: #39414a; background: rgba(250,250,251,0.85); border-radius: 6px; pointer-events: none; }
   /* phones and tablets: the same 1280x720 layout drawn about half size, so everything is bigger */
   body.touch #tools button { width: 100px; height: 84px; font-size: 19px; }
   body.touch #tools button svg { width: 36px; height: 30px; }
@@ -101,9 +101,10 @@
     <div id="title">
       <h1>Physics Clean Room</h1>
       <p>Solid rock and wood stay whole until a hit is hard enough, then break at the point of impact.</p>
-      <p class="keys">Click to use the tool · 1-6 pick a tool · right-drag orbit · middle-drag or WASD move · wheel zoom</p>
+      <p class="keys">Click to use the tool · 1-7 pick a tool · right-drag orbit · middle-drag or WASD move · wheel zoom</p>
       <p class="keys">Space pause · period step one frame · T slow motion · V vertex and crack overlay · Z undo · R reset · M mute</p>
       <p class="keys">Pipe rig: O opens or closes the valve · H fills the hopper · G looks at the rig</p>
+      <p class="keys">Axe (7): drag across the tree the way you swing; across cuts flat, down cuts upright · X turns the swing</p>
       <p>Dirt tool: Pour or Dig in the panel, hold to keep going</p>
       <p>On a phone: one finger orbits, two fingers pinch and pan, tap uses the tool, hold to pour</p>
       <div class="go" id="go">Click or press Enter to start</div>
@@ -116,6 +117,7 @@
 <script src="fracture.js"></script>
 <script src="fluid.js"></script>
 <script src="rig.js"></script>
+<script src="chop.js"></script>
 <script>
 'use strict';
 // The one-shot's starter: only what the checks read. Keep the fixed step, the clock hook,
@@ -355,6 +357,7 @@ let undoStack = [], stats = { ms: 0, breaks: 0 };
 const TOOLS = [
   { id: 'strike', name: 'Strike', key: '1' }, { id: 'launch', name: 'Launcher', key: '2' }, { id: 'drop', name: 'Drop', key: '3' },
   { id: 'place', name: 'Place', key: '4' }, { id: 'water', name: 'Water', key: '5' }, { id: 'dirt', name: 'Dirt', key: '6' },
+  { id: 'axe', name: 'Axe', key: '7' },
 ];
 const SHAPES = [ // half sizes in metres; wood's grain runs along its long axis
   { name: 'Rock slab', mat: 'rock', h: [0.8, 0.125, 0.5] },
@@ -459,15 +462,17 @@ function attachCollider(body, piece) {
   if (!piece.mesh) piece.mesh = pieceMesh(piece, body.mat, body.grain);
   body.group.add(piece.mesh);
   if (piece.over) body.group.add(piece.over);
+  if (piece.leaf) attachLeaf(body, piece);
   return true;
 }
 function detachCollider(body, piece) {
   if (piece.col) { colMap.delete(piece.col.handle); world.removeCollider(piece.col, false); piece.col = null; }
   if (piece.mesh) body.group.remove(piece.mesh);
   if (piece.over) body.group.remove(piece.over);
+  detachLeaf(body, piece);
 }
-function newBody(mat, grain, pos, rot) {
-  const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(pos[0], pos[1], pos[2]).setRotation(rot).setCanSleep(true).setAngularDamping(0.05));
+function newBody(mat, grain, pos, rot, fixed) {
+  const rb = world.createRigidBody((fixed ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic()).setTranslation(pos[0], pos[1], pos[2]).setRotation(rot).setCanSleep(true).setAngularDamping(0.05));
   const group = new THREE.Group(); scene3.add(group);
   const b = { id: bodyId++, rb, mat, grain, pieces: [], bonds: [], group, lastBreak: -1, born: stepN };
   bodies.push(b); return b;
@@ -565,30 +570,9 @@ function breakBody(b, P, dir, E, source) {
     }
     for (const poly of parts) { const p = makePiece(poly); if (p.vol < tune.minPieceVolume) { res.dust += p.vol; continue; } p.cell = false; frags.push(p); }
     keep.delete(X); detachCollider(b, X);
-    // bonds between the new pieces: faces on one plane, facing each other, that overlap
-    for (let a = 0; a < frags.length; a++) for (let c = a + 1; c < frags.length; c++) {
-      const A = frags[a], B = frags[c];
-      if (A.bounds.lo[0] > B.bounds.hi[0] + 1e-5 || B.bounds.lo[0] > A.bounds.hi[0] + 1e-5 || A.bounds.lo[1] > B.bounds.hi[1] + 1e-5 || B.bounds.lo[1] > A.bounds.hi[1] + 1e-5 || A.bounds.lo[2] > B.bounds.hi[2] + 1e-5 || B.bounds.lo[2] > A.bounds.hi[2] + 1e-5) continue;
-      for (const fa of A.poly.f) {
-        if (!fa.k) continue;
-        for (const fb of B.poly.f) {
-          if (!fb.k || Frac.dot(fa.n, fb.n) > -0.9999 || Math.abs(fa.d + fb.d) > 1e-5) continue;
-          const ov = Frac.overlap(fa.v, fb.v, fa.n);
-          if (ov.area > 1e-6) newBonds.push({ a: A, b: B, n: fa.n, d: fa.d, v: ov.v, area: ov.area, part: !A.cell && !B.cell });
-        }
-      }
-    }
-    // bonds X had: each new piece that lies on that shared face takes its part
-    for (const bd of b.bonds) {
-      if (bd.a !== X && bd.b !== X) continue;
-      bd.dead = true;
-      const other = bd.a === X ? bd.b : bd.a, n = bd.a === X ? bd.n : [-bd.n[0], -bd.n[1], -bd.n[2]], d = bd.a === X ? bd.d : -bd.d;
-      for (const p of frags) for (const f of p.poly.f) {
-        if (Frac.dot(f.n, n) < 0.9999 || Math.abs(f.d - d) > 1e-5) continue;
-        const ov = Frac.overlap(f.v, bd.v, f.n);
-        if (ov.area > 1e-6) newBonds.push({ a: p, b: other, n: f.n, d: f.d, v: ov.v, area: ov.area, part: !p.cell });
-      }
-    }
+    bondFrags(frags, newBonds);
+    passBonds(b, X, frags, newBonds);
+    passLeaf(X, frags);
     for (const p of frags) { newPieces.push(p); if (p.cell) { res.made++; for (const f of p.poly.f) if (f.t.startsWith(cutTag) && !f.t.includes(':p')) res.verts += f.v.length; } }
   }
   // every bond in reach breaks; past it a crack may run on, less likely the further it goes
@@ -606,6 +590,48 @@ function breakBody(b, P, dir, E, source) {
   b.pieces = [...keep];
   for (const p of newPieces) if (!attachCollider(b, p)) { b.pieces.splice(b.pieces.indexOf(p), 1); res.dust += p.vol; }
   if (overlay) for (const p of newPieces) if (p.col) { p.over = pieceOverlay(p); b.group.add(p.over); }
+  const loose = splitBody(b, P, dir, tune.ejectShare * E, R);
+  res.loose = loose; res.broke = res.made > 0 || loose > 0;
+  if (!res.broke) res.why = 'held';
+  if (res.dust > 0 || res.made) puff(P, Math.min(40, 6 + res.made), b.mat);
+  if (res.broke) { stats.breaks++; sfx.crack(res.made, b.mat === 'wood'); }
+  return res;
+}
+
+/** Bonds between the new pieces of one cut: fracture faces on one plane, facing each other, that overlap. */
+function bondFrags(frags, newBonds) {
+  for (let a = 0; a < frags.length; a++) for (let c = a + 1; c < frags.length; c++) {
+    const A = frags[a], B = frags[c];
+    if (A.bounds.lo[0] > B.bounds.hi[0] + 1e-5 || B.bounds.lo[0] > A.bounds.hi[0] + 1e-5 || A.bounds.lo[1] > B.bounds.hi[1] + 1e-5 || B.bounds.lo[1] > A.bounds.hi[1] + 1e-5 || A.bounds.lo[2] > B.bounds.hi[2] + 1e-5 || B.bounds.lo[2] > A.bounds.hi[2] + 1e-5) continue;
+    for (const fa of A.poly.f) {
+      if (!fa.k) continue;
+      for (const fb of B.poly.f) {
+        if (!fb.k || Frac.dot(fa.n, fb.n) > -0.9999 || Math.abs(fa.d + fb.d) > 1e-5) continue;
+        const ov = Frac.overlap(fa.v, fb.v, fa.n);
+        if (ov.area > 1e-6) newBonds.push({ a: A, b: B, n: fa.n, d: fa.d, v: ov.v, area: ov.area, part: !A.cell && !B.cell });
+      }
+    }
+  }
+}
+/** The bonds piece X had: each new piece that lies on that shared face takes its part. */
+function passBonds(b, X, frags, newBonds) {
+  for (const bd of b.bonds) {
+    if (bd.a !== X && bd.b !== X) continue;
+    bd.dead = true;
+    const other = bd.a === X ? bd.b : bd.a, n = bd.a === X ? bd.n : [-bd.n[0], -bd.n[1], -bd.n[2]], d = bd.a === X ? bd.d : -bd.d;
+    for (const p of frags) for (const f of p.poly.f) {
+      if (Frac.dot(f.n, n) < 0.9999 || Math.abs(f.d - d) > 1e-5) continue;
+      const ov = Frac.overlap(f.v, bd.v, f.n);
+      if (ov.area > 1e-6) newBonds.push({ a: p, b: other, n: f.n, d: f.d, v: ov.v, area: ov.area, part: !p.cell });
+    }
+  }
+}
+/**
+ * What still holds together after a cut: the bonded groups of b's pieces. The first stays b; each
+ * other becomes its own body, moving as b moved at that spot plus a throw from the energy Ek, more
+ * for what lay near P (within about R). Returns how many were thrown loose.
+ */
+function splitBody(b, P, dir, Ek, R) {
   // what still holds together
   const adj = new Map(b.pieces.map(p => [p, []]));
   for (const bd of b.bonds) { if (adj.has(bd.a) && adj.has(bd.b)) { adj.get(bd.a).push(bd.b); adj.get(bd.b).push(bd.a); } }
@@ -618,9 +644,10 @@ function breakBody(b, P, dir, E, source) {
   }
   const vol = c => c.reduce((s, p) => s + p.vol, 0);
   comps.sort((a, c) => vol(c) - vol(a));
+  rootFirst(b, comps); // a rooted solid keeps the part on its roots, whatever its size
   const v0 = b.rb.linvel(), w0 = b.rb.angvel(), com = b.rb.worldCom ? b.rb.worldCom() : b.rb.translation();
   const rot = b.rb.rotation(), tr = b.rb.translation();
-  const Ek = tune.ejectShare * E, loose = [];
+  const loose = [];
   let Wsum = 0;
   for (let i = 1; i < comps.length; i++) {
     const c = comps[i], m = vol(c) * density(b.mat);
@@ -647,11 +674,7 @@ function breakBody(b, P, dir, E, source) {
   b.bonds = b.bonds.filter(bd => b.pieces.includes(bd.a) && b.pieces.includes(bd.b));
   b.lastBreak = stepN; b.rb.wakeUp(); updateThreshold(b);
   if (!b.pieces.length) removeBody(b);
-  res.loose = loose.length; res.broke = res.made > 0 || loose.length > 0;
-  if (!res.broke) res.why = 'held';
-  if (res.dust > 0 || res.made) puff(P, Math.min(40, 6 + res.made), b.mat);
-  if (res.broke) { stats.breaks++; sfx.crack(res.made, b.mat === 'wood'); }
-  return res;
+  return loose.length;
 }
 
 // ---- Balls from the launcher ------------------------------------------------------------------
@@ -673,7 +696,7 @@ function removeBall(ball) { colMap.delete(ball.col.handle); world.removeRigidBod
 
 // ---- Dust: a brief puff where something broke -------------------------------------------------
 const puffGeo = new THREE.IcosahedronGeometry(1, 0), puffs = [];
-const puffMats = { rock: new THREE.MeshBasicMaterial({ color: 0xbdbab4, transparent: true, opacity: 0.35, depthWrite: false }), wood: new THREE.MeshBasicMaterial({ color: 0xdcc39a, transparent: true, opacity: 0.5, depthWrite: false }), dirt: new THREE.MeshBasicMaterial({ color: 0x8a6a4a, transparent: true, opacity: 0.5, depthWrite: false }) };
+const puffMats = { rock: new THREE.MeshBasicMaterial({ color: 0xbdbab4, transparent: true, opacity: 0.35, depthWrite: false }), wood: new THREE.MeshBasicMaterial({ color: 0xdcc39a, transparent: true, opacity: 0.5, depthWrite: false }), dirt: new THREE.MeshBasicMaterial({ color: 0x8a6a4a, transparent: true, opacity: 0.5, depthWrite: false }), leaf: new THREE.MeshBasicMaterial({ color: 0x4f7a3a, transparent: true, opacity: 0.7, depthWrite: false }) };
 function puff(P, n, mat) {
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(puffGeo, puffMats[mat]); m.position.set(P[0], P[1], P[2]); scene3.add(m);
@@ -866,6 +889,7 @@ function buildRoom() {
   spawnShape(3, 1.0, 0.5, -2.6, 0);
   spawnShape(4, 4.5, 0, -2.4, 0.5);
   spawnShape(5, 7.2, 0, -3.0, 0);
+  buildTree(5.2, -7.0); // a tree to chop down, at the back on the right
   for (let i = 0; i < 30; i++) world.step(eventQueue); // settle, then forget what settling did
   eventQueue.drainContactForceEvents(() => {});
 }
@@ -1049,7 +1073,7 @@ function physStep() {
     if (!isFinite(mu) || mu <= 0) return;
     const E = J * J / (2 * mu) * (A.fixture === 'dirt' || B.fixture === 'dirt' ? tune.dirtImpactShare : 1); // dirt gives way: a landing on it delivers less
     for (const [S, O, sign] of [[A, B, 1], [B, A, -1]]) {
-      if (!S.body || stepN - S.body.lastBreak < tune.breakCooldown / STEP || stepN - S.body.born < 3) continue;
+      if (!S.body || S.leaf || stepN - S.body.lastBreak < tune.breakCooldown / STEP || stepN - S.body.born < 3) continue;
       const Eth = Math.PI * tune.crackArea * toughness(S.body.mat) * tune.minRadius ** 2 / tune.fractureShare;
       if (E < Eth * 0.999) { if (E > 30 && O.ball) note({ source: 'Launcher', mat: S.body.mat, E, Eth, J, broke: false, why: 'held' }); continue; }
       breakQueue.push({ S, O, c1: e.collider1(), c2: e.collider2(), sign, E, J });
@@ -1088,6 +1112,7 @@ function physStep() {
 // ---- Readouts --------------------------------------------------------------------------------
 function fmt(v, unit) {
   if (v === undefined || v === null || !isFinite(v)) return '-';
+  if (unit === '°') return Math.round(v) + '°';
   const a = Math.abs(v);
   const s = a >= 10000 ? (v / 1000).toFixed(1) + ' k' : a >= 100 ? v.toFixed(0) + ' ' : a >= 1 ? v.toFixed(2) + ' ' : v.toFixed(3) + ' ';
   return s + unit;
@@ -1103,11 +1128,13 @@ function drawReadouts() {
   if (readoutDirty) {
     readoutDirty = false;
     if (r) {
-      const rows = [['Source', r.source], ['Material', r.mat ? (r.mat === 'wood' ? 'Wood' : r.mat === 'rock' ? 'Rock' : r.mat) : '-'], ['Energy', fmt(r.E, 'J')], ['Impulse', fmt(r.J, 'N·s')],
+      const rows = r.axe ? [['Source', r.source], ['Material', r.mat === 'wood' ? 'Wood' : 'Rock'], ['Energy', fmt(r.E, 'J')], ['Cut', `${+(r.axe.L * 100).toFixed(1)} cm long, ${+(r.axe.w * 100).toFixed(1)} cm wide`],
+        ['Depth', `${+(r.axe.D * 100).toFixed(1)} cm`], ['Against the grain', r.mat === 'wood' ? Math.round(r.axe.across * 100) + '%' : '-'], ['Toughness met', fmt(r.axe.Gc, 'J/m²')], ['Pieces made', r.made], ['Chips', r.axe.chips],
+        ['Left holding', r.axe.hold ? fmt(r.axe.hold.area * 1e4, 'cm²') : '-'], ['Bending stress', r.axe.hold ? fmt(r.axe.hold.stress / 1e6, 'MPa') : '-']] : [['Source', r.source], ['Material', r.mat ? (r.mat === 'wood' ? 'Wood' : r.mat === 'rock' ? 'Rock' : r.mat) : '-'], ['Energy', fmt(r.E, 'J')], ['Impulse', fmt(r.J, 'N·s')],
         ['Break threshold', fmt(r.Eth, 'J')], ['Crack reach', r.R ? fmt(r.R, 'm') : '-'], ['Pieces made', r.made ?? '-'], ['Thrown loose', r.loose ?? '-'], ['New vertices', r.verts ?? '-']];
       im.innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
       vd.className = r.broke ? 'broke' : '';
-      vd.textContent = r.broke ? `Broke: ${r.made} new pieces, ${r.loose} thrown loose` : r.why === 'limit' ? 'Room is at its piece limit: reset or undo' : r.why === 'dug' ? `Dug ${fmt(r.dug, 'm³')} of dirt` : r.why === 'water' ? 'Splashed the water' : r.why === 'floor' ? (r.mat === 'Pipe rig' ? 'Hit the pipe rig' : 'Hit the floor') : `Held: below the break threshold`;
+      vd.textContent = r.why === 'felled' ? 'Felled: what was left gave way' : r.axe && r.broke ? `Cut ${+(r.axe.D * 100).toFixed(1)} cm deep, ${r.axe.chips} chips out` : r.why === 'glanced' ? 'Glanced off: too tough to bite' : r.why === 'leaves' ? 'Shook the leaves' : r.why === 'missed' ? 'Missed the wood' : r.broke ? `Broke: ${r.made} new pieces, ${r.loose} thrown loose` : r.why === 'limit' ? 'Room is at its piece limit: reset or undo' : r.why === 'dug' ? `Dug ${fmt(r.dug, 'm³')} of dirt` : r.why === 'water' ? 'Splashed the water' : r.why === 'floor' ? (r.mat === 'Pipe rig' ? 'Hit the pipe rig' : 'Hit the floor') : `Held: below the break threshold`;
     } else { im.innerHTML = ''; vd.className = ''; vd.textContent = 'Nothing hit yet'; }
   }
   if ((frameN++) % 10 === 0 || params.get('manual') === '1') { // a manual run draws only the frames it asks for
@@ -1124,6 +1151,7 @@ const ICONS = {
   drop: '<svg viewBox="0 0 26 22"><rect x="7" y="2" width="12" height="8" rx="1" fill="#8c8f94"/><path d="M13 12 v6 M10 15 l3 3 3 -3" fill="none" stroke="#1f5fbf" stroke-width="2"/><path d="M3 21 h20" stroke="#4b5058" stroke-width="2"/></svg>',
   place: '<svg viewBox="0 0 26 22"><rect x="6" y="8" width="14" height="9" rx="1" fill="#b98352"/><path d="M3 19 h20" stroke="#4b5058" stroke-width="2"/><path d="M13 2 v4" stroke="#1f5fbf" stroke-width="2"/></svg>',
   water: '<svg viewBox="0 0 26 22"><path d="M13 2 C9 8 7 11 7 14 a6 6 0 0 0 12 0 C19 11 17 8 13 2 Z" fill="#3b86d6"/></svg>',
+  axe: '<svg viewBox="0 0 26 22"><path d="M5 20 L17 6" stroke="#6b4a2b" stroke-width="2.6" stroke-linecap="round"/><path d="M14 4 L18 1 C22 3 24 7 23 11 L19 9 Z" fill="#3a3f46"/><path d="M18 1 C22 3 24 7 23 11" fill="none" stroke="#c9ced4" stroke-width="1.4"/></svg>',
   dirt: '<svg viewBox="0 0 26 22"><path d="M2 19 L10 8 L14 11 L18 7 L24 19 Z" fill="#6e4f33"/><circle cx="9" cy="16" r="1.2" fill="#4a3320"/><circle cx="16" cy="14" r="1.2" fill="#4a3320"/></svg>',
 };
 const toolsEl = document.getElementById('tools');
@@ -1154,8 +1182,10 @@ const SLIDERS = {
   place: [],
   water: [['waterStreamWidth', 'Stream width', 'm', false], ['waterStreamSpeed', 'Stream speed', 'm/s', false]],
   dirt: [['pourRate', 'Pour rate', 'per step', false]],
+  axe: [['axeEnergy', 'Swing energy', 'J', true], ['axeBladeLength', 'Blade length', 'm', false], ['axeBladeWidth', 'Blade width', 'm', false], ['axeAngle', 'Swing angle', '°', false]],
   dig: [['dirtDigRadius', 'Spade width', 'm', false], ['dirtDigDepth', 'Scoop depth', 'm', false], ['dirtDigThrow', 'Throw speed', 'm/s', false]],
 };
+let axeSwing = null; // where an axe drag started
 let dirtMode = 'pour', lastDig = -1; // the Dirt tool pours grains or digs them out
 let panelDirty = true;
 function drawPanel() {
@@ -1173,6 +1203,10 @@ function drawPanel() {
   if (t === 'strike') {
     const tr = m => Math.PI * tune.crackArea * toughness(m) * tune.minRadius ** 2 / tune.fractureShare;
     h += `<div style="color:#5a636c">Breaks start at about ${fmt(tr('rock'), 'J')} in rock and ${fmt(tr('wood'), 'J')} in wood.</div>`;
+  }
+  if (t === 'axe') {
+    const bite = n2 => Math.min(tune.axeMaxDepth, tune.axeCutShare * tune.axeEnergy / (tune.woodToughness * n2 * tune.axeBladeLength));
+    h += `<div style="color:#5a636c">Drag across the wood the way you swing: across cuts flat, down cuts upright. A click swings at the angle set. X turns it. In wood one swing bites ${+(bite(tune.axeAcrossGrain) * 100).toFixed(1)} cm across the grain and ${+(bite(tune.axeAlongGrain) * 100).toFixed(1)} cm along it.</div>`;
   }
   if (t === 'drop' || t === 'place') h += `<div id="shapes">${SHAPES.map((s, i) => `<button data-i="${i}" class="${i === shape ? 'on' : ''}">${s.name}</button>`).join('')}</div>`;
   if (t === 'launch') { const r = Math.cbrt(3 * tune.ballMass / (4 * Math.PI * tune.ironDensity)); h += `<div style="color:#5a636c">Iron ball ${fmt(r * 200, 'cm')} across, ${fmt(0.5 * tune.ballMass * tune.ballSpeed ** 2, 'J')} at launch.</div>`; }
@@ -1225,7 +1259,7 @@ function setOverlay(on) {
 function pushUndo() {
   undoStack.push({
     world: world.takeSnapshot(), grains: grains.snapshot(), rig: rigSnapshot(), stepN, heightVersion,
-    bodies: bodies.map(b => ({ b, rb: b.rb.handle, pieces: b.pieces.map(p => [p, p.col ? p.col.handle : -1]), bonds: b.bonds.slice(), lastBreak: b.lastBreak, born: b.born })),
+    bodies: bodies.map(b => ({ b, rb: b.rb.handle, pieces: b.pieces.map(p => [p, p.col ? p.col.handle : -1, p.leafCol ? p.leafCol.handle : -1]), bonds: b.bonds.slice(), lastBreak: b.lastBreak, born: b.born, rooted: b.rooted })),
     balls: balls.map(ball => ({ ball, rb: ball.rb.handle, col: ball.col.handle })), fixtures: fixtures.map(c => [c.handle, colMap.get(c.handle).fixture]), heightCols: heightCols.map(c => c.handle),
   });
   if (undoStack.length > 8) undoStack.shift();
@@ -1240,10 +1274,13 @@ function undo() {
   heightLast = []; heightCols = s.heightCols.map(hd => { colMap.set(hd, { fixture: 'dirt' }); return world.getCollider(hd); });
   grains.restore(s.grains); rigRestore(s.rig); heightVersion = grains.hVersion; // the restored world holds the matching heightfield
   bodies = s.bodies.map(e => {
-    const b = e.b; b.rb = world.getRigidBody(e.rb); b.pieces = e.pieces.map(x => x[0]); b.bonds = e.bonds; b.lastBreak = e.lastBreak; b.born = e.born;
+    const b = e.b; b.rb = world.getRigidBody(e.rb); b.pieces = e.pieces.map(x => x[0]); b.bonds = e.bonds; b.lastBreak = e.lastBreak; b.born = e.born; b.rooted = e.rooted;
     b.gs = null; b.anchor = null; if (b.damped) { b.rb.setLinearDamping(0); b.rb.setAngularDamping(0.05); b.damped = false; } // settling starts afresh
     b.group = new THREE.Group(); scene3.add(b.group);
-    for (const [p, h] of e.pieces) { p.col = world.getCollider(h); colMap.set(h, { piece: p, body: b }); b.group.add(p.mesh); if (p.over) { b.group.add(p.over); p.over.visible = overlay; } }
+    for (const [p, h, hl] of e.pieces) {
+      p.col = world.getCollider(h); colMap.set(h, { piece: p, body: b }); b.group.add(p.mesh); if (p.over) { b.group.add(p.over); p.over.visible = overlay; }
+      p.leafCol = hl >= 0 ? world.getCollider(hl) : null; if (p.leafCol) { colMap.set(hl, { piece: p, body: b, leaf: true }); b.group.add(p.leafMesh); }
+    }
     return b;
   });
   balls = s.balls.map(e => { const ball = e.ball; ball.rb = world.getRigidBody(e.rb); ball.col = world.getCollider(e.col); colMap.set(e.col, { ball }); scene3.add(ball.mesh); return ball; });
@@ -1320,11 +1357,11 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); mouse.wheel += Math.
 
 // ---- Tools ----------------------------------------------------------------------------------------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-function aimAt(x, y) {
+function aimAt(x, y, skipLeaves) {
   ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera);
   const o = ray.ray.origin, d = ray.ray.direction;
   // a wall the camera is outside of is not drawn, so the aim passes through it
-  const seeThrough = c => { const m = colMap.get(c.handle); if (!m || m.fixture !== 'wall') return true; const t = c.translation(); return !(Math.abs(t.x) > 10 ? (o.x - t.x) * Math.sign(t.x) > 0 : (o.z - t.z) * Math.sign(t.z) > 0); };
+  const seeThrough = c => { const m = colMap.get(c.handle); if (m && m.leaf) return !skipLeaves; if (!m || m.fixture !== 'wall') return true; const t = c.translation(); return !(Math.abs(t.x) > 10 ? (o.x - t.x) * Math.sign(t.x) > 0 : (o.z - t.z) * Math.sign(t.z) > 0); };
   const hitR = world.castRayAndGetNormal(new RAPIER.Ray({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }), 80, true, undefined, undefined, undefined, undefined, seeThrough);
   let res = { o, d, P: null, n: null, what: null };
   if (hitR) {
@@ -1338,8 +1375,8 @@ function aimAt(x, y) {
   }
   return res;
 }
-function useTool(x, y, start) {
-  const t = TOOLS[tool].id, a = aimAt(x, y), dir = [a.d.x, a.d.y, a.d.z];
+function useTool(x, y, start, deg) {
+  const t = TOOLS[tool].id, a = aimAt(x, y, t === 'axe'), dir = [a.d.x, a.d.y, a.d.z];
   if (t === 'dirt' && dirtMode === 'dig') {
     const now = clock.now();
     if (!start && now - lastDig < tune.dirtDigRate) return;
@@ -1366,10 +1403,14 @@ function useTool(x, y, start) {
     spawnShape(shape, a.P[0], t === 'drop' ? top + tune.dropHeight : top + 0.01, a.P[2], cam.yaw + (t === 'drop' ? (rng() - 0.5) * 0.6 : 0));
     return;
   }
+  if (t === 'axe') { swingAxe(a, dir, deg); return; }
   // strike
   const E = tune.strikeEnergy; sfx.strike(E);
   const w = a.what || {};
-  if (w.body) {
+  if (w.leaf) { // leaves give: the blow only shakes the tree
+    if (bodies.includes(w.body)) { const J = Math.sqrt(2 * Math.max(w.body.rb.mass(), 1e-3) * E * tune.pushShare); w.body.rb.applyImpulseAtPoint({ x: dir[0] * J, y: dir[1] * J, z: dir[2] * J }, { x: a.P[0], y: a.P[1], z: a.P[2] }, true); }
+    puff(a.P, 6, 'leaf'); note({ source: 'Strike', mat: 'Leaves', E, broke: false, why: 'leaves' });
+  } else if (w.body) {
     grains.wake(a.P[0], a.P[1], a.P[2], 0.8); // the blow shakes loose the dirt resting near it
     const r = breakBody(w.body, a.P, dir, E, 'Strike');
     // what the break did not spend pushes what is left
@@ -1395,6 +1436,17 @@ function useTool(x, y, start) {
   }
 }
 
+/** The axe: one swing at the aimed point, its blade in the plane of the swing (deg on screen). */
+function swingAxe(a, dir, deg) {
+  const E = tune.axeEnergy, w = a.what || {}; sfx.strike(E * 0.5);
+  if (!a.P) return;
+  if (w.body) {
+    const r = chopBody(w.body, a.P, swingFrame(deg ?? tune.axeAngle, dir), E);
+    if (r.why === 'glanced') puff(a.P, 3, w.body.mat);
+    note(r);
+  } else if (w.ball) note({ source: 'Axe', mat: 'Iron ball', E, broke: false, why: 'glanced' });
+  else note({ source: 'Axe', mat: w.water ? 'Water' : w.fixture === 'dirt' ? 'Dirt' : w.fixture === 'basin' ? 'Basin wall' : w.fixture === 'rig' ? 'Pipe rig' : 'Floor', E, broke: false, why: 'floor' });
+}
 
 // ---- Water as a liquid: a surface drawn from the particles on screen --------------------------------
 // Screen-space fluid rendering (van der Laan, Green and Sainz 2009): each particle is drawn as a sphere's
@@ -1639,6 +1691,13 @@ function render3D() {
     const a = aimAt(mouse.x, mouse.y);
     if (a.P) { const s = SHAPES[shape], top = Math.max(a.P[1], 0); ghost.visible = true; ghost.scale.set(s.h[0] * 2, s.h[1] * 2, s.h[2] * 2); ghost.position.set(a.P[0], (t === 'drop' ? top + tune.dropHeight : top) + s.h[1], a.P[2]); ghost.rotation.set(0, cam.yaw, 0); }
   }
+  // the slot the axe would cut: held where the drag began, turned with the drag
+  hideAxeGhost();
+  if (t === 'axe' && scene === 'play' && !touches.size) {
+    const sx = axeSwing ? axeSwing.x : mouse.x, sy = axeSwing ? axeSwing.y : mouse.y;
+    const dx = mouse.x - sx, dy = mouse.y - sy;
+    showAxeGhost(sx, sy, axeSwing && Math.hypot(dx, dy) > 14 ? dragAngle(dx, dy) : tune.axeAngle);
+  }
   placeCamera();
   renderWithWater();
 }
@@ -1731,11 +1790,18 @@ const scenes = {
       if (mouse.wheel) { cam.dist *= Math.pow(1 + tune.zoomStep, mouse.wheel); mouse.wheel = 0; }
       placeCamera();
       // tools: a click, F at the centre of the view, or a held pour
-      const pouring = TOOLS[tool].id === 'water' || TOOLS[tool].id === 'dirt';
-      if (mouse.click) { useTool(mouse.x, mouse.y, true); }
+      const pouring = TOOLS[tool].id === 'water' || TOOLS[tool].id === 'dirt', axe = TOOLS[tool].id === 'axe';
+      if (pressed('KeyX')) { const c = CONFIG.axeAngle; c.value = c.value >= 90 ? -45 : c.value + 45; if (c.value === -90) c.value = -45; panelDirty = true; }
+      if (axe && axeSwing && !mouse.l) { // the drag is over: swing along it, or at the set angle for a click
+        const dx = mouse.x - axeSwing.x, dy = mouse.y - axeSwing.y;
+        if (Math.hypot(dx, dy) > 14) { CONFIG.axeAngle.value = dragAngle(dx, dy); panelDirty = true; }
+        useTool(axeSwing.x, axeSwing.y, true, tune.axeAngle); axeSwing = null;
+      }
+      if (mouse.click && axe && !mouse.tapUp) { axeSwing = { x: mouse.x, y: mouse.y }; }
+      else if (mouse.click) { useTool(mouse.x, mouse.y, true); }
       else if (pressed('KeyF')) useTool(W / 2, H / 2, true);
       else if (pouring && (mouse.l || down.has('KeyF') || (touchTap && !touchTap.moved && clock.now() - touchTap.t > 0.3))) useTool(down.has('KeyF') ? W / 2 : mouse.x, down.has('KeyF') ? H / 2 : mouse.y, false);
-      mouse.click = false;
+      mouse.click = false; mouse.tapUp = false;
       // time
       if (!paused || stepOnce) {
         if (slow && !stepOnce) { slowAcc += tune.slowMotion; while (slowAcc >= 1) { slowAcc -= 1; physStep(); } }

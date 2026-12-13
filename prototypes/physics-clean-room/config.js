@@ -183,6 +183,28 @@ window.CONFIG = {
   rigFeedSpeed: { value: 2.5, min: 0.5, max: 8, step: 0.1 },          // m/s
   rigFeedStop: { value: 0.9, min: 0.2, max: 1.2, step: 0.05 },        // the feed shuts off at this share of the hopper full
 
+  // ---- Axe: a blade that cuts a slot in the plane of its swing ----------------------------------
+  axeEnergy: { value: 300, min: 10, max: 20000, step: 10 },           // J in one swing
+  axeBladeLength: { value: 0.2, min: 0.02, max: 1, step: 0.01 },      // m: the cut is this long, along the edge
+  axeBladeWidth: { value: 0.04, min: 0.005, max: 0.2, step: 0.005 },  // m: the slot it opens is this wide
+  axeAngle: { value: 0, min: -90, max: 90, step: 5 },                 // deg: the swing on screen, 0 across, 90 straight down
+  axeCutShare: { value: 0.5, min: 0.05, max: 1, step: 0.05 },         // share of the swing spent cutting
+  axeAcrossGrain: { value: 2.5, min: 0.2, max: 20, step: 0.1 },       // times the toughness, cutting across wood's grain
+  axeAlongGrain: { value: 0.12, min: 0.01, max: 5, step: 0.01 },      // times the toughness, splitting along it
+  axeMaxDepth: { value: 1.2, min: 0.05, max: 4, step: 0.05 },         // m: no blow reaches further
+  axeMinDepth: { value: 0.004, min: 0, max: 0.05, step: 0.001 },      // m: a shallower bite glances off
+  axeChipSpeed: { value: 3, min: 0, max: 15, step: 0.5 },             // m/s the chips fly back out of the cut
+  axeChipLength: { value: 0.08, min: 0.02, max: 0.5, step: 0.01 },    // m: the slot's wood comes out in chips this long
+
+  // ---- Tree: a trunk on its roots, branches, leaves -----------------------------------------------
+  treeHeight: { value: 4.4, min: 1.5, max: 7.5, step: 0.1 },          // m to the top of the trunk
+  treeRadius: { value: 0.17, min: 0.05, max: 0.5, step: 0.01 },       // m at chest height
+  treeBranches: { value: 7, min: 0, max: 14, step: 1 },
+  treeLeafRadius: { value: 0.6, min: 0.2, max: 1.5, step: 0.05 },     // m: each leafy cluster
+  leafDensity: { value: 25, min: 1, max: 200, step: 1 },              // kg/m^3 of a cluster: leaves, twigs and air
+  woodBendStrength: { value: 6e6, min: 1e5, max: 1e8, step: 1e5 },    // Pa: what is left of a cut trunk breaks past this
+  treeSway: { value: 0.12, min: 0, max: 1, step: 0.01 },              // m: lean and wind added to the lever on what is left
+
   // ---- Camera -----------------------------------------------------------------------------------
   orbitSpeed: { value: 0.006, min: 0.001, max: 0.03, step: 0.001 },   // rad per pixel dragged
   panSpeed: { value: 6, min: 1, max: 30, step: 0.5 },                 // m/s with WASD

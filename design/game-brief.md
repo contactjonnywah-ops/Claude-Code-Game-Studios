@@ -55,6 +55,10 @@ After play: "Next, I want to test the water physics and how it flows within cont
 
 After play: "After the valve is closed, water still emits from the nezels."
 
+After play: "Make a tree that I can chop down.
+
+Also, the chopping mechanic should understand the orientation of the chop. Horizontal chopping should fracture the wood horizontally. Vertical chopping should fracture the wood vertically etc... the length and widge of the fracture should be dictated by the length and width of the tool."
+
 From the pivot note (Rubble Yard): keep its material physics, water as a particle fluid (Position Based Fluids), dirt that slumps past its angle of repose, rock and wood that break differently, support and toppling, with every physics value tunable in config.js.
 
 **Pitch:** A plain grey test room where smooth solid rock and wood shapes stay whole until a hit is hard enough, then crack at the point of impact into pieces that fall and fly with the force, beside water and dirt, with every number on screen and every value tunable.
@@ -75,7 +79,7 @@ From the pivot note (Rubble Yard): keep its material physics, water as a particl
 - View: 3D · Camera: free orbit and fly around the room *(provisional)*
 
 ## First minute
-The room opens with a rock slab, a stone pillar, a wooden beam on two blocks, a pool of water in a low basin, a dirt pile and a pipe rig with its hopper full and its valve shut, the strike tool ready and the panel empty. Clicking the slab at low strength does nothing but a readout: below the break threshold. Dragging the slider up and clicking again cracks it at the cursor: a cluster of small shards falls from the hit and two large halves tip apart, the panel showing energy, impulse and 14 pieces. V shows the new vertices and crack lines on the slab. Firing the launcher at the beam splits it along the grain, and the halves fall into the water.
+The room opens with a rock slab, a stone pillar, a wooden beam on two blocks, a pool of water in a low basin, a dirt pile, a pipe rig with its hopper full and its valve shut and a tree at the back, the strike tool ready and the panel empty. Clicking the slab at low strength does nothing but a readout: below the break threshold. Dragging the slider up and clicking again cracks it at the cursor: a cluster of small shards falls from the hit and two large halves tip apart, the panel showing energy, impulse and 14 pieces. V shows the new vertices and crack lines on the slab. Firing the launcher at the beam splits it along the grain, and the halves fall into the water.
 
 ## Challenge
 No failure and no goals. What the person works against is the physics itself: finding the strength where each material first breaks, and how pieces, water and dirt behave after. Later: more shapes, more materials, saved setups.
@@ -113,12 +117,13 @@ No failure and no goals. What the person works against is the physics itself: fi
 - [x] Wood floats and settles like wood: buoyancy is worked out at points spread through each piece, each lifted by the water it displaces and slowed by it (waterDrag), so a piece floats at its own depth, rights itself and stops bobbing and spinning; the water level a piece floats in is how much standing water the columns around it hold, leaving out the columns it covers, water lying on a solid and water moving faster than waterLevelSpeed, so water poured onto wood weighs on it instead of lifting it; water particles push solids much more gently than dirt does (waterCoupling); the sheet lies on any resting solid, a plank on blocks included, and a solid set down on a sheet squeezes it out
 - [x] Settling water lies calm: water that comes to rest in a sheet stays in the sheet however deep it gathers (it no longer rises back as particles to fall in again), water under a pool's worth of water never joins a sheet beneath it, the sheet runs as fast as its depth lets it and the ground holds it back, a thin film hard and fast flow hardest (waterFilmBed, waterFilmRough, waterFilmDrag), so a pool spreads and goes still within a couple of seconds; a deep sheet steps in short substeps; wood floats on a sheet pool as on the basin
 - [x] Pipe rig: a clear hopper on a steel frame (water particles held by its walls, no sheet inside it) drains from its floor into a pipe, through a stop valve with a hand wheel (O, or the panel's slider; it turns over rigValveTurn), to a header that splits three ways: a line jet, a spray head (a filled cone) and a ring nozzle (a hollow cone that lands as a circle). In the pipes the water is a flow model: head over the valve from the hopper's surface, valve and outlet losses (K v^2/2g, C_d A sqrt(2gh)), inertia (rigPipeLag), pipes that fill before they run and, once the valve is shut, hold their water (no air gets in behind it) so the outlets stop with the flow, drawn filling in the clear pipes. Out of the outlets the water leaves as drops that slow in the air, push what they hit and land as sheet (or as particles in deep water); every litre is counted. H fills the hopper from a feed pipe (stops itself at rigFeedStop), G looks at the rig; the panel reads hopper litres, head, flow, speed and each outlet's share
+- [x] Tree and axe: a tree stands at the back of the room on its roots (a fixed wood solid, grain up: a flared, tapering trunk in stacked pieces, seven branches bonded to its sides in a spiral, each bending up in two pieces, and light leafy clusters at their tips that it rests on when it falls). The Axe (7) cuts a slot in the plane of its swing: drag across the wood the way you swing (across cuts flat, down cuts upright, a slant cuts slanted; a click uses the set angle, X turns it). The slot is as long as the blade (axeBladeLength) along its edge and as wide as the blade (axeBladeWidth), and as deep as the swing's energy reaches: depth = axeCutShare E / (toughness k L), k far higher across the grain (axeAcrossGrain) than along it (axeAlongGrain), so a flat chop bites 5 cm into a trunk and a downward one splits it along the grain. The slot's wood flies out as chips; the pieces around it stay bonded where they still touch. Cut across a rooted trunk, what is left must carry the weight above it: bending stress 6 M g lever / A^1.5 past woodBendStrength snaps it and the tree falls; whatever no longer touches the roots comes free. The ghost shows the slot before the swing; the panel reads depth, grain, chips, the section left holding and its stress
 
 ## Keep
 - Break physics look good *(you said)* · pins: rockToughness 2500, woodToughness 6000, grainStretch 3.2, fractureShare 0.5, crackArea 3, seedFocus 1.7
 
 ## Avoid
-- A theme: no yard, cabin, tower, pond, trees, fence, sky dressing or story
+- A theme: no yard, cabin, tower, pond, fence, sky dressing or story
 - Gimmicks: no try-list, toasts, goals or scores
 - The blocky look of voxels
 

@@ -146,7 +146,7 @@
       for (let k = 0; k < P.length; k++) {
         const p = P[k], q = P[(k + 1) % P.length], sp = side(p), sq = side(q);
         if (sp >= -1e-9) res.push(p);
-        if ((sp >= -1e-9) !== (sq >= -1e-9)) { const t = sp / (sp - sq); res.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+        if ((sp >= -1e-9) !== (sq >= -1e-9)) { const t = Math.min(1, Math.max(0, sp / (sp - sq))); res.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
       }
       P = res;
     }
