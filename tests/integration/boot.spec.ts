@@ -415,7 +415,15 @@ test('Milestone 8: title screen, campaign map with locks, and Continue', async (
   await dbg(page, 'game.step(2)');
   expect(await page.locator('#menu [data-act="play"]').count()).toBe(3);
   await page.screenshot({ path: 'production/qa/evidence/m8-campaign-map.png' });
-  await Promise.all([page.waitForURL(/contract=03_family_with_a_dog/), page.locator('[data-act="play"][data-id="03_family_with_a_dog"]').click()]);
+  // Picking a contract reloads into it without changing the address (phones open the game from a
+  // content:// address that breaks if a query is added).
+  const url = page.url();
+  await Promise.all([page.waitForEvent('load'), page.locator('[data-act="play"][data-id="03_family_with_a_dog"]').click()]);
+  await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function');
+  expect(page.url()).toBe(url);
+  expect(await dbg(page, 'game.scene')).toBe('play');
+  expect(((await hs(page)) as unknown as { victims: { name: string }[] }).victims[0].name).toBe('Clive Hargreaves');
+  await dbg(page, 'localStorage.clear()');
   expect(errors).toEqual([]);
 });
 

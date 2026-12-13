@@ -41,8 +41,29 @@ declare global {
   }
 }
 
-/** The address options. */
-export const params = new URLSearchParams(location.search);
+/** Where the game asked to go next (a contract, the map), kept for one reload. */
+const GOTO = 'scared-to-death.goto';
+
+/**
+ * The address options. A level change does not edit the address: a page opened from a phone's
+ * files app has a content:// address that breaks if a query is added. Instead the game stores
+ * the destination and reloads (see goTo); it overrides the address for that one load.
+ */
+export const params = ((): URLSearchParams => {
+  const url = new URLSearchParams(location.search);
+  let pending: string | null = null;
+  try { pending = localStorage.getItem(GOTO); localStorage.removeItem(GOTO); } catch { /* no storage */ }
+  if (pending === null) return url;
+  const next = new URLSearchParams(pending);
+  for (const keep of ['manual', 'touch', 'seed']) { const v = url.get(keep); if (v !== null && !next.has(keep)) next.set(keep, v); }
+  return next;
+})();
+
+/** Reloads the page into another contract or menu, without touching the address. */
+export function goTo(query: string): void {
+  try { localStorage.setItem(GOTO, query); location.reload(); }
+  catch { location.search = `?${query}`; }
+}
 
 /** True when ?manual=1 is in the address: the loop does not run. */
 export const manual = params.get('manual') === '1';

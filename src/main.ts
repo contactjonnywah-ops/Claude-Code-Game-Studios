@@ -28,7 +28,7 @@ import {
   STEP, approach, cameraOffset, cameraRelative, clamp, crossesWall, limitOrbit, stepToward, wallFaces,
   type Orbit, type Vec2,
 } from './game/rules';
-import { audioContext, clock, install, manual, params } from './hook';
+import { audioContext, clock, goTo, install, manual, params } from './hook';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
 import { Sound } from './audio';
@@ -557,8 +557,8 @@ function finishContract(): void {
   localStorage.setItem(STARS, JSON.stringify(best));
   scene = 'results';
 }
-const go = (id: string): void => { location.search = `?contract=${id}`; };
-const toMenu = (which: 'title' | 'map'): void => { location.search = `?menu=${which}`; };
+const go = (id: string): void => goTo(`contract=${id}`);
+const toMenu = (which: 'title' | 'map'): void => goTo(`menu=${which}`);
 
 /** A Death Inc. memo: the results of a contract, or a performance review after a loss. */
 function memoHtml(): string {
