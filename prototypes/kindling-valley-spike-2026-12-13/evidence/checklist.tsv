@@ -1,0 +1,26 @@
+L1	pass	evidence/play.png	soft low-poly valley at dawn: mossy grass, warm-lit town, gradient sky and drawn clouds; hearth fire and lantern drawn (figures.png); the storm cools the light (storm.png)
+L2	pass	evidence/figures.png	the clean room's fracture, chop, water sheet and dirt carried over; Valheim-like weather and fire; the town down the path is there (play.png); Spore is a later system
+L3	pass	evidence/play.png	3D, first person, the axe in view
+F1	pass	index.html:1197	planValley lays out plot, town at townDistance, stream, trees and outcrop from the seed; seen in play.png and pick-and-spade.png
+F2	pass	evidence/play.png	first person with axe, pick, spade and mallet; keys, mouse and touch buttons carried over
+F3	pass	evidence/cut-and-gathered.png	a tree felled in 5 swings, the 115 kg trunk cut into 75 + 40 kg and the 40 kg length gathered; the pick broke stone off a boulder and 16.6 kg was gathered (pick-and-spade.png)
+F4	pass	evidence/wall-and-roof.png	ghost with cost and a red reason chip; wall, roof and hearth placed
+F5	pass	evidence/storm.png	warmth arc by the crosshair; rain falls as streaks and lands as sheet water (0.3 m3 on the ground after 10 s of storm)
+F6	not_assessed	index.html:1872	knockOut drops the pack as a satchel and wakeAtBed (index.html:1878) wakes you at the bedroll; no run reached zero warmth
+F7	missing	-	crops and the town shop are not in this spike: it tests the starting point only
+S1	pass	evidence/play.png	seeded valley with the town a short walk away
+S2	pass	evidence/storm.png	cold, wind and rain drain warmth (-2.3 a second in the open storm)
+S3	not_assessed	index.html:1872	in the code, not reached in a run
+S4	pass	evidence/cut-and-gathered.png	felling and cutting give logs for building
+S5	pass	evidence/pick-and-spade.png	the pick breaks stone that is gathered for the hearth; the spade dug 0.09 m3 from the soil bank in 6 swings
+S6	pass	evidence/storm.png	rain lands as water; the soil bank digs (thin stand-in)
+S7	pass	evidence/wall-and-roof.png	snap grid with a ghost preview
+M1	pass	evidence/play.png	plot by the bedroll at dawn, the town's chimneys, trees; stream and outcrop in pick-and-spade.png
+M2	pass	evidence/storm.png	the warmth arc sits by the crosshair; clouds come in from cloudsIn (config.js)
+M3	pass	evidence/cut-and-gathered.png	chips fly, the trunk falls and is cut into lengths
+M4	pass	evidence/wall-and-roof.png	ghost log wall with its cost in logs; it snaps into place
+M5	pass	evidence/pick-and-spade.png	stones chipped off the outcrop and gathered; the hearth snapped (wall-and-roof probe, storm.png)
+M6	broken	evidence/storm.png	the fire catches and the rain runs off; but beside a lit hearth with two walls and no roof, warmth still falls at about 1 a second in the full storm
+C1	pass	config.js:16	rainStart 300 s (5 minutes)
+C2	not_assessed	evidence/storm.png	warmth drains in rain and at night (seen); the knockout and waking at your bed were not reached in a run
+C3	not_assessed	-	later systems: colder nights, floods and frost are not in this spike

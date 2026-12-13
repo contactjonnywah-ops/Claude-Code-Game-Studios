@@ -1,0 +1,61 @@
+time	2026-12-13 18:32:31
+keep	lines	0	pinned	0
+briefword	it	unlisted
+briefword	First person	unlisted
+checklist	L1	unlisted	-	Look: soft, warm low-poly: golden dusk, mossy greens, honey split wood, grey-blue stone, lantern and hearth light as the warm accent against a blue-grey storm, a painterly gradient sky. Signature detail: when the rain comes the light cools and the hearth glows orange through the cabin's gaps while rain beads on the ground. Every figure drawn, no emoji, no plain circles.	
+checklist	L2	unlisted	-	References: Valheim (weather you feel, a fire that matters) *(guessed)*; Stardew Valley (the town down the path, selling what you grew) *(guessed)*; Spore (creatures you design and own) *(guessed)*; the Physics Clean Room (`prototypes/physics-clean-room/`): fracture, chop, PBF water, granular dirt, the pipe rig and first person, as built.	
+checklist	L3	unlisted	-	View: 3D · Camera: first person, the held tool in view, eye height 1.65 m.	
+checklist	F1	unlisted	-	A seeded valley: the plot, the town close by, a stream, trees and an outcrop always there, their layout from the seed	
+checklist	F2	unlisted	-	First person with axe and pick, keyboard, mouse and touch (carried over)	
+checklist	F3	unlisted	-	Felling and cutting logs, and mining stone, on the clean room's fracture	
+checklist	F4	unlisted	-	Snap build with ghost preview and cost: log wall, floor, roof, stone hearth	
+checklist	F5	unlisted	-	A warmth meter, and rain as real water at the first dusk	
+checklist	F6	unlisted	-	Bedroll respawn with the pack dropped where you fell	
+checklist	F7	unlisted	-	Crops and the town shop (thin stand-in)	
+checklist	S1	unlisted	-	seed-generated world, town near your base · in the slice	
+checklist	S2	unlisted	-	the elements as the threat · in the slice	
+checklist	S3	unlisted	-	drop what you carry, wake at your bed · in the slice	
+checklist	S4	unlisted	-	wood chopping for crafting · in the slice	
+checklist	S5	unlisted	-	rock mining for crafting and digging · in the slice	
+checklist	S6	unlisted	-	water and dirt as the elements · thin stand-in	
+checklist	S7	unlisted	-	snap-placement build with ghost preview · in the slice	
+checklist	M1	unlisted	-	You wake beside a bedroll on a flat plot at dawn: the town's chimneys down a path, a stream, a stand of trees and a rock outcrop.	
+checklist	M2	unlisted	-	A small cold-and-dry meter by the crosshair dips as the wind picks up; clouds roll in on the horizon.	
+checklist	M3	unlisted	-	You walk to a tree and chop: chips fly, the notch deepens, the trunk creaks and falls; you cut it into logs.	
+checklist	M4	unlisted	-	B shows a ghost log wall over the plot, green where it fits with its cost in logs; it snaps into place.	
+checklist	M5	unlisted	-	You chip stones off the outcrop with the pick and snap a hearth.	
+checklist	M6	unlisted	-	The first drops fall as the fire catches, and the meter warms while the rain runs off the wall.	
+checklist	C1	unlisted	-	Rain and cold arrive at about 4-6 minutes.	
+checklist	C2	unlisted	-	Standing in the rain or at night drains warmth; running empty knocks you out and you wake at your bed with your pack dropped where you fell.	
+checklist	C3	unlisted	-	Later: colder nights, longer storms, water flooding ground with no channel dug, frost killing unsheltered crops.	
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+browser	HeadlessChrome/158.0.0.0
+console	play	3065	[.WebGL-0x211c00346c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+scene	play	0	title
+stuck	play	660	title	11	
+measure	step-time	play	0.000	0.200	756
+lane	play	stop	12.6	398
+console	play	0	[.WebGL-0x211c00346c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	play	0	[.WebGL-0x211c00346c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+uncaught	play	0
+text	play	html	397,159,883,239	15.0	15.44	inside	Kindling Valley
+text	play	html	396,245,884,267	15.0	13.68	inside	Wake on your plot. Build a warm corner before the first rain
+text	play	html	372,308,424,328	15.0	11.49	inside	Mouse
+text	play	html	446,308,762,328	15.0	15.36	inside	look around · click to swing what you hold
+text	play	html	376,332,424,352	15.0	11.49	inside	WASD
+text	play	html	446,332,577,352	15.0	15.36	inside	walk · Shift to run
+text	play	html	385,356,424,376	15.0	11.49	inside	1 2 3
+text	play	html	446,356,578,376	15.0	15.36	inside	axe · pick · spade
+text	play	html	342,380,424,400	15.0	11.49	inside	X or wheel
+text	play	html	446,380,807,400	15.0	15.36	inside	tilt the axe: flat cuts across, upright cuts lengths
+text	play	html	415,404,424,424	15.0	11.49	inside	E
+text	play	html	446,404,917,424	15.0	15.36	inside	gather loose wood and stone · feed the fire · pick up your p
+text	play	html	414,428,424,448	15.0	11.49	inside	B
+text	play	html	446,428,938,448	15.0	15.36	inside	build: 1 wall · 2 floor · 3 roof · 4 hearth · wheel turns · 
+text	play	html	362,452,424,472	15.0	11.49	inside	P or Esc
+text	play	html	446,452,562,472	15.0	15.36	inside	pause · M mute
+text	play	html	475,512,805,538	15.0	11.55	inside	Click or press Enter to wake up
+text	play	html	614,546,666,563	15.0	12.38	inside	Valley 1
+screen	play	drawn
+shot	play	prototypes/kindling-valley-spike-2026-12-13/evidence/play.png
+not_assessed	responds	no key reached the play scene: start --keys with what leaves the title

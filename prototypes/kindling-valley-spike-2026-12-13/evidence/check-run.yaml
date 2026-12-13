@@ -1,0 +1,154 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-12-13 18:32:31"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Look: soft, warm low-poly: golden dusk, mossy greens, honey split wood, grey-blue stone, lantern and hearth light as the warm accent against a blue-grey storm, a painterly gradient sky. Signature detail: when the rain comes the light cools and the hearth glows orange through the cabin's gaps while rain beads on the ground. Every figure drawn, no emoji, no plain circles."
+  - id: L2
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "References: Valheim (weather you feel, a fire that matters) *(guessed)*; Stardew Valley (the town down the path, selling what you grew) *(guessed)*; Spore (creatures you design and own) *(guessed)*; the Physics Clean Room (`prototypes/physics-clean-room/`): fracture, chop, PBF water, granular dirt, the pipe rig and first person, as built."
+  - id: L3
+    result: pass
+    evidence: "evidence/play.png"
+    item: "View: 3D · Camera: first person, the held tool in view, eye height 1.65 m."
+  - id: F1
+    result: pass
+    evidence: "index.html:1197"
+    item: "A seeded valley: the plot, the town close by, a stream, trees and an outcrop always there, their layout from the seed"
+  - id: F2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "First person with axe and pick, keyboard, mouse and touch (carried over)"
+  - id: F3
+    result: pass
+    evidence: "evidence/cut-and-gathered.png"
+    item: "Felling and cutting logs, and mining stone, on the clean room's fracture"
+  - id: F4
+    result: pass
+    evidence: "evidence/wall-and-roof.png"
+    item: "Snap build with ghost preview and cost: log wall, floor, roof, stone hearth"
+  - id: F5
+    result: pass
+    evidence: "evidence/storm.png"
+    item: "A warmth meter, and rain as real water at the first dusk"
+  - id: F6
+    result: not_run
+    mark: not assessed
+    why: "knockOut drops the pack as a satchel and wakeAtBed (index.html:1878) wakes you at the bedroll; no run reached zero warmth"
+    evidence: "index.html:1872"
+    item: "Bedroll respawn with the pack dropped where you fell"
+  - id: F7
+    result: fail
+    why: missing
+    item: "Crops and the town shop (thin stand-in)"
+  - id: S1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "seed-generated world, town near your base · in the slice"
+  - id: S2
+    result: pass
+    evidence: "evidence/storm.png"
+    item: "the elements as the threat · in the slice"
+  - id: S3
+    result: not_run
+    mark: not assessed
+    why: "in the code, not reached in a run"
+    evidence: "index.html:1872"
+    item: "drop what you carry, wake at your bed · in the slice"
+  - id: S4
+    result: pass
+    evidence: "evidence/cut-and-gathered.png"
+    item: "wood chopping for crafting · in the slice"
+  - id: S5
+    result: pass
+    evidence: "evidence/pick-and-spade.png"
+    item: "rock mining for crafting and digging · in the slice"
+  - id: S6
+    result: pass
+    evidence: "evidence/storm.png"
+    item: "water and dirt as the elements · thin stand-in"
+  - id: S7
+    result: pass
+    evidence: "evidence/wall-and-roof.png"
+    item: "snap-placement build with ghost preview · in the slice"
+  - id: M1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "You wake beside a bedroll on a flat plot at dawn: the town's chimneys down a path, a stream, a stand of trees and a rock outcrop."
+  - id: M2
+    result: pass
+    evidence: "evidence/storm.png"
+    item: "A small cold-and-dry meter by the crosshair dips as the wind picks up; clouds roll in on the horizon."
+  - id: M3
+    result: pass
+    evidence: "evidence/cut-and-gathered.png"
+    item: "You walk to a tree and chop: chips fly, the notch deepens, the trunk creaks and falls; you cut it into logs."
+  - id: M4
+    result: pass
+    evidence: "evidence/wall-and-roof.png"
+    item: "B shows a ghost log wall over the plot, green where it fits with its cost in logs; it snaps into place."
+  - id: M5
+    result: pass
+    evidence: "evidence/pick-and-spade.png"
+    item: "You chip stones off the outcrop with the pick and snap a hearth."
+  - id: M6
+    result: fail
+    why: broken
+    evidence: "evidence/storm.png"
+    item: "The first drops fall as the fire catches, and the meter warms while the rain runs off the wall."
+  - id: C1
+    result: pass
+    evidence: "config.js:16"
+    item: "Rain and cold arrive at about 4-6 minutes."
+  - id: C2
+    result: not_run
+    mark: not assessed
+    why: "warmth drains in rain and at night (seen); the knockout and waking at your bed were not reached in a run"
+    evidence: "evidence/storm.png"
+    item: "Standing in the rain or at night drains warmth; running empty knocks you out and you wake at your bed with your pack dropped where you fell."
+  - id: C3
+    result: not_run
+    mark: not assessed
+    why: "later systems: colder nights, floods and frost are not in this spike"
+    item: "Later: colder nights, longer storms, water flooding ground with no channel dug, frost killing unsheltered crops."
+measures:
+  - id: step-time
+    value: 0.200
+    unit: ms
+    by: browser
+    detail: "mean 0.000 ms, slowest 0.200 ms, 756 steps"
+not_assessed:
+  - what: "responds"
+    why: "no key reached the play scene: start --keys with what leaves the title"
