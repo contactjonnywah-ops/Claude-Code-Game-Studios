@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Wall } from './game/rules';
 
 export interface RoomData { name: string; rect: number[]; floor: string; floorColor: string; wallColor: string }
-export interface FurnitureData { kind: string; at: number[]; color: string; rot?: number; y?: number; nudge?: boolean }
+export interface FurnitureData { kind: string; at: number[]; color: string; rot?: number; y?: number; affords?: string[] }
 export interface FloorData { name: string; rooms: RoomData[]; walls: number[][]; furniture: FurnitureData[] }
 export interface HouseData {
   wallHeight: number; wallThickness: number; floorHeight: number;
@@ -18,9 +18,9 @@ export interface HouseData {
 
 /** A wall whose opacity the cutaway drives. */
 export interface WallMesh { wall: Wall; mesh: THREE.Mesh; mats: THREE.MeshStandardMaterial[] }
-/** An object the Nudge scare can tip over. */
-export interface Nudgeable { group: THREE.Group; floor: number; room: string; tipped: boolean; id: string }
-export interface Level { group: THREE.Group; walls: WallMesh[]; lamps: Map<string, THREE.PointLight>; nudgeables: Nudgeable[] }
+/** An object some abilities work on (the brief's Interactable): affords names them. */
+export interface Interactable { group: THREE.Group; floor: number; room: string; tipped: boolean; id: string; kind: string; affords: string[]; busy: boolean }
+export interface Level { group: THREE.Group; walls: WallMesh[]; lamps: Map<string, THREE.PointLight>; objects: Interactable[] }
 
 // ---- Canvas textures --------------------------------------------------------------------
 function canvasTexture(draw: (g: CanvasRenderingContext2D, s: number) => void, size = 256): THREE.CanvasTexture {
@@ -144,12 +144,12 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
       group.add(lamp);
       lamps.set(room.name, lamp);
     }
-    const nudgeables: Nudgeable[] = [];
+    const objects: Interactable[] = [];
     fl.furniture.forEach((furn, i) => {
       const g = furniture(furn, y);
       group.add(g);
       const room = roomAt(fl.rooms, furn.at[0], furn.at[1])?.name;
-      if (furn.nudge && room) nudgeables.push({ group: g, floor: f, room, tipped: false, id: `${f}:${i}:${furn.kind}` });
+      if (furn.affords && room) objects.push({ group: g, floor: f, room, tipped: false, id: `${f}:${i}:${furn.kind}`, kind: furn.kind, affords: furn.affords, busy: false });
     });
     if (f === 0) group.add(stairs(house));
     const walls = (fl.walls as Wall[]).map(wall => {
@@ -170,7 +170,7 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
       return { wall, mesh, mats };
     });
     view.add(group);
-    return { group, walls, lamps, nudgeables };
+    return { group, walls, lamps, objects };
   });
 }
 

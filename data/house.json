@@ -1,5 +1,5 @@
 {
-  "_comment": "The Milestone 1 house, in metres. Rooms: rect [x, z, width, depth], floor wood|tile|carpet, wallColor is the wallpaper on that room's side of each wall. Walls are [x1, z1, x2, z2] segments; a gap between two segments is a doorway. Furniture: at [centre x, centre z, width, depth, height], rot in degrees (0 = back against -z). Lamps are ceiling lights per room. Doors list the doorways victims walk through; stairs are a door with a far end (to) on the next floor. nudge marks objects the Nudge scare can tip; y lifts an object onto a surface.",
+  "_comment": "The Milestone 1 house, in metres. Rooms: rect [x, z, width, depth], floor wood|tile|carpet, wallColor is the wallpaper on that room's side of each wall. Walls are [x1, z1, x2, z2] segments; a gap between two segments is a doorway. Furniture: at [centre x, centre z, width, depth, height], rot in degrees (0 = back against -z). Lamps are ceiling lights per room. Doors list the doorways victims walk through; stairs are a door with a far end (to) on the next floor. affords lists the abilities that work on an object (brief: Interactable objects); y lifts an object onto a surface.",
   "wallHeight": 2.6,
   "wallThickness": 0.15,
   "floorHeight": 3,
@@ -204,7 +204,10 @@
             0.6,
             0.45
           ],
-          "color": "#6b4426"
+          "color": "#6b4426",
+          "affords": [
+            "levitate"
+          ]
         },
         {
           "kind": "tv",
@@ -216,7 +219,10 @@
             1.15
           ],
           "color": "#3d2b1f",
-          "rot": 180
+          "rot": 180,
+          "affords": [
+            "appliance"
+          ]
         },
         {
           "kind": "armchair",
@@ -228,7 +234,10 @@
             0.85
           ],
           "color": "#8a6b3d",
-          "rot": 270
+          "rot": 270,
+          "affords": [
+            "levitate"
+          ]
         },
         {
           "kind": "counter",
@@ -239,7 +248,10 @@
             0.65,
             0.92
           ],
-          "color": "#f2efe8"
+          "color": "#f2efe8",
+          "affords": [
+            "slam"
+          ]
         },
         {
           "kind": "table",
@@ -250,7 +262,10 @@
             1,
             0.76
           ],
-          "color": "#9c6b3c"
+          "color": "#9c6b3c",
+          "affords": [
+            "levitate"
+          ]
         },
         {
           "kind": "chair",
@@ -263,7 +278,10 @@
           ],
           "color": "#9c6b3c",
           "rot": 90,
-          "nudge": true
+          "affords": [
+            "nudge",
+            "levitate"
+          ]
         },
         {
           "kind": "chair",
@@ -276,7 +294,10 @@
           ],
           "color": "#9c6b3c",
           "rot": 270,
-          "nudge": true
+          "affords": [
+            "nudge",
+            "levitate"
+          ]
         },
         {
           "kind": "fridge",
@@ -288,7 +309,10 @@
             1.9
           ],
           "color": "#dfe3e6",
-          "rot": 270
+          "rot": 270,
+          "affords": [
+            "slam"
+          ]
         },
         {
           "kind": "bath",
@@ -312,7 +336,10 @@
             0.85
           ],
           "color": "#f7f7f5",
-          "rot": 180
+          "rot": 180,
+          "affords": [
+            "slam"
+          ]
         },
         {
           "kind": "plant",
@@ -324,7 +351,10 @@
             1.4
           ],
           "color": "#3f7a3a",
-          "nudge": true
+          "affords": [
+            "nudge",
+            "throw"
+          ]
         },
         {
           "kind": "plant",
@@ -336,7 +366,10 @@
             1.2
           ],
           "color": "#3f7a3a",
-          "nudge": true
+          "affords": [
+            "nudge",
+            "throw"
+          ]
         },
         {
           "kind": "vase",
@@ -349,7 +382,10 @@
           ],
           "y": 0.45,
           "color": "#3f8f8a",
-          "nudge": true
+          "affords": [
+            "nudge",
+            "throw"
+          ]
         },
         {
           "kind": "kettle",
@@ -362,7 +398,11 @@
           ],
           "y": 0.92,
           "color": "#c0392b",
-          "nudge": true
+          "affords": [
+            "nudge",
+            "throw",
+            "appliance"
+          ]
         },
         {
           "kind": "cup",
@@ -375,7 +415,10 @@
           ],
           "y": 0.85,
           "color": "#e8c547",
-          "nudge": true
+          "affords": [
+            "nudge",
+            "throw"
+          ]
         }
       ]
     },
@@ -479,7 +522,10 @@
             2.2,
             0.55
           ],
-          "color": "#e8e0d0"
+          "color": "#e8e0d0",
+          "affords": [
+            "levitate"
+          ]
         },
         {
           "kind": "nightstand",
@@ -490,7 +536,10 @@
             0.45,
             0.55
           ],
-          "color": "#6b4426"
+          "color": "#6b4426",
+          "affords": [
+            "slam"
+          ]
         },
         {
           "kind": "nightstand",
@@ -501,7 +550,10 @@
             0.45,
             0.55
           ],
-          "color": "#6b4426"
+          "color": "#6b4426",
+          "affords": [
+            "slam"
+          ]
         },
         {
           "kind": "wardrobe",
@@ -513,7 +565,10 @@
             2
           ],
           "color": "#7a5232",
-          "rot": 270
+          "rot": 270,
+          "affords": [
+            "slam"
+          ]
         },
         {
           "kind": "rug",
@@ -535,7 +590,10 @@
             2.1,
             0.5
           ],
-          "color": "#c96f5a"
+          "color": "#c96f5a",
+          "affords": [
+            "levitate"
+          ]
         },
         {
           "kind": "desk",
@@ -547,7 +605,10 @@
             0.75
           ],
           "color": "#b08a5c",
-          "rot": 270
+          "rot": 270,
+          "affords": [
+            "levitate"
+          ]
         },
         {
           "kind": "chair",
@@ -560,7 +621,10 @@
           ],
           "color": "#4a4a52",
           "rot": 90,
-          "nudge": true
+          "affords": [
+            "nudge",
+            "levitate"
+          ]
         },
         {
           "kind": "plant",
@@ -572,7 +636,10 @@
             1.2
           ],
           "color": "#3f7a3a",
-          "nudge": true
+          "affords": [
+            "nudge",
+            "throw"
+          ]
         },
         {
           "kind": "book",
@@ -585,7 +652,10 @@
           ],
           "y": 0.55,
           "color": "#2e5e8c",
-          "nudge": true
+          "affords": [
+            "nudge",
+            "throw"
+          ]
         },
         {
           "kind": "toy",
@@ -597,7 +667,11 @@
             0.45
           ],
           "color": "#d4a84a",
-          "nudge": true
+          "affords": [
+            "nudge",
+            "throw",
+            "appliance"
+          ]
         }
       ]
     }

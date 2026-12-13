@@ -1,5 +1,14 @@
 [
-  { "id": "flicker", "name": "Flicker lights", "key": "Digit1", "target": "room", "types": ["sight"], "cost": 5, "baseFear": 4, "suspicion": 2, "cooldown": 4, "duration": 3 },
-  { "id": "knock", "name": "Knock", "key": "Digit2", "target": "room", "types": ["sound"], "cost": 5, "baseFear": 4, "suspicion": 2, "cooldown": 4, "duration": 1.2 },
-  { "id": "nudge", "name": "Nudge", "key": "Digit3", "target": "object", "types": ["sight"], "cost": 6, "baseFear": 5, "suspicion": 3, "cooldown": 5, "duration": 0.6 }
+  { "id": "flicker", "name": "Flicker lights", "tier": 1, "key": "Digit1", "target": "room", "types": ["sight"], "cost": 5, "baseFear": 4, "suspicion": 2, "cooldown": 4, "duration": 3 },
+  { "id": "knock", "name": "Knock", "tier": 1, "key": "Digit2", "target": "room", "types": ["sound"], "cost": 5, "baseFear": 4, "suspicion": 2, "cooldown": 4, "duration": 1.2 },
+  { "id": "coldspot", "name": "Cold spot", "tier": 1, "key": "Digit3", "target": "room", "types": ["temperature"], "cost": 8, "baseFear": 5, "suspicion": 1, "cooldown": 6, "duration": 5 },
+  { "id": "nudge", "name": "Nudge", "tier": 1, "key": "Digit4", "target": "object", "types": ["sight"], "cost": 6, "baseFear": 5, "suspicion": 3, "cooldown": 5, "duration": 0.6 },
+  { "id": "whisper", "name": "Whisper", "tier": 2, "key": "Digit5", "target": "victim", "types": ["sound"], "cost": 12, "baseFear": 8, "suspicion": 4, "cooldown": 8, "duration": 2.5 },
+  { "id": "slam", "name": "Slam", "tier": 2, "key": "Digit6", "target": "object", "types": ["sound", "sight"], "cost": 15, "baseFear": 10, "suspicion": 6, "cooldown": 10, "duration": 0.5 },
+  { "id": "appliance", "name": "Appliance possession", "tier": 2, "key": "Digit7", "target": "object", "types": ["sound", "sight"], "cost": 15, "baseFear": 10, "suspicion": 5, "cooldown": 10, "duration": 4 },
+  { "id": "smell", "name": "Foul smell", "tier": 2, "key": "Digit8", "target": "room", "types": ["smell"], "cost": 10, "baseFear": 7, "suspicion": 3, "cooldown": 8, "duration": 6 },
+  { "id": "throw", "name": "Throw", "tier": 3, "key": "Digit9", "target": "object", "types": ["sight", "touch"], "cost": 25, "baseFear": 15, "suspicion": 8, "cooldown": 15, "duration": 0.8 },
+  { "id": "levitate", "name": "Levitate furniture", "tier": 3, "key": "Digit0", "target": "object", "types": ["sight"], "cost": 30, "baseFear": 18, "suspicion": 10, "cooldown": 20, "duration": 4 },
+  { "id": "writing", "name": "Writing on the wall", "tier": 3, "key": "Minus", "target": "room", "types": ["sight"], "cost": 25, "baseFear": 16, "suspicion": 8, "cooldown": 18, "duration": 8, "text": "GET OUT" },
+  { "id": "touch", "name": "Phantom touch", "tier": 3, "key": "Equal", "target": "victim", "types": ["touch"], "cost": 20, "baseFear": 14, "suspicion": 6, "cooldown": 15, "duration": 1 }
 ]

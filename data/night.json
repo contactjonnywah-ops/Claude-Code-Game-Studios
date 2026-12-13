@@ -1,0 +1,27 @@
+{
+  "_comment": "The night clock and energy, from design/game-brief.md. Hours count on past midnight (1 am = 25), so the night is 21 to 30.",
+  "start": 21,
+  "end": 30,
+  "periods": [
+    { "name": "Evening", "from": 21, "to": 24, "energy": 1 },
+    { "name": "Dead of night", "from": 24, "to": 27, "energy": 1.5 },
+    { "name": "Witching hour", "from": 27, "to": 28, "energy": 2, "witching": true },
+    { "name": "Small hours", "from": 28, "to": 29, "energy": 1.5 },
+    { "name": "Approaching dawn", "from": 29, "to": 30, "energy": 0.5 }
+  ],
+  "witchingCostCut": 0.25,
+  "dawnWarning": 29,
+  "clockPulse": 29.75,
+  "energyStart": 20,
+  "trickleAmount": 1,
+  "trickleEvery": 10,
+  "tiers": [
+    { "name": "Flicker", "at": 0 },
+    { "name": "Rattle", "at": 100 },
+    { "name": "Poltergeist", "at": 250 },
+    { "name": "Manifestation", "at": 500 },
+    { "name": "Haunted house", "at": 900 }
+  ],
+  "rangeBase": 4,
+  "rangePerTier": 2
+}

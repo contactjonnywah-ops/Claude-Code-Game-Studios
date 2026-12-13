@@ -40,7 +40,7 @@ test('WASD moves the ghost, Q rotates the camera, Page Up changes floor', async 
   await page.screenshot({ path: 'production/qa/evidence/m1-upstairs-rotated.png' });
 });
 
-type Debug = { ghost(x: number, z: number, floor?: number): void; fear(f: number): void; use(id: string): string; victimAt(): { x: number; z: number } };
+type Debug = { ghost(x: number, z: number, floor?: number): void; fear(f: number): void; use(id: string): string; victimAt(): { x: number; z: number }; energy(c: number, e?: number): void; time(h: number): void };
 type V = { fear: number; state: string; mode: string; room: string; asleep: boolean };
 const victim = (page: Page): Promise<V> => page.evaluate(() => JSON.parse(JSON.stringify((window.game!.state as { victim: unknown }).victim)));
 
@@ -77,4 +77,47 @@ test('Milestone 2: Gerald follows his routine up the stairs to bed and falls asl
   expect(v.asleep).toBe(true);
   await page.evaluate(() => { (window as unknown as { debug: Debug }).debug.ghost(3, 3, 1); window.game!.step(1); });
   await page.screenshot({ path: 'production/qa/evidence/m2-asleep.png' });
+});
+
+type G = { tier: number; witching: boolean; lost: boolean; won: boolean; energy: { current: number; earned: number } };
+const g = (page: Page): Promise<G> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)));
+const dbg = (page: Page, f: string): Promise<unknown> => page.evaluate(f);
+
+test('Milestone 3: tiers unlock by energy earned, witching hour cuts costs, daybreak loses', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await page.evaluate(() => window.game!.step(60));
+  expect(await dbg(page, "debug.use('throw')")).toBe('locked');
+  // Scaring earns energy: Gerald is at dinner in the kitchen.
+  await dbg(page, 'debug.ghost(9.5, 4.5); game.step(300)');
+  const e0 = (await g(page)).energy.current;
+  expect(await dbg(page, "debug.use('flicker')")).toBe('scared');
+  expect((await g(page)).energy.current).toBeGreaterThan(e0 - 5);
+  // 250 earned is tier 3: throw works on the kettle, levitate on the kitchen table.
+  await dbg(page, 'debug.energy(200, 250); game.step(1)');
+  expect((await g(page)).tier).toBe(3);
+  expect(await dbg(page, "debug.use('levitate')")).not.toBe('locked');
+  await dbg(page, 'game.step(20)');
+  await page.screenshot({ path: 'production/qa/evidence/m3-tier3-levitate.png' });
+  // The witching hour: 3 am, costs cut by a quarter.
+  await dbg(page, 'debug.time(27.2); debug.energy(100); game.step(2)');
+  const w = await g(page);
+  expect(w.witching).toBe(true);
+  expect(await dbg(page, "debug.use('writing')")).not.toBe('locked');
+  await dbg(page, 'game.step(30)');
+  await page.screenshot({ path: 'production/qa/evidence/m3-witching-hour.png' });
+  // Daybreak.
+  await dbg(page, 'debug.time(30); game.step(2)');
+  expect((await g(page)).lost).toBe(true);
+  await page.screenshot({ path: 'production/qa/evidence/m3-daybreak.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Milestone 3: writing costs 25% less in the witching hour', async ({ page }) => {
+  await open(page, 'manual=1');
+  await dbg(page, 'debug.time(26); debug.energy(100, 300); debug.ghost(1, 1); game.step(2)');
+  await dbg(page, "debug.use('writing')");
+  expect((await g(page)).energy.current).toBeCloseTo(75, 0);
+  await dbg(page, 'debug.time(27.5); debug.energy(100, 300); debug.ghost(6, 9); game.step(2)');
+  await dbg(page, "debug.use('writing')");
+  expect((await g(page)).energy.current).toBeCloseTo(100 - Math.round(25 * 0.75), 0);
 });

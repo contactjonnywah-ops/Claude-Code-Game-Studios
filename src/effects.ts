@@ -1,0 +1,126 @@
+// What each scare looks like: short-lived animations on lamps, objects and the air. Each
+// runs for its ability's duration (data/abilities.json). Placeholder looks until Milestone 7.
+
+import * as THREE from 'three';
+import type { Interactable } from './world';
+
+interface Effect { until: number; tick(left: number, k: number): void; end(): void }
+
+/** Runs scare animations against the game clock (seconds). */
+export class Effects {
+  private list: (Effect & { dur: number })[] = [];
+  constructor(private view: THREE.Scene, private now: () => number) {}
+
+  private add(dur: number, tick: Effect['tick'], end: () => void): void {
+    this.list.push({ until: this.now() + dur, dur, tick, end });
+  }
+
+  /** Advances every effect; call once a step. */
+  update(): void {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const e = this.list[i], left = e.until - this.now();
+      if (left <= 0) { e.end(); this.list.splice(i, 1); } else e.tick(left, 1 - left / e.dur);
+    }
+  }
+
+  flicker(lamp: THREE.PointLight, base: number, dur: number): void {
+    this.add(dur, left => { lamp.intensity = base * (Math.sin(left * 47) > 0.2 ? 1 : 0.05); }, () => { lamp.intensity = base; });
+  }
+
+  /** An expanding ring on the floor: a knock, a touch. */
+  ripple(at: THREE.Vector3, color: string, dur: number, size = 2.5): void {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32), new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(at).setY(at.y + 0.05);
+    this.view.add(ring);
+    this.add(dur, (_, k) => { ring.scale.setScalar(0.2 + k * size); (ring.material as THREE.MeshBasicMaterial).opacity = 1 - k; }, () => this.view.remove(ring));
+  }
+
+  /** A drifting haze of soft spheres: a cold spot (blue), a foul smell (green). */
+  cloud(at: THREE.Vector3, color: string, dur: number): void {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false });
+    const puffs = Array.from({ length: 14 }, (_, i) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.35 + (i % 3) * 0.12, 10, 8), mat);
+      m.userData.a = (i / 14) * Math.PI * 2;
+      m.userData.r = 0.4 + (i % 4) * 0.35;
+      this.view.add(m);
+      return m;
+    });
+    this.add(dur, (_, k) => {
+      mat.opacity = 0.35 * Math.sin(Math.PI * k);
+      for (const p of puffs) {
+        const a = p.userData.a + k * 2, r = p.userData.r;
+        p.position.set(at.x + Math.cos(a) * r, at.y + 0.5 + k * 1.2 + (p.userData.r % 0.5), at.z + Math.sin(a) * r);
+      }
+    }, () => puffs.forEach(p => this.view.remove(p)));
+  }
+
+  /** Words in the air or on a wall: writing (stays), a whisper (floats up and fades). */
+  words(text: string, at: THREE.Vector3, color: string, dur: number, opts: { yaw?: number; rise?: number; size?: number } = {}): void {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const g = c.getContext('2d')!;
+    g.font = 'bold 84px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = color; g.fillText(text, 256, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    const size = opts.size ?? 1.6;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size / 4), mat);
+    m.position.copy(at);
+    if (opts.yaw === undefined) m.userData.billboard = true; else m.rotation.y = opts.yaw;
+    this.view.add(m);
+    this.add(dur, (_, k) => {
+      mat.opacity = Math.min(1, k * 20, (1 - k) * 4);
+      m.position.y = at.y + (opts.rise ?? 0) * k;
+      if (m.userData.billboard) m.quaternion.copy((this.view.userData.camera as THREE.Camera).quaternion);
+    }, () => this.view.remove(m));
+  }
+
+  /** Tips an object over, or stands it back up. */
+  tip(o: Interactable, dur: number): void {
+    const from = o.group.rotation.x, to = o.tipped ? 0 : Math.PI / 2.2;
+    o.tipped = !o.tipped;
+    this.add(dur, (_, k) => { o.group.rotation.x = from + (to - from) * k; }, () => { o.group.rotation.x = to; });
+  }
+
+  /** A hard jolt: a slammed cupboard. */
+  jolt(o: Interactable, dur: number): void {
+    const base = o.group.position.clone();
+    this.add(dur, (_, k) => { o.group.position.x = base.x + Math.sin(k * 40) * 0.06 * (1 - k); }, () => o.group.position.copy(base));
+  }
+
+  /** An appliance switching itself on: it buzzes and glows. */
+  possess(o: Interactable, dur: number): void {
+    const base = o.group.position.clone();
+    const light = new THREE.PointLight('#7fd4ff', 3, 4, 2);
+    light.position.set(0, 0.8, 0.4);
+    o.group.add(light);
+    o.busy = true;
+    this.add(dur, (left) => {
+      o.group.position.y = base.y + Math.abs(Math.sin(left * 30)) * 0.03;
+      light.intensity = 2 + Math.sin(left * 23) * 1.5;
+    }, () => { o.group.position.copy(base); o.group.remove(light); o.busy = false; });
+  }
+
+  /** Hurls an object in an arc to `to`, where it lands tipped over. */
+  hurl(o: Interactable, to: THREE.Vector3, dur: number): void {
+    const from = o.group.position.clone();
+    o.busy = true;
+    this.add(dur, (_, k) => {
+      o.group.position.lerpVectors(from, to, k);
+      o.group.position.y += Math.sin(Math.PI * k) * 1.4;
+      o.group.rotation.z = k * 9;
+    }, () => { o.group.position.copy(to); o.group.rotation.z = Math.PI / 2; o.tipped = true; o.busy = false; });
+  }
+
+  /** Lifts furniture into the air, wobbles it, and drops it back. */
+  lift(o: Interactable, dur: number): void {
+    const base = o.group.position.clone();
+    o.busy = true;
+    this.add(dur, (left, k) => {
+      o.group.position.y = base.y + Math.min(1, k * 5, (1 - k) * 10) * 1.1;
+      o.group.rotation.z = Math.sin(left * 5) * 0.12;
+    }, () => { o.group.position.copy(base); o.group.rotation.z = 0; o.busy = false; });
+  }
+}
