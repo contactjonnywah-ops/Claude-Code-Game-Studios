@@ -773,14 +773,14 @@ function drawGrains() {
       let nn = 0, over = false; const base = i * MAXN_, c = grains.nbc[i], r2 = (1.6 * PD_) ** 2;
       for (let t = 0; t < c; t++) { const k = grains.nb[base + t]; if (grains.ph[k]) continue; const dx = grains.px[k] - x, dy = grains.py[k] - y, dz = grains.pz[k] - z; if (dx * dx + dy * dy + dz * dz < r2) { nn++; if (dy > 0.45 * PD_ && dx * dx + dz * dz < PD_ * PD_) over = true; } }
       const onGround = y - PD_ * 0.5 - grains.hAt(x, z) < PD_ * 0.35;
-      let k = 1, axx = 0, axy = 1, axz = 0, rs = nn <= 1 && !onGround ? tune.waterDropSize : 1;
+      let k = 1, axx = 0, axy = 1, axz = 0, rs = nn <= 1 && !onGround && sp < 1.5 ? tune.waterDropSize : 1; // a slow drop alone is small; in a stream it is drawn out along it instead
       if (onGround && !over && sp < 2) { k = tune.waterFilm; rs = tune.waterFilmSize; } // water lying on the floor in one layer: a film, flat and wide so the layer joins up
       else if (sp > 1.5) { k = 1 + Math.min((sp - 1.5) * tune.waterStretch, 2); axx = vx / sp; axy = vy / sp; axz = vz / sp; } // along its motion
       const qa = w * 4; wa[qa] = axx; wa[qa + 1] = axy; wa[qa + 2] = axz; wa[qa + 3] = k; wr[w] = rs; w++;
     }
     else { dummy.position.set(grains.px[i], grains.py[i], grains.pz[i]); dummy.updateMatrix(); waterMesh.setMatrixAt(w++, dummy.matrix); }
   }
-  if (wp) { const g = water.pts.geometry; g.setDrawRange(0, w); g.attributes.position.needsUpdate = g.attributes.speed.needsUpdate = g.attributes.ax.needsUpdate = g.attributes.rs.needsUpdate = true; }
+  if (wp) { const g = water.pts.geometry; g.setDrawRange(0, w); g.attributes.position.needsUpdate = g.attributes.speed.needsUpdate = g.attributes.ax.needsUpdate = g.attributes.rs.needsUpdate = true; drawFilm(); }
   else { waterMesh.count = w; waterMesh.instanceMatrix.needsUpdate = true; }
   dirtMesh.geometry.instanceCount = d * speckU.uK.value;
   speckU.uR.value = grains.PR * tune.dirtSpeckSpread; speckU.uS.value = tune.dirtSpeckSize; speckU.uStreak.value = tune.dirtStreak;
@@ -1087,7 +1087,7 @@ const SLIDERS = {
   launch: [['ballSpeed', 'Ball speed', 'm/s', false], ['ballMass', 'Ball mass', 'kg', true]],
   drop: [['dropHeight', 'Drop height', 'm', false]],
   place: [],
-  water: [['pourRate', 'Pour rate', 'per step', false]],
+  water: [['waterStreamWidth', 'Stream width', 'm', false], ['waterStreamSpeed', 'Stream speed', 'm/s', false]],
   dirt: [['pourRate', 'Pour rate', 'per step', false]],
   dig: [['dirtDigRadius', 'Spade width', 'm', false], ['dirtDigDepth', 'Scoop depth', 'm', false], ['dirtDigThrow', 'Throw speed', 'm/s', false]],
 };
@@ -1263,7 +1263,7 @@ function useTool(x, y, start) {
   if (t === 'water' || t === 'dirt') {
     if (start) pushUndo();
     const P = a.P || [a.o.x + a.d.x * 6, 0, a.o.z + a.d.z * 6];
-    grains.pour(t === 'water' ? 0 : 1, { x: P[0], y: P[1] + 1.4, z: P[2] }, { x: 0, y: -1, z: 0 }, 1.5);
+    grains.pour(t === 'water' ? 0 : 1, { x: P[0], y: P[1] + (t === 'water' ? tune.waterStreamHeight : 1.4), z: P[2] }, { x: 0, y: -1, z: 0 }, 1.5);
     return;
   }
   if (!start) return;
@@ -1324,11 +1324,50 @@ const wU = {
   uRes: { value: new THREE.Vector2(1, 1) }, uTan: { value: new THREE.Vector2(1, 1) }, uNear: { value: 0.05 }, uFar: { value: 200 },
   uR: { value: 0.1 }, uScale: { value: 1 }, uDir: { value: new THREE.Vector2(1, 0) }, uBlur: { value: 12 }, uFall: { value: 0.1 },
   uSun: { value: new THREE.Vector3() }, uViewInv: { value: new THREE.Matrix3() }, uAbsorb: { value: new THREE.Vector3() }, uTint: { value: new THREE.Color() },
-  uSpace: { value: 0.14 }, uFine: { value: 0 }, uRefract: { value: 0.04 }, uFoamK: { value: 0.5 }, uProj: { value: new THREE.Matrix4() },
+  uSpace: { value: 0.14 }, uFine: { value: 0 }, uRefract: { value: 0.04 }, uFoamK: { value: 0.5 }, uProj: { value: new THREE.Matrix4() }, uFilm: { value: 0.15 }, uHold: { value: 0.004 },
 };
 const depthGLSL = `
 uniform highp sampler2D uSceneDepth; uniform float uNear, uFar;
 float sceneZ(vec2 uv) { float d = texture2D(uSceneDepth, uv).x; float z = d * 2. - 1.; return 2. * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }`;
+// the sheet water spreads into on the ground: a mesh over its cells at the water's level, drawn into the same
+// depth and thickness as the particles, so it is the same surface; where it ends it dips under the ground
+const filmBox = { i0: 0, i1: -1, j0: 0, j1: -1 };
+function drawFilm() {
+  const G = grains, NXf = G.FNX, NZf = G.FNZ;
+  if (!water.film || water.film.nx !== NXf || water.film.nz !== NZf || water.film.fs !== G.FS) {
+    if (water.film) { water.ptsScene.remove(water.film.mesh); water.film.mesh.geometry.dispose(); }
+    const pos = new Float32Array(NXf * NZf * 3), fd = new Float32Array(NXf * NZf), idx = new Uint32Array((NXf - 1) * (NZf - 1) * 6);
+    for (let j = 0; j < NZf; j++) for (let i = 0; i < NXf; i++) { const a = i + j * NXf; pos[a * 3] = G.X0 + (i + 0.5) * G.FS; pos[a * 3 + 1] = -1; pos[a * 3 + 2] = G.Z0 + (j + 0.5) * G.FS; }
+    let q = 0; for (let j = 0; j < NZf - 1; j++) for (let i = 0; i < NXf - 1; i++) { const a = i + j * NXf; idx[q++] = a; idx[q++] = a + NXf; idx[q++] = a + 1; idx[q++] = a + 1; idx[q++] = a + NXf; idx[q++] = a + NXf + 1; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('fd', new THREE.BufferAttribute(fd, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, 0);
+    const mesh = new THREE.Mesh(g, water.filmDepth); mesh.frustumCulled = false; water.ptsScene.add(mesh);
+    water.film = { nx: NXf, nz: NZf, fs: G.FS, mesh, ver: -1 };
+    filmBox.i1 = -1;
+  }
+  const fm = water.film; if (fm.ver === G.filmVer) return; fm.ver = G.filmVer;
+  const b = G.fBox, g = fm.mesh.geometry, pos = g.attributes.position.array, fd = g.attributes.fd.array;
+  // the cells to write: where the sheet is now and where it was, and one round them
+  const has = b.i1 >= 0, was = filmBox.i1 >= 0;
+  if (!has && !was) { g.setDrawRange(0, 0); return; }
+  const i0 = Math.max(0, Math.min(has ? b.i0 : 1e9, was ? filmBox.i0 : 1e9) - 2), i1 = Math.min(NXf - 1, Math.max(has ? b.i1 : -1, was ? filmBox.i1 : -1) + 2);
+  const j0 = Math.max(0, Math.min(has ? b.j0 : 1e9, was ? filmBox.j0 : 1e9) - 2), j1 = Math.min(NZf - 1, Math.max(has ? b.j1 : -1, was ? filmBox.j1 : -1) + 2);
+  // a wet cell at its water's level; a dry one beside it at its wet neighbour's level, so the sheet ends flat
+  // (where the ground rises it is cut by the ground, a shore; over a solid's edge it stops at the edge)
+  const F = G.F, FB = G.FB;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const a = i + j * NXf, f = F[a];
+    let y = -10;
+    if (f > 0) y = FB[a] + f;
+    else { let m = 0; for (const b of [a - 1, a + 1, a - NXf, a + NXf]) if (b >= 0 && b < F.length && F[b] > m) { m = F[b]; y = FB[b]; } }
+    pos[a * 3 + 1] = y + 0.008; fd[a] = f;
+  }
+  g.attributes.position.needsUpdate = g.attributes.fd.needsUpdate = true;
+  if (has) { Object.assign(filmBox, b); const r0 = Math.max(0, b.j0 - 1), r1 = Math.min(NZf - 2, b.j1); g.setDrawRange(r0 * (NXf - 1) * 6, Math.max(0, r1 - r0 + 1) * (NXf - 1) * 6); }
+  else { filmBox.i1 = -1; g.setDrawRange(0, 0); }
+}
 function buildWaterRender() {
   if (!WATER_OK) return;
   const g = new THREE.BufferGeometry();
@@ -1360,6 +1399,13 @@ void main() { ${sphere} float t = max(chord, 0.) * 0.6; gl_FragColor = vec4(t, s
   water.pts = new THREE.Points(g, depthMat); water.pts.frustumCulled = false;
   water.ptsScene = new THREE.Scene(); water.ptsScene.add(water.pts);
   water.depthMat = depthMat; water.thickMat = thickMat;
+  const fvs = `attribute float fd; varying float vF, vZ; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vZ = -mv.z; vF = fd; gl_Position = projectionMatrix * mv; }`;
+  water.filmDepth = new THREE.ShaderMaterial({ uniforms: wU, vertexShader: fvs, depthTest: true, depthWrite: true,
+    fragmentShader: `uniform vec2 uRes; uniform float uHold; varying float vF, vZ; ${depthGLSL}
+void main() { if (vF < uHold * 0.5 || vZ > sceneZ(gl_FragCoord.xy / uRes) + 0.01) discard; gl_FragColor = vec4(vZ, 0., 0., 1.); }` });
+  water.filmThick = new THREE.ShaderMaterial({ uniforms: wU, vertexShader: fvs, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true,
+    fragmentShader: `uniform vec2 uRes; uniform float uFilm, uHold; varying float vF, vZ; ${depthGLSL}
+void main() { if (vF < uHold * 0.5 || vZ > sceneZ(gl_FragCoord.xy / uRes) + 0.01) discard; gl_FragColor = vec4(uFilm * smoothstep(uHold * 0.5, uHold * 1.5, vF) + vF * 2., 0., 0., 1.); }` });
   // the blur: bilateral, so the surface is smoothed but an edge in front of water further back stays sharp
   water.blur = fsPass(`uniform highp sampler2D uDepth; uniform vec2 uRes, uDir; uniform float uBlur, uFall, uScale, uR, uSpace, uFine; varying vec2 vUv;
 void main() {
@@ -1389,7 +1435,7 @@ vec3 room(vec3 r) { // the grey room around the water, as a mirror shows it: lig
   float y = r.y; return mix(vec3(0.62, 0.63, 0.64), mix(vec3(0.80, 0.82, 0.85), vec3(0.97, 0.98, 1.0), smoothstep(0.05, 0.6, y)), smoothstep(-0.2, 0.1, y)); }
 void main() {
   vec4 base = texture2D(uScene, vUv); float d = texture2D(uDepth, vUv).x;
-  if (d <= 0. || d > sceneZ(vUv) + 0.02) {
+  if (d <= 0. || d > sceneZ(vUv) + 0.02 + d * 0.006) { // the smoothing moves a sheet lying on the floor a little behind it
     gl_FragColor = base;
     #include <colorspace_fragment>
     return;
@@ -1431,7 +1477,7 @@ function waterTargets(w, h) {
 const wSize = new THREE.Vector2(), sunV = new THREE.Vector3();
 /** Draws the room with its water: the room into a target, then the water's surface over it, to the screen. */
 function renderWithWater() {
-  const n = water.pts ? water.pts.geometry.drawRange.count : 0;
+  const n = water.pts ? water.pts.geometry.drawRange.count + (water.film ? water.film.mesh.geometry.drawRange.count : 0) : 0;
   if (!water.pts || !n) { renderer.render(scene3, camera); return; }
   renderer.getDrawingBufferSize(wSize);
   const T = waterTargets(wSize.x | 0, wSize.y | 0), w = T.dw, h = T.dh; // w, h: the water passes' size
@@ -1445,7 +1491,10 @@ function renderWithWater() {
   sunV.copy(sun.position).normalize().transformDirection(camera.matrixWorldInverse); wU.uSun.value.copy(sunV);
   wU.uViewInv.value.setFromMatrix4(camera.matrixWorld); wU.uProj.value.copy(camera.projectionMatrix);
   renderer.setClearColor(0x000000, 0);
+  wU.uFilm.value = tune.waterFilmShade; wU.uHold.value = tune.waterFilmHold;
+  if (water.film) water.film.mesh.material = water.filmDepth;
   water.pts.material = water.depthMat; renderer.setRenderTarget(T.depth); renderer.clear(true, true); renderer.render(water.ptsScene, camera);
+  if (water.film) water.film.mesh.material = water.filmThick;
   water.pts.material = water.thickMat; wU.uRes.value.set(w >> 1, h >> 1); wU.uScale.value *= 0.5; renderer.setRenderTarget(T.thick); renderer.clear(true, false); renderer.render(water.ptsScene, camera);
   // smoothed across and down, over about a particle's spacing on screen (the target is half size)
   const tb = Math.max(1, grains.PD * (h / tanY) / Math.max(2, cam.dist) * 0.5 / 4);

@@ -69,6 +69,22 @@ window.CONFIG = {
   waterSplash: { value: 0.5, min: 0, max: 1, step: 0.05 },           // share of a ball's velocity the water it strikes takes with it
   waterStillSpeed: { value: 0.05, min: 0, max: 0.5, step: 0.01 },   // m/s, water slower than this is calm and settles (waterStillDamp)
   waterStillDamp: { value: 0.3, min: 0, max: 1, step: 0.05 },        // share of a calm particle's speed lost each step
+  waterStillDepth: { value: 0.9, min: 0, max: 1.2, step: 0.05 },     // calm water settles only this full of neighbours (a share of water's density): inside the water, never at its edge, which runs on
+  waterStreamWidth: { value: 0.3, min: 0.05, max: 0.8, step: 0.05 },  // m across, the Water tool's stream as it leaves the nozzle
+  waterStreamSpeed: { value: 2, min: 0.5, max: 8, step: 0.1 },        // m/s the stream leaves the nozzle at
+  waterStreamHeight: { value: 1.8, min: 0.3, max: 4, step: 0.1 },      // m above where you aim, the Water tool's nozzle
+  waterFilmCell: { value: 0.1, min: 0.05, max: 0.25, step: 0.01 },    // m, a cell of the sheet water spreads into on the ground (read on reset)
+  waterFilmHold: { value: 0.004, min: 0, max: 0.02, step: 0.001 },   // m, the film water leaves where it has run: it spreads no thinner than this
+  waterFilmMax: { value: 0.15, min: 0.02, max: 0.3, step: 0.005 },    // m, a sheet deeper than this rises as particles again
+  waterFilmDrag: { value: 0.5, min: 0, max: 20, step: 0.5 },             // per second, how fast the sheet's flow dies away on the ground
+  waterFilmCarry: { value: 1, min: 0, max: 1, step: 0.05 },          // share of its motion water keeps as it joins the sheet
+  waterFilmLedge: { value: 0.06, min: 0.02, max: 0.3, step: 0.01 },   // m, a drop the sheet pours over (as falling water) instead of flowing down
+  waterFilmSpill: { value: 3, min: 0.5, max: 20, step: 0.5 },          // per second, share of what the sheet has at a ledge that pours over it
+  waterFilmSpeed: { value: 0.8, min: 0, max: 3, step: 0.1 },          // m/s, water on bare ground slower than this joins the sheet
+  waterFilmJoin: { value: 3, min: 0, max: 8, step: 0.1 },             // m/s, water landing in the sheet slower than this joins it
+  waterFilmDry: { value: 0.0002, min: 0, max: 0.002, step: 0.0001 },  // m/s the sheet dries at
+  waterSoak: { value: 0.002, min: 0, max: 0.02, step: 0.0005 },       // m/s the sheet soaks into dirt at
+  waterFilmShade: { value: 0.15, min: 0.02, max: 0.5, step: 0.01 },   // how much water the sheet is drawn as holding, so a few millimetres still read as water
   waterFloorFriction: { value: 0.04, min: 0, max: 1, step: 0.01 },
   maxParticles: { value: 6000, min: 500, max: 15000, step: 100 },
   waterDrawSize: { value: 1.7, min: 0.8, max: 3, step: 0.05 },      // a particle's drawn radius, in particle radii: big enough that they join into one surface
@@ -78,8 +94,8 @@ window.CONFIG = {
   waterRefract: { value: 0.05, min: 0, max: 0.2, step: 0.005 },      // how far the water bends what is under it
   waterClarity: { value: 0.6, min: 0.2, max: 6, step: 0.1 },          // m, how deep the water can be before it takes its own colour
   waterFoam: { value: 0.6, min: 0, max: 2, step: 0.05 },              // white where water moves fast (spray and churn)
-  waterFilm: { value: 0.3, min: 0.1, max: 1, step: 0.05 },            // how flat a particle lying on the floor with no water over it is drawn (1 round)
-  waterFilmSize: { value: 1.5, min: 1, max: 3, step: 0.05 },         // how wide that film particle is drawn, so a thin layer on the floor joins into one sheet
+  waterFilm: { value: 1, min: 0.1, max: 1, step: 0.05 },            // how flat a particle lying on the floor with no water over it is drawn (1 round)
+  waterFilmSize: { value: 1, min: 1, max: 3, step: 0.05 },         // how wide that film particle is drawn, so a thin layer on the floor joins into one sheet
   waterStretch: { value: 0.25, min: 0, max: 1, step: 0.01 },         // how far a fast particle is drawn out along its motion, per m/s over 1.5
   waterDropSize: { value: 0.6, min: 0.2, max: 1, step: 0.05 },        // a lone droplet's drawn size, a share of a particle's
   waterDensity: { value: 1000, min: 500, max: 2000, step: 10 },       // kg/m^3, for buoyancy

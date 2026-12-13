@@ -394,7 +394,7 @@
     }
     let stepDt = 1 / 60;
     function step(dt) {
-      stepDt = dt;
+      stepDt = dt; simT += dt;
       const g = T.gravity;
       touch.fill(0, 0, np); sq.fill(0, 0, np);
       for (let i = 0; i < np; i++) {
@@ -503,7 +503,9 @@
       const stillV2 = T.waterStillSpeed * T.waterStillSpeed, stillK = 1 - T.waterStillDamp;
       const depV = T.dirtDepositSpeed, depS = T.dirtDepositSteps, MS = Math.max(1, Math.round(T.dirtSinkSteps));
       stepNo++;
+      markFilm(dt);
       for (let i = np - 1; i >= 0; i--) {
+        if (fUp[i]) { deposit(px[i], pz[i], PVOL, (px[i] - ox[i]) / dt, (pz[i] - oz[i]) / dt, py[i]); fUp[i] = fUp[np - 1]; remP(i); continue; }
         if (sq[i]) { addHeight(px[i], pz[i], PVOL); remP(i); continue; }
         if (st[i] === 1) { // sinking: the dirt under it takes its volume a little each frame; it stays where it is until that dirt reaches it
           const f = ++mT[i] / MS;
@@ -514,7 +516,7 @@
         }
         if (st[i] === 2) continue;
         pvx[i] += dpx[i]; pvy[i] += dpy[i]; pvz[i] += dpz[i];
-        if (!ph[i]) { const v2 = pvx[i] * pvx[i] + pvy[i] * pvy[i] + pvz[i] * pvz[i]; if (v2 < stillV2) { pvx[i] *= stillK; pvy[i] *= stillK; pvz[i] *= stillK; } } // calm water goes still: the solver's leftover jiggle would shimmer its surface for ever
+        if (!ph[i]) { const v2 = pvx[i] * pvx[i] + pvy[i] * pvy[i] + pvz[i] * pvz[i]; if (v2 < stillV2 && rhoI[i] > T.waterStillDepth) { pvx[i] *= stillK; pvy[i] *= stillK; pvz[i] *= stillK; } } // calm water goes still: the solver's leftover jiggle would shimmer its surface for ever
         if (ph[i] && touch[i] && Math.hypot(pvx[i], pvz[i]) + Math.max(0, pvy[i]) > T.dirtDampAbove) { // dirt hardly bounces: a landing grain loses most of its splash; slow sliding and rolling are left alone
           const k = 1 - T.dirtContactDamp; pvx[i] *= k; pvz[i] *= k; if (pvy[i] > 0) pvy[i] *= k;
         }
@@ -530,6 +532,7 @@
         } else pStill[i] = 0;
       }
       if (stepNo % 6 === 0) checkRest();
+      filmStep(dt);
       // the water's top in each column, for buoyancy
       colStamp++;
       for (let i = 0; i < np; i++) {
@@ -831,8 +834,180 @@
       return top === -Infinity ? top : top + PR * 0.5;
     }
     function dry(dt) { const k = T.dryRate * dt; for (let a = 0; a < WET.length; a++) if (WET[a] > 0) WET[a] = Math.max(0, WET[a] - k); }
+    // ---- water in a thin sheet on the ground ----
+    // Water spread one particle thick no longer moves or draws as particles (each a disc): it joins a sheet,
+    // a depth per cell (waterFilmCell) that runs downhill through pipes between cells (the virtual-pipe
+    // shallow-water model), keeps a film (waterFilmHold) where it has been and does not spread thinner than
+    // that, soaks into dirt and dries. Where the sheet gathers deeper than waterFilmMax it rises again as
+    // particles. On a solid standing on the ground the sheet lies on its top; over the solid's edge (a drop of more
+    // than waterFilmLedge) it does not flow but pours off, as particles that fall.
+    const FS = T.waterFilmCell, FNX = Math.round((X1 - X0) / FS), FNZ = Math.round((Z1 - Z0) / FS), FA = FS * FS;
+    const F = new Float32Array(FNX * FNZ), QX = new Float32Array(FNX * FNZ), QZ = new Float32Array(FNX * FNZ);
+    const FB = new Float32Array(FNX * FNZ), FK = new Uint8Array(FNX * FNZ), FSC = new Float32Array(FNX * FNZ), SP = new Float32Array(FNX * FNZ);
+    const LX = new Uint8Array(FNX * FNZ), LZ = new Uint8Array(FNX * FNZ); // a pipe over a ledge: it pours, into SP
+    const fBox = { i0: FNX, i1: -1, j0: FNZ, j1: -1 }; // the cells the sheet lies in
+    let filmVer = 0;
+    const fci = x => clamp(Math.floor((x - X0) / FS), 0, FNX - 1), fcj = z => clamp(Math.floor((z - Z0) / FS), 0, FNZ - 1);
+    /** What the sheet lies on at x, z: the ground, or the top of a solid standing on it (from the solids near y). */
+    function baseAt(x, z, y) {
+      let b = hAt(x, z); const g = b;
+      const list = sGrid.get(skey(Math.floor(x), Math.floor(y), Math.floor(z))); if (!list) return b;
+      for (const si of list) {
+        const o = solids[si]; if (o.ball || x < o.lo[0] || x > o.hi[0] || z < o.lo[2] || z > o.hi[2]) continue;
+        if (column(o, x, z, 0, 0, 0, 0) && span.bot < g + 0.05 && span.top > b) b = span.top;
+      }
+      return b;
+    }
+    function boxAdd(i, j) { if (i < fBox.i0) fBox.i0 = i; if (i > fBox.i1) fBox.i1 = i; if (j < fBox.j0) fBox.j0 = j; if (j > fBox.j1) fBox.j1 = j; }
+    /** Puts vol of water into the sheet at x, z, moving at vx, vz: spread over the cells around it. */
+    function deposit(x, z, vol, vx, vz, y = 0) {
+      // over the cells within two of it, most in the middle (a particle holds litres: in one cell it would stand as a column)
+      const i = fci(x), j = fcj(z), b0 = baseAt(X0 + (i + .5) * FS, Z0 + (j + .5) * FS, y), lg = T.waterFilmLedge; let ws = 0;
+      const same = new Uint8Array(25);
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < FNX && jj < FNZ) same[di + 2 + (dj + 2) * 5] = !(di || dj) || Math.abs(baseAt(X0 + (ii + .5) * FS, Z0 + (jj + .5) * FS, y) - b0) < lg ? 1 : 0; }
+      for (let pass = 0; pass < 2; pass++) for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+        const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= FNX || jj >= FNZ || !same[di + 2 + (dj + 2) * 5]) continue;
+        const w = (3 - Math.abs(di)) * (3 - Math.abs(dj));
+        if (!pass) { ws += w; continue; }
+        const a = ii + jj * FNX; F[a] += vol * w / ws / FA; boxAdd(ii, jj);
+      }
+      // its motion goes on in the sheet: a stream landing on it pushes it outward
+      const a = i + j * FNX, k = T.waterFilmCarry * vol / FS;
+      if (i > 0) QX[a - 1] += vx * k * 0.5; QX[a] += vx * k * 0.5;
+      if (j > 0) QZ[a - FNX] += vz * k * 0.5; QZ[a] += vz * k * 0.5;
+      filmVer++;
+    }
+    function filmAt(x, z) { return F[fci(x) + fcj(z) * FNX]; }
+    function filmStep(dt) {
+      if (fBox.i1 < 0) return;
+      const i0 = Math.max(0, fBox.i0 - 1), i1 = Math.min(FNX - 1, fBox.i1 + 1), j0 = Math.max(0, fBox.j0 - 1), j1 = Math.min(FNZ - 1, fBox.j1 + 1);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = i + j * FNX; FB[a] = hAt(X0 + (i + 0.5) * FS, Z0 + (j + 0.5) * FS); FK[a] = 0; }
+      // the tops of solids standing on the ground
+      const bx0 = X0 + i0 * FS, bx1 = X0 + (i1 + 1) * FS, bz0 = Z0 + j0 * FS, bz1 = Z0 + (j1 + 1) * FS;
+      for (const o of solids) {
+        if (o.ball || o.hi[0] < bx0 || o.lo[0] > bx1 || o.hi[2] < bz0 || o.lo[2] > bz1) continue;
+        const si0 = Math.max(i0, fci(o.lo[0])), si1 = Math.min(i1, fci(o.hi[0])), sj0 = Math.max(j0, fcj(o.lo[2])), sj1 = Math.min(j1, fcj(o.hi[2]));
+        for (let j = sj0; j <= sj1; j++) for (let i = si0; i <= si1; i++) {
+          const a = i + j * FNX, x = X0 + (i + 0.5) * FS, z = Z0 + (j + 0.5) * FS;
+          if (column(o, x, z, 0, 0, 0, 0) && span.bot < hAt(x, z) + 0.05 && span.top > FB[a]) { FB[a] = span.top; FK[a] = 1; }
+        }
+      }
+      const hold = T.waterFilmHold, kd = Math.max(0, 1 - T.waterFilmDrag * dt), c = dt * T.gravity * FS, lg = T.waterFilmLedge, spill = T.waterFilmSpill * FA;
+      // the pipes: QX[a] runs from a to the cell east of it, QZ[a] to the one south; the level difference drives them.
+      // Over a ledge only the higher side gives, as fast as waterFilmSpill takes what it has over its film
+      const pipe = (a, b, q) => {
+        if (F[a] <= 0 && F[b] <= 0) return 0;
+        const d = FB[a] - FB[b];
+        if (d > lg) return spill * Math.max(0, F[a] - hold);
+        if (d < -lg) return -spill * Math.max(0, F[b] - hold);
+        return q * kd + c * (FB[a] + F[a] - FB[b] - F[b]);
+      };
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const a = i + j * FNX;
+        if (i < i1) { QX[a] = pipe(a, a + 1, QX[a]); LX[a] = Math.abs(FB[a] - FB[a + 1]) > lg ? 1 : 0; } else QX[a] = 0;
+        if (j < j1) { QZ[a] = pipe(a, a + FNX, QZ[a]); LZ[a] = Math.abs(FB[a] - FB[a + FNX]) > lg ? 1 : 0; } else QZ[a] = 0;
+      }
+      if (i0 > 0) for (let j = j0; j <= j1; j++) QX[i0 - 1 + j * FNX] = 0;
+      if (j0 > 0) for (let i = i0; i <= i1; i++) QZ[i + (j0 - 1) * FNX] = 0;
+      // a cell gives no more than it has over the film it keeps
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const a = i + j * FNX;
+        const out = Math.max(0, QX[a]) + Math.max(0, QZ[a]) + (i > 0 ? Math.max(0, -QX[a - 1]) : 0) + (j > 0 ? Math.max(0, -QZ[a - FNX]) : 0);
+        const avail = Math.max(0, F[a] - hold) * FA;
+        FSC[a] = out * dt > avail ? avail / (out * dt) : 1;
+      }
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const a = i + j * FNX;
+        if (QX[a] > 0) QX[a] *= FSC[a]; else if (QX[a] < 0) QX[a] *= FSC[a + 1];
+        if (QZ[a] > 0) QZ[a] *= FSC[a]; else if (QZ[a] < 0) QZ[a] *= FSC[a + FNX];
+      }
+      const dry = T.waterFilmDry * dt, soak = T.waterSoak * dt, fmax = T.waterFilmMax;
+      let ni0 = FNX, ni1 = -1, nj0 = FNZ, nj1 = -1;
+      // what pours over a ledge gathers below it, and leaves as a particle from the edge above
+      const pourOff = (a, b, q, ax, az) => { // q > 0: from a down to b
+        SP[b] += q * dt; if (SP[b] < PVOL) return;
+        SP[b] -= PVOL;
+        const x = X0 + ((a % FNX) + 0.5) * FS + ax * FS * 0.6, z = Z0 + (Math.floor(a / FNX) + 0.5) * FS + az * FS * 0.6;
+        addP(x + (rng() - 0.5) * 0.02, FB[a] + PR, z + (rng() - 0.5) * 0.02, ax * 0.6, 0, az * 0.6, 0);
+      };
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const a = i + j * FNX;
+        if (LX[a] && QX[a]) { if (QX[a] > 0) pourOff(a, a + 1, QX[a], 1, 0); else pourOff(a + 1, a, -QX[a], -1, 0); }
+        if (LZ[a] && QZ[a]) { if (QZ[a] > 0) pourOff(a, a + FNX, QZ[a], 0, 1); else pourOff(a + FNX, a, -QZ[a], 0, -1); }
+      }
+      const inX = a => LX[a] ? Math.min(0, QX[a]) : QX[a], outX = a => LX[a] ? Math.max(0, QX[a]) : QX[a]; // over a ledge the lower side gets none of it (it pours)
+      const inZ = a => LZ[a] ? Math.min(0, QZ[a]) : QZ[a], outZ = a => LZ[a] ? Math.max(0, QZ[a]) : QZ[a];
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const a = i + j * FNX;
+        // in from the west and north, out to the east and south; across a ledge only the giving side changes
+        let f = F[a] + dt * ((i > 0 ? inX(a - 1) : 0) - outX(a) + (j > 0 ? inZ(a - FNX) : 0) - outZ(a)) / FA;
+        if (f > 0) {
+          const x = X0 + (i + 0.5) * FS, z = Z0 + (j + 0.5) * FS, da = clamp(ci(x), 0, NX - 1) + clamp(cj(z), 0, NZ - 1) * NX;
+          if (!FK[a] && H[da] > 0.01) { f -= soak; WET[da] = 1; } // on dirt: it soaks in, and darkens it
+          f -= dry;
+        }
+        F[a] = f > 1e-5 ? f : 0;
+        if (F[a] > 0) { if (i < ni0) ni0 = i; if (i > ni1) ni1 = i; if (j < nj0) nj0 = j; if (j > nj1) nj1 = j; }
+        else { QX[a] = 0; QZ[a] = 0; }
+      }
+      fBox.i0 = ni0; fBox.i1 = ni1; fBox.j0 = nj0; fBox.j1 = nj1;
+      // gathered deep (a hollow fills): it rises as particles again, taken from the cells around
+      if (ni1 >= 0) for (let j = nj0; j <= nj1; j++) for (let i = ni0; i <= ni1; i++) {
+        const a = i + j * FNX; if (F[a] <= fmax) continue;
+        let vol = 0;
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < FNX && jj < FNZ) vol += Math.max(0, F[ii + jj * FNX] - hold); }
+        vol *= FA; if (vol < PVOL) continue;
+        const y = FB[a] + F[a] + PR, s = 1 - PVOL / vol;
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < FNX && jj < FNZ) { const b = ii + jj * FNX; if (F[b] > hold) F[b] = hold + (F[b] - hold) * s; } }
+        addP(X0 + (i + 0.5) * FS, y, Z0 + (j + 0.5) * FS, 0, 0, 0, 0);
+      }
+      filmVer++;
+    }
+    function filmVol() { let v = 0; for (let a = 0; a < F.length; a++) v += F[a]; return v * FA; }
+    const fUp = new Uint8Array(MAXP); // a water particle at rest in one layer on the ground: it joins the sheet this step
+    /** Water still and one layer deep on the ground, nothing over it: it becomes part of the sheet. */
+    function markFilm(dt) {
+      const vJoin = T.waterFilmSpeed, vJoinWet = T.waterFilmJoin, hold = T.waterFilmHold, fmax = T.waterFilmMax * 0.8;
+      for (let i = 0; i < np; i++) {
+        fUp[i] = 0; if (ph[i]) continue;
+        const vx0 = (px[i] - ox[i]) / dt, vz0 = (pz[i] - oz[i]) / dt; if (vx0 * vx0 + vz0 * vz0 > vJoinWet * vJoinWet) continue;
+        // on the ground, or (near a solid's face) on a solid's top
+        let gnd = hAt(px[i], pz[i]); if (py[i] - PR - gnd > 0.03) { if (bSd[i] > PR * 1.5) continue; gnd = baseAt(px[i], pz[i], py[i]); if (py[i] - PR - gnd > 0.03 || py[i] - PR - gnd < -0.03) continue; }
+        const vx = (px[i] - ox[i]) / dt, vy = (py[i] - oy[i]) / dt, vz = (pz[i] - oz[i]) / dt, sp = Math.hypot(vx, vy, vz);
+        const f = filmAt(px[i], pz[i]);
+        if (sp > (f > hold ? vJoinWet : vJoin) || f > fmax) continue;
+        // nothing over it; or, where the sheet already lies, no more than one over it: water landing in a
+        // puddle (a stream's foot) runs into it instead of heaping up as particles
+        let over = 0; const base = i * MAXN, most = f > hold ? 1 : 0;
+        for (let k = 0; k < nbc[i]; k++) { const j = nb[base + k]; if (!ph[j] && py[j] > py[i] + PR && Math.hypot(px[j] - px[i], pz[j] - pz[i]) < PD && ++over > most) break; }
+        if (over <= most) fUp[i] = 1;
+      }
+    }
+    // a stream from a nozzle: rings of water leave it, each a particle's spacing behind the last
+    let simT = 0, pourT = -1, pourAcc = 0;
+    function stream(o, d, dt0) {
+      const v = T.waterStreamSpeed, R = T.waterStreamWidth * 0.5;
+      const dt = pourT >= 0 && simT - pourT < 0.1 ? simT - pourT : stepDt; pourT = simT;
+      if (dt <= 0) return;
+      pourAcc += v * dt;
+      // across the stream: two directions square to it
+      let ex = -d.z, ey = 0, ez = d.x; const el = Math.hypot(ex, ez); if (el < 1e-3) { ex = 1; ez = 0; } else { ex /= el; ez /= el; }
+      const fx = d.y * ez - d.z * ey, fy = d.z * ex - d.x * ez, fz = d.x * ey - d.y * ex;
+      const n = Math.ceil(R / PD) + 1;
+      while (pourAcc >= PD) {
+        pourAcc -= PD; const off = 0.6 + pourAcc;
+        for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
+          const u = (a + (b & 1) * 0.5) * PD, w = b * PD * 0.866;
+          if ((a || b) && u * u + w * w > R * R) continue;
+          const j = PD * 0.08, ju = (rng() - 0.5) * j, jw = (rng() - 0.5) * j;
+          addP(o.x + d.x * off + ex * (u + ju) + fx * (w + jw), o.y + d.y * off + ey * (u + ju) + fy * (w + jw), o.z + d.z * off + ez * (u + ju) + fz * (w + jw),
+            d.x * v, d.y * v, d.z * v, 0);
+        }
+      }
+    }
     /** A stream from o along d: water (phase 0) or dirt (1). */
     function pour(phase, o, d, speed) {
+      if (phase === 0) return stream(o, d);
       for (let k = 0; k < T.pourRate; k++) {
         const j = 0.06;
         addP(o.x + d.x * 0.6 + (rng() - 0.5) * j, o.y + d.y * 0.6 + (rng() - 0.5) * j, o.z + d.z * 0.6 + (rng() - 0.5) * j,
@@ -849,14 +1024,16 @@
       }
     }
     function snapshot() {
-      return { np, px: px.slice(0, np), py: py.slice(0, np), pz: pz.slice(0, np), pvx: pvx.slice(0, np), pvy: pvy.slice(0, np), pvz: pvz.slice(0, np), ph: ph.slice(0, np), st: st.slice(0, np), mT: mT.slice(0, np), H: H.slice(), WET: WET.slice(), CV: CV.slice(), TP: TP.slice() };
+      return { np, px: px.slice(0, np), py: py.slice(0, np), pz: pz.slice(0, np), pvx: pvx.slice(0, np), pvy: pvy.slice(0, np), pvz: pvz.slice(0, np), ph: ph.slice(0, np), st: st.slice(0, np), mT: mT.slice(0, np), H: H.slice(), WET: WET.slice(), CV: CV.slice(), TP: TP.slice(), F: F.slice(), QX: QX.slice(), QZ: QZ.slice(), SP: SP.slice(), fBox: { ...fBox } };
     }
     function restore(s) {
       np = s.np; px.set(s.px); py.set(s.py); pz.set(s.pz); pvx.set(s.pvx); pvy.set(s.pvy); pvz.set(s.pvz); ph.set(s.ph); st.set(s.st); mT.set(s.mT); AV.fill(0);
       ox.set(s.px); oy.set(s.py); oz.set(s.pz); pStill.fill(0, 0, np); H.set(s.H); WET.set(s.WET); CV.set(s.CV); TP.set(s.TP); hDirty = true; hVersion++;
+      if (s.F) { F.set(s.F); QX.set(s.QX); QZ.set(s.QZ); SP.set(s.SP); Object.assign(fBox, s.fBox); filmVer++; }
     }
     return {
-      PR, PD, S, NX, NZ, X0, Z0, H, WET, px, py, pz, pvx, pvy, pvz, ph, st, mT, look, AV, nb, nbc, MAXN,
+      PR, PD, S, NX, NZ, X0, Z0, H, WET, F, FB, FS, FNX, FNZ, fBox, filmVol, deposit, px,
+      get filmVer() { return filmVer; }, py, pz, pvx, pvy, pvz, ph, st, mT, look, AV, nb, nbc, MAXN,
       get np() { return np; },
       get hVersion() { return hVersion; },
       takeDirty() { const d = hDirty; hDirty = false; return d; },
