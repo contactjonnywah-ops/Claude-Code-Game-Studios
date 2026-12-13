@@ -411,24 +411,25 @@ function totalPieces() { let n = 0; for (const b of bodies) n += b.pieces.length
  * fracture faces and their corners the new vertices. Bonds inside the reach break (a crack may run
  * a little further by chance); what is no longer joined becomes its own body, thrown along the hit.
  */
-function breakBody(b, P, dir, E, source) {
+function breakBody(b, P, dir, E, source, o = {}) {
   const Gc = toughness(b.mat), A = tune.crackArea, share = tune.fractureShare;
   const Eth = Math.PI * A * Gc * tune.minRadius * tune.minRadius / share;
   const R0 = Math.sqrt(share * E / (Math.PI * A * Gc));
-  const res = { source, mat: b.mat, E, Eth, R: Math.min(R0, tune.maxRadius), broke: false, made: 0, loose: 0, verts: 0, dust: 0, P, why: '' };
-  if (R0 < tune.minRadius) { res.why = 'held'; return res; }
+  const res = { source, mat: b.mat, E, Eth, R: o.R || Math.min(R0, tune.maxRadius), broke: false, made: 0, loose: 0, verts: 0, dust: 0, P, why: '' };
+  if (!o.R && R0 < tune.minRadius) { res.why = 'held'; return res; }
   if (totalPieces() > tune.maxPieces) { res.why = 'limit'; return res; }
   const R = res.R, Pl = toLocal(b.rb, P), dl = qRot(qInv(b.rb.rotation()), dir);
   const g = b.grain, st = g ? tune.grainStretch : 1;
   // distance in the grain's squeezed space: wood reaches further along its grain
   const gdist = (a, c) => { let dx = a[0] - c[0], dy = a[1] - c[1], dz = a[2] - c[2]; if (g) { const t = (dx * g[0] + dy * g[1] + dz * g[2]) * (1 / st - 1); dx += t * g[0]; dy += t * g[1]; dz += t * g[2]; } return Math.hypot(dx, dy, dz); };
   // seeds
-  const n = Math.max(2, Math.min(tune.maxSeeds, Math.round(tune.seedBase + tune.seedGrowth * (R / tune.minRadius - 1))));
+  const n = o.n || Math.max(2, Math.min(tune.maxSeeds, Math.round(tune.seedBase + tune.seedGrowth * (R / tune.minRadius - 1))));
+  const focus = o.focus || tune.seedFocus, run = o.reach !== undefined ? o.reach : tune.crackReach;
   const seeds = [];
   for (let k = 0; k < n; k++) {
     let ux = rng() * 2 - 1, uy = rng() * 2 - 1, uz = rng() * 2 - 1; const ul = Math.hypot(ux, uy, uz) || 1;
     ux = ux / ul + dl[0] * tune.seedInward; uy = uy / ul + dl[1] * tune.seedInward; uz = uz / ul + dl[2] * tune.seedInward;
-    const l2 = Math.hypot(ux, uy, uz) || 1, r = R * Math.pow(rng(), tune.seedFocus);
+    const l2 = Math.hypot(ux, uy, uz) || 1, r = R * Math.pow(rng(), focus);
     let sx = ux / l2 * r, sy = uy / l2 * r, sz = uz / l2 * r;
     if (g) { const t = (sx * g[0] + sy * g[1] + sz * g[2]) * (st - 1); sx += t * g[0]; sy += t * g[1]; sz += t * g[2]; } // stretch along the grain
     seeds.push([Pl[0] + sx, Pl[1] + sy, Pl[2] + sz]);
@@ -456,7 +457,7 @@ function breakBody(b, P, dir, E, source) {
   });
   for (const X of near) {
     const size = Math.max(X.bounds.hi[0] - X.bounds.lo[0], X.bounds.hi[1] - X.bounds.lo[1], X.bounds.hi[2] - X.bounds.lo[2]);
-    if (X.vol < tune.minBreakVolume || size < R * 0.3) continue; // small pieces are not cut again: they are knocked loose
+    if (X.vol < Math.max(tune.minBreakVolume, o.minCut || 0) || size < R * 0.3) continue; // small pieces are not cut again: they are knocked loose
     let inner = X.poly; const parts = [];
     for (let k = 0; k < region.length && inner; k++) {
       const q = region[k], out = Frac.clip(inner, [-q.n[0], -q.n[1], -q.n[2]], -q.d, 1, cutTag + 'p' + k);
@@ -485,7 +486,7 @@ function breakBody(b, P, dir, E, source) {
   for (const bd of all) {
     const dist = gdist(Frac.centroid(bd.v), Pl);
     let brk = dist < R;
-    if (!brk && !bd.part && tune.crackReach > 0 && (newPieces.includes(bd.a) || newPieces.includes(bd.b))) brk = rng() < 0.5 * Math.exp(-(dist - R) / (tune.crackReach * R));
+    if (!brk && !bd.part && run > 0 && (newPieces.includes(bd.a) || newPieces.includes(bd.b))) brk = rng() < 0.5 * Math.exp(-(dist - R) / (run * R));
     if (!brk) kept.push(bd);
   }
   // small pieces already loose in reach (not cut again) lose their bonds in reach too
@@ -494,7 +495,7 @@ function breakBody(b, P, dir, E, source) {
   b.pieces = [...keep];
   for (const p of newPieces) if (!attachCollider(b, p)) { b.pieces.splice(b.pieces.indexOf(p), 1); res.dust += p.vol; }
   if (overlay) for (const p of newPieces) if (p.col) { p.over = pieceOverlay(p); b.group.add(p.over); }
-  const loose = splitBody(b, P, dir, tune.ejectShare * E, R);
+  const loose = splitBody(b, P, dir, (o.eject !== undefined ? o.eject : tune.ejectShare) * E, R);
   res.loose = loose; res.broke = res.made > 0 || loose > 0;
   if (!res.broke) res.why = 'held';
   if (res.dust > 0 || res.made) puff(P, Math.min(40, 6 + res.made), b.mat);
@@ -502,6 +503,69 @@ function breakBody(b, P, dir, E, source) {
   return res;
 }
 
+/**
+ * The pick on the outcrop. Each swing takes one rough lump out of the stone where it lands: a twelve-faced
+ * blob about pickRadius across, set a little into the rock along the swing, its faces jittered so no two
+ * bites look alike. The lump comes away in a few big chunks (split along random planes through its middle)
+ * that drop where they broke; the rest of the boulder stays in the ground, its shape exactly what is left.
+ */
+function mineBoulder(b, P, dir) {
+  const R = tune.pickRadius, res = { source: 'Pick', mat: b.mat, E: tune.pickEnergy, R, broke: false, made: 0, loose: 0, verts: 0, dust: 0, P, why: '' };
+  if (totalPieces() > tune.maxPieces) { res.why = 'limit'; return res; }
+  const Pl = toLocal(b.rb, P), dl = qRot(qInv(b.rb.rotation()), dir), C = [Pl[0] + dl[0] * R * 0.35, Pl[1] + dl[1] * R * 0.35, Pl[2] + dl[2] * R * 0.35];
+  const unit = v => { const l = Frac.len(v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const region = DODECA.map(n0 => { const n = unit([n0[0] + (rng() - 0.5) * 0.5, n0[1] + (rng() - 0.5) * 0.5, n0[2] + (rng() - 0.5) * 0.5]); return { n, d: Frac.dot(n, C) + R * (0.75 + rng() * 0.5) }; });
+  const near = b.pieces.filter(p => { for (let k = 0; k < 3; k++) if (p.bounds.lo[k] > C[k] + R * 1.3 || p.bounds.hi[k] < C[k] - R * 1.3) return false; return true; });
+  const tag = 'c' + (++cutCount) + ':', keep = new Set(b.pieces), outer = [], newBonds = [];
+  const Vt = 2 / 3 * Math.PI * R ** 3 / Math.max(1, tune.pickChunks), volOf = poly => makePiece(poly).vol; // a chunk's size
+  let lump = [];
+  for (const X of near) {
+    let inner = X.poly; const parts = [];
+    for (let k = 0; k < region.length && inner; k++) {
+      const q = region[k], out = Frac.clip(inner, [-q.n[0], -q.n[1], -q.n[2]], -q.d, 1, tag + 'p' + k);
+      if (out && out !== inner) parts.push(out);
+      inner = out === inner ? null : Frac.clip(inner, q.n, q.d, 1, tag + 'r' + k);
+    }
+    if (!inner) continue; // the bite missed this piece
+    const frags = [];
+    for (const poly of parts) { const p = makePiece(poly); if (p.vol < Math.max(tune.minPieceVolume, Vt * 0.1)) { res.dust += p.vol; continue; } p.cell = false; frags.push(p); } // a sliver left on the face crumbles
+    lump.push(inner);
+    keep.delete(X); detachCollider(b, X);
+    bondFrags(frags, newBonds); passBonds(b, X, frags, newBonds);
+    for (const p of frags) outer.push(p);
+  }
+  if (!lump.length) { res.why = 'missed'; return res; }
+  b.bonds = b.bonds.filter(bd => !bd.dead).concat(newBonds.filter(bd => !bd.dead));
+  for (const p of outer) keep.add(p);
+  b.pieces = [...keep];
+  for (const p of outer) if (!attachCollider(b, p)) { b.pieces.splice(b.pieces.indexOf(p), 1); res.dust += p.vol; }
+  if (overlay) for (const p of outer) if (p.col) { p.over = pieceOverlay(p); b.group.add(p.over); }
+  // the lump breaks into chunks of about a pickChunks-th of a bite: a big piece is split through its middle until it is that size
+  for (let round = 0; round < 4; round++) {
+    const next = []; let split = false;
+    for (const poly of lump) {
+      if (volOf(poly) < Vt * 1.5) { next.push(poly); continue; }
+      const n = unit([rng() - 0.5, rng() - 0.5, rng() - 0.5]), d = Frac.dot(n, Frac.centroid(poly.f.flatMap(f => f.v)));
+      const lo = Frac.clip(poly, n, d, 1, tag + 's' + round), hi = Frac.clip(poly, [-n[0], -n[1], -n[2]], -d, 1, tag + 's' + round);
+      if (lo && hi && lo !== poly && hi !== poly) { next.push(lo, hi); split = true; } else next.push(poly);
+    }
+    lump = next; if (!split) break;
+  }
+  const tr = b.rb.translation(), rot = b.rb.rotation();
+  for (const poly of lump) {
+    const p = makePiece(poly); if (p.vol < Math.max(tune.minPieceVolume, Vt * 0.25)) { res.dust += p.vol; continue; } // slivers and crumbs go to dust
+    p.cell = true; res.verts += poly.f.length;
+    const nb = newBody(b.mat, b.grain, [tr.x, tr.y, tr.z], rot);
+    nb.pieces.push(p); if (!attachCollider(nb, p)) { removeBody(nb); res.dust += p.vol; continue; }
+    const m = Math.max(1, p.vol * density(b.mat)), sp = Math.min(3, Math.sqrt(2 * tune.pickEject * tune.pickEnergy / m)); // it drops out of the face, barely thrown
+    nb.rb.setLinvel({ x: -dir[0] * sp * 0.5, y: sp * 0.3, z: -dir[2] * sp * 0.5 }, true);
+    nb.lastBreak = stepN; updateThreshold(nb); res.made++; res.loose++;
+  }
+  res.broke = res.made > 0;
+  puff(P, Math.min(30, 8 + res.made * 4), b.mat);
+  stats.breaks++; sfx.crack(4 + res.made, false);
+  return res;
+}
 /** Bonds between the new pieces of one cut: fracture faces on one plane, facing each other, that overlap. */
 function bondFrags(frags, newBonds) {
   for (let a = 0; a < frags.length; a++) for (let c = a + 1; c < frags.length; c++) {
@@ -838,11 +902,12 @@ function solidsForGrains() {
   const list = [];
   for (const b of bodies) {
     // a sleeping solid has not moved: the shapes the dirt saw last step serve again, and the dirt keeps its marks
-    if (b.rb.isSleeping() && b.gs && b.gs.length === b.pieces.length) {
+    // and a fixed one (a stump, the outcrop) never moves: its shapes serve until a cut changes its pieces
+    if ((b.rb.isSleeping() || b.rb.isFixed()) && b.gs && b.gsOf === b.pieces && b.gs.length === b.pieces.length) {
       for (const o of b.gs) { if (!o.sleep) { o.sleep = true; o.vel = [0, 0, 0]; o.ang = [0, 0, 0]; } list.push(o); }
       continue;
     }
-    b.gs = [];
+    b.gs = []; b.gsOf = b.pieces;
     const q = b.rb.rotation(), t = b.rb.translation(), com = b.rb.worldCom();
     const cw = [com.x, com.y, com.z], lv = b.rb.linvel(), av = b.rb.angvel(), vel = [lv.x, lv.y, lv.z], ang = [av.x, av.y, av.z], mass = b.rb.mass();
     for (const p of b.pieces) {
@@ -986,6 +1051,7 @@ function physStep() {
   grains.setSolids(solidsForGrains());
   if (grains.displace(STEP)) syncHeightfield();
   applyDrag(); // before the step, so contacts (the floor, a support) still have the last word
+  for (const b of bodies) { if (b.rb.isFixed()) { b.v0 = 0; continue; } const v = b.rb.linvel(); b.v0 = Math.hypot(v.x, v.y, v.z); } // speeds going into the step
   world.step(eventQueue);
   stepN++;
   limbStep();
@@ -999,7 +1065,9 @@ function physStep() {
     const mA = A.body ? A.body.rb.mass() : A.ball ? A.ball.m : Infinity, mB = B.body ? B.body.rb.mass() : B.ball ? B.ball.m : Infinity;
     const mu = isFinite(mA) && isFinite(mB) ? mA * mB / (mA + mB) : isFinite(mA) ? mA : mB;
     if (!isFinite(mu) || mu <= 0) return;
-    const E = J * J / (2 * mu) * (A.fixture === 'dirt' || B.fixture === 'dirt' ? tune.dirtImpactShare : 1); // dirt gives way: a landing on it delivers less
+    // no more than the motion brought in: a piece wedged at rest feels a big force but delivers no blow
+    const vA = A.body ? A.body.v0 || 0 : A.ball ? Infinity : 0, vB = B.body ? B.body.v0 || 0 : B.ball ? Infinity : 0;
+    const E = Math.min(J * J / (2 * mu), 0.5 * mu * (vA + vB) ** 2) * (A.fixture === 'dirt' || B.fixture === 'dirt' ? tune.dirtImpactShare : 1); // dirt gives way: a landing on it delivers less
     for (const [S, O, sign] of [[A, B, 1], [B, A, -1]]) {
       if (!S.body || S.leaf || stepN - S.body.lastBreak < tune.breakCooldown / STEP || stepN - S.body.born < 3) continue;
       const Eth = Math.PI * tune.crackArea * toughness(S.body.mat) * tune.minRadius ** 2 / tune.fractureShare;
@@ -1714,14 +1782,15 @@ function buildRoom() {
 // =====================================================================================
 // ---- Aiming (carried over, the valley's fence left out) ------------------------------------------------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-function aimAt(x, y, skipLeaves) {
+function aimAt(x, y, skipLeaves, skipStones) {
   ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera);
-  return aimRay(ray.ray.origin.clone(), ray.ray.direction.clone(), skipLeaves);
+  return aimRay(ray.ray.origin.clone(), ray.ray.direction.clone(), skipLeaves, skipStones);
 }
 /** What the line from o along d (unit) meets first: a piece of a body, a fixture or the water's surface. */
-function aimRay(o, d, skipLeaves) {
+function aimRay(o, d, skipLeaves, skipStones) {
   // with the axe the aim passes through leaves and through chips lying in the cut (under chipMass), so the blade finds the wood
-  const pass = c => { if (fp.col && c.handle === fp.col.handle) return false; const m = colMap.get(c.handle); if (m && m.leaf) return !skipLeaves; if (skipLeaves && m && m.body && !m.body.rb.isFixed() && m.body.rb.mass() < tune.chipMass) return false; return !(m && m.fixture === 'wall'); };
+  // with the pick it passes through loose stones you could carry, so the swing lands on the face behind them
+  const pass = c => { if (fp.col && c.handle === fp.col.handle) return false; const m = colMap.get(c.handle); if (skipStones && m && m.body && m.body.mat === 'rock' && !m.body.rb.isFixed() && m.body.rb.mass() <= tune.carryMax) return false; if (m && m.leaf) return !skipLeaves; if (skipLeaves && m && m.body && !m.body.rb.isFixed() && m.body.rb.mass() < tune.chipMass) return false; return !(m && m.fixture === 'wall'); };
   const hitR = world.castRayAndGetNormal(new RAPIER.Ray({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }), 80, true, undefined, undefined, undefined, undefined, pass);
   let res = { o, d, P: null, n: null, what: null, t: Infinity };
   if (hitR) {
@@ -1786,7 +1855,7 @@ function edgeBite(a, reach) {
   }
 }
 function swingLands(deg) {
-  const id = TOOLS[tool].id, a = aimAt(W / 2, H / 2, id === 'axe'), dir = [a.d.x, a.d.y, a.d.z];
+  const id = TOOLS[tool].id, a = aimAt(W / 2, H / 2, id === 'axe', id === 'pick'), dir = [a.d.x, a.d.y, a.d.z];
   const reach = id === 'axe' ? tune.fpReach : tune.toolReach;
   if (id === 'build') return;
   if (id === 'shovel' && state.load > 0) { tossLoad(dir); return; } // a loaded spade throws its soil where you look, at the air or not
@@ -1807,9 +1876,10 @@ function swingLands(deg) {
   }
   if (id === 'pick') {
     if (w.body) {
-      const E = tune.pickEnergy * (w.body.mat === 'wood' ? 0.25 : 1); sfx.strike(E);
-      const r = breakBody(w.body, a.P, dir, E, 'Pick'); note(r);
-      if (bodies.includes(w.body) && !w.body.rb.isFixed()) { const J = Math.sqrt(2 * Math.max(w.body.rb.mass(), 1e-3) * E * tune.pushShare); w.body.rb.applyImpulseAtPoint({ x: dir[0] * J, y: dir[1] * J, z: dir[2] * J }, { x: a.P[0], y: a.P[1], z: a.P[2] }, true); }
+      const E = tune.pickEnergy * (w.body.mat === 'wood' ? 0.25 : 1), stone = w.body.mat === 'rock'; sfx.strike(E);
+      // on stone the pick works steadily: a wide bite that comes away in a few big chunks, dropped where they broke
+      const r = stone && w.body.boulder && w.body.rb.isFixed() ? mineBoulder(w.body, a.P, dir) : breakBody(w.body, a.P, dir, E, 'Pick', stone ? { R: tune.pickRadius, n: tune.pickChunks, focus: 1, reach: 0, eject: tune.pickEject, minCut: 2.1 * tune.pickRadius ** 3 / tune.pickChunks } : {}); note(r);
+      if (bodies.includes(w.body) && !w.body.rb.isFixed()) { const J = Math.sqrt(2 * Math.max(w.body.rb.mass(), 1e-3) * E * (stone ? tune.pickPush : tune.pushShare)); w.body.rb.applyImpulseAtPoint({ x: dir[0] * J, y: dir[1] * J, z: dir[2] * J }, { x: a.P[0], y: a.P[1], z: a.P[2] }, true); }
       if (!r.broke) { puff(a.P, 3, w.body.mat); sfx.clink(); }
     } else if (w.fixture === 'dirt' && grains.looseAt(a.P[0], a.P[2]) > 0.01) { grains.crater(a.P[0], a.P[2], tune.pickEnergy / tune.digToughness, dir, Math.sqrt(tune.pickEnergy) * 0.08); puff(a.P, 8, 'dirt'); sfx.dig(); }
     else sfx.thud();
@@ -1828,14 +1898,23 @@ function swingLands(deg) {
 
 // ---- Gathering: loose wood and stone fly to you and go in the pack ------------------------------------------
 function looseNear(r) {
-  const e = fpEye(), out = [], hung = new Set();
-  for (const b of bodies) if (b.limb && b.limb.joint) { hung.add(b); hung.add(b.limb.parent); } // a tree still in its branches is too big to take whole
+  // a log and the branches still hung on it go together, as one bundle: taken whole when the bundle is light enough
+  const root = new Map(), find = b => { while (root.has(b) && root.get(b) !== b) b = root.get(b); return b; };
+  for (const b of bodies) if (b.limb && b.limb.joint && bodies.includes(b.limb.parent)) { const x = find(b), y = find(b.limb.parent); if (x !== y) root.set(x, y); }
+  const e = fpEye(), best = new Map();
   for (const b of bodies) {
-    if (b.built || b.rooted || b.rb.isFixed() || hung.has(b)) continue;
-    const c = b.rb.worldCom(), d = Math.hypot(c.x - e[0], c.y - (e[1] - 1), c.z - e[2]);
+    if (b.built || b.rooted || b.rb.isFixed()) continue;
     // a long piece reaches you from its nearer end
-    let dmin = d; for (const p of b.pieces) { const w = toWorld(b.rb, p.c); dmin = Math.min(dmin, Math.hypot(w[0] - e[0], w[1] - (e[1] - 1), w[2] - e[2])); }
-    if (dmin < r) out.push({ b, d: dmin, m: b.rb.mass() });
+    let dmin = Infinity; for (const p of b.pieces) { const w = toWorld(b.rb, p.c); dmin = Math.min(dmin, Math.hypot(w[0] - e[0], w[1] - (e[1] - 1), w[2] - e[2])); }
+    if (!(dmin < r)) continue;
+    const k = find(b), cur = best.get(k);
+    if (!cur || dmin < cur.d) best.set(k, { b, d: dmin });
+  }
+  const out = [];
+  for (const [k, it] of best) {
+    const group = bodies.filter(q => find(q) === k && !q.rb.isFixed());
+    if (group.some(q => q.rooted || q.built)) continue; // still on a stump: cut it free first
+    out.push({ b: it.b, d: it.d, m: group.reduce((s, q) => s + q.rb.mass(), 0), group });
   }
   return out.sort((a, c) => a.d - c.d);
 }
@@ -1860,11 +1939,13 @@ function collect(near) {
   let n = 0, wood = 0, rock = 0;
   for (const it of near) {
     if (it.m > tune.carryMax) continue;
-    const b = it.b; (b.mat === 'wood' ? (wood += it.m) : (rock += it.m));
-    for (const p of b.pieces) { if (p.col) colMap.delete(p.col.handle); if (p.leafCol) colMap.delete(p.leafCol.handle); p.col = p.leafCol = null; }
-    world.removeRigidBody(b.rb); bodies.splice(bodies.indexOf(b), 1);
-    const t = b.rb; // the group flies on its own now
-    flyers.push({ g: b.group, t: 0, from: b.group.position.clone(), s0: 1 }); n++;
+    for (const b of it.group || [it.b]) {
+      if (!bodies.includes(b)) continue;
+      (b.mat === 'wood' ? (wood += b.rb.mass()) : (rock += b.rb.mass()));
+      for (const p of b.pieces) { if (p.col) colMap.delete(p.col.handle); if (p.leafCol) colMap.delete(p.leafCol.handle); p.col = p.leafCol = null; }
+      world.removeRigidBody(b.rb); bodies.splice(bodies.indexOf(b), 1); // its branch joints go with it
+      flyers.push({ g: b.group, t: 0, from: b.group.position.clone(), s0: 1 }); n++; // the group flies on its own now
+    }
   }
   if (n) {
     const l0 = Math.floor(state.pack.wood / tune.logMass), s0 = Math.floor(state.pack.rock / tune.stoneMass);
@@ -1883,8 +1964,8 @@ function autoGather() {
   const e = fpEye(), near = [];
   for (const it of looseNear(tune.autoGatherRadius + 1.2)) {
     if (it.m > tune.carryMax) continue;
-    const c = it.b.rb.worldCom(), v = it.b.rb.linvel();
-    if (Math.hypot(c.x - e[0], c.z - e[2]) > tune.autoGatherRadius || c.y > e[1] - 0.6 || Math.hypot(v.x, v.y, v.z) > 3) continue; // at your feet, and not still flying off the blade
+    const v = it.b.rb.linvel();
+    if (it.d > tune.autoGatherRadius || Math.hypot(v.x, v.y, v.z) > 3) continue; // some of it at your feet, and not still flying off the blade
     near.push(it);
   }
   if (near.length) collect(near);

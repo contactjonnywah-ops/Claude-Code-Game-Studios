@@ -171,6 +171,11 @@ function rootFirst(b, comps) {
   const onRoots = c => c.some(p => p.bounds.lo[1] < b.rootY);
   const i = comps.findIndex(onRoots);
   if (i > 0) comps.unshift(comps.splice(i, 1)[0]);
+  if (b.boulder) { // stone too heavy to carry stays where it is, sunk in the ground with the rest: a boulder never comes loose whole
+    const D = density(b.mat);
+    for (let k = comps.length - 1; k >= 1; k--) if (comps[k].reduce((s, q) => s + q.vol, 0) * D > tune.rockHoldMass) comps[0].push(...comps.splice(k, 1)[0]);
+    return;
+  }
   if (i < 0) { b.rooted = false; b.rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true); }
 }
 /** Mass and centre of a set of pieces in the body's frame, leaves included. */

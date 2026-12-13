@@ -68,6 +68,11 @@ window.CONFIG = {
 
   // ---- Tools -----------------------------------------------------------------------------------------
   pickEnergy: { value: 1200, min: 50, max: 20000, step: 50 },         // J in one swing of the pick, delivered where it lands
+  pickRadius: { value: 0.22, min: 0.05, max: 0.6, step: 0.01 },       // m: the bite one swing of the pick takes out of stone
+  pickChunks: { value: 3, min: 1, max: 16, step: 1 },                  // chunks one bite of the pick comes away in (about): fewer is bigger
+  pickEject: { value: 0.01, min: 0, max: 0.3, step: 0.005 },           // share of the swing that throws the chunks (low: they drop where they broke)
+  pickPush: { value: 0.02, min: 0, max: 0.3, step: 0.005 },            // share of the swing that knocks a loose stone along
+  rockHoldMass: { value: 60, min: 5, max: 400, step: 5 },              // kg: a part of a boulder heavier than this stays in the ground, never comes loose
   chipMass: { value: 1.5, min: 0, max: 20, step: 0.1 },              // kg: the axe's aim passes through loose chips lighter than this
   toolReach: { value: 2.1, min: 0.8, max: 4, step: 0.05 },            // m from the eye the pick and spade reach (the axe: fpReach)
 

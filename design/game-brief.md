@@ -21,6 +21,8 @@ After play: When dirt is scooped, it should be held rigid on the shovel until it
 
 After play: The tree isn't cutting when it's on the ground
 
+After play: When chopping fallen trees, the player is only collecting small pieces of wood. This leaves small logs on the ground. The player should be able to collect small logs and branches too. When hitting the stone with the pickaxe, after a number of swings, the entire stone explodes. Mining rock should be gradual and not chaotic like this. Make the chunk sizes larger and the impact zone larger. Also stop the rock from exploding.
+
 **Pitch:** You wake on an empty plot in a valley made fresh from a seed, with an axe, a pick and a town down the path, and live off the land with real wood, rock, water and dirt: fell trees, break stone, dig channels and raise a snug cabin against rain and cold, grow crops and mine bright ore to sell in town, and breed creatures of your own from the valley's wildlife to help you.
 
 **Genre:** cosy survival-crafting, first person, with creature breeding *(inferred (strong))*
@@ -69,6 +71,8 @@ Rain and cold arrive at about 4-6 minutes. Standing in the rain or at night drai
 - [x] A spadeful rides on the blade until the next swing throws it where you look (look down to drop it at your feet)
 - [x] A felled tree is green wood (850 kg/m^3) you cannot shove; its branches hang on sprung joints that bend against the ground and snap past a limit
 - [x] The axe cuts across a fallen log or branch whatever its tilt, and its edge still bites when the crosshair slips into a cut
+- [x] A log is picked up with the branches still hung on it, as one bundle, when the bundle is light enough to carry
+- [x] The pick mines the outcrop steadily: each swing takes a rough lump about 0.44 m across that drops off in a few big chunks; the boulder stays in the ground and never bursts
 
 ## Your systems
 - seed-generated world, town near your base · in the slice
