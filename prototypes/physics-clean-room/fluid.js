@@ -332,6 +332,7 @@
     }
     const push = { x: 0, y: 0, z: 0 };
     let onPush = null; // (solid, point, impulse) for two-way coupling, set by the room
+    let noFilm = null; // (x, y, z) => true inside a container whose water must stay water (the rig's hopper), set by the room
     let onDrag = null; // (solid, momentum): dirt slowing a solid; the room takes it off what the solid still has, never more
     function collideP(i, full, rub = true) {
       const r = PR;
@@ -910,6 +911,21 @@
       if (j > 0) QZ[a - FNX] += vz * k * 0.5; QZ[a] += vz * k * 0.5;
       filmVer++;
     }
+    /**
+     * A drop of vol m³ at x, y, z moving at vx, vy, vz: whether it is inside a solid. A solid that moves takes the
+     * drop's momentum (a jet pushes what it hits).
+     */
+    function hitSolid(x, y, z, vol, vx, vy, vz) {
+      const list = sGrid.get(skey(Math.floor(x), Math.floor(y), Math.floor(z))); if (!list) return false;
+      for (const si of list) {
+        const o = solids[si]; if (x < o.lo[0] || x > o.hi[0] || y < o.lo[1] || y > o.hi[1] || z < o.lo[2] || z > o.hi[2]) continue;
+        if (o.ball) { if (Math.hypot(x - o.ball.x, y - o.ball.y, z - o.ball.z) > o.ball.r) continue; }
+        else { const pl = o.pl; let inside = true; for (let k = 0; k < pl.length; k += 4) if (pl[k] * x + pl[k + 1] * y + pl[k + 2] * z > pl[k + 3]) { inside = false; break; } if (!inside) continue; }
+        if (onPush && o.body) { const m = T.waterDensity * vol; push.x = vx * m; push.y = vy * m; push.z = vz * m; onPush(o, x, y, z, push); }
+        return true;
+      }
+      return false;
+    }
     function filmAt(x, z) { return F[fci(x) + fcj(z) * FNX]; }
     function filmStep(dt0) {
       if (fBox.i1 < 0) return;
@@ -1007,7 +1023,7 @@
     function markFilm(dt) {
       const vJoin = T.waterFilmSpeed, vJoinWet = T.waterFilmJoin, hold = T.waterFilmHold;
       for (let i = 0; i < np; i++) {
-        fUp[i] = 0; if (ph[i]) continue;
+        fUp[i] = 0; if (ph[i] || (noFilm && noFilm(px[i], py[i], pz[i]))) continue;
         const vx0 = (px[i] - ox[i]) / dt, vz0 = (pz[i] - oz[i]) / dt; if (vx0 * vx0 + vz0 * vz0 > vJoinWet * vJoinWet) continue;
         // on the ground, or (near a solid's face) on a solid's top
         let gnd = hAt(px[i], pz[i]); if (py[i] - PR - gnd > 0.03) { if (bSd[i] > PR * 1.5) continue; gnd = baseAt(px[i], pz[i], py[i]); if (py[i] - PR - gnd > 0.03 || py[i] - PR - gnd < -0.03) continue; }
@@ -1079,8 +1095,9 @@
       get np() { return np; },
       get hVersion() { return hVersion; },
       takeDirty() { const d = hDirty; hDirty = false; return d; },
-      hAt, drawH, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, waterLevel, dry, pour, kick, snapshot, restore, displace, dig, wake, colliderH, surf, thick, CV,
+      PVOL, baseAt, hitSolid, remP, hAt, drawH, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, waterLevel, dry, pour, kick, snapshot, restore, displace, dig, wake, colliderH, surf, thick, CV,
       set onPush(f) { onPush = f; },
+      set noFilm(f) { noFilm = f; },
       set onDrag(f) { onDrag = f; },
     };
   }

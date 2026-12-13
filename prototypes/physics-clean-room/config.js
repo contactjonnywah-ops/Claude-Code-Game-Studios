@@ -156,6 +156,33 @@ window.CONFIG = {
   craterShare: { value: 0.5, min: 0, max: 1, step: 0.05 },           // share of a strike's dug dirt thrown as grains
   digToughness: { value: 20000, min: 1000, max: 1000000, step: 1000 },// J per m^3 of dirt a strike moves
 
+
+  // ---- Pipe rig: a hopper feeding a pipe with a stop valve, split three ways to a line jet, a spray and a ring -------
+  rigFill: { value: 0.8, min: 0, max: 1, step: 0.05 },               // share of the hopper full of water at the start
+  rigValve: { value: 0, min: 0, max: 1, step: 0.05 },                // share the stop valve is open (O opens or closes it)
+  rigValveTurn: { value: 1.2, min: 0.1, max: 6, step: 0.1 },          // s to turn the wheel from shut to open
+  rigValveLoss: { value: 0.6, min: 0.1, max: 20, step: 0.1 },         // loss coefficient K of the valve fully open (head lost = K v^2 / 2g)
+  rigPipeLag: { value: 0.3, min: 0.02, max: 2, step: 0.02 },          // s, how long the flow takes to follow a change: the water in the pipe has to speed up or slow down
+  rigLineDiameter: { value: 0.03, min: 0.01, max: 0.06, step: 0.002 },// m, the line nozzle's bore
+  rigSprayArea: { value: 0.0012, min: 0.0002, max: 0.004, step: 0.0001 },// m^2, all the spray head's holes together
+  rigCircleArea: { value: 0.001, min: 0.0002, max: 0.004, step: 0.0001 },// m^2, the ring nozzle's annular slot
+  rigLineCd: { value: 0.95, min: 0.5, max: 1, step: 0.01 },           // discharge coefficient: a smooth taper loses little
+  rigSprayCd: { value: 0.75, min: 0.3, max: 1, step: 0.01 },          // many small sharp holes lose more
+  rigCircleCd: { value: 0.85, min: 0.3, max: 1, step: 0.01 },
+  rigSprayAngle: { value: 22, min: 3, max: 60, step: 1 },             // degrees, half the spray's cone, filled
+  rigCircleAngle: { value: 28, min: 3, max: 60, step: 1 },            // degrees, half the ring's hollow cone
+  rigLineDrop: { value: 0.02, min: 0.002, max: 0.1, step: 0.001 },     // litres a drop of the line jet carries (smaller: a smoother jet, more drops)
+  rigSprayDrop: { value: 0.005, min: 0.001, max: 0.05, step: 0.001 },
+  rigCircleDrop: { value: 0.008, min: 0.001, max: 0.05, step: 0.001 },
+  rigAirDrag: { value: 0.8, min: 0, max: 5, step: 0.05 },             // per second for a 1 cm drop, less for a bigger one: spray slows in the air, a jet carries
+  rigJitter: { value: 0.012, min: 0, max: 0.1, step: 0.001 },         // rad, how far a drop's direction strays (the line jet's spread)
+  rigDropDraw: { value: 2.2, min: 0.5, max: 3, step: 0.05 },          // a drop is drawn this many times its true radius
+  rigDropThick: { value: 14, min: 1, max: 30, step: 0.5 },            // a drop's water drawn this many times as thick: a fine drop smoothed on screen would show as nothing
+  rigDropFoam: { value: 0.5, min: 0, max: 0.85, step: 0.05 },        // how white spray and ring drops are, with the air in them
+  rigFeedWidth: { value: 0.35, min: 0.1, max: 0.8, step: 0.05 },       // m, the feed stream that fills the hopper (H)
+  rigFeedSpeed: { value: 2.5, min: 0.5, max: 8, step: 0.1 },          // m/s
+  rigFeedStop: { value: 0.9, min: 0.2, max: 1.2, step: 0.05 },        // the feed shuts off at this share of the hopper full
+
   // ---- Camera -----------------------------------------------------------------------------------
   orbitSpeed: { value: 0.006, min: 0.001, max: 0.03, step: 0.001 },   // rad per pixel dragged
   panSpeed: { value: 6, min: 1, max: 30, step: 0.5 },                 // m/s with WASD

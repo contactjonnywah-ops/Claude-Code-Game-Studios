@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Physics Clean Room</title>
-<meta name="claude:search" content="A plain grey 3D test room for game physics. Hit smooth rock and wood solids with a set force and they crack at the point of impact into pieces that fall with the hit, beside a basin of water and a dirt pile. Readouts show each impact's energy, impulse and pieces, with pause, frame step, slow motion and a vertex overlay. A physics sandbox and fracture test bench.">
+<meta name="claude:search" content="A plain grey 3D test room for game physics. Hit smooth rock and wood solids with a set force and they crack at the point of impact into pieces that fall with the hit, beside a basin of water, a dirt pile and a pipe rig: a clear hopper draining through a stop valve to a line jet, a spray and a ring. Readouts show each impact's energy, impulse and pieces, with pause, frame step, slow motion and a vertex overlay. A physics sandbox and fracture test bench.">
 <style>
   html, body { margin: 0; height: 100%; background: #c9cdd2; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
   body { font-variant-numeric: tabular-nums; }
@@ -40,6 +40,12 @@
   .slider input { width: 100%; accent-color: #1f5fbf; }
   #shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   #shapes button { height: 32px; font-weight: 500; }
+  #rigbtns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+  #rigbtns button { font-family: inherit; font-size: 12px; font-weight: 600; height: 40px; border: 1px solid #c3c8ce; background: #fff; color: #1d2228; border-radius: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #rigbtns button small { font-weight: 400; color: #68717b; font-size: 11px; }
+  #rigbtns button.on { background: #1f5fbf; border-color: #1f5fbf; color: #fff; }
+  #rigbtns button.on small { color: #d6e4fa; }
+  body.touch #rigbtns button { height: 60px; font-size: 18px; }
   #title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(214,218,223,0.9); }
   #title h1 { font-size: 52px; margin: 0 0 6px; letter-spacing: -0.5px; }
   #title p { margin: 4px; font-size: 17px; color: #39414a; }
@@ -79,6 +85,12 @@
         <div id="verdict">Nothing hit yet</div>
       </section>
       <section id="toolset"></section>
+      <section id="rigsec">
+        <h2>Pipe rig</h2>
+        <div id="rigbtns"><button id="rig-valve">Open valve<small>O</small></button><button id="rig-feed">Fill hopper<small>H</small></button><button id="rig-view">Look<small>G</small></button></div>
+        <div class="slider"><label for="rig-open">Valve set to <b id="rig-openv">0%</b></label><input id="rig-open" type="range" min="0" max="1" step="0.05" value="0"></div>
+        <table id="rigt"></table>
+      </section>
       <section id="roomsec">
         <h2>Room</h2>
         <table id="room"></table>
@@ -91,6 +103,7 @@
       <p>Solid rock and wood stay whole until a hit is hard enough, then break at the point of impact.</p>
       <p class="keys">Click to use the tool · 1-6 pick a tool · right-drag orbit · middle-drag or WASD move · wheel zoom</p>
       <p class="keys">Space pause · period step one frame · T slow motion · V vertex and crack overlay · Z undo · R reset · M mute</p>
+      <p class="keys">Pipe rig: O opens or closes the valve · H fills the hopper · G looks at the rig</p>
       <p>Dirt tool: Pour or Dig in the panel, hold to keep going</p>
       <p>On a phone: one finger orbits, two fingers pinch and pan, tap uses the tool, hold to pour</p>
       <div class="go" id="go">Click or press Enter to start</div>
@@ -102,6 +115,7 @@
 <script src="config.js"></script>
 <script src="fracture.js"></script>
 <script src="fluid.js"></script>
+<script src="rig.js"></script>
 <script>
 'use strict';
 // The one-shot's starter: only what the checks read. Keep the fixed step, the clock hook,
@@ -384,6 +398,7 @@ function newWorld() {
   fixed(RAPIER.ColliderDesc.cuboid(hx, hy, B.wall / 2).setTranslation(B.x, hy, B.z + B.d / 2 + B.wall / 2), 'basin');
   fixed(RAPIER.ColliderDesc.cuboid(B.wall / 2, hy, B.d / 2).setTranslation(B.x - B.w / 2 - B.wall / 2, hy, B.z), 'basin');
   fixed(RAPIER.ColliderDesc.cuboid(B.wall / 2, hy, B.d / 2).setTranslation(B.x + B.w / 2 + B.wall / 2, hy, B.z), 'basin');
+  addRigColliders(fixed); // the pipe rig: rig.js
 }
 // the basin's look
 {
@@ -394,6 +409,7 @@ function newWorld() {
   add(B.wall, B.h, B.d, B.x - B.w / 2 - B.wall / 2, B.h / 2, B.z);
   add(B.wall, B.h, B.d, B.x + B.w / 2 + B.wall / 2, B.h / 2, B.z);
 }
+buildRigLook();
 /**
  * The dirt's heightfield as colliders, one a tile of HF_TILE by HF_TILE cells (neighbours share their edge row,
  * so the ground is seamless), each changed only where the dirt has moved. A changed collider wakes every solid
@@ -780,6 +796,8 @@ function drawGrains() {
     }
     else { dummy.position.set(grains.px[i], grains.py[i], grains.pz[i]); dummy.updateMatrix(); waterMesh.setMatrixAt(w++, dummy.matrix); }
   }
+  if (wp) w = rigDrops(wp, ws, wa, wr, w, 20000, grains.PR * tune.waterDrawSize); // the rig's drops in the air: rig.js
+  drawRig();
   if (wp) { const g = water.pts.geometry; g.setDrawRange(0, w); g.attributes.position.needsUpdate = g.attributes.speed.needsUpdate = g.attributes.ax.needsUpdate = g.attributes.rs.needsUpdate = true; drawFilm(); }
   else { waterMesh.count = w; waterMesh.instanceMatrix.needsUpdate = true; }
   dirtMesh.geometry.instanceCount = d * speckU.uK.value;
@@ -837,6 +855,7 @@ function buildRoom() {
   grains.onDrag = onDirtDrag;
   grains.pile(PILE.x, PILE.z, PILE.r, PILE.h);
   grains.fillWater(BASIN.x - BASIN.w / 2, BASIN.x + BASIN.w / 2, BASIN.z - BASIN.d / 2, BASIN.z + BASIN.d / 2, 0, BASIN.fill);
+  resetRig();
   buildGrainMeshes();
   syncHeightfield();
   // the first minute's set: a slab on the floor, a pillar, a beam across two blocks
@@ -891,6 +910,7 @@ function solidsForGrains() {
   const hx = B.w / 2 + B.wall, hz = B.d / 2 + B.wall, hy = B.h / 2;
   list.push(box(B.x, hy, B.z - B.d / 2 - B.wall / 2, hx, hy, B.wall / 2), box(B.x, hy, B.z + B.d / 2 + B.wall / 2, hx, hy, B.wall / 2),
     box(B.x - B.w / 2 - B.wall / 2, hy, B.z, B.wall / 2, hy, B.d / 2), box(B.x + B.w / 2 + B.wall / 2, hy, B.z, B.wall / 2, hy, B.d / 2));
+  for (const o of rigWaterSolids()) list.push(o);
   return list;
 }
 // dirt slowing a solid: momentum to take off it, never more than it has, so dirt only ever damps
@@ -1054,6 +1074,7 @@ function physStep() {
   // water and dirt
   grains.setSolids(solidsForGrains());
   grains.step(STEP);
+  rigStep(STEP);
   applyWater();
   if (stepN % 2 === 0) grains.relax();
   if (stepN % 4 === 0) syncHeightfield(); // settling grains raise the ground every frame: the collider follows
@@ -1086,7 +1107,7 @@ function drawReadouts() {
         ['Break threshold', fmt(r.Eth, 'J')], ['Crack reach', r.R ? fmt(r.R, 'm') : '-'], ['Pieces made', r.made ?? '-'], ['Thrown loose', r.loose ?? '-'], ['New vertices', r.verts ?? '-']];
       im.innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
       vd.className = r.broke ? 'broke' : '';
-      vd.textContent = r.broke ? `Broke: ${r.made} new pieces, ${r.loose} thrown loose` : r.why === 'limit' ? 'Room is at its piece limit: reset or undo' : r.why === 'dug' ? `Dug ${fmt(r.dug, 'm³')} of dirt` : r.why === 'water' ? 'Splashed the water' : r.why === 'floor' ? 'Hit the floor' : `Held: below the break threshold`;
+      vd.textContent = r.broke ? `Broke: ${r.made} new pieces, ${r.loose} thrown loose` : r.why === 'limit' ? 'Room is at its piece limit: reset or undo' : r.why === 'dug' ? `Dug ${fmt(r.dug, 'm³')} of dirt` : r.why === 'water' ? 'Splashed the water' : r.why === 'floor' ? (r.mat === 'Pipe rig' ? 'Hit the pipe rig' : 'Hit the floor') : `Held: below the break threshold`;
     } else { im.innerHTML = ''; vd.className = ''; vd.textContent = 'Nothing hit yet'; }
   }
   if ((frameN++) % 10 === 0 || params.get('manual') === '1') { // a manual run draws only the frames it asks for
@@ -1165,6 +1186,32 @@ function drawPanel() {
   }));
   el.querySelectorAll('#shapes button').forEach(b => b.addEventListener('click', () => { if (b.dataset.mode) dirtMode = b.dataset.mode; else shape = +b.dataset.i; panelDirty = true; }));
 }
+// the pipe rig's controls: the stop valve (it turns over rigValveTurn), the feed, a look at it
+document.getElementById('rigbtns').addEventListener('click', e => { const b = e.target.closest('button'); if (b) rigAction(b.id.slice(4)); });
+document.getElementById('rig-open').addEventListener('input', e => { CONFIG.rigValve.value = +e.target.value; rigDirty = true; });
+let rigDirty = true;
+function rigAction(id) {
+  if (id === 'valve') CONFIG.rigValve.value = CONFIG.rigValve.value > 0 ? 0 : 1;
+  else if (id === 'feed') rig.feed = !rig.feed;
+  else if (id === 'view') Object.assign(cam, { tx: -5.4, ty: 1.1, tz: 5.5, yaw: 0.12, pitch: 0.22, dist: 7 });
+  rigDirty = true;
+}
+function drawRigPanel() {
+  const v = document.getElementById('rig-valve'), f = document.getElementById('rig-feed');
+  if (rigDirty || frameN % 10 === 0) {
+    v.classList.toggle('on', tune.rigValve > 0); v.firstChild.textContent = tune.rigValve > 0 ? 'Close valve' : 'Open valve';
+    f.classList.toggle('on', rig.feed);
+    document.getElementById('rig-open').value = tune.rigValve; document.getElementById('rig-openv').textContent = Math.round(tune.rigValve * 100) + '%';
+    rigDirty = false;
+  }
+  if (frameN % 10 === 0 || params.get('manual') === '1') {
+    const L = x => (x * 1000).toFixed(1) + ' L', Ls = x => (x * 1000).toFixed(2) + ' L/s', cap = rigVolAt(RIG.top - RIG.bot), held = rigHeld();
+    const rows = [['Hopper', `${L(rig.hopperV)} (${Math.round(100 * rig.hopperV / cap)}%)`], ['Valve open', Math.round(rig.valveOpen * 100) + '%'], ['Head at the valve', rig.head.toFixed(2) + ' m'],
+      ['Through the valve', Ls(rig.Q)], ['In the pipes', L(held.pipes)], ['Leaving at', rig.Qout > 1e-5 ? rig.v.toFixed(2) + ' m/s' : '-']];
+    for (let k = 0; k < 3; k++) rows.push([RIG_OUT[k], Ls(rig.q[k])]);
+    document.getElementById('rigt').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+  }
+}
 function setOverlay(on) {
   overlay = on;
   for (const b of bodies) for (const p of b.pieces) {
@@ -1177,7 +1224,7 @@ function setOverlay(on) {
 // ---- Undo: the physics world's own snapshot plus the pieces and bonds ------------------------
 function pushUndo() {
   undoStack.push({
-    world: world.takeSnapshot(), grains: grains.snapshot(), stepN, heightVersion,
+    world: world.takeSnapshot(), grains: grains.snapshot(), rig: rigSnapshot(), stepN, heightVersion,
     bodies: bodies.map(b => ({ b, rb: b.rb.handle, pieces: b.pieces.map(p => [p, p.col ? p.col.handle : -1]), bonds: b.bonds.slice(), lastBreak: b.lastBreak, born: b.born })),
     balls: balls.map(ball => ({ ball, rb: ball.rb.handle, col: ball.col.handle })), fixtures: fixtures.map(c => [c.handle, colMap.get(c.handle).fixture]), heightCols: heightCols.map(c => c.handle),
   });
@@ -1191,7 +1238,7 @@ function undo() {
   colMap.clear();
   fixtures = s.fixtures.map(([h, tag]) => { const c = world.getCollider(h); colMap.set(h, { fixture: tag }); return c; });
   heightLast = []; heightCols = s.heightCols.map(hd => { colMap.set(hd, { fixture: 'dirt' }); return world.getCollider(hd); });
-  grains.restore(s.grains); heightVersion = grains.hVersion; // the restored world holds the matching heightfield
+  grains.restore(s.grains); rigRestore(s.rig); heightVersion = grains.hVersion; // the restored world holds the matching heightfield
   bodies = s.bodies.map(e => {
     const b = e.b; b.rb = world.getRigidBody(e.rb); b.pieces = e.pieces.map(x => x[0]); b.bonds = e.bonds; b.lastBreak = e.lastBreak; b.born = e.born;
     b.gs = null; b.anchor = null; if (b.damped) { b.rb.setLinearDamping(0); b.rb.setAngularDamping(0.05); b.damped = false; } // settling starts afresh
@@ -1344,7 +1391,7 @@ function useTool(x, y, start) {
     grains.kick(a.P[0], a.P[1], a.P[2], 0.6 + Math.cbrt(E) * 0.04, Math.min(12, Math.sqrt(E) * 0.12)); sfx.splash();
     note({ source: 'Strike', mat: 'Water', E, broke: false, why: 'water' });
   } else {
-    note({ source: 'Strike', mat: w.fixture === 'basin' ? 'Basin wall' : 'Floor', E, broke: false, why: 'floor' });
+    note({ source: 'Strike', mat: w.fixture === 'basin' ? 'Basin wall' : w.fixture === 'rig' ? 'Pipe rig' : 'Floor', E, broke: false, why: 'floor' });
   }
 }
 
@@ -1369,6 +1416,7 @@ const wU = {
   uR: { value: 0.1 }, uScale: { value: 1 }, uDir: { value: new THREE.Vector2(1, 0) }, uBlur: { value: 12 }, uFall: { value: 0.1 },
   uSun: { value: new THREE.Vector3() }, uViewInv: { value: new THREE.Matrix3() }, uAbsorb: { value: new THREE.Vector3() }, uTint: { value: new THREE.Color() },
   uSpace: { value: 0.14 }, uFine: { value: 0 }, uRefract: { value: 0.04 }, uFoamK: { value: 0.5 }, uProj: { value: new THREE.Matrix4() }, uFilm: { value: 0.15 }, uHold: { value: 0.004 },
+  uDropThick: { value: 6 }, uDropFoam: { value: 0.3 },
 };
 const depthGLSL = `
 uniform highp sampler2D uSceneDepth; uniform float uNear, uFar;
@@ -1421,10 +1469,10 @@ function drawFilm() {
 function buildWaterRender() {
   if (!WATER_OK) return;
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(15000 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('speed', new THREE.BufferAttribute(new Float32Array(15000), 1).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute('ax', new THREE.BufferAttribute(new Float32Array(15000 * 4), 4).setUsage(THREE.DynamicDrawUsage)); // the axis it is squashed or stretched along, and by how much
-  g.setAttribute('rs', new THREE.BufferAttribute(new Float32Array(15000), 1).setUsage(THREE.DynamicDrawUsage)); // its radius, a share of the full one
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(20000 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('speed', new THREE.BufferAttribute(new Float32Array(20000), 1).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('ax', new THREE.BufferAttribute(new Float32Array(20000 * 4), 4).setUsage(THREE.DynamicDrawUsage)); // the axis it is squashed or stretched along, and by how much
+  g.setAttribute('rs', new THREE.BufferAttribute(new Float32Array(20000), 1).setUsage(THREE.DynamicDrawUsage)); // its radius, a share of the full one
   g.setDrawRange(0, 0);
   // each particle is an ellipsoid: round in the bulk, flattened into a film where it lies in a layer with no
   // water over it, drawn out along its motion where it moves fast (a stream holds together), small alone
@@ -1445,7 +1493,10 @@ void main() { ${sphere} vec4 cp = uProj * vec4(P, 1.); gl_FragDepth = cp.z / cp.
   // thickness: how much water a ray crosses, summed over the particles; and the foam, fast water at the surface
   const thickMat = new THREE.ShaderMaterial({ uniforms: wU, vertexShader: vs, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true,
     fragmentShader: `uniform float uR, uFoamK; uniform vec2 uRes, uTan; varying vec3 vC, vA; varying float vS, vK, vRr; ${depthGLSL}
-void main() { ${sphere} float t = max(chord, 0.) * 0.6; gl_FragColor = vec4(t, smoothstep(4.5, 10., vS) * min(t * 6., 1.) * uFoamK, 0., 1.); }` });
+uniform float uDropThick, uDropFoam;
+void main() { ${sphere} float t = max(chord, 0.) * 0.6, fo = smoothstep(4.5, 10., vS) * uFoamK;
+  if (vS < 0.) { t *= uDropThick; fo = vS < -1.5 ? uDropFoam : 0.; } // the rig's drops (speed -1 a jet, -2 spray): too small to show their true thickness once smoothed, and spray is white with air
+  gl_FragColor = vec4(t, fo * min(t * 6., 1.), 0., 1.); }` });
   water.pts = new THREE.Points(g, depthMat); water.pts.frustumCulled = false;
   water.ptsScene = new THREE.Scene(); water.ptsScene.add(water.pts);
   water.depthMat = depthMat; water.thickMat = thickMat;
@@ -1538,7 +1589,7 @@ function renderWithWater() {
   const tanY = Math.tan(camera.fov * Math.PI / 360); wU.uTan.value.set(tanY * camera.aspect, tanY);
   wU.uR.value = grains.PR * tune.waterDrawSize; wU.uScale.value = h / tanY; // a point's size on screen: its radius over its depth
   wU.uBlur.value = tune.waterSmooth * (h / 720); wU.uSpace.value = grains.PD; wU.uFall.value = grains.PD * tune.waterEdgeDepth; // depths further apart than this are two bodies of water (a stream before the basin): not blended
-  wU.uRefract.value = tune.waterRefract; wU.uFoamK.value = tune.waterFoam;
+  wU.uRefract.value = tune.waterRefract; wU.uFoamK.value = tune.waterFoam; wU.uDropThick.value = tune.rigDropThick; wU.uDropFoam.value = tune.rigDropFoam;
   const ab = tune.waterClarity; wU.uAbsorb.value.set(0.9, 0.22, 0.12).multiplyScalar(1 / ab); wU.uTint.value.setRGB(0.05, 0.28, 0.36);
   sunV.copy(sun.position).normalize().transformDirection(camera.matrixWorldInverse); wU.uSun.value.copy(sunV);
   wU.uViewInv.value.setFromMatrix4(camera.matrixWorld); wU.uProj.value.copy(camera.projectionMatrix);
@@ -1670,6 +1721,9 @@ const scenes = {
       if (pressed('KeyZ')) timeAction('undo');
       if (pressed('KeyR')) timeAction('reset');
       if (pressed('KeyM')) { panelDirty = true; }
+      if (pressed('KeyO')) rigAction('valve');
+      if (pressed('KeyH')) rigAction('feed');
+      if (pressed('KeyG')) rigAction('view');
       // camera
       const sp = tune.panSpeed * dt * Math.max(0.4, cam.dist / 12);
       if (down.has('KeyW')) panCam(0, -sp); if (down.has('KeyS')) panCam(0, sp); if (down.has('KeyA')) panCam(-sp, 0); if (down.has('KeyD')) panCam(sp, 0);
@@ -1692,7 +1746,7 @@ const scenes = {
       for (const m of impactMarks) m.t -= dt;
       state.t += dt;
     },
-    draw() { render3D(); drawHUD(); drawPanel(); drawReadouts(); },
+    draw() { render3D(); drawHUD(); drawPanel(); drawRigPanel(); drawReadouts(); },
   },
 };
 
@@ -1731,7 +1785,7 @@ window.game = {
   },
   get ready() { return ready; },
   // for looking inside while tuning: the room's own objects
-  get room() { return { world, bodies, balls, grains, breakBody, aimAt, useTool, spawnShape, launchBall, solidsForGrains, cam, get lastImpact() { return lastImpact; }, setOverlay, stats }; },
+  get room() { return { rig, RIG, rigAction, world, bodies, balls, grains, breakBody, aimAt, useTool, spawnShape, launchBall, solidsForGrains, cam, get lastImpact() { return lastImpact; }, setOverlay, stats }; },
 };
 
 reset();
