@@ -50,6 +50,8 @@
   #title h1 { font-size: 52px; margin: 0 0 6px; letter-spacing: -0.5px; }
   #title p { margin: 4px; font-size: 17px; color: #39414a; }
   #title .go { margin-top: 26px; font-size: 20px; font-weight: 600; color: #1f5fbf; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none; display: none; background: linear-gradient(#fff, #fff) center/2px 14px no-repeat, linear-gradient(#fff, #fff) center/14px 2px no-repeat; filter: drop-shadow(0 0 1px #000); }
+  #crosshair.near { background: linear-gradient(#d2161e, #d2161e) center/2px 14px no-repeat, linear-gradient(#d2161e, #d2161e) center/14px 2px no-repeat; }
   #paused { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 6px 16px; background: #1d2228; color: #fff; border-radius: 6px; font-weight: 600; display: none; }
   #hint { position: absolute; left: 578px; top: 24px; max-width: 360px; padding: 6px 12px; font-size: 13px; color: #39414a; background: rgba(250,250,251,0.85); border-radius: 6px; pointer-events: none; }
   /* phones and tablets: the same 1280x720 layout drawn about half size, so everything is bigger */
@@ -97,6 +99,7 @@
       </section>
     </div>
     <div id="paused">Paused</div>
+    <div id="crosshair"></div>
     <div id="hint">Right-drag to orbit · middle-drag or WASD to move · wheel to zoom · click to use the tool</div>
     <div id="title">
       <h1>Physics Clean Room</h1>
@@ -105,6 +108,7 @@
       <p class="keys">Space pause · period step one frame · T slow motion · V vertex and crack overlay · Z undo · R reset · M mute</p>
       <p class="keys">Pipe rig: O opens or closes the valve · H fills the hopper · G looks at the rig</p>
       <p class="keys">Axe (7): drag across the tree the way you swing; across cuts flat, down cuts upright · X turns the swing</p>
+      <p class="keys">C first person: mouse looks · WASD walks, Shift runs · click swings the axe · wheel or X tilts the blade · C again to leave</p>
       <p>Dirt tool: Pour or Dig in the panel, hold to keep going</p>
       <p>On a phone: one finger orbits, two fingers pinch and pan, tap uses the tool, hold to pour</p>
       <div class="go" id="go">Click or press Enter to start</div>
@@ -118,6 +122,7 @@
 <script src="fluid.js"></script>
 <script src="rig.js"></script>
 <script src="chop.js"></script>
+<script src="fp.js"></script>
 <script>
 'use strict';
 // The one-shot's starter: only what the checks read. Keep the fixed step, the clock hook,
@@ -872,7 +877,7 @@ function buildRoom() {
   for (const b of bodies.slice()) scene3.remove(b.group);
   for (const ball of balls) scene3.remove(ball.mesh);
   bodies = []; balls = []; impactMarks = []; lastImpact = null;
-  newWorld();
+  newWorld(); fpReset();
   grains = createGrains(tune, rng, ROOM);
   grains.onPush = onParticlePush;
   grains.onDrag = onDirtDrag;
@@ -1159,7 +1164,7 @@ toolsEl.innerHTML = TOOLS.map((t, i) => `<button data-i="${i}">${ICONS[t.id]}<sp
 toolsEl.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tool = +b.dataset.i; panelDirty = true; } });
 const TIME = [
   { id: 'pause', name: 'Pause', key: 'Space' }, { id: 'step', name: 'Step', key: '.' }, { id: 'slow', name: 'Slow', key: 'T' },
-  { id: 'overlay', name: 'Overlay', key: 'V' }, { id: 'undo', name: 'Undo', key: 'Z' }, { id: 'reset', name: 'Reset', key: 'R' }, { id: 'mute', name: 'Sound', key: 'M' },
+  { id: 'overlay', name: 'Overlay', key: 'V' }, { id: 'undo', name: 'Undo', key: 'Z' }, { id: 'reset', name: 'Reset', key: 'R' }, { id: 'mute', name: 'Sound', key: 'M' }, { id: 'fp', name: 'First person', key: 'C' },
 ];
 const timeEl = document.getElementById('time');
 timeEl.innerHTML = TIME.map(t => `<button data-id="${t.id}">${t.name}<small>${t.key}</small></button>`).join('');
@@ -1172,6 +1177,7 @@ function timeAction(id) {
   else if (id === 'undo') undo();
   else if (id === 'reset') { pushUndo(); reset(); }
   else if (id === 'mute') setMuted(!muted);
+  else if (id === 'fp') fpToggle();
   panelDirty = true;
 }
 // sliders: a log scale for values that span orders of magnitude
@@ -1191,7 +1197,7 @@ let panelDirty = true;
 function drawPanel() {
   if (!panelDirty) return; panelDirty = false;
   [...toolsEl.children].forEach((b, i) => b.classList.toggle('on', i === tool));
-  [...timeEl.children].forEach(b => b.classList.toggle('on', (b.dataset.id === 'pause' && paused) || (b.dataset.id === 'slow' && slow) || (b.dataset.id === 'overlay' && overlay) || (b.dataset.id === 'mute' && muted)));
+  [...timeEl.children].forEach(b => b.classList.toggle('on', (b.dataset.id === 'pause' && paused) || (b.dataset.id === 'slow' && slow) || (b.dataset.id === 'overlay' && overlay) || (b.dataset.id === 'mute' && muted) || (b.dataset.id === 'fp' && fp.on)));
   document.getElementById('paused').style.display = paused ? 'block' : 'none';
   const t = TOOLS[tool].id, el = document.getElementById('toolset');
   let h = `<h2>${TOOLS[tool].name}</h2>`;
@@ -1258,7 +1264,7 @@ function setOverlay(on) {
 // ---- Undo: the physics world's own snapshot plus the pieces and bonds ------------------------
 function pushUndo() {
   undoStack.push({
-    world: world.takeSnapshot(), grains: grains.snapshot(), rig: rigSnapshot(), stepN, heightVersion,
+    world: world.takeSnapshot(), grains: grains.snapshot(), rig: rigSnapshot(), stepN, heightVersion, fp: fpSave(),
     bodies: bodies.map(b => ({ b, rb: b.rb.handle, pieces: b.pieces.map(p => [p, p.col ? p.col.handle : -1, p.leafCol ? p.leafCol.handle : -1]), bonds: b.bonds.slice(), lastBreak: b.lastBreak, born: b.born, rooted: b.rooted })),
     balls: balls.map(ball => ({ ball, rb: ball.rb.handle, col: ball.col.handle })), fixtures: fixtures.map(c => [c.handle, colMap.get(c.handle).fixture]), heightCols: heightCols.map(c => c.handle),
   });
@@ -1284,6 +1290,7 @@ function undo() {
     return b;
   });
   balls = s.balls.map(e => { const ball = e.ball; ball.rb = world.getRigidBody(e.rb); ball.col = world.getCollider(e.col); colMap.set(e.col, { ball }); scene3.add(ball.mesh); return ball; });
+  fpAfterWorld(s.fp);
   if (overlay) setOverlay(true);
   impactMarks = []; lastImpact = null; readoutDirty = true;
 }
@@ -1291,6 +1298,7 @@ function undo() {
 // ---- Camera: orbit, pan, zoom ---------------------------------------------------------------------
 const cam = { tx: 1.9, ty: 0.4, tz: -0.8, yaw: 0.18, pitch: 0.46, dist: 15 };
 function placeCamera() {
+  if (fp.on) { fpPlaceCamera(); return; }
   cam.pitch = Math.max(0.05, Math.min(1.5, cam.pitch)); cam.dist = Math.max(1.2, Math.min(40, cam.dist));
   const cp = Math.cos(cam.pitch);
   camera.position.set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, cam.ty + Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
@@ -1319,7 +1327,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   mouse.x = p.x; mouse.y = p.y;
-  if (e.button === 0) { mouse.l = true; mouse.click = true; }
+  if (e.button === 0) { mouse.l = true; mouse.click = true; if (fp.on && document.pointerLockElement !== canvas && canvas.requestPointerLock && !params.get('manual')) try { canvas.requestPointerLock(); } catch (err) { /* stays unlocked: right-drag looks */ } }
   if (e.button === 2) mouse.r = true;
   if (e.button === 1) { mouse.m = true; e.preventDefault(); }
   canvas.setPointerCapture(e.pointerId);
@@ -1330,7 +1338,7 @@ canvas.addEventListener('pointermove', e => {
     const o = touches.get(e.pointerId); if (!o) return;
     if (touches.size === 1) {
       if (touchTap && Math.hypot(p.x - touchTap.x, p.y - touchTap.y) > 12) touchTap.moved = true;
-      if (!touchTap || touchTap.moved) { cam.yaw -= (p.x - o.x) * tune.orbitSpeed; cam.pitch += (p.y - o.y) * tune.orbitSpeed; }
+      if (!touchTap || touchTap.moved) { if (fp.on) fpLook((p.x - o.x) * 2, (p.y - o.y) * 2); else { cam.yaw -= (p.x - o.x) * tune.orbitSpeed; cam.pitch += (p.y - o.y) * tune.orbitSpeed; } }
     } else if (touches.size === 2) {
       const [a, b] = [...touches.values()], other = a === o ? b : a;
       const d0 = Math.hypot(o.x - other.x, o.y - other.y), d1 = Math.hypot(p.x - other.x, p.y - other.y);
@@ -1341,6 +1349,10 @@ canvas.addEventListener('pointermove', e => {
     return;
   }
   const dx = p.x - mouse.x, dy = p.y - mouse.y; mouse.x = p.x; mouse.y = p.y;
+  if (fp.on) { // look: the locked mouse, or a right-drag when the pointer is not locked
+    if (document.pointerLockElement === canvas) fpLook(e.movementX, e.movementY); else if (mouse.r || mouse.m) fpLook(dx * 2, dy * 2);
+    return;
+  }
   if (mouse.r && !e.shiftKey) { cam.yaw -= dx * tune.orbitSpeed; cam.pitch += dy * tune.orbitSpeed; }
   if (mouse.m || (mouse.r && e.shiftKey)) { const k = cam.dist * 0.0016; panCam(-dx * k, -dy * k); }
 });
@@ -1361,7 +1373,7 @@ function aimAt(x, y, skipLeaves) {
   ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, camera);
   const o = ray.ray.origin, d = ray.ray.direction;
   // a wall the camera is outside of is not drawn, so the aim passes through it
-  const seeThrough = c => { const m = colMap.get(c.handle); if (m && m.leaf) return !skipLeaves; if (!m || m.fixture !== 'wall') return true; const t = c.translation(); return !(Math.abs(t.x) > 10 ? (o.x - t.x) * Math.sign(t.x) > 0 : (o.z - t.z) * Math.sign(t.z) > 0); };
+  const seeThrough = c => { if (fp.col && c.handle === fp.col.handle) return false; const m = colMap.get(c.handle); if (m && m.leaf) return !skipLeaves; if (!m || m.fixture !== 'wall') return true; const t = c.translation(); return !(Math.abs(t.x) > 10 ? (o.x - t.x) * Math.sign(t.x) > 0 : (o.z - t.z) * Math.sign(t.z) > 0); };
   const hitR = world.castRayAndGetNormal(new RAPIER.Ray({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }), 80, true, undefined, undefined, undefined, undefined, seeThrough);
   let res = { o, d, P: null, n: null, what: null };
   if (hitR) {
@@ -1438,8 +1450,9 @@ function useTool(x, y, start, deg) {
 
 /** The axe: one swing at the aimed point, its blade in the plane of the swing (deg on screen). */
 function swingAxe(a, dir, deg) {
-  const E = tune.axeEnergy, w = a.what || {}; sfx.strike(E * 0.5);
-  if (!a.P) return;
+  const E = tune.axeEnergy, w = a.what || {};
+  if (!a.P || (fp.on && a.t > tune.fpReach)) return; // in first person the blade only reaches so far: a swing at the air
+  sfx.strike(E * 0.5);
   if (w.body) {
     const r = chopBody(w.body, a.P, swingFrame(deg ?? tune.axeAngle, dir), E);
     if (r.why === 'glanced') puff(a.P, 3, w.body.mat);
@@ -1675,6 +1688,7 @@ const seedMat = new THREE.PointsMaterial({ color: 0xff8a00, size: 7, sizeAttenua
 const ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x1f5fbf, transparent: true, opacity: 0.25, depthWrite: false }));
 scene3.add(ghost);
 function render3D() {
+  placeCamera(); camera.updateMatrixWorld(); // the aims below read this frame's view, not the last one's
   for (const b of bodies) { const t = b.rb.translation(), q = b.rb.rotation(); b.group.position.set(t.x, t.y, t.z); b.group.quaternion.set(q.x, q.y, q.z, q.w); }
   for (const ball of balls) { const t = ball.rb.translation(), q = ball.rb.rotation(); ball.mesh.position.set(t.x, t.y, t.z); ball.mesh.quaternion.set(q.x, q.y, q.z, q.w); }
   drawGrains();
@@ -1688,12 +1702,17 @@ function render3D() {
   const t = TOOLS[tool].id;
   ghost.visible = false;
   if ((t === 'drop' || t === 'place') && scene === 'play' && !touches.size) {
-    const a = aimAt(mouse.x, mouse.y);
+    const a = fp.on ? aimAt(W / 2, H / 2) : aimAt(mouse.x, mouse.y);
     if (a.P) { const s = SHAPES[shape], top = Math.max(a.P[1], 0); ghost.visible = true; ghost.scale.set(s.h[0] * 2, s.h[1] * 2, s.h[2] * 2); ghost.position.set(a.P[0], (t === 'drop' ? top + tune.dropHeight : top) + s.h[1], a.P[2]); ghost.rotation.set(0, cam.yaw, 0); }
   }
   // the slot the axe would cut: held where the drag began, turned with the drag
   hideAxeGhost();
-  if (t === 'axe' && scene === 'play' && !touches.size) {
+  const ch = document.getElementById('crosshair'); ch.style.display = fp.on && scene === 'play' ? 'block' : 'none';
+  if (fp.on && scene === 'play') { // the slot shows where the blade would land, when it can reach
+    const a = aimAt(W / 2, H / 2, t === 'axe'), near = !!(a.P && a.t <= tune.fpReach && a.what && a.what.body);
+    ch.className = near && t === 'axe' ? 'near' : '';
+    if (t === 'axe' && near && fp.swing < 0) showAxeGhost(W / 2, H / 2, tune.axeAngle);
+  } else if (t === 'axe' && scene === 'play' && !touches.size) {
     const sx = axeSwing ? axeSwing.x : mouse.x, sy = axeSwing ? axeSwing.y : mouse.y;
     const dx = mouse.x - sx, dy = mouse.y - sy;
     showAxeGhost(sx, sy, axeSwing && Math.hypot(dx, dy) > 14 ? dragAngle(dx, dy) : tune.axeAngle);
@@ -1703,7 +1722,7 @@ function render3D() {
 }
 function drawHUD() {
   ctx.clearRect(0, 0, W, H);
-  if (scene !== 'play') return;
+  if (scene !== 'play' || fp.on) return; // first person has its crosshair
   // a small aim mark where the tool acts
   const x = mouse.x, y = mouse.y;
   ctx.strokeStyle = 'rgba(29,34,40,0.8)'; ctx.lineWidth = 1.5;
@@ -1785,13 +1804,25 @@ const scenes = {
       if (pressed('KeyG')) rigAction('view');
       // camera
       const sp = tune.panSpeed * dt * Math.max(0.4, cam.dist / 12);
+      if (pressed('KeyC')) timeAction('fp');
+      if (fp.on) { // first person: WASD walks (in fpStep); the wheel turns the blade
+        if (mouse.wheel) { const c = CONFIG.axeAngle; c.value = Math.max(-45, Math.min(90, c.value - Math.sign(mouse.wheel) * 45)); mouse.wheel = 0; panelDirty = true; }
+      } else {
       if (down.has('KeyW')) panCam(0, -sp); if (down.has('KeyS')) panCam(0, sp); if (down.has('KeyA')) panCam(-sp, 0); if (down.has('KeyD')) panCam(sp, 0);
       if (down.has('KeyQ')) cam.yaw += dt * 1.2; if (down.has('KeyE')) cam.yaw -= dt * 1.2;
       if (mouse.wheel) { cam.dist *= Math.pow(1 + tune.zoomStep, mouse.wheel); mouse.wheel = 0; }
+      }
       placeCamera();
       // tools: a click, F at the centre of the view, or a held pour
       const pouring = TOOLS[tool].id === 'water' || TOOLS[tool].id === 'dirt', axe = TOOLS[tool].id === 'axe';
       if (pressed('KeyX')) { const c = CONFIG.axeAngle; c.value = c.value >= 90 ? -45 : c.value + 45; if (c.value === -90) c.value = -45; panelDirty = true; }
+      if (fp.on) { // the tool works at the centre of the view; with the axe, a click swings it
+        axeSwing = null;
+        if (mouse.click) { if (axe) fpSwing(); else useTool(W / 2, H / 2, true); }
+        else if (pressed('KeyF')) { if (axe) fpSwing(); else useTool(W / 2, H / 2, true); }
+        else if (pouring && (mouse.l || down.has('KeyF') || (touchTap && !touchTap.moved && clock.now() - touchTap.t > 0.3))) useTool(W / 2, H / 2, false);
+        mouse.click = false;
+      }
       if (axe && axeSwing && !mouse.l) { // the drag is over: swing along it, or at the set angle for a click
         const dx = mouse.x - axeSwing.x, dy = mouse.y - axeSwing.y;
         if (Math.hypot(dx, dy) > 14) { CONFIG.axeAngle.value = dragAngle(dx, dy); panelDirty = true; }
@@ -1803,7 +1834,9 @@ const scenes = {
       else if (pouring && (mouse.l || down.has('KeyF') || (touchTap && !touchTap.moved && clock.now() - touchTap.t > 0.3))) useTool(down.has('KeyF') ? W / 2 : mouse.x, down.has('KeyF') ? H / 2 : mouse.y, false);
       mouse.click = false; mouse.tapUp = false;
       // time
+      fpAnimate(dt);
       if (!paused || stepOnce) {
+        fpStep(STEP);
         if (slow && !stepOnce) { slowAcc += tune.slowMotion; while (slowAcc >= 1) { slowAcc -= 1; physStep(); } }
         else physStep();
         stepOnce = false;

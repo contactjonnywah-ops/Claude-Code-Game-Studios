@@ -205,6 +205,17 @@ window.CONFIG = {
   woodBendStrength: { value: 6e6, min: 1e5, max: 1e8, step: 1e5 },    // Pa: what is left of a cut trunk breaks past this
   treeSway: { value: 0.12, min: 0, max: 1, step: 0.01 },              // m: lean and wind added to the lever on what is left
 
+  // ---- First person: walk the room with the axe in hand ---------------------------------------
+  fpEyeHeight: { value: 1.65, min: 0.5, max: 2.5, step: 0.05 },       // m above the ground you stand on
+  fpRadius: { value: 0.28, min: 0.1, max: 0.6, step: 0.01 },          // m: how wide you are
+  fpWalkSpeed: { value: 3.2, min: 0.5, max: 10, step: 0.1 },          // m/s
+  fpRunSpeed: { value: 6, min: 1, max: 15, step: 0.1 },               // m/s holding Shift
+  fpLookSpeed: { value: 0.0025, min: 0.0005, max: 0.01, step: 0.0001 }, // rad per pixel the mouse moves
+  fpFov: { value: 70, min: 40, max: 100, step: 1 },                   // deg, top to bottom
+  fpReach: { value: 1.9, min: 0.8, max: 4, step: 0.05 },              // m from the eye the axe can reach
+  fpSwingTime: { value: 0.42, min: 0.15, max: 1.5, step: 0.01 },      // s for a whole swing, wind-up to back at rest
+  fpStepHeight: { value: 0.3, min: 0, max: 0.8, step: 0.01 },         // m you step up onto without jumping
+
   // ---- Camera -----------------------------------------------------------------------------------
   orbitSpeed: { value: 0.006, min: 0.001, max: 0.03, step: 0.001 },   // rad per pixel dragged
   panSpeed: { value: 6, min: 1, max: 30, step: 0.5 },                 // m/s with WASD
