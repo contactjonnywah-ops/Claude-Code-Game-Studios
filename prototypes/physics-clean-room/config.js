@@ -87,6 +87,10 @@ window.CONFIG = {
   dirtBearing: { value: 30000, min: 1000, max: 200000, step: 1000 }, // Pa (J per m³), what it costs to push aside the top of the dirt: a solid pressing less than this rests on it
   dirtBearDepth: { value: 0.03, min: 0.005, max: 0.5, step: 0.005 }, // m, the dirt grows this much firmer again for each such depth below the dirt around the solid
   dirtSpraySpeed: { value: 2.2, min: 0.2, max: 20, step: 0.1 },      // m/s, faster than this the pushed dirt is thrown as grains
+  dirtSprayDepth: { value: 0.02, min: 0, max: 0.5, step: 0.01 },    // m, only this top layer of the dirt a fast solid cuts is thrown as grains; the rest is pushed aside
+  dirtSprayMax: { value: 6, min: 0, max: 400, step: 1 },            // most grains one solid throws from the dirt in a step (its impact crater included)
+  dirtCoverGrains: { value: 1, min: 0, max: 20, step: 1 },          // grains that fly from each cell of dirt lying on a solid when it is knocked; the rest drops to the ground
+  dirtSpillMax: { value: 4, min: 0, max: 200, step: 1 },          // most grains a too-steep dirt face spills in a step; past it the dirt slides down as ground
   dirtPlowDrag: { value: 1.2, min: 0, max: 10, step: 0.1 },            // dirt's resistance: times the momentum the solid gives the dirt it moves
   dirtDigRadius: { value: 0.3, min: 0.1, max: 1, step: 0.05 },       // m, the spade's bowl (Dirt tool, Dig)
   dirtDigDepth: { value: 0.22, min: 0.02, max: 0.8, step: 0.01 },    // m, deepest point of one scoop

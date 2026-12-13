@@ -147,7 +147,7 @@
       const tsD = Math.tan(T.reposeDry * d2r) * S, tdD = Math.tan(T.reposeDryDyn * d2r) * S;
       const tsW = Math.tan(T.reposeWet * d2r) * S, tdW = Math.tan(T.reposeWetDyn * d2r) * S;
       const k = T.slumpRate * 0.5, cap = Math.min(MAXP, T.maxParticles) - 50;
-      let moved = 0;
+      let moved = 0, spilled = 0; // spilled: grains a steep face has shed this pass, capped so a collapse slides instead of raining
       // eight neighbours (each pair once): the diagonals keep a pile round instead of a square pyramid
       for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
         const a = i + j * NX, la = lvl(a);
@@ -165,14 +165,15 @@
           if (amt > av) amt = av;
           if (amt <= 1e-6) continue;
           give(hi, -amt); moved += amt;
-          if (ad > tAv && np < cap) { // too steep to slide as a sheet: it spills as grains
+          if (ad > tAv && np < cap && spilled < T.dirtSpillMax) { // too steep to slide as a sheet: it spills as grains
             AV[hi] += amt * S * S;
-            while (AV[hi] >= PVOL) {
-              AV[hi] -= PVOL;
+            while (AV[hi] >= PVOL && spilled < T.dirtSpillMax) {
+              AV[hi] -= PVOL; spilled++;
               const hiI = hi % NX, hiJ = (hi / NX) | 0, dx = (lo % NX) - hiI, dz = Math.round((lo - hi - dx) / NX);
               const x = X0 + (hiI + 0.5 + dx * 0.3 + (rng() - 0.5) * 0.4) * S, z = Z0 + (hiJ + 0.5 + dz * 0.3 + (rng() - 0.5) * 0.4) * S;
               addP(x, lh - amt + PR * 0.9, z, dx * 0.8, -0.2, dz * 0.8, 1);
             }
+            if (AV[hi] >= PVOL) { const e = AV[hi] - AV[hi] % PVOL; AV[hi] -= e; give(lo, e / (S * S)); } // past the cap it slides
           } else give(lo, amt);
         }
       }
@@ -221,8 +222,8 @@
       hDirty = true; hVersion++;
     }
     /** Digs a bowl of the given volume at x,z; part of it flies as grains along dir, the rest makes the rim. Returns the volume moved. */
-    function crater(x, z, vol, dir, speed) {
-      const R = clamp(Math.cbrt(vol * 1.3), S, 2.5), depth = vol / (Math.PI * R * R * 0.5);
+    function crater(x, z, vol, dir, speed, maxGrains = 400, maxDepth = Infinity) {
+      const R = clamp(Math.cbrt(vol * 1.3), S, 2.5), depth = Math.min(maxDepth, vol / (Math.PI * R * R * 0.5));
       let dug = 0;
       wake(x, hAt(x, z), z, R * 2);
       const i0 = ci(x - R * 1.6), i1 = ci(x + R * 1.6), j0 = cj(z - R * 1.6), j1 = cj(z + R * 1.6);
@@ -232,7 +233,7 @@
         const a = i + j * NX, cut = Math.min(own(a), depth * (1 - d * d));
         give(a, -cut); dug += cut * S * S;
       }
-      const n = Math.min(400, Math.floor(dug * T.craterShare / PVOL));
+      const n = Math.min(maxGrains, Math.floor(dug * T.craterShare / PVOL));
       let flew = 0;
       for (let k = 0; k < n; k++) {
         const a = rng() * Math.PI * 2, rr = Math.sqrt(rng()) * R * 0.8, up = 0.6 + rng() * 0.8;
@@ -548,11 +549,13 @@
      * the dirt. Columns a solid stands in are marked so the slumping dirt does not flow into them.
      * Returns true when the ground changed.
      */
-    /** Dirt t thick lying on cell a's solid leaves it as grains, with solid o's motion (or none). */
+    /** Dirt t thick lying on cell a's solid leaves it: its top as grains, with solid o's motion (or none), the rest straight to the ground. */
     function throwOff(a, t, o) {
       const vol = t * S * S, x = X0 + (a % NX + 0.5) * S, z = Z0 + (((a / NX) | 0) + 0.5) * S, cap = Math.min(MAXP, T.maxParticles) - 50;
       const v = o && o.vel ? o.vel : ZV;
-      let n = Math.floor(vol / PVOL), flew = 0;
+      // only the top of it flies (a grain or so a cell); the rest drops to the ground at once: a whole buried
+      // solid's load thrown as grains would bury the frame rate with it
+      let n = Math.min(Math.floor(vol / PVOL), T.dirtCoverGrains), flew = 0;
       for (let k = 0; k < n && np < cap; k++)
         if (addP(x + (rng() - 0.5) * S, TP[a] + PR + rng() * t, z + (rng() - 0.5) * S, v[0] + (rng() - 0.5) * 0.4, v[1] + rng() * 0.3, v[2] + (rng() - 0.5) * 0.4, 1) >= 0) flew++;
       const rest = vol - flew * PVOL; if (rest > 0) putH(a, rest / (S * S));
@@ -641,7 +644,7 @@
         const i0 = Math.max(0, ci(Math.min(o.lo[0], o.lo[0] + vx))), i1 = Math.min(NX - 1, ci(Math.max(o.hi[0], o.hi[0] + vx)));
         const j0 = Math.max(0, cj(Math.min(o.lo[2], o.lo[2] + vz))), j1 = Math.min(NZ - 1, cj(Math.max(o.hi[2], o.hi[2] + vz)));
         let Jsum = 0; const Jmax = o.mass * Math.hypot(o.vel[0], o.vel[1], o.vel[2]) * 0.95;
-        let spray = 0, sx = 0, sz = 0, sn = 0, Ed = 0, ex = 0, ez = 0;
+        let spray = 0, sx = 0, sz = 0, sn = 0, Ed = 0, ex = 0, ez = 0, thrown = 0;
         // the dirt's level around the solid: the deeper a cut lies below it, the firmer the dirt
         let ring = 0, rn = 0;
         for (let j = Math.max(0, j0 - 1); j <= Math.min(NZ - 1, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(NX - 1, i1 + 1); i++) {
@@ -689,17 +692,20 @@
             ti = ni; tj = nj;
             if (!column(o, X0 + (ni + 0.5) * S, Z0 + (nj + 0.5) * S, vx, vy, vz) || span.bot > H[ni + nj * NX] + PR) break;
           }
-          if (sp > sprayV && np < cap) {
-            spray += vol; sx += ox2; sz += oz2; sn++;
-            while (spray >= PVOL && np < cap) {
+          // a fast solid throws only the top of the dirt it cuts, and only so many grains; the rest is pushed into the rim
+          const fly = sp > sprayV && np < cap && thrown < T.dirtSprayMax ? Math.min(vol, T.dirtSprayDepth * S * S) : 0;
+          if (fly < vol) putH(ti + tj * NX, (vol - fly) / (S * S));
+          if (fly > 0) {
+            spray += fly; sx += ox2; sz += oz2; sn++;
+            while (spray >= PVOL && np < cap && thrown < T.dirtSprayMax) { thrown++;
               spray -= PVOL;
               const up = 0.35 + rng() * 0.35, out = 0.35 + rng() * 0.3;
               addP(X0 + (ti + 0.5 + (rng() - 0.5)) * S, H[ti + tj * NX] + PR * 1.1 + rng() * PR, Z0 + (tj + 0.5 + (rng() - 0.5)) * S,
                 o.vel[0] * 0.25 + ox2 * sp * out, sp * up, o.vel[2] * 0.25 + oz2 * sp * out, 1);
             }
-          } else putH(ti + tj * NX, vol / (S * S));
+          }
         }
-        if (Ed > 0) crater(ex / Ed, ez / Ed, Ed / T.digToughness, [o.vel[0], o.vel[1], o.vel[2]].map(v => v / Math.max(1e-6, Math.hypot(o.vel[0], o.vel[1], o.vel[2]))), Math.sqrt(Ed) * 0.08); // an impact digs a crater by the energy it loses, as a strike does
+        if (Ed > 0) crater(ex / Ed, ez / Ed, Ed / T.digToughness, [o.vel[0], o.vel[1], o.vel[2]].map(v => v / Math.max(1e-6, Math.hypot(o.vel[0], o.vel[1], o.vel[2]))), Math.sqrt(Ed) * 0.08, Math.max(0, T.dirtSprayMax - thrown), T.dirtSprayDepth); // an impact digs a crater by the energy it loses, as a strike does, but only in the top layer; it throws only the grains left in its share
         if (spray > 0 && sn) { const ti = clamp(ci(o.com[0] + sx / sn * (o.hi[0] - o.lo[0])), 0, NX - 1), tj = clamp(cj(o.com[2] + sz / sn * (o.hi[2] - o.lo[2])), 0, NZ - 1); putH(ti + tj * NX, spray / (S * S)); }
       }
       if (changed) { hDirty = true; hVersion++; }

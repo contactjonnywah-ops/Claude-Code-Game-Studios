@@ -39,6 +39,8 @@ After play: "There is a delay between dirt specks falling, landing and forming o
 
 Also, check the surface clipping issues that are happening when dirt partially covers objects."
 
+After play: "Breaking objects ontop of dirt throttles the lag. To stop this, the dirt should not fully inherit the force caused by striking objects on the dirt. Only the very top layer of dirt should inherit some force, for effect."
+
 From the pivot note (Rubble Yard): keep its material physics, water as a particle fluid (Position Based Fluids), dirt that slumps past its angle of repose, rock and wood that break differently, support and toppling, with every physics value tunable in config.js.
 
 **Pitch:** A plain grey test room where smooth solid rock and wood shapes stay whole until a hit is hard enough, then crack at the point of impact into pieces that fall and fly with the force, beside water and dirt, with every number on screen and every value tunable.
@@ -90,6 +92,7 @@ No failure and no goals. What the person works against is the physics itself: fi
 - [x] Dirt rises at its surface, never from underneath: a resting grain melts into the ground only where it lies on it (dirtSinkGap); dirt a solid tips or slides over is pushed out beside it (dirtShedGap); a column that only grazes a solid's steep side counts as beside it (dirtUnderFace); dirt held down beside a solid follows where it is, not where it is heading; so dirt poured around a solid never lifts or tips it
 - [x] Dirt forms the moment a grain lands: a slow grain down on the dirt becomes ground at once and its specks melt in over two frames (dirtSinkSteps); grains on other grains or on a solid still hold still a while first, so none freezes mid-bounce; grains lying on a solid's top by its edge melt into the dirt on it instead of hovering
 - [x] Dirt meets a partly covered solid cleanly: by a solid's wall the dirt is drawn level with the dirt around it, never sloping down into a trench or cutting through the solid's faces
+- [x] A strike on or in dirt moves only its top layer: an object breaking in dirt throws only the top few centimetres as grains, a few a step (dirtSprayDepth, dirtSprayMax), and pushes the rest aside as ground; dirt lying on a struck solid throws a grain a cell and drops the rest (dirtCoverGrains); a too-steep face left by the break spills a few grains a step and slides the rest (dirtSpillMax); the ground redraws only where it changed, so breaking things in dirt keeps the frame rate
 
 ## Keep
 - Break physics look good *(you said)* · pins: rockToughness 2500, woodToughness 6000, grainStretch 3.2, fractureShare 0.5, crackArea 3, seedFocus 1.7

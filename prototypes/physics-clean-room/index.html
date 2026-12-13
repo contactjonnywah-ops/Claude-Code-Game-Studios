@@ -332,7 +332,7 @@ function pieceOverlay(piece) {
 
 // ---- The room: physics --------------------------------------------------------------------
 let world = null, eventQueue = null, grains = null;
-let bodies = [], balls = [], fixtures = [], heightCol = null, heightVersion = -1;
+let bodies = [], balls = [], fixtures = [], heightCol = null, heightVersion = -1, heightLast = null;
 const colMap = new Map(); // collider handle -> { piece, body } | { ball } | { fixture }
 let pieceId = 1, bodyId = 1, cutCount = 0;
 let overlay = false, paused = false, slow = false, stepOnce = false, slowAcc = 0;
@@ -371,7 +371,7 @@ function newWorld() {
   world = new RAPIER.World({ x: 0, y: -tune.gravity, z: 0 });
   world.numSolverIterations = tune.solverIterations;
   if (!eventQueue) eventQueue = new RAPIER.EventQueue(true);
-  colMap.clear(); fixtures = []; heightCol = null; heightVersion = -1;
+  colMap.clear(); fixtures = []; heightCol = null; heightVersion = -1; heightLast = null;
   const fixed = (desc, tag) => { const c = world.createCollider(desc.setFriction(tune.floorFriction)); colMap.set(c.handle, { fixture: tag }); fixtures.push(c); return c; };
   fixed(RAPIER.ColliderDesc.cuboid(10, 0.5, 10).setTranslation(0, -0.5, 0), 'floor');
   fixed(RAPIER.ColliderDesc.cuboid(10, 3, 0.5).setTranslation(0, 3, -10.5), 'wall');
@@ -398,9 +398,12 @@ function newWorld() {
 function syncHeightfield() {
   if (heightVersion === grains.hVersion) return;
   heightVersion = grains.hVersion;
-  if (heightCol) { colMap.delete(heightCol.handle); world.removeCollider(heightCol, true); }
   const NX = grains.NX, NZ = grains.NZ, S = grains.S, h = new Float32Array(NX * NZ);
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const v = grains.colliderH(i + j * NX); h[j + i * NZ] = v > 0 ? v : -0.05; } // bare cells sit under the floor, so solids there touch only the floor
+  // a new collider makes the physics find every contact with the ground afresh: only when the heights it holds changed
+  if (heightCol && heightLast && heightLast.length === h.length) { let same = true; for (let k = 0; k < h.length; k++) if (h[k] !== heightLast[k]) { same = false; break; } if (same) return; }
+  heightLast = h;
+  if (heightCol) { colMap.delete(heightCol.handle); world.removeCollider(heightCol, true); }
   const desc = RAPIER.ColliderDesc.heightfield(NZ - 1, NX - 1, h, { x: (NX - 1) * S, y: 1, z: (NZ - 1) * S })
     .setTranslation(grains.X0 + NX * S / 2, 0, grains.Z0 + NZ * S / 2).setFriction(0.9); // cell centres, as hAt reads them
   heightCol = world.createCollider(desc); colMap.set(heightCol.handle, { fixture: 'dirt' });
@@ -732,9 +735,9 @@ function buildGrainMeshes() {
   dirtGround.renderOrder = -1; // before the water, which is see-through too
   dirtGround.position.set(grains.X0 + NX * S / 2, 0, grains.Z0 + NZ * S / 2); dirtGround.receiveShadow = true; dirtGround.castShadow = true;
   scene3.add(dirtGround);
-  dirtDrawn = -1;
+  dirtDrawn = -1; drawnH = null;
 }
-let dirtDrawn = -1;
+let dirtDrawn = -1, drawnH = null, drawnT = null, drawnW = null;
 function drawGrains() {
   const n = grains.np, P = speckU.uP.value.image.data, V = speckU.uV.value.image.data, MS = Math.max(1, Math.round(tune.dirtSinkSteps));
   let w = 0, d = 0;
@@ -752,16 +755,40 @@ function drawGrains() {
   const gsh = dirtGround.material.userData.sh; if (gsh) gsh.uniforms.uEdge.value = tune.dirtEdgeSharp;
   if (dirtDrawn !== grains.hVersion || stepN % 30 === 0) {
     dirtDrawn = grains.hVersion;
-    const NX = grains.NX, NZ = grains.NZ, pos = dirtGround.geometry.attributes.position, col = dirtGround.geometry.attributes.color;
+    // Only the patch of ground that changed is redrawn: a whole redraw every frame the dirt moves (a break
+    // throwing pieces into it) costs more than the rest of the frame on a phone.
+    const NX = grains.NX, NZ = grains.NZ, geo = dirtGround.geometry, pos = geo.attributes.position, col = geo.attributes.color, nor = geo.attributes.normal;
+    if (!drawnH || drawnH.length !== NX * NZ) { drawnH = new Float32Array(NX * NZ).fill(NaN); drawnT = new Float32Array(NX * NZ); drawnW = new Float32Array(NX * NZ); }
+    let i0 = NX, i1 = -1, j0 = NZ, j1 = -1;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-      const a = i + j * NX, h = grains.thick(a), k = i + j * NX; // plane vertices run row by row along x
-      pos.setY(k, grains.drawH(a) + 0.002); // over a buried solid, the dirt lying on it; by a solid's wall, the dirt around it
-      // the fade reads the cell and its neighbours, so a pile's edge feathers over a cell instead of in saw teeth
-      let nh = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < NX && jj < NZ) nh += grains.thick(ii + jj * NX); }
-      const wet = grains.WET[a], al = Math.min(1, Math.max(h, nh / 9 * 0.6) / tune.dirtEdgeFade);
-      const dk = 1 - wet * 0.38; col.setXYZW(k, DIRT_RGB.r * dk, DIRT_RGB.g * dk, DIRT_RGB.b * dk, al * al * (3 - 2 * al));
+      const a = i + j * NX, h = grains.drawH(a), t = grains.thick(a), w = grains.WET[a];
+      if (h === drawnH[a] && t === drawnT[a] && w === drawnW[a]) continue;
+      drawnH[a] = h; drawnT[a] = t; drawnW[a] = w;
+      if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j;
     }
-    pos.needsUpdate = col.needsUpdate = true; dirtGround.geometry.computeVertexNormals();
+    if (i1 >= 0) {
+      // the fade and the slope read a cell's neighbours, so the patch grows by one cell all round
+      i0 = Math.max(0, i0 - 1); i1 = Math.min(NX - 1, i1 + 1); j0 = Math.max(0, j0 - 1); j1 = Math.min(NZ - 1, j1 + 1);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const a = i + j * NX, k = a; // plane vertices run row by row along x
+        pos.setY(k, drawnH[a] + 0.002); // over a buried solid, the dirt lying on it; by a solid's wall, the dirt around it
+        // the fade reads the cell and its neighbours, so a pile's edge feathers over a cell instead of in saw teeth
+        let nh = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < NX && jj < NZ) nh += drawnT[ii + jj * NX]; }
+        const al = Math.min(1, Math.max(drawnT[a], nh / 9 * 0.6) / tune.dirtEdgeFade), dk = 1 - drawnW[a] * 0.38;
+        col.setXYZW(k, DIRT_RGB.r * dk, DIRT_RGB.g * dk, DIRT_RGB.b * dk, al * al * (3 - 2 * al));
+      }
+      // the slope at each vertex from its neighbours' heights, as computeVertexNormals would give a smooth grid
+      const S2 = 2 * grains.S, zs = Math.sign(pos.getZ(NX) - pos.getZ(0)) || 1;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const a = i + j * NX, hl = drawnH[i > 0 ? a - 1 : a], hr = drawnH[i < NX - 1 ? a + 1 : a];
+        const hd = drawnH[j > 0 ? a - NX : a], hu = drawnH[j < NZ - 1 ? a + NX : a];
+        const gx = (hr - hl) / S2, gz = (hu - hd) / S2 * zs, l = Math.hypot(gx, 1, gz);
+        nor.setXYZ(a, -gx / l, 1 / l, -gz / l);
+      }
+      // send only the rows that changed
+      const first = j0 * NX, count = (j1 - j0 + 1) * NX;
+      for (const at of [pos, nor, col]) { at.clearUpdateRanges(); at.addUpdateRange(first * at.itemSize, count * at.itemSize); at.needsUpdate = true; }
+    }
   }
 }
 
@@ -1057,7 +1084,7 @@ function undo() {
   world.free(); world = RAPIER.World.restoreSnapshot(s.world);
   colMap.clear();
   fixtures = s.fixtures.map(([h, tag]) => { const c = world.getCollider(h); colMap.set(h, { fixture: tag }); return c; });
-  heightCol = s.heightCol >= 0 ? world.getCollider(s.heightCol) : null; if (heightCol) colMap.set(s.heightCol, { fixture: 'dirt' });
+  heightLast = null; heightCol = s.heightCol >= 0 ? world.getCollider(s.heightCol) : null; if (heightCol) colMap.set(s.heightCol, { fixture: 'dirt' });
   grains.restore(s.grains); heightVersion = grains.hVersion; // the restored world holds the matching heightfield
   bodies = s.bodies.map(e => {
     const b = e.b; b.rb = world.getRigidBody(e.rb); b.pieces = e.pieces.map(x => x[0]); b.bonds = e.bonds; b.lastBreak = e.lastBreak; b.born = e.born;
