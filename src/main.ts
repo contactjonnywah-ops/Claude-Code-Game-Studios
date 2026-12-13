@@ -97,7 +97,12 @@ const over = (): boolean => state.won || state.lost;
 // ---- Screen ---------------------------------------------------------------------------------
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(devicePixelRatio || 1);
+/** Touch device (or ?touch=1 to try the touch controls with a mouse). */
+const touch = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';
+// Resolution: capped by the device, then lowered or raised while playing to hold the frame rate.
+const maxRatio = Math.min(devicePixelRatio || 1, touch ? v('maxPixelRatioTouch') : v('maxPixelRatio'));
+let pixelRatio = maxRatio;
+renderer.setPixelRatio(pixelRatio);
 const view = new THREE.Scene();
 view.background = new THREE.Color('#1b2236');
 view.fog = new THREE.Fog('#1b2236', 40, 90);
@@ -111,7 +116,7 @@ const moon = new THREE.DirectionalLight('#c8d4ff', 1.4);
 moon.position.set(-10, 22, 14);
 moon.target.position.set(6, 0, 5);
 moon.castShadow = true;
-moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.mapSize.setScalar(touch ? 1024 : 2048);
 Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
 moon.shadow.bias = -0.0005;
 view.add(moon, moon.target);
@@ -146,8 +151,29 @@ marker.rotation.x = -Math.PI / 2;
 marker.visible = false;
 view.add(marker);
 
+// Small screens: the top bar wraps, the ability bar scrolls, the help line shrinks.
+const css = document.createElement('style');
+css.textContent = `
+  body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:none; }
+  #abilities { touch-action:pan-x; }
+  #abilities > div { pointer-events:auto; cursor:pointer; }
+  #touchpad button { width:52px; height:52px; border-radius:50%; border:0; background:rgba(20,18,30,0.75); color:#eee; font:bold 20px sans-serif; pointer-events:auto; touch-action:none; }
+  #touchpad button:active, #touchpad button.on { background:rgba(111,168,255,0.7); }
+  @media (max-height: 500px) {
+    #touchpad { flex-direction:row !important; flex-wrap:wrap; width:100px; justify-content:flex-end; bottom:calc(80px + env(safe-area-inset-bottom)) !important; }
+    #touchpad button { width:44px; height:44px; font-size:17px; }
+  }
+  @media (max-width: 820px), (max-height: 500px) {
+    #topbar { height:auto !important; flex-wrap:wrap; gap:3px 10px !important; padding:4px 8px !important; font-size:11px !important; }
+    #topbar .meter { width:44px !important; }
+    #abilities { left:0 !important; right:0; transform:none !important; overflow-x:auto; padding:0 8px; scrollbar-width:none; }
+    #abilities > div { flex:none; min-width:46px !important; font-size:11px !important; }
+    #help { font-size:11px !important; }
+  }`;
+document.head.appendChild(css);
 const hud = document.createElement('div');
-hud.style.cssText = 'position:fixed;left:12px;top:50px;color:#eee;font:12px sans-serif;opacity:.85;pointer-events:none;line-height:1.5;text-shadow:0 1px 2px #000';
+hud.id = 'help';
+hud.style.cssText = 'position:fixed;left:calc(12px + env(safe-area-inset-left));top:50px;color:#eee;font:12px sans-serif;opacity:.85;pointer-events:none;line-height:1.5;text-shadow:0 1px 2px #000';
 document.body.appendChild(hud);
 function panel(css: string): HTMLDivElement {
   const d = document.createElement('div');
@@ -155,7 +181,8 @@ function panel(css: string): HTMLDivElement {
   document.body.appendChild(d);
   return d;
 }
-const top = panel('left:0;right:0;top:0;height:42px;display:flex;align-items:center;gap:16px;padding:0 14px;font-size:13px;overflow:hidden;background:rgba(14,12,22,0.85);pointer-events:auto;white-space:nowrap');
+const top = panel('left:0;right:0;top:0;height:42px;display:flex;align-items:center;gap:16px;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));font-size:13px;overflow:hidden;background:rgba(14,12,22,0.85);pointer-events:auto;white-space:nowrap');
+top.id = 'topbar';
 const memo = panel('inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto');
 memo.addEventListener('click', e => {
   const goTo = (e.target as HTMLElement).closest('[data-go]')?.getAttribute('data-go');
@@ -167,10 +194,13 @@ top.addEventListener('click', e => { if ((e.target as HTMLElement).closest('#fil
 caseFile.addEventListener('click', e => { if (e.target === caseFile || (e.target as HTMLElement).closest('#file-close')) toggleFile(); });
 function toggleFile(): void { scene = scene === 'file' ? 'play' : scene === 'play' ? 'file' : scene; }
 const meter = (v: number, colour: string, w = 90): string =>
-  `<span style="display:inline-block;width:${w}px;height:8px;background:#333;border-radius:4px;overflow:hidden;vertical-align:middle"><span style="display:block;height:100%;width:${Math.min(100, v)}%;background:${colour}"></span></span>`;
-const bar = panel('left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:5px');
+  `<span class="meter" style="display:inline-block;width:${w}px;height:8px;background:#333;border-radius:4px;overflow:hidden;vertical-align:middle"><span style="display:block;height:100%;width:${Math.min(100, v)}%;background:${colour}"></span></span>`;
+const bar = panel('left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:5px');
+bar.id = 'abilities';
+// Tap or click an ability to use it, just like its key.
+bar.addEventListener('click', e => { const k = (e.target as HTMLElement).closest('[data-key]')?.getAttribute('data-key'); if (k) hit.add(k); });
 const label = panel('transform:translate(-50%,-100%);text-align:center;font-size:12px;white-space:nowrap');
-const toast = panel('left:50%;bottom:92px;transform:translateX(-50%);max-width:560px;text-align:center;font-size:16px;background:rgba(20,18,30,0.8);padding:6px 14px;border-radius:6px');
+const toast = panel('left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(560px, 90vw);text-align:center;font-size:16px;background:rgba(20,18,30,0.8);padding:6px 14px;border-radius:6px');
 const banner = panel('inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:34px;text-align:center');
 const shown = new Map<HTMLElement, string>();
 function say(el: HTMLElement, html: string): void { if (shown.get(el) !== html) { el.innerHTML = html; shown.set(el, html); } }
@@ -181,6 +211,8 @@ const fearColour = (f: number): string => `hsl(${120 - f * 1.2},70%,50%)`;
 function fit(): void {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
+  // Portrait phone: widen the view so the house still fits across the screen.
+  camera.fov = camera.aspect < 1 ? 45 * v('portraitFovScale') : 45;
   camera.updateProjectionMatrix();
   draw();
 }
@@ -197,22 +229,84 @@ addEventListener('blur', () => down.clear());
 
 let dragging = false, dragFrom = { x: 0, y: 0 };
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+// Touch: tap moves the ghost, one finger drags to rotate, two fingers pinch to zoom and drag to pan.
+const fingers = new Map<number, { x: number; y: number }>();
+let tapFrom: { x: number; y: number } | null = null, pinch = { d: 0, x: 0, y: 0 };
+const twoFingers = (): { d: number; x: number; y: number } => {
+  const [a, b] = [...fingers.values()];
+  return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+};
 canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') {
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (scene === 'trap') hit.add('Space'); // mash: every tap counts
+    if (fingers.size === 1) tapFrom = { x: e.clientX, y: e.clientY };
+    else { tapFrom = null; if (fingers.size === 2) pinch = twoFingers(); }
+    return;
+  }
   if (e.button === 2) { dragging = true; dragFrom = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); }
   if (e.button === 0 && scene === 'play') clickFloor(e.clientX, e.clientY);
 });
 canvas.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') {
+    const was = fingers.get(e.pointerId);
+    if (!was) return;
+    const now = { x: e.clientX, y: e.clientY };
+    fingers.set(e.pointerId, now);
+    if (fingers.size === 1) {
+      if (tapFrom && Math.hypot(now.x - tapFrom.x, now.y - tapFrom.y) < v('tapSlopPixels')) return;
+      tapFrom = null;
+      const k = v('cameraDragDegPerPixel');
+      rotate(-(now.x - was.x) * k, (now.y - was.y) * k);
+    } else if (fingers.size === 2) {
+      const p = twoFingers();
+      if (pinch.d > 0) state.orbit = limitOrbit({ ...state.orbit, dist: state.orbit.dist * (pinch.d / Math.max(p.d, 1)) }, limits);
+      const k = state.orbit.dist * v('touchPanPerPixel');
+      const pan = cameraRelative((p.y - pinch.y) * k, -(p.x - pinch.x) * k, state.orbit.yaw);
+      state.orbit = { ...state.orbit, focus: clampToHouse({ x: state.orbit.focus.x + pan.x, z: state.orbit.focus.z + pan.z }) };
+      pinch = p;
+    }
+    return;
+  }
   if (!dragging) return;
   const k = v('cameraDragDegPerPixel');
   rotate(-(e.clientX - dragFrom.x) * k, (e.clientY - dragFrom.y) * k);
   dragFrom = { x: e.clientX, y: e.clientY };
 });
-canvas.addEventListener('pointerup', e => { if (e.button === 2) dragging = false; });
+const lift = (e: PointerEvent): void => {
+  if (e.pointerType === 'touch') {
+    if (fingers.delete(e.pointerId) && tapFrom && fingers.size === 0 && scene === 'play') clickFloor(e.clientX, e.clientY);
+    if (fingers.size === 2) pinch = twoFingers();
+    tapFrom = null;
+    return;
+  }
+  if (e.button === 2) dragging = false;
+};
+canvas.addEventListener('pointerup', lift);
+canvas.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); tapFrom = null; dragging = false; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   const f = v('cameraZoomFactor');
   state.orbit = limitOrbit({ ...state.orbit, dist: state.orbit.dist * (e.deltaY > 0 ? f : 1 / f) }, limits);
 }, { passive: false });
+
+// On-screen buttons for touch: floor up and down, inspect, hold to speed up time, pause.
+const pad = panel('right:calc(10px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px');
+pad.id = 'touchpad';
+pad.innerHTML = [['BracketRight', '▲', 'Floor up'], ['BracketLeft', '▼', 'Floor down'], ['KeyF', '🔍', 'Inspect'], ['Tab', '⏩', 'Hold to speed up time'], ['Escape', '⏸', 'Pause']]
+  .map(([code, icon, name]) => `<button data-code="${code}" aria-label="${name}" title="${name}">${icon}</button>`).join('');
+pad.addEventListener('pointerdown', e => {
+  const b = (e.target as HTMLElement).closest('button'), code = b?.getAttribute('data-code');
+  if (!b || !code) return;
+  e.preventDefault();
+  try { b.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+  hit.add(code); down.add(code); b.classList.add('on');
+});
+for (const end of ['pointerup', 'pointercancel'] as const) pad.addEventListener(end, e => {
+  const b = (e.target as HTMLElement).closest('button'), code = b?.getAttribute('data-code');
+  if (b && code) { down.delete(code); b.classList.remove('on'); }
+});
 
 function rotate(dyaw: number, dpitch: number): void {
   state.orbit = limitOrbit({ ...state.orbit, yaw: state.orbit.yaw + dyaw, pitch: state.orbit.pitch + dpitch }, limits);
@@ -685,14 +779,16 @@ function drawVictimHud(): void {
     ${visitors.filter(vis => vis.arriveAt !== Infinity && vis.mode !== 'gone').map(vis => `<span style="color:#ffd27a">${vis === priest ? '⛪' : '🔦'} ${vis.data.name.split(' ').pop()}: ${vis.mode === 'away' ? `arrives ${formatTime(night.start + vis.arriveAt / v('hourSeconds'))}` : vis === priest ? (priest.rite ? 'the rite!' : `blessed ${priest.blessed.length}`) : hunter.trap ? 'trap set' : 'hunting'}</span>`).join('')}
     ${state.exorcism > 0 ? `<span style="color:#ff9a9a">Exorcism ${meter(state.exorcism, '#ff4040', 70)}</span>` : ''}
     <span style="flex:1"></span>
-    <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File (C)</button>`);
+    <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File${touch ? '' : ' (C)'}</button>`);
+  hud.style.top = `${top.offsetHeight + 8}px`;
+  pad.style.display = touch && (scene === 'play' || scene === 'pause') ? 'flex' : 'none';
   caseFile.style.display = scene === 'file' ? 'flex' : 'none';
   if (scene === 'file') say(caseFile, caseFileHtml(status));
   say(bar, abilities.map(a => {
     const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), locked = a.tier > state.tier;
     const cost = costAt(night, a.cost, h), poor = cost > e.current;
-    return `<div style="background:rgba(20,18,30,0.8);padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px">
-      <b>${keyLabel(a.key)}</b> ${a.name}<br><span style="opacity:.8">${locked ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡`}</span></div>`;
+    return `<div data-key="${a.key}" style="background:rgba(20,18,30,0.8);padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px">
+      ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${locked ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡`}</span></div>`;
   }).join(''));
   const head = victim.body.position.clone().add(new THREE.Vector3(0, victim.mind.asleep || victim.mode === 'dead' ? 0.8 : 2, 0)).project(camera);
   const onScreen = victim.body.visible && victim.floor === state.floor && head.z < 1 && (scene === 'play' || scene === 'pause' || scene === 'trap');
@@ -718,7 +814,7 @@ function draw(): void {
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, y + 0.02, state.target.z);
   const floorName = house.floors[state.floor].name;
-  say(hud, `<b>${floorName}</b><br>Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · Esc: pause${nearestClue() ? `<br><span style="color:#ffd27a">F: inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
+  say(hud, `<b>${floorName}</b><br>${touch ? 'Tap: move · Drag: rotate · Pinch: zoom · Two fingers: pan<br>▲▼: floor · Tap a power to use it' : 'Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · Esc: pause'}${nearestClue() ? `<br><span style="color:#ffd27a">${touch ? '🔍' : 'F:'} inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
   victim.draw(t);
   deathScene?.pose(victim.body);
   for (const vis of visitors) {
@@ -768,8 +864,18 @@ function step(): void {
 const timer = new THREE.Timer();
 timer.connect(document);
 let last = clock.now(), acc = 0;
+let slow = 0, fast = 0;
+/** Dynamic resolution: drop the pixel ratio after a run of slow frames, raise it after fast ones. */
+function tuneResolution(ms: number): void {
+  slow = ms > v('dynamicResSlowMs') ? slow + 1 : 0;
+  fast = ms < v('dynamicResFastMs') ? fast + 1 : 0;
+  const next = slow > 90 ? Math.max(v('minPixelRatio'), pixelRatio - 0.25) : fast > 180 ? Math.min(maxRatio, pixelRatio + 0.25) : pixelRatio;
+  if (next !== pixelRatio) { pixelRatio = next; renderer.setPixelRatio(pixelRatio); fit(); slow = fast = 0; }
+}
 function tick(): void {
+  const before = last;
   last = clock.now();
+  if (!manual && !navigator.webdriver) tuneResolution((last - before) * 1000);
   timer.update(last * 1000);
   acc += Math.min(timer.getDelta(), 0.25);
   while (acc >= STEP) { step(); acc -= STEP; }

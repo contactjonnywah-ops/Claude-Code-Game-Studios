@@ -299,3 +299,69 @@ test('Milestone 6: a loss ends in a Death Inc. performance review', async ({ pag
   expect(await dbg(page, 'game.scene')).toBe('review');
   await page.screenshot({ path: 'production/qa/evidence/m6-review.png' });
 });
+
+test.describe('Mobile', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  type T = S & { target: { x: number; z: number } | null; orbit: { yaw: number; dist: number; focus: { x: number; z: number } }; ready: Record<string, number> };
+  const st = (page: Page): Promise<T> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)));
+  /** Fires touch pointer events on the canvas: each step is a list of [id, x, y] fingers. */
+  async function fingers(page: Page, type: string, list: [number, number, number][]): Promise<void> {
+    await page.evaluate(([t, l]) => {
+      const c = document.querySelector('#game')!;
+      for (const [id, x, y] of l) c.dispatchEvent(new PointerEvent(t, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true }));
+    }, [type, list] as const);
+  }
+
+  test('touch: tap moves, drag rotates, pinch zooms, two fingers pan, buttons change floor and use powers', async ({ page }) => {
+    const errors = await open(page, 'manual=1');
+    await page.evaluate(() => window.game!.step(10));
+    expect(await page.locator('#touchpad').isVisible()).toBe(true);
+    await page.screenshot({ path: 'production/qa/evidence/mobile-landscape.png' });
+
+    await page.touchscreen.tap(600, 260);
+    await page.evaluate(() => window.game!.step(2));
+    expect((await st(page)).target).not.toBeNull();
+
+    const s0 = await st(page);
+    await fingers(page, 'pointerdown', [[1, 400, 200]]);
+    await fingers(page, 'pointermove', [[1, 460, 200]]);
+    await fingers(page, 'pointermove', [[1, 520, 200]]);
+    await fingers(page, 'pointerup', [[1, 520, 200]]);
+    const s1 = await st(page);
+    expect(s1.orbit.yaw).not.toBe(s0.orbit.yaw);
+    expect(s1.target).toEqual(s0.target); // a drag is not a tap
+
+    await fingers(page, 'pointerdown', [[2, 350, 200], [3, 450, 200]]);
+    await fingers(page, 'pointermove', [[2, 300, 200], [3, 500, 200]]); // spread: zoom in
+    const s2 = await st(page);
+    expect(s2.orbit.dist).toBeLessThan(s1.orbit.dist);
+    await fingers(page, 'pointermove', [[2, 300, 280], [3, 500, 280]]); // both down: pan
+    await fingers(page, 'pointerup', [[2, 300, 280], [3, 500, 280]]);
+    const s3 = await st(page);
+    expect(Math.hypot(s3.orbit.focus.x - s2.orbit.focus.x, s3.orbit.focus.z - s2.orbit.focus.z)).toBeGreaterThan(0.1);
+
+    await page.locator('#touchpad [data-code="BracketRight"]').tap();
+    await page.evaluate(() => window.game!.step(2));
+    expect((await st(page)).floor).toBe(1);
+
+    await page.locator('#abilities [data-key="Digit1"]').tap();
+    await page.evaluate(() => window.game!.step(2));
+    expect((await st(page)).ready.flicker ?? 0).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('portrait phone: the HUD wraps and the case file fits', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const errors = await open(page, 'manual=1');
+    await page.evaluate(() => window.game!.step(10));
+    const bar = await page.locator('#topbar').boundingBox();
+    const help = await page.locator('#help').boundingBox();
+    expect(help!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+    await page.screenshot({ path: 'production/qa/evidence/mobile-portrait.png' });
+    await page.locator('#file-btn').tap();
+    await page.evaluate(() => window.game!.step(2));
+    expect(await page.evaluate(() => window.game!.scene)).toBe('file');
+    await page.screenshot({ path: 'production/qa/evidence/mobile-case-file.png' });
+    expect(errors).toEqual([]);
+  });
+});
