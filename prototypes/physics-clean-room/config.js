@@ -215,6 +215,8 @@ window.CONFIG = {
   fpReach: { value: 1.9, min: 0.8, max: 4, step: 0.05 },              // m from the eye the axe can reach
   fpSwingTime: { value: 0.42, min: 0.15, max: 1.5, step: 0.01 },      // s for a whole swing, wind-up to back at rest
   fpStepHeight: { value: 0.3, min: 0, max: 0.8, step: 0.01 },         // m you step up onto without jumping
+  fpStickRadius: { value: 85, min: 40, max: 200, step: 5 },           // px: how far the walk stick's knob travels (on a touch screen)
+  fpStickRun: { value: 0.9, min: 0.5, max: 1, step: 0.05 },           // share of the stick's reach past which you run
 
   // ---- Camera -----------------------------------------------------------------------------------
   orbitSpeed: { value: 0.006, min: 0.001, max: 0.03, step: 0.001 },   // rad per pixel dragged

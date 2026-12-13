@@ -110,7 +110,7 @@
       <p class="keys">Axe (7): drag across the tree the way you swing; across cuts flat, down cuts upright · X turns the swing</p>
       <p class="keys">C first person: mouse looks · WASD walks, Shift runs · click swings the axe · wheel or X tilts the blade · C again to leave</p>
       <p>Dirt tool: Pour or Dig in the panel, hold to keep going</p>
-      <p>On a phone: one finger orbits, two fingers pinch and pan, tap uses the tool, hold to pour</p>
+      <p>On a phone: one finger orbits, two fingers pinch and pan, tap uses the tool, hold to pour. First person: the stick in the lower left walks (push far to run), a finger elsewhere looks, a tap swings</p>
       <div class="go" id="go">Click or press Enter to start</div>
     </div>
   </div>
@@ -1322,7 +1322,9 @@ canvas.addEventListener('pointerdown', e => {
   if (scene === 'title') { hit.add('Enter'); return; }
   const p = logical(e);
   if (e.pointerType === 'touch') {
-    e.preventDefault(); touches.set(e.pointerId, p);
+    e.preventDefault();
+    if (TOUCH && fpStickStart(e.pointerId, p)) { canvas.setPointerCapture(e.pointerId); return; } // the walk stick has its own finger
+    touches.set(e.pointerId, p);
     if (touches.size === 1) touchTap = { id: e.pointerId, x: p.x, y: p.y, t: clock.now(), moved: false, hold: false }; else touchTap = null;
     return;
   }
@@ -1335,6 +1337,7 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   const p = logical(e);
   if (e.pointerType === 'touch') {
+    if (fpStickMove(e.pointerId, p)) return;
     const o = touches.get(e.pointerId); if (!o) return;
     if (touches.size === 1) {
       if (touchTap && Math.hypot(p.x - touchTap.x, p.y - touchTap.y) > 12) touchTap.moved = true;
@@ -1358,6 +1361,7 @@ canvas.addEventListener('pointermove', e => {
 });
 function endPointer(e) {
   if (e.pointerType === 'touch') {
+    if (fpStickEnd(e.pointerId)) return;
     if (touchTap && touchTap.id === e.pointerId && !touchTap.moved) { mouse.x = touchTap.x; mouse.y = touchTap.y; mouse.click = true; mouse.tapUp = true; }
     touches.delete(e.pointerId); if (touchTap && touchTap.id === e.pointerId) touchTap = null;
     mouse.l = false; return;
@@ -1722,6 +1726,7 @@ function render3D() {
 }
 function drawHUD() {
   ctx.clearRect(0, 0, W, H);
+  if (scene === 'play' && fp.on && TOUCH) fpDrawStick(ctx);
   if (scene !== 'play' || fp.on) return; // first person has its crosshair
   // a small aim mark where the tool acts
   const x = mouse.x, y = mouse.y;
