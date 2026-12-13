@@ -848,8 +848,10 @@
       for (let dj = -n; dj <= n; dj++) for (let di = -n; di <= n; di++) {
         const i = ii + di, j = jj + dj; if (i < 0 || j < 0 || i >= NX || j >= NZ) continue;
         const a = i + j * NX, cx = X0 + (i + 0.5) * S, cz = Z0 + (j + 0.5) * S;
-        if (colSt[a] !== colStamp || (skip && skip(cx, cz))) continue;
-        sum += hAt(cx, cz) + colN[a] * d1; cnt++;
+        if (skip && skip(cx, cz)) continue;
+        const fa = fci(cx) + fcj(cz) * FNX, sheet = F[fa] > 0.02 ? FB[fa] + F[fa] : -Infinity; // a pool of sheet counts; a film floats nothing (and under a basin it is not the basin's level) // the sheet's surface, where it stands
+        if (colSt[a] !== colStamp) { if (sheet === -Infinity) continue; sum += sheet; cnt++; continue; }
+        sum += Math.max(hAt(cx, cz) + colN[a] * d1, sheet); cnt++;
       }
       return cnt ? sum / cnt : -Infinity;
     }
@@ -858,8 +860,8 @@
     // Water spread one particle thick no longer moves or draws as particles (each a disc): it joins a sheet,
     // a depth per cell (waterFilmCell) that runs downhill through pipes between cells (the virtual-pipe
     // shallow-water model), keeps a film (waterFilmHold) where it has been and does not spread thinner than
-    // that, soaks into dirt and dries. Where the sheet gathers deeper than waterFilmMax it rises again as
-    // particles. On a solid standing on the ground the sheet lies on its top; over the solid's edge (a drop of more
+    // that, soaks into dirt and dries. It may stand at any depth (a pool against a heap): turned back into
+    // particles where it gathered, it churned, rising and falling back for ever. On a solid standing on the ground the sheet lies on its top; over the solid's edge (a drop of more
     // than waterFilmLedge) it does not flow but pours off, as particles that fall.
     const FS = T.waterFilmCell, FNX = Math.round((X1 - X0) / FS), FNZ = Math.round((Z1 - Z0) / FS), FA = FS * FS;
     const F = new Float32Array(FNX * FNZ), QX = new Float32Array(FNX * FNZ), QZ = new Float32Array(FNX * FNZ);
@@ -909,7 +911,7 @@
       filmVer++;
     }
     function filmAt(x, z) { return F[fci(x) + fcj(z) * FNX]; }
-    function filmStep(dt) {
+    function filmStep(dt0) {
       if (fBox.i1 < 0) return;
       const i0 = Math.max(0, fBox.i0 - 1), i1 = Math.min(FNX - 1, fBox.i1 + 1), j0 = Math.max(0, fBox.j0 - 1), j1 = Math.min(FNZ - 1, fBox.j1 + 1);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = i + j * FNX; FBp[a] = FBs[a] === filmN - 1 ? FB[a] : NaN; FBs[a] = filmN; FB[a] = hAt(X0 + (i + 0.5) * FS, Z0 + (j + 0.5) * FS); FK[a] = 0; }
@@ -926,7 +928,12 @@
       // a solid set down over the sheet: the film under it is squeezed out (a film holds next to nothing)
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = i + j * FNX; if (F[a] > 0 && FB[a] - FBp[a] > T.waterFilmLedge) { F[a] = 0; QX[a] = QZ[a] = 0; } }
       filmN++;
-      const hold = T.waterFilmHold, kd = Math.max(0, 1 - T.waterFilmDrag * dt), c = dt * T.gravity * FS, lg = T.waterFilmLedge, spill = T.waterFilmSpill * FA;
+      // a deep pool's waves outrun one step a frame (cell to cell and back, a churning checkerboard): the sheet takes
+      // as many short steps as its deepest water needs to stay under a third of a cell a step
+      let fm = 0; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (F[i + j * FNX] > fm) fm = F[i + j * FNX];
+      const nSub = clamp(Math.ceil(Math.sqrt(T.gravity * fm) * dt0 / (0.3 * FS)), 1, 8), dt = dt0 / nSub;
+      for (let sub = 0; sub < nSub; sub++) {
+      const hold = T.waterFilmHold, kd = Math.max(0, 1 - T.waterFilmDrag * dt), c = dt * T.gravity, lg = T.waterFilmLedge, spill = T.waterFilmSpill * FA, bed = T.waterFilmBed * dt, rough = T.waterFilmRough * dt;
       // the pipes: QX[a] runs from a to the cell east of it, QZ[a] to the one south; the level difference drives them.
       // Over a ledge only the higher side gives, as fast as waterFilmSpill takes what it has over its film
       const pipe = (a, b, q) => {
@@ -934,7 +941,13 @@
         const d = FB[a] - FB[b];
         if (d > lg) return spill * Math.max(0, F[a] - hold);
         if (d < -lg) return -spill * Math.max(0, F[b] - hold);
-        return q * kd + c * (FB[a] + F[a] - FB[b] - F[b]);
+        // the pipe is as deep as the water it runs from (a film passes little, a pool much), and the ground holds
+        // a thin sheet back far more than a deep one
+        // a thin sheet back far more than a deep one, and fast flow far more than slow (turbulent friction: a big slosh
+        // dies in a moment, a gentle spread runs on)
+        const dl = FB[a] + F[a] - FB[b] - F[b], hf = Math.min(2, Math.max(dl > 0 ? F[a] : F[b], hold));
+        const u = Math.abs(q) / (hf * FS), kb = 1 / (1 + (bed + rough * u) / hf);
+        return (q * kd + c * hf * dl) * kb;
       };
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const a = i + j * FNX;
@@ -955,7 +968,7 @@
         if (QX[a] > 0) QX[a] *= FSC[a]; else if (QX[a] < 0) QX[a] *= FSC[a + 1];
         if (QZ[a] > 0) QZ[a] *= FSC[a]; else if (QZ[a] < 0) QZ[a] *= FSC[a + FNX];
       }
-      const dry = T.waterFilmDry * dt, soak = T.waterSoak * dt, fmax = T.waterFilmMax;
+      const dry = T.waterFilmDry * dt, soak = T.waterSoak * dt;
       let ni0 = FNX, ni1 = -1, nj0 = FNZ, nj1 = -1;
       // what pours over a ledge gathers below it, and leaves as a particle from the edge above
       const pourOff = (a, b, q, ax, az) => { // q > 0: from a down to b
@@ -985,15 +998,6 @@
         else { QX[a] = 0; QZ[a] = 0; }
       }
       fBox.i0 = ni0; fBox.i1 = ni1; fBox.j0 = nj0; fBox.j1 = nj1;
-      // gathered deep (a hollow fills): it rises as particles again, taken from the cells around
-      if (ni1 >= 0) for (let j = nj0; j <= nj1; j++) for (let i = ni0; i <= ni1; i++) {
-        const a = i + j * FNX; if (F[a] <= fmax) continue;
-        let vol = 0;
-        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < FNX && jj < FNZ) vol += Math.max(0, F[ii + jj * FNX] - hold); }
-        vol *= FA; if (vol < PVOL) continue;
-        const y = FB[a] + F[a] + PR, s = 1 - PVOL / vol;
-        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < FNX && jj < FNZ) { const b = ii + jj * FNX; if (F[b] > hold) F[b] = hold + (F[b] - hold) * s; } }
-        addP(X0 + (i + 0.5) * FS, y, Z0 + (j + 0.5) * FS, 0, 0, 0, 0);
       }
       filmVer++;
     }
@@ -1001,7 +1005,7 @@
     const fUp = new Uint8Array(MAXP); // a water particle at rest in one layer on the ground: it joins the sheet this step
     /** Water still and one layer deep on the ground, nothing over it: it becomes part of the sheet. */
     function markFilm(dt) {
-      const vJoin = T.waterFilmSpeed, vJoinWet = T.waterFilmJoin, hold = T.waterFilmHold, fmax = T.waterFilmMax * 0.8;
+      const vJoin = T.waterFilmSpeed, vJoinWet = T.waterFilmJoin, hold = T.waterFilmHold;
       for (let i = 0; i < np; i++) {
         fUp[i] = 0; if (ph[i]) continue;
         const vx0 = (px[i] - ox[i]) / dt, vz0 = (pz[i] - oz[i]) / dt; if (vx0 * vx0 + vz0 * vz0 > vJoinWet * vJoinWet) continue;
@@ -1009,13 +1013,16 @@
         let gnd = hAt(px[i], pz[i]); if (py[i] - PR - gnd > 0.03) { if (bSd[i] > PR * 1.5) continue; gnd = baseAt(px[i], pz[i], py[i]); if (py[i] - PR - gnd > 0.03 || py[i] - PR - gnd < -0.03) continue; }
         const vx = (px[i] - ox[i]) / dt, vy = (py[i] - oy[i]) / dt, vz = (pz[i] - oz[i]) / dt, sp = Math.hypot(vx, vy, vz);
         const f = filmAt(px[i], pz[i]);
-        if (sp > (f > hold ? vJoinWet : vJoin) || f > fmax) continue;
+        if (sp > (f > hold ? vJoinWet : vJoin)) continue;
         if (cellTop(X0 + (fci(px[i]) + 0.5) * FS, Z0 + (fcj(pz[i]) + 0.5) * FS) > gnd + T.waterFilmLedge) continue; // under a solid: its cell's sheet lies on top of it
         // nothing over it; or, where the sheet already lies, no more than one over it: water landing in a
         // puddle (a stream's foot) runs into it instead of heaping up as particles
         let over = 0; const base = i * MAXN, most = f > hold ? 1 : 0;
         for (let k = 0; k < nbc[i]; k++) { const j = nb[base + k]; if (!ph[j] && py[j] > py[i] + PR && Math.hypot(px[j] - px[i], pz[j] - pz[i]) < PD && ++over > most) break; }
-        if (over <= most) fUp[i] = 1;
+        // and the water standing over it in its column (last step's top) is no more than a layer: under a basin's
+        // worth it stays a particle, so a sheet beneath a pool never eats it from below
+        const ca = clamp(ci(px[i]), 0, NX - 1) + clamp(cj(pz[i]), 0, NZ - 1) * NX;
+        if (over <= most && (colSt[ca] !== colStamp || colTop[ca] - py[i] < PD * 1.2)) fUp[i] = 1;
       }
     }
     // a stream from a nozzle: rings of water leave it, each a particle's spacing behind the last

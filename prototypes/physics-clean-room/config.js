@@ -75,8 +75,9 @@ window.CONFIG = {
   waterStreamHeight: { value: 1.8, min: 0.3, max: 4, step: 0.1 },      // m above where you aim, the Water tool's nozzle
   waterFilmCell: { value: 0.1, min: 0.05, max: 0.25, step: 0.01 },    // m, a cell of the sheet water spreads into on the ground (read on reset)
   waterFilmHold: { value: 0.004, min: 0, max: 0.02, step: 0.001 },   // m, the film water leaves where it has run: it spreads no thinner than this
-  waterFilmMax: { value: 0.15, min: 0.02, max: 0.3, step: 0.005 },    // m, a sheet deeper than this rises as particles again
-  waterFilmDrag: { value: 0.5, min: 0, max: 20, step: 0.5 },             // per second, how fast the sheet's flow dies away on the ground
+  waterFilmDrag: { value: 1.5, min: 0, max: 20, step: 0.5 },             // per second, how fast the sheet's flow dies away on the ground
+  waterFilmBed: { value: 0.005, min: 0, max: 0.1, step: 0.001 },      // m/s, how hard the ground holds back the sheet's flow: over its depth, so a thin sheet stops fast and a deep pool sloshes a while
+  waterFilmRough: { value: 1, min: 0, max: 5, step: 0.05 },            // how hard the ground holds back fast flow in the sheet (turbulent friction, grows with speed): what stills a slosh
   waterFilmCarry: { value: 1, min: 0, max: 1, step: 0.05 },          // share of its motion water keeps as it joins the sheet
   waterFilmLedge: { value: 0.06, min: 0.02, max: 0.3, step: 0.01 },   // m, a drop the sheet pours over (as falling water) instead of flowing down
   waterFilmSpill: { value: 3, min: 0.5, max: 20, step: 0.5 },          // per second, share of what the sheet has at a ledge that pours over it
