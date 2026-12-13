@@ -907,6 +907,37 @@ function applyDrag() {
   }
   dragAcc.clear();
 }
+/** Whether the upright line through x, z passes through piece p of a body at t turned by q (its bounds, a little wider). */
+function overPiece(p, q, t, x, z) {
+  const iq = { x: -q.x, y: -q.y, z: -q.z, w: q.w }, o = qRot(iq, [x - t.x, 0 - t.y, z - t.z]), d = qRot(iq, [0, 1, 0]), { lo, hi } = p.bounds, m = 0.05;
+  let t0 = -1e9, t1 = 1e9;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(d[a]) < 1e-6) { if (o[a] < lo[a] - m || o[a] > hi[a] + m) return false; continue; }
+    let u = (lo[a] - m - o[a]) / d[a], v = (hi[a] + m - o[a]) / d[a]; if (u > v) [u, v] = [v, u];
+    if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) return false;
+  }
+  return true;
+}
+/** Points spread through a piece (its own frame) for buoyancy: a grid over its bounds, those inside it kept. */
+function buoySamples(p) {
+  const { lo, hi } = p.bounds, N = 4, pts = [];
+  // its faces as planes facing out, to tell inside from out
+  const pl = [];
+  for (const f of p.poly.f) {
+    const a = f.v[0], b = f.v[1], c = f.v[2]; if (!c) continue;
+    let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (nx * (p.c[0] - a[0]) + ny * (p.c[1] - a[1]) + nz * (p.c[2] - a[2]) > 0) { nx = -nx; ny = -ny; nz = -nz; }
+    pl.push([nx, ny, nz, a]);
+  }
+  for (let k = 0; k < N; k++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = lo[0] + (i + 0.5) / N * (hi[0] - lo[0]), y = lo[1] + (j + 0.5) / N * (hi[1] - lo[1]), z = lo[2] + (k + 0.5) / N * (hi[2] - lo[2]);
+    if (pl.every(([nx, ny, nz, a]) => nx * (x - a[0]) + ny * (y - a[1]) + nz * (z - a[2]) <= 1e-9)) pts.push(x, y, z);
+  }
+  if (pts.length < 12) { pts.length = 0; pts.push(...p.c); }
+  const r = 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+  // a point stands for a slab this thick: it goes under gradually across it
+  return { pts: new Float32Array(pts), r, h: Math.max(0.02, Math.cbrt(p.vol / (pts.length / 3))) };
+}
 function applyWater() {
   // the particles' pushes, capped so a step can change a solid's speed by at most couplingMaxDv and its
   // spin by as much at its rim: many grains overlapping a light fragment (a break inside dirt) cannot fling it
@@ -918,21 +949,34 @@ function applyWater() {
     rb.applyImpulse({ x: a.jx * kj, y: a.jy * kj, z: a.jz * kj }, true); rb.applyTorqueImpulse({ x: a.tx * kt, y: a.ty * kt, z: a.tz * kt }, true);
   }
   pushAcc.clear();
-  // buoyancy and drag per piece, against the local water surface
-  const g = tune.gravity, rho = tune.waterDensity, dt = STEP;
+  // buoyancy and drag, from points spread through each piece: a point under the water beside it is lifted by the
+  // water it displaces and slowed by it, at that point, so a piece floats at its own depth (a flat board high,
+  // a block deeper), rights itself, and its bobbing and spin die away as they would in water. The water level is
+  // the water standing beside it: water lying on the piece, or falling past it, holds nothing up
+  const g = tune.gravity, rho = tune.waterDensity, dt = STEP, kd = tune.waterDrag;
   for (const b of bodies) {
-    const q = b.rb.rotation(), t = b.rb.translation(), v = b.rb.linvel();
+    const rb = b.rb; if (rb.isSleeping()) continue;
+    const q = rb.rotation(), t = rb.translation(), v = rb.linvel(), w = rb.angvel(), com = rb.worldCom(), dm = density(b.mat);
+    let jx = 0, jy = 0, jz = 0, tx = 0, ty = 0, tz = 0, any = false;
     for (const p of b.pieces) {
-      const c = qRot(q, p.c); const x = c[0] + t.x, y = c[1] + t.y, z = c[2] + t.z;
-      const top = grains.waterTop(x, z); if (top === -Infinity) continue;
-      const rad = Math.cbrt(p.vol) * 0.62, sub = Math.max(0, Math.min(1, (top - (y - rad)) / (2 * rad)));
-      if (sub <= 0) continue;
-      const F = rho * g * p.vol * sub, m = p.vol * density(b.mat), k = tune.waterDrag * sub * m;
-      b.rb.applyImpulseAtPoint({ x: -v.x * k * dt, y: (F - v.y * k) * dt, z: -v.z * k * dt }, { x, y, z }, true);
+      if (!p.bs) p.bs = buoySamples(p);
+      const c = qRot(q, p.c), cx = c[0] + t.x, cy = c[1] + t.y, cz = c[2] + t.z;
+      // the columns the piece stands over are left out: the water there lies on it or is trapped under it
+      const L = grains.waterLevel(cx, cz, p.bs.r + 0.25, (x, z) => overPiece(p, q, t, x, z)); if (L < cy - p.bs.r) continue; // no water reaches it
+      const P = p.bs.pts, n = P.length / 3, dv = p.vol / n, h = p.bs.h, m = dv * dm;
+      for (let k = 0; k < n; k++) {
+        const r = qRot(q, [P[k * 3], P[k * 3 + 1], P[k * 3 + 2]]), x = r[0] + t.x, y = r[1] + t.y, z = r[2] + t.z;
+        const f = Math.min(1, Math.max(0, (L - y) / h + 0.5)); if (f <= 0) continue;
+        const rx = x - com.x, ry = y - com.y, rz = z - com.z;
+        const vx = v.x + w.y * rz - w.z * ry, vy = v.y + w.z * rx - w.x * rz, vz = v.z + w.x * ry - w.y * rx;
+        const kk = kd * m * f * dt, ix = -vx * kk, iy = (rho * g * dv * f) * dt - vy * kk, iz = -vz * kk;
+        jx += ix; jy += iy; jz += iz; tx += ry * iz - rz * iy; ty += rz * ix - rx * iz; tz += rx * iy - ry * ix; any = true;
+      }
     }
+    if (any) { rb.applyImpulse({ x: jx, y: jy, z: jz }, true); rb.applyTorqueImpulse({ x: tx, y: ty, z: tz }, true); }
   }
   for (const ball of balls) {
-    const t = ball.rb.translation(), top = grains.waterTop(t.x, t.z); if (top === -Infinity) continue;
+    const t = ball.rb.translation(), top = grains.waterLevel(t.x, t.z, ball.r); if (top === -Infinity) continue;
     const sub = Math.max(0, Math.min(1, (top - (t.y - ball.r)) / (2 * ball.r))); if (sub <= 0) continue;
     const v = ball.rb.linvel(), Vb = 4 / 3 * Math.PI * ball.r ** 3, k = tune.waterDrag * sub * ball.m;
     ball.rb.applyImpulse({ x: -v.x * k * dt, y: (tune.waterDensity * g * Vb * sub - v.y * k) * dt, z: -v.z * k * dt }, true);
@@ -1361,7 +1405,13 @@ function drawFilm() {
     const a = i + j * NXf, f = F[a];
     let y = -10;
     if (f > 0) y = FB[a] + f;
-    else { let m = 0; for (const b of [a - 1, a + 1, a - NXf, a + NXf]) if (b >= 0 && b < F.length && F[b] > m) { m = F[b]; y = FB[b]; } }
+    else { // its wet neighbour on its own level if it has one (a ledge between them is not water)
+      const own = FB[a], lg = tune.waterFilmLedge; let m = 0, near = false;
+      for (const b of [a - 1, a + 1, a - NXf, a + NXf]) if (b >= 0 && b < F.length && F[b] > 0) {
+        const same = Math.abs(FB[b] - own) < lg;
+        if ((same && !near) || (same === near && F[b] > m)) { m = F[b]; y = FB[b]; near = same; }
+      }
+    }
     pos[a * 3 + 1] = y + 0.008; fd[a] = f;
   }
   g.attributes.position.needsUpdate = g.attributes.fd.needsUpdate = true;
@@ -1399,13 +1449,15 @@ void main() { ${sphere} float t = max(chord, 0.) * 0.6; gl_FragColor = vec4(t, s
   water.pts = new THREE.Points(g, depthMat); water.pts.frustumCulled = false;
   water.ptsScene = new THREE.Scene(); water.ptsScene.add(water.pts);
   water.depthMat = depthMat; water.thickMat = thickMat;
-  const fvs = `attribute float fd; varying float vF, vZ; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vZ = -mv.z; vF = fd; gl_Position = projectionMatrix * mv; }`;
+  const fvs = `attribute float fd; varying float vF, vZ; varying vec3 vW; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vZ = -mv.z; vF = fd; vW = position; gl_Position = projectionMatrix * mv; }`;
+  // where the mesh stands steep it only joins a sheet on a solid to one below it: that is not water
+  const steep = 'vec3 fn = normalize(cross(dFdx(vW), dFdy(vW))); if (abs(fn.y) < 0.45) discard;';
   water.filmDepth = new THREE.ShaderMaterial({ uniforms: wU, vertexShader: fvs, depthTest: true, depthWrite: true,
-    fragmentShader: `uniform vec2 uRes; uniform float uHold; varying float vF, vZ; ${depthGLSL}
-void main() { if (vF < uHold * 0.5 || vZ > sceneZ(gl_FragCoord.xy / uRes) + 0.01) discard; gl_FragColor = vec4(vZ, 0., 0., 1.); }` });
+    fragmentShader: `uniform vec2 uRes; uniform float uHold; varying float vF, vZ; varying vec3 vW; ${depthGLSL}
+void main() { ${steep} if (vF < uHold * 0.5 || vZ > sceneZ(gl_FragCoord.xy / uRes) + 0.01) discard; gl_FragColor = vec4(vZ, 0., 0., 1.); }` });
   water.filmThick = new THREE.ShaderMaterial({ uniforms: wU, vertexShader: fvs, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true,
-    fragmentShader: `uniform vec2 uRes; uniform float uFilm, uHold; varying float vF, vZ; ${depthGLSL}
-void main() { if (vF < uHold * 0.5 || vZ > sceneZ(gl_FragCoord.xy / uRes) + 0.01) discard; gl_FragColor = vec4(uFilm * smoothstep(uHold * 0.5, uHold * 1.5, vF) + vF * 2., 0., 0., 1.); }` });
+    fragmentShader: `uniform vec2 uRes; uniform float uFilm, uHold; varying float vF, vZ; varying vec3 vW; ${depthGLSL}
+void main() { ${steep} if (vF < uHold * 0.5 || vZ > sceneZ(gl_FragCoord.xy / uRes) + 0.01) discard; gl_FragColor = vec4(uFilm * smoothstep(uHold * 0.5, uHold * 1.5, vF) + vF * 2., 0., 0., 1.); }` });
   // the blur: bilateral, so the surface is smoothed but an edge in front of water further back stays sharp
   water.blur = fsPass(`uniform highp sampler2D uDepth; uniform vec2 uRes, uDir; uniform float uBlur, uFall, uScale, uR, uSpace, uFine; varying vec2 vUv;
 void main() {

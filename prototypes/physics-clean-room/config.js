@@ -99,8 +99,10 @@ window.CONFIG = {
   waterStretch: { value: 0.25, min: 0, max: 1, step: 0.01 },         // how far a fast particle is drawn out along its motion, per m/s over 1.5
   waterDropSize: { value: 0.6, min: 0.2, max: 1, step: 0.05 },        // a lone droplet's drawn size, a share of a particle's
   waterDensity: { value: 1000, min: 500, max: 2000, step: 10 },       // kg/m^3, for buoyancy
-  waterDrag: { value: 2.2, min: 0, max: 20, step: 0.1 },              // 1/s velocity damping under water
-  coupling: { value: 0.05, min: 0, max: 1, step: 0.01 },              // how hard particles push solids
+  waterDrag: { value: 5, min: 0, max: 20, step: 0.1 },              // 1/s velocity damping under water
+  waterLevelSpeed: { value: 1.5, min: 0.2, max: 10, step: 0.1 },     // m/s, water moving faster than this (falling, splashing) holds nothing up
+  coupling: { value: 0.05, min: 0, max: 1, step: 0.01 },              // how hard dirt grains push solids
+  waterCoupling: { value: 0.005, min: 0, max: 1, step: 0.001 },      // how hard water particles push solids (buoyancy is apart from this)
   couplingMaxDv: { value: 0.12, min: 0.01, max: 5, step: 0.01 },    // m/s, the most particles can change a solid's speed in one step (and its spin, at its rim)
 
   // ---- Dirt: granular heightfield plus loose grains (angle of repose 34/31 deg dry) ----------

@@ -56,7 +56,7 @@
     const lam = new Float32Array(MAXP), dpx = new Float32Array(MAXP), dpy = new Float32Array(MAXP), dpz = new Float32Array(MAXP);
     const nb = new Int32Array(MAXP * MAXN), nbc = new Uint8Array(MAXP), pCellOf = new Int32Array(MAXP);
     const pStart = new Int32Array(GN + 1), pOrd = new Int32Array(MAXP), pFill = new Int32Array(GN);
-    const colTop = new Float32Array(NX * NZ), colSt = new Int32Array(NX * NZ); let colStamp = 0;
+    const colTop = new Float32Array(NX * NZ), colSt = new Int32Array(NX * NZ), colN = new Uint16Array(NX * NZ); let colStamp = 0; // colN: standing water particles in the column
     let np = 0;
     const poly6 = r2 => { const d = PH2 - r2; return d > 0 ? K6 * d * d * d : 0; };
     let rho0 = 0, gradScale = 0;
@@ -385,8 +385,9 @@
         const mx = px[i] - ox[i], my = py[i] - oy[i], mz = pz[i] - oz[i], mn = mx * nx + my * ny + mz * nz;
         px[i] -= (mx - mn * nx) * f; py[i] -= (my - mn * ny) * f; pz[i] -= (mz - mn * nz) * f;
         if (full && ph[i] && onDrag && o.body && o.vel) { const v = solidSpeed(o, px[i], py[i], pz[i]); if (v > 1e-3) onDrag(o, T.dirtDensity * PVOL * v * T.dirtGrainDrag); } // a grain it touches must be carried along: that takes the solid's motion
-        if (onPush && o.body && T.coupling > 0) {
-          const m = (ph[i] ? T.dirtDensity : T.waterDensity) * PVOL * T.coupling * 60; // the push as an impulse over one step
+        const cpl = ph[i] ? T.coupling : T.waterCoupling; // water holds a solid up by buoyancy (the room's): its own push is only the flow's
+        if (onPush && o.body && cpl > 0) {
+          const m = (ph[i] ? T.dirtDensity : T.waterDensity) * PVOL * cpl * 60; // the push as an impulse over one step
           push.x = -nx * pu * m; push.y = -ny * pu * m; push.z = -nz * pu * m;
           onPush(o, px[i], py[i], pz[i], push);
         }
@@ -535,11 +536,15 @@
       filmStep(dt);
       // the water's top in each column, for buoyancy
       colStamp++;
+      // only water standing in the column counts: water lying on a solid, or flying or falling, holds nothing up
+      const lv2 = T.waterLevelSpeed * T.waterLevelSpeed;
       for (let i = 0; i < np; i++) {
         if (ph[i]) continue;
+        if (bSd[i] < PD && bNy[i] > 0.5) continue;
+        if (pvx[i] * pvx[i] + pvy[i] * pvy[i] + pvz[i] * pvz[i] > lv2) continue;
         const ii = ci(px[i]), jj = cj(pz[i]); if (ii < 0 || jj < 0 || ii >= NX || jj >= NZ) continue;
         const a = ii + jj * NX;
-        if (colSt[a] !== colStamp) { colSt[a] = colStamp; colTop[a] = py[i]; } else if (py[i] > colTop[a]) colTop[a] = py[i];
+        if (colSt[a] !== colStamp) { colSt[a] = colStamp; colTop[a] = py[i]; colN[a] = 1; } else { if (py[i] > colTop[a]) colTop[a] = py[i]; colN[a]++; }
       }
     }
     let stepNo = 0;
@@ -833,6 +838,21 @@
       }
       return top === -Infinity ? top : top + PR * 0.5;
     }
+    /**
+     * The level of the water standing around x, z: over the columns within r that hold any (and that skip(x, z), if
+     * given, does not refuse), the ground plus as deep as that much water would stand, on average; or -Infinity.
+     * From how much water there is, not its highest particle: a drop at the top of a splash raises nothing.
+     */
+    function waterLevel(x, z, r, skip) {
+      const n = Math.ceil(r / S), ii = ci(x), jj = cj(z), d1 = PVOL / (S * S); let sum = 0, cnt = 0;
+      for (let dj = -n; dj <= n; dj++) for (let di = -n; di <= n; di++) {
+        const i = ii + di, j = jj + dj; if (i < 0 || j < 0 || i >= NX || j >= NZ) continue;
+        const a = i + j * NX, cx = X0 + (i + 0.5) * S, cz = Z0 + (j + 0.5) * S;
+        if (colSt[a] !== colStamp || (skip && skip(cx, cz))) continue;
+        sum += hAt(cx, cz) + colN[a] * d1; cnt++;
+      }
+      return cnt ? sum / cnt : -Infinity;
+    }
     function dry(dt) { const k = T.dryRate * dt; for (let a = 0; a < WET.length; a++) if (WET[a] > 0) WET[a] = Math.max(0, WET[a] - k); }
     // ---- water in a thin sheet on the ground ----
     // Water spread one particle thick no longer moves or draws as particles (each a disc): it joins a sheet,
@@ -844,17 +864,28 @@
     const FS = T.waterFilmCell, FNX = Math.round((X1 - X0) / FS), FNZ = Math.round((Z1 - Z0) / FS), FA = FS * FS;
     const F = new Float32Array(FNX * FNZ), QX = new Float32Array(FNX * FNZ), QZ = new Float32Array(FNX * FNZ);
     const FB = new Float32Array(FNX * FNZ), FK = new Uint8Array(FNX * FNZ), FSC = new Float32Array(FNX * FNZ), SP = new Float32Array(FNX * FNZ);
+    const FBp = new Float32Array(FNX * FNZ), FBs = new Int32Array(FNX * FNZ).fill(-9); let filmN = 0; // last step's base, and when it was found
     const LX = new Uint8Array(FNX * FNZ), LZ = new Uint8Array(FNX * FNZ); // a pipe over a ledge: it pours, into SP
     const fBox = { i0: FNX, i1: -1, j0: FNZ, j1: -1 }; // the cells the sheet lies in
     let filmVer = 0;
     const fci = x => clamp(Math.floor((x - X0) / FS), 0, FNX - 1), fcj = z => clamp(Math.floor((z - Z0) / FS), 0, FNZ - 1);
-    /** What the sheet lies on at x, z: the ground, or the top of a solid standing on it (from the solids near y). */
+    const restingSolid = o => !o.ball && (!o.vel || o.vel[0] * o.vel[0] + o.vel[1] * o.vel[1] + o.vel[2] * o.vel[2] < 0.09);
+    /** What water at height y lies on at x, z: the top of a resting solid just under it, or the ground. */
     function baseAt(x, z, y) {
-      let b = hAt(x, z); const g = b;
+      let b = hAt(x, z);
       const list = sGrid.get(skey(Math.floor(x), Math.floor(y), Math.floor(z))); if (!list) return b;
       for (const si of list) {
-        const o = solids[si]; if (o.ball || x < o.lo[0] || x > o.hi[0] || z < o.lo[2] || z > o.hi[2]) continue;
-        if (column(o, x, z, 0, 0, 0, 0) && span.bot < g + 0.05 && span.top > b) b = span.top;
+        const o = solids[si]; if (!restingSolid(o) || x < o.lo[0] || x > o.hi[0] || z < o.lo[2] || z > o.hi[2]) continue;
+        if (column(o, x, z, 0, 0, 0, 0) && span.top > b && span.top < y + 0.05) b = span.top;
+      }
+      return b;
+    }
+    /** The top of the highest resting solid over x, z, or the ground: what the sheet's cell there lies on. */
+    function cellTop(x, z) {
+      let b = hAt(x, z);
+      for (const o of solids) {
+        if (!restingSolid(o) || x < o.lo[0] || x > o.hi[0] || z < o.lo[2] || z > o.hi[2]) continue;
+        if (column(o, x, z, 0, 0, 0, 0) && span.top > b) b = span.top;
       }
       return b;
     }
@@ -881,17 +912,20 @@
     function filmStep(dt) {
       if (fBox.i1 < 0) return;
       const i0 = Math.max(0, fBox.i0 - 1), i1 = Math.min(FNX - 1, fBox.i1 + 1), j0 = Math.max(0, fBox.j0 - 1), j1 = Math.min(FNZ - 1, fBox.j1 + 1);
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = i + j * FNX; FB[a] = hAt(X0 + (i + 0.5) * FS, Z0 + (j + 0.5) * FS); FK[a] = 0; }
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = i + j * FNX; FBp[a] = FBs[a] === filmN - 1 ? FB[a] : NaN; FBs[a] = filmN; FB[a] = hAt(X0 + (i + 0.5) * FS, Z0 + (j + 0.5) * FS); FK[a] = 0; }
       // the tops of solids standing on the ground
       const bx0 = X0 + i0 * FS, bx1 = X0 + (i1 + 1) * FS, bz0 = Z0 + j0 * FS, bz1 = Z0 + (j1 + 1) * FS;
       for (const o of solids) {
-        if (o.ball || o.hi[0] < bx0 || o.lo[0] > bx1 || o.hi[2] < bz0 || o.lo[2] > bz1) continue;
+        if (!restingSolid(o) || o.hi[0] < bx0 || o.lo[0] > bx1 || o.hi[2] < bz0 || o.lo[2] > bz1) continue;
         const si0 = Math.max(i0, fci(o.lo[0])), si1 = Math.min(i1, fci(o.hi[0])), sj0 = Math.max(j0, fcj(o.lo[2])), sj1 = Math.min(j1, fcj(o.hi[2]));
         for (let j = sj0; j <= sj1; j++) for (let i = si0; i <= si1; i++) {
           const a = i + j * FNX, x = X0 + (i + 0.5) * FS, z = Z0 + (j + 0.5) * FS;
-          if (column(o, x, z, 0, 0, 0, 0) && span.bot < hAt(x, z) + 0.05 && span.top > FB[a]) { FB[a] = span.top; FK[a] = 1; }
+          if (column(o, x, z, 0, 0, 0, 0) && span.top > FB[a]) { FB[a] = span.top; FK[a] = 1; }
         }
       }
+      // a solid set down over the sheet: the film under it is squeezed out (a film holds next to nothing)
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = i + j * FNX; if (F[a] > 0 && FB[a] - FBp[a] > T.waterFilmLedge) { F[a] = 0; QX[a] = QZ[a] = 0; } }
+      filmN++;
       const hold = T.waterFilmHold, kd = Math.max(0, 1 - T.waterFilmDrag * dt), c = dt * T.gravity * FS, lg = T.waterFilmLedge, spill = T.waterFilmSpill * FA;
       // the pipes: QX[a] runs from a to the cell east of it, QZ[a] to the one south; the level difference drives them.
       // Over a ledge only the higher side gives, as fast as waterFilmSpill takes what it has over its film
@@ -976,6 +1010,7 @@
         const vx = (px[i] - ox[i]) / dt, vy = (py[i] - oy[i]) / dt, vz = (pz[i] - oz[i]) / dt, sp = Math.hypot(vx, vy, vz);
         const f = filmAt(px[i], pz[i]);
         if (sp > (f > hold ? vJoinWet : vJoin) || f > fmax) continue;
+        if (cellTop(X0 + (fci(px[i]) + 0.5) * FS, Z0 + (fcj(pz[i]) + 0.5) * FS) > gnd + T.waterFilmLedge) continue; // under a solid: its cell's sheet lies on top of it
         // nothing over it; or, where the sheet already lies, no more than one over it: water landing in a
         // puddle (a stream's foot) runs into it instead of heaping up as particles
         let over = 0; const base = i * MAXN, most = f > hold ? 1 : 0;
@@ -1037,7 +1072,7 @@
       get np() { return np; },
       get hVersion() { return hVersion; },
       takeDirty() { const d = hDirty; hDirty = false; return d; },
-      hAt, drawH, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, dry, pour, kick, snapshot, restore, displace, dig, wake, colliderH, surf, thick, CV,
+      hAt, drawH, normalAt, relax, pile, crater, addHeight, addP, fillWater, setSolids, step, waterTop, waterLevel, dry, pour, kick, snapshot, restore, displace, dig, wake, colliderH, surf, thick, CV,
       set onPush(f) { onPush = f; },
       set onDrag(f) { onDrag = f; },
     };
