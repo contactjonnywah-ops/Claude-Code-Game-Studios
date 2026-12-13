@@ -207,6 +207,10 @@ scene3.add(sun); scene3.add(sun.target);
 
 // The plot and everything the physics touches lie in this square; past it is the valley, drawn only.
 const ROOM = { x0: -16, z0: -16, x1: 16, z1: 16, top: 7 };
+/** The plot's ground: a layer of soil soilDepth thick over the physics floor, so a spade can dig into it. Set on reset. */
+let GROUND = 0;
+/** The top of the ground or the dirt at x,z. */
+function groundAt(x, z) { return grains ? Math.max(0, grains.hAt(x, z)) : GROUND; }
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -663,6 +667,7 @@ function buildGrainMeshes() {
   const NX = grains.NX, NZ = grains.NZ, S = grains.S;
   const geo = new THREE.PlaneGeometry((NX - 1) * S, (NZ - 1) * S, NX - 1, NZ - 1); geo.rotateX(-Math.PI / 2);
   geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(NX * NZ * 4), 4));
+  geo.setAttribute('grassK', new THREE.Float32BufferAttribute(new Float32Array(NX * NZ), 1)); // 1: untouched turf, drawn as grass; 0: loose dirt
   dirtTex.repeat.set((NX - 1) * S / 1.2, (NZ - 1) * S / 1.2); // one tile every 1.2 m
   // blended: thin dirt fades smoothly into the floor instead of a hard, toothed or speckled edge
   // the thickness fades between vertices; each pixel sharpens that fade into a clean edge, which the grain texture nudges so it reads as crumbs, not a line
@@ -670,8 +675,12 @@ function buildGrainMeshes() {
   groundMat.onBeforeCompile = sh => {
     sh.uniforms.uEdge = { value: tune.dirtEdgeSharp };
     groundMat.userData.sh = sh;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEdge;').replace('#include <alphatest_fragment>',
-      'diffuseColor.a = smoothstep(0.5 - uEdge, 0.5 + uEdge, diffuseColor.a + (sampledDiffuseColor.r - 0.72) * 0.45);\n#include <alphatest_fragment>');
+    sh.uniforms.uGrass = { value: grassTex }; sh.uniforms.uGR = { value: 1.2 / 3 }; // the grass's tile is 3 m, the dirt's 1.2 m
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float grassK; varying float vGrass;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrass = grassK;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>',
+      'vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(uGrass, vMapUv * uGR), vGrass);\ndiffuseColor *= sampledDiffuseColor;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uEdge; uniform sampler2D uGrass; uniform float uGR; varying float vGrass;').replace('#include <alphatest_fragment>',
+      'diffuseColor.a = mix(smoothstep(0.5 - uEdge, 0.5 + uEdge, diffuseColor.a + (sampledDiffuseColor.r - 0.72) * 0.45), 1.0, vGrass);\n#include <alphatest_fragment>');
   };
   dirtGround = new THREE.Mesh(geo, groundMat);
   dirtGround.renderOrder = -1; // before the water, which is see-through too
@@ -679,7 +688,7 @@ function buildGrainMeshes() {
   scene3.add(dirtGround);
   dirtDrawn = -1; drawnH = null;
 }
-let dirtDrawn = -1, drawnH = null, drawnT = null, drawnW = null;
+let dirtDrawn = -1, drawnH = null, drawnT = null, drawnW = null, drawnF = null; const gcol = new THREE.Color();
 function drawGrains() {
   const n = grains.np, P = speckU.uP.value.image.data, V = speckU.uV.value.image.data, MS = Math.max(1, Math.round(tune.dirtSinkSteps));
   let w = 0, d = 0;
@@ -715,12 +724,14 @@ function drawGrains() {
     // Only the patch of ground that changed is redrawn: a whole redraw every frame the dirt moves (a break
     // throwing pieces into it) costs more than the rest of the frame on a phone.
     const NX = grains.NX, NZ = grains.NZ, geo = dirtGround.geometry, pos = geo.attributes.position, col = geo.attributes.color, nor = geo.attributes.normal;
-    if (!drawnH || drawnH.length !== NX * NZ) { drawnH = new Float32Array(NX * NZ).fill(NaN); drawnT = new Float32Array(NX * NZ); drawnW = new Float32Array(NX * NZ); }
+    if (!drawnH || drawnH.length !== NX * NZ) { drawnH = new Float32Array(NX * NZ).fill(NaN); drawnT = new Float32Array(NX * NZ); drawnW = new Float32Array(NX * NZ); drawnF = new Float32Array(NX * NZ); }
+    const FIXA = grains.FIX, HA = grains.H, gk = geo.attributes.grassK; const X0d = grains.X0 + grains.S / 2, Z0d = grains.Z0 + grains.S / 2;
+    const turf = a => FIXA[a] > 0 ? 1 - smooth(0.004, 0.04, HA[a] - FIXA[a]) : 0; // turf with no loose dirt on it
     let i0 = NX, i1 = -1, j0 = NZ, j1 = -1;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-      const a = i + j * NX, h = grains.drawH(a), t = grains.thick(a), w = grains.WET[a];
-      if (h === drawnH[a] && t === drawnT[a] && w === drawnW[a]) continue;
-      drawnH[a] = h; drawnT[a] = t; drawnW[a] = w;
+      const a = i + j * NX, h = grains.drawH(a), t = grains.thick(a), w = grains.WET[a], f = FIXA[a];
+      if (h === drawnH[a] && t === drawnT[a] && w === drawnW[a] && f === drawnF[a]) continue;
+      drawnH[a] = h; drawnT[a] = t; drawnW[a] = w; drawnF[a] = f;
       if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j;
     }
     if (i1 >= 0) {
@@ -732,7 +743,10 @@ function drawGrains() {
         // the fade reads the cell and its neighbours, so a pile's edge feathers over a cell instead of in saw teeth
         let nh = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < NX && jj < NZ) nh += drawnT[ii + jj * NX]; }
         const al = Math.min(1, Math.max(drawnT[a], nh / 9 * 0.6) / tune.dirtEdgeFade), dk = 1 - drawnW[a] * 0.38;
-        col.setXYZW(k, DIRT_RGB.r * dk, DIRT_RGB.g * dk, DIRT_RGB.b * dk, al * al * (3 - 2 * al));
+        let gs = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = clamp(i + di, 0, NX - 1), jj = clamp(j + dj, 0, NZ - 1); gs += turf(ii + jj * NX); }
+        const g = Math.min(turf(a), gs / 9) ** 0.7; gk.setX(k, g); // grass fades into the dirt over a cell; a loosened cell is never grass
+        groundCol(X0d + i * grains.S, Z0d + j * grains.S, gcol); const gw = 1 - drawnW[a] * 0.15;
+        col.setXYZW(k, lerp(DIRT_RGB.r * dk, gcol.r * gw, g), lerp(DIRT_RGB.g * dk, gcol.g * gw, g), lerp(DIRT_RGB.b * dk, gcol.b * gw, g), al * al * (3 - 2 * al));
       }
       // the slope at each vertex from its neighbours' heights, as computeVertexNormals would give a smooth grid
       const S2 = 2 * grains.S, zs = Math.sign(pos.getZ(NX) - pos.getZ(0)) || 1;
@@ -744,7 +758,7 @@ function drawGrains() {
       }
       // send only the rows that changed
       const first = j0 * NX, count = (j1 - j0 + 1) * NX;
-      for (const at of [pos, nor, col]) { at.clearUpdateRanges(); at.addUpdateRange(first * at.itemSize, count * at.itemSize); at.needsUpdate = true; }
+      for (const at of [pos, nor, col, gk]) { at.clearUpdateRanges(); at.addUpdateRange(first * at.itemSize, count * at.itemSize); at.needsUpdate = true; }
     }
   }
 }
@@ -1238,23 +1252,30 @@ const grassTex = canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, w, h);
   for (let k = 0; k < 4200; k++) { const v = 160 + f() * 95 | 0; g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 1; const x = f() * w, y = f() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (f() - 0.5) * 3, y - 2 - f() * 4); g.stroke(); }
 }, true);
+const GRASS_A = new THREE.Color(0x92b456), GRASS_B = new THREE.Color(0xb2c86a), MOSS = new THREE.Color(0x6f9446), PATH_C = new THREE.Color(0xb59a6e), BANK_C = new THREE.Color(0x7a6a50);
+/** The grass's colour at x,z (under the grass texture): mottled green, the path's earth, the stream's bank. The plot's turf uses it too, so the two meet unseen. */
+function groundCol(x, z, c) {
+  c.copy(GRASS_A).lerp(GRASS_B, fbm(x * 0.15, z * 0.15)).lerp(MOSS, clamp((fbm(x * 0.05 + 9, z * 0.05) - 0.5) * 2, 0, 1) * 0.6);
+  const pd = segDist(x, z, V.gate, V.town).d; if (pd < 1.6) c.lerp(PATH_C, smooth(1.6, 0.7, pd));
+  const sd = Math.abs(streamDist(x, z)); if (sd < 3.2) c.lerp(BANK_C, smooth(3.2, 1.8, sd));
+  return c;
+}
 function buildScenery() {
   if (valleyGroup) scene3.remove(valleyGroup);
   valleyGroup = new THREE.Group(); scene3.add(valleyGroup); chimneys = [];
   // terrain: one big mesh, finer near the plot; coloured by what lies there
   const N = 180, size = 340, geo = new THREE.PlaneGeometry(size, size, N, N); geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, col = [];
-  const grassA = new THREE.Color(0x92b456), grassB = new THREE.Color(0xb2c86a), moss = new THREE.Color(0x6f9446), path = new THREE.Color(0xb59a6e), bank = new THREE.Color(0x7a6a50), rock = new THREE.Color(0x8b8e88), c = new THREE.Color();
+  const rock = new THREE.Color(0x8b8e88), c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     // pull the grid in toward the middle, so the plot's surroundings are finely made
     let x = pos.getX(i), z = pos.getZ(i); const r = Math.max(Math.abs(x), Math.abs(z)) / (size / 2), k = 0.35 + 0.65 * r * r;
-    x *= k; z *= k; const y = terrainH(x, z); pos.setXYZ(i, x, y - (Math.max(Math.abs(x), Math.abs(z)) < 16 ? 0.03 : 0), z);
-    const n = fbm(x * 0.15, z * 0.15); c.copy(grassA).lerp(grassB, n).lerp(moss, clamp((fbm(x * 0.05 + 9, z * 0.05) - 0.5) * 2, 0, 1) * 0.6);
+    // inside the plot the ground is the dirt's own surface (it can be dug), so the valley's mesh lies well under it there
+    x *= k; z *= k; const y = terrainH(x, z), m = Math.max(Math.abs(x), Math.abs(z)); pos.setXYZ(i, x, m < 15.3 ? -2 : y - (m < 16 ? 0.03 : 0), z);
+    groundCol(x, z, c);
     const slope = Math.hypot(terrainH(x + 0.5, z) - y, terrainH(x, z + 0.5) - y) / 0.5;
     if (slope > 0.7) c.lerp(rock, smooth(0.7, 1.2, slope));
-    const pd = segDist(x, z, V.gate, V.town).d; if (pd < 1.6) c.lerp(path, smooth(1.6, 0.7, pd));
-    const sd = Math.abs(streamDist(x, z)); if (sd < 3.2) c.lerp(bank, smooth(3.2, 1.8, sd));
-    if (Math.hypot(x - V.town[0], z - V.town[1]) < 11) c.lerp(path, 0.55 * smooth(11, 8, Math.hypot(x - V.town[0], z - V.town[1])));
+    if (Math.hypot(x - V.town[0], z - V.town[1]) < 11) c.lerp(PATH_C, 0.55 * smooth(11, 8, Math.hypot(x - V.town[0], z - V.town[1])));
     col.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
@@ -1519,7 +1540,7 @@ function buildBoulder(x, z, s) {
     const c2 = Frac.clip(poly, nn, nn[1] * s * 0.6 + ext * (0.62 + rng() * 0.2), 0, ''); if (c2) poly = c2;
   }
   poly = Frac.clip(poly, [0, -1, 0], 0.12, 0, '') || poly; // its foot, just under the ground
-  const b = newBody('rock', null, [x, 0, z], { x: 0, y: Math.sin(rng() * 3), z: 0, w: 1 }, true);
+  const b = newBody('rock', null, [x, GROUND, z], { x: 0, y: Math.sin(rng() * 3), z: 0, w: 1 }, true);
   const q = b.rb.rotation(), ql = Math.hypot(q.x, q.y, q.z, q.w); b.rb.setRotation({ x: 0, y: q.y / ql, z: 0, w: q.w / ql }, false);
   b.rooted = true; b.rootY = 0.05; b.boulder = true;
   const p = makePiece(poly); b.pieces.push(p); attachCollider(b, p); updateThreshold(b);
@@ -1599,6 +1620,7 @@ function buildRoom() {
   for (const f of flyers) scene3.remove(f.g);
   bodies = []; balls = []; impactMarks = []; lastImpact = null; builtSlots = new Map(); satchels = []; flyers = [];
   newWorld(); fpReset();
+  GROUND = tune.soilDepth; if (valleyGroup) valleyGroup.position.y = GROUND; // the valley's scenery stands on the soil's top
   grains = createGrains(tune, rng, ROOM);
   grains.onPush = onParticlePush;
   grains.onDrag = onDirtDrag;
@@ -1679,16 +1701,19 @@ function swingLands(deg) {
       const r = breakBody(w.body, a.P, dir, E, 'Pick'); note(r);
       if (bodies.includes(w.body) && !w.body.rb.isFixed()) { const J = Math.sqrt(2 * Math.max(w.body.rb.mass(), 1e-3) * E * tune.pushShare); w.body.rb.applyImpulseAtPoint({ x: dir[0] * J, y: dir[1] * J, z: dir[2] * J }, { x: a.P[0], y: a.P[1], z: a.P[2] }, true); }
       if (!r.broke) { puff(a.P, 3, w.body.mat); sfx.clink(); }
-    } else if (w.fixture === 'dirt' && grains.hAt(a.P[0], a.P[2]) > 0.01) { grains.crater(a.P[0], a.P[2], tune.pickEnergy / tune.digToughness, dir, Math.sqrt(tune.pickEnergy) * 0.08); puff(a.P, 8, 'dirt'); sfx.dig(); }
+    } else if (w.fixture === 'dirt' && grains.looseAt(a.P[0], a.P[2]) > 0.01) { grains.crater(a.P[0], a.P[2], tune.pickEnergy / tune.digToughness, dir, Math.sqrt(tune.pickEnergy) * 0.08); puff(a.P, 8, 'dirt'); sfx.dig(); }
     else sfx.thud();
     return;
   }
-  // the spade: soil comes up and is thrown to your right; the ground elsewhere is turf and roots
-  if (w.fixture === 'dirt' && grains.hAt(a.P[0], a.P[2]) > 0.01) {
+  // the spade: the turf it bites comes loose (from then on it is dirt that slides and can be moved), and a
+  // scoop of it is thrown to your right
+  if (w.fixture === 'dirt') {
+    grains.loosen(a.P[0], a.P[2], tune.spadeLoosenRadius);
     const l = Math.hypot(a.d.x, a.d.z) || 1, dug = grains.dig(a.P[0], a.P[2], -a.d.z / l, a.d.x / l);
-    if (dug > 0) { sfx.dig(); state.dug += dug; }
+    if (dug > 0) { sfx.dig(); state.dug += dug; } else sfx.thud();
   } else if (w.water) { grains.kick(a.P[0], a.P[1], a.P[2], 0.6, 2.5); noise(0.3, 'bandpass', 1200, 0.2, 0.8, 500); }
-  else { sfx.thud(); toast('Turf and roots here. The soil bank is for digging', 2.5); }
+  else if (w.fixture === 'floor') { sfx.thud(); toast('Bedrock: the soil ends here', 2); }
+  else sfx.thud();
 }
 
 // ---- Gathering: loose wood and stone fly to you and go in the pack ------------------------------------------
@@ -1714,9 +1739,16 @@ function gather() {
   if (hb && state.pack.wood >= tune.logMass && (hb.hearth.fuel < 30 || lookingAt(hb))) {
     state.pack.wood -= tune.logMass; hb.hearth.fuel += tune.logBurnTime; sfx.fire(); toast(hb.hearth.fuel > tune.logBurnTime ? 'A log on the fire' : 'The fire catches', 1.5); return;
   }
-  const near = looseNear(tune.gatherRange); let n = 0, heavy = null, wood = 0, rock = 0;
+  const near = looseNear(tune.gatherRange), heavy = near.find(it => it.m > tune.carryMax);
+  if (collect(near)) return;
+  if (heavy) { sfx.nope(); toast(`Too heavy to carry (${Math.round(heavy.m)} kg): cut it into lengths. X stands the blade upright`, 3.5); }
+  else { sfx.nope(); toast('Nothing loose to gather here', 1.5); }
+}
+/** Takes every piece in the list light enough to carry into the pack: they fly to you. Returns how many. */
+function collect(near) {
+  let n = 0, wood = 0, rock = 0;
   for (const it of near) {
-    if (it.m > tune.carryMax) { heavy = heavy || it; continue; }
+    if (it.m > tune.carryMax) continue;
     const b = it.b; (b.mat === 'wood' ? (wood += it.m) : (rock += it.m));
     for (const p of b.pieces) { if (p.col) colMap.delete(p.col.handle); if (p.leafCol) colMap.delete(p.leafCol.handle); p.col = p.leafCol = null; }
     world.removeRigidBody(b.rb); bodies.splice(bodies.indexOf(b), 1);
@@ -1731,8 +1763,20 @@ function gather() {
     const parts = []; if (dl > 0) parts.push(`+${dl} log${dl > 1 ? 's' : ''}`); if (ds > 0) parts.push(`+${ds} stone${ds > 1 ? 's' : ''}`);
     toast(parts.length ? parts.join('  ') : `+${Math.round(wood + rock)} kg`, 1.4);
     events.push({ t: state.t, gathered: n, wood, rock });
-  } else if (heavy) { sfx.nope(); toast(`Too heavy to carry (${Math.round(heavy.m)} kg): cut it into lengths. X stands the blade upright`, 3.5); }
-  else { sfx.nope(); toast('Nothing loose to gather here', 1.5); }
+  }
+  return n;
+}
+/** Walking over loose wood and stone picks it up: whatever lies within autoGatherRadius of your feet and is light enough to carry. */
+function autoGather() {
+  if (stepN % 6 || tune.autoGatherRadius <= 0) return;
+  const e = fpEye(), near = [];
+  for (const it of looseNear(tune.autoGatherRadius + 1.2)) {
+    if (it.m > tune.carryMax) continue;
+    const c = it.b.rb.worldCom(), v = it.b.rb.linvel();
+    if (Math.hypot(c.x - e[0], c.z - e[2]) > tune.autoGatherRadius || c.y > e[1] - 0.6 || Math.hypot(v.x, v.y, v.z) > 3) continue; // at your feet, and not still flying off the blade
+    near.push(it);
+  }
+  if (near.length) collect(near);
 }
 function updateFlyers(dt) {
   const e = fpEye();
@@ -1751,7 +1795,7 @@ function makeSatchel(x, z) {
   const bag = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.22, 4, 8), leather); bag.rotation.z = Math.PI / 2; bag.scale.set(1, 1, 0.75); bag.position.y = 0.15; g.add(bag);
   const flap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.22), strap); flap.position.set(0, 0.29, 0.03); flap.rotation.x = 0.25; g.add(flap);
   const loop = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.015, 5, 16, Math.PI), strap); loop.position.y = 0.3; g.add(loop);
-  g.position.set(x, 0, z); g.traverse(m => { if (m.isMesh) m.castShadow = true; }); scene3.add(g);
+  g.position.set(x, groundAt(x, z), z); g.traverse(m => { if (m.isMesh) m.castShadow = true; }); scene3.add(g);
   return g;
 }
 
@@ -1778,19 +1822,19 @@ function planBuild() {
   const kind = PIECES[piece], C = tune.buildCell, a = aimAt(W / 2, H / 2, true);
   let P = a.P && a.t < tune.buildReach + 2 ? a.P : null;
   if (!P) { // aimed at the sky or too far: the ground at your reach along the view
-    const d = a.d, k = d.y < -0.05 ? Math.min(tune.buildReach, (a.o.y - 0) / -d.y) : tune.buildReach; P = [a.o.x + d.x * k, 0, a.o.z + d.z * k];
+    const d = a.d, k = d.y < -0.05 ? Math.min(tune.buildReach, (a.o.y - GROUND) / -d.y) : tune.buildReach; P = [a.o.x + d.x * k, GROUND, a.o.z + d.z * k];
   }
   const i = Math.floor(P[0] / C), j = Math.floor(P[2] / C), cx = (i + 0.5) * C, cz = (j + 0.5) * C;
   let pos, rot, key, half, yaw = 0;
   const S = buildSpec(kind);
   if (kind === 'wall') {
     const u = P[0] / C - i, v = P[2] / C - j, dE = [u, 1 - u, v, 1 - v], e = dE.indexOf(Math.min(...dE));
-    if (e < 2) { pos = [i * C + (e ? C : 0), 0, cz]; yaw = Math.PI / 2; key = `w:${i + e},${j},x`; } else { pos = [cx, 0, j * C + (e === 3 ? C : 0)]; yaw = 0; key = `w:${i},${j + e - 2},z`; }
+    if (e < 2) { pos = [i * C + (e ? C : 0), GROUND, cz]; yaw = Math.PI / 2; key = `w:${i + e},${j},x`; } else { pos = [cx, GROUND, j * C + (e === 3 ? C : 0)]; yaw = 0; key = `w:${i},${j + e - 2},z`; }
     rot = ROT(yaw);
   } else if (kind === 'roof') {
     yaw = pieceTurn * Math.PI / 2; const p = tune.roofPitch * Math.PI / 180;
-    pos = [cx, tune.wallHeight + Math.tan(p) * (C / 2 + 0.25) + 0.06, cz]; rot = ROT(yaw, p); key = `r:${i},${j}`;
-  } else { pos = [cx, 0, cz]; rot = ROT(pieceTurn * Math.PI / 2); key = (kind === 'floor' ? 'f:' : 'h:') + `${i},${j}`; }
+    pos = [cx, GROUND + tune.wallHeight + Math.tan(p) * (C / 2 + 0.25) + 0.06, cz]; rot = ROT(yaw, p); key = `r:${i},${j}`;
+  } else { pos = [cx, GROUND, cz]; rot = ROT(pieceTurn * Math.PI / 2); key = (kind === 'floor' ? 'f:' : 'h:') + `${i},${j}`; }
   // the world box it fills
   const hb = S.half, q = new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w), box = new THREE.Box3();
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) box.expandByPoint(new THREE.Vector3(sx * hb[0], (kind === 'roof' ? 0 : S.cy) + sy * hb[1], sz * hb[2]).applyQuaternion(q).add(new THREE.Vector3(...pos)));
@@ -1818,7 +1862,7 @@ function planBuild() {
       if (why) break;
     }
     if (!why && fp.rb) { const t = fp.rb.translation(), r = tune.fpRadius; if (shrink.intersectsBox(new THREE.Box3(new THREE.Vector3(t.x - r, t.y - 1, t.z - r), new THREE.Vector3(t.x + r, t.y + 1, t.z + r)))) why = 'You are standing in the way'; }
-    if (!why && kind !== 'roof' && grains.hAt(pos[0], pos[2]) > 0.25) why = 'Too much soil here: dig it out first';
+    if (!why && kind !== 'roof' && grains.looseAt(pos[0], pos[2]) > 0.25) why = 'Too much soil here: dig it out first';
     if (!why && (logs < S.logs || stones < S.stones)) why = S.stones ? `Needs ${S.stones} stones and ${S.logs} log (you have ${stones} and ${logs})` : `Needs ${S.logs} logs (you have ${logs})`;
   }
   return { kind, S, pos, rot, key, why, ok: !why };
@@ -1936,7 +1980,7 @@ canvas.addEventListener('pointermove', e => {
 function endPointer(e) {
   if (e.pointerType === 'touch') {
     if (fpStickEnd(e.pointerId)) return;
-    if (touchTap && touchTap.id === e.pointerId && !touchTap.moved) mouse.click = true;
+    if (touchTap && touchTap.id === e.pointerId && !touchTap.moved && !touchTap.held) mouse.click = true;
     touches.delete(e.pointerId); if (touchTap && touchTap.id === e.pointerId) touchTap = null;
     return;
   }
@@ -1949,7 +1993,7 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); mouse.wheel += Math.
 function placeCamera() {
   if (scene === 'title' || scene === 'figures') { // the valley at dawn from beside the bedroll, turning slowly
     const a = V.bedYaw + Math.sin(clock.now() * 0.05) * 0.5;
-    camera.position.set(V.bed[0] + 0.5, 1.9, V.bed[1] + 0.5); camera.rotation.set(-0.02, a, 0, 'YXZ');
+    camera.position.set(V.bed[0] + 0.5, GROUND + 1.9, V.bed[1] + 0.5); camera.rotation.set(-0.02, a, 0, 'YXZ');
     if (Math.abs(camera.fov - 62) > 0.01) { camera.fov = 62; camera.updateProjectionMatrix(); }
     return;
   }
@@ -2043,9 +2087,9 @@ function objective() {
   const g = GOALS.find(q => !q.done());
   if (!g) return state.built.roof ? null : { at: [0, 0], name: 'Your plot', tip: 'A roof over the hearth keeps the rain off you and the fire. B, then 3' };
   if (g.id === 'felled') return { at: V.trees, name: 'Trees', tip: 'Walk to the trees and chop low on a trunk: click swings the axe. X tilts the blade' };
-  if (g.id === 'logs') return { at: V.trees, name: 'Felled tree', tip: 'Cut the trunk into lengths (X stands the blade upright), then E gathers what you can carry' };
+  if (g.id === 'logs') return { at: V.trees, name: 'Felled tree', tip: 'Cut the trunk into lengths (X stands the blade upright), then walk over them to pick them up' };
   if (g.id === 'wall') return { at: [0, 0], name: 'Your plot', tip: 'B to build. Aim at the ground: a wall snaps to the nearest edge. Click to place it' };
-  if (g.id === 'stone') return { at: V.rocks, name: 'Outcrop', tip: '2 for the pick: break stone off the outcrop, then E gathers it' };
+  if (g.id === 'stone') return { at: V.rocks, name: 'Outcrop', tip: '2 for the pick: break stone off the outcrop, then walk over the pieces' };
   return { at: [0, 0], name: 'Your plot', tip: 'B, then 4: the hearth. It is lit as soon as it is built' };
 }
 function drawHUD() {
@@ -2235,6 +2279,10 @@ const scenes = {
       if (pressed('KeyX')) { if (TOOLS[tool].id === 'build') pieceTurn = (pieceTurn + 1) % 4; else { const c = CONFIG.axeAngle; c.value = c.value >= 90 ? -45 : c.value + 45; toast(c.value === 90 ? 'Blade upright: cuts lengths off a lying trunk' : c.value === 0 ? 'Blade flat: cuts across a standing trunk' : `Blade at ${c.value}°`, 1.6); } }
       const can = state.knocked <= 0 && state.wakeT >= tune.wakeTime * 0.7;
       if (can && (mouse.click || pressed('KeyF'))) { if (TOOLS[tool].id === 'build') tryBuild(); else fpSwing(); }
+      // held down (the button, the screen, or F), the axe, pick and spade go on swinging, one stroke after another
+      const holding = (mouse.l && (document.pointerLockElement === canvas || !lockOK())) || down.has('KeyF') || (touchTap && !touchTap.moved && clock.now() - touchTap.t > tune.holdDelay && (touchTap.held = true));
+      if (can && holding && TOOLS[tool].id !== 'build' && fp.swing < 0) fpSwing();
+      if (can) autoGather();
       if (can && pressed('KeyE')) gather();
       mouse.click = false;
       // the day

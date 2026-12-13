@@ -29,6 +29,10 @@
     // dirt heightfield
     const S = T.dirtCell, NX = Math.round((X1 - X0) / S), NZ = Math.round((Z1 - Z0) / S);
     const H = new Float32Array(NX * NZ), WET = new Float32Array(NX * NZ);
+    // FIX: the part of each column that is turf, packed and held by roots: it never slumps, is never pushed
+    // aside, and only the spade loosens it (loosen). The ground starts as a layer soilDepth thick, all of it fixed.
+    const FIX = new Float32Array(NX * NZ); { const D = T.soilDepth || 0; H.fill(D); FIX.fill(D); }
+    const free = a => H[a] > FIX[a] ? H[a] - FIX[a] : 0;
     let hDirty = true, hVersion = 0;
 
     const px = new Float32Array(MAXP), py = new Float32Array(MAXP), pz = new Float32Array(MAXP);
@@ -113,7 +117,7 @@
       return y - g;
     }
     /** The dirt a cell can give: what lies on its solid, or its ground when no solid stands on it. */
-    const own = a => under[a] === occStamp ? CV[a] : H[a];
+    const own = a => under[a] === occStamp ? CV[a] : free(a);
     const give = (a, v) => { if (under[a] === occStamp) CV[a] += v; else H[a] += v; };
     /** The surface drawn over cell a, and its thickness: the dirt burying a solid, or the ground. */
     const surf = a => under[a] === occStamp && CV[a] > 0 ? TP[a] + CV[a] : H[a];
@@ -172,7 +176,7 @@
       // eight neighbours (each pair once): the diagonals keep a pile round instead of a square pyramid
       for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
         const a = i + j * NX, la = lvl(a);
-        if (la <= 0 && (i + 1 >= NX || lvl(a + 1) <= 0) && (j + 1 >= NZ || lvl(a + NX) <= 0) && (i < 1 || j + 1 >= NZ || lvl(a + NX - 1) <= 0) && (i + 1 >= NX || j + 1 >= NZ || lvl(a + NX + 1) <= 0)) continue;
+        if (own(a) <= 1e-6 && (i + 1 >= NX || own(a + 1) <= 1e-6) && (j + 1 >= NZ || own(a + NX) <= 1e-6) && (i < 1 || j + 1 >= NZ || own(a + NX - 1) <= 1e-6) && (i + 1 >= NX || j + 1 >= NZ || own(a + NX + 1) <= 1e-6)) continue;
         for (let s = 0; s < 4; s++) {
           if ((s !== 1 && i + 1 >= NX) || (s !== 0 && j + 1 >= NZ) || (s === 3 && i < 1)) continue;
           const b = s === 0 ? a + 1 : s === 1 ? a + NX : s === 2 ? a + NX + 1 : a + NX - 1;
@@ -238,7 +242,7 @@
     function pile(x, z, r, h) {
       for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
         const d = Math.hypot(X0 + (i + 0.5) * S - x, Z0 + (j + 0.5) * S - z);
-        if (d < r) H[i + j * NX] = Math.max(H[i + j * NX], h * (1 - d / r));
+        if (d < r) H[i + j * NX] = Math.max(H[i + j * NX], FIX[i + j * NX] + h * (1 - d / r));
       }
       hDirty = true; hVersion++;
     }
@@ -699,7 +703,7 @@
       // dirt standing above a solid's underside in a column the solid now stands in (it tipped or slid over
       // it) is pushed out to the nearest free cell, where it rises at the surface: it never lifts the solid
       for (let a = 0; a < under.length; a++) if (under[a] === occStamp) {
-        const ex = H[a] - Math.max(0, botN[a]);
+        const ex = Math.min(free(a), H[a] - Math.max(0, botN[a]));
         if (ex > T.dirtShedGap) { H[a] -= ex; putH(a, ex); hDirty = true; hVersion++; }
       }
       // a pit only deepens where the dirt was paid for (cut): resting in it, a solid's contact settling a hair
@@ -748,7 +752,7 @@
             const c = Math.min(span.top, TP[a] + CV[a]) - Math.max(span.bot, TP[a]);
             if (c > 1e-4 && solidSpeed(o, x, TP[a] + CV[a], z) > yieldV) { const t = Math.min(c, CV[a]); CV[a] -= t; throwOff(a, t, o); changed = true; }
           }
-          const lo = Math.max(span.bot, 0), ov = Math.min(span.top, H[a]) - lo;
+          const lo = Math.max(span.bot, FIX[a]), ov = Math.min(span.top, H[a]) - lo;
           if (ov <= 2e-4) continue;
           const sp = solidSpeed(o, x, lo, z);
           if (sp < yieldV) continue;
@@ -830,7 +834,19 @@
     /** The heights the solids' collider uses: the dirt, held down to the underside of a solid standing in it. */
     // Under a solid the dirt is left as it is: no dirt is ever added there, so it can only hold the solid
     // up, never lift it. Beside it, where dirt may stand higher than its underside, it is held down.
-    function colliderH(a) { const h = H[a]; return occ[a] === occStamp && (under[a] !== occStamp || pit[a] === occStamp) && capC[a] < h ? Math.max(0, capC[a]) : h; }
+    function colliderH(a) { const h = H[a]; return occ[a] === occStamp && (under[a] !== occStamp || pit[a] === occStamp) && capC[a] < h ? Math.max(FIX[a], capC[a]) : h; }
+    /** The spade's bite: the turf within r of x,z comes loose, all the way down, and is dirt from then on. Returns the cells loosened. */
+    function loosen(x, z, r) {
+      let n = 0; const i0 = Math.max(0, ci(x - r)), i1 = Math.min(NX - 1, ci(x + r)), j0 = Math.max(0, cj(z - r)), j1 = Math.min(NZ - 1, cj(z + r));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        if (Math.hypot(X0 + (i + 0.5) * S - x, Z0 + (j + 0.5) * S - z) >= r) continue;
+        const a = i + j * NX; if (FIX[a] > 0) { FIX[a] = 0; n++; }
+      }
+      if (n) { hDirty = true; hVersion++; }
+      return n;
+    }
+    /** Loose dirt lying at x,z, over the turf (0 on untouched ground). */
+    const looseAt = (x, z) => free(cellAt(x, z));
     function waterTop(x, z) {
       const ii = ci(x), jj = cj(z); let top = -Infinity;
       for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
@@ -1082,15 +1098,15 @@
       }
     }
     function snapshot() {
-      return { np, px: px.slice(0, np), py: py.slice(0, np), pz: pz.slice(0, np), pvx: pvx.slice(0, np), pvy: pvy.slice(0, np), pvz: pvz.slice(0, np), ph: ph.slice(0, np), st: st.slice(0, np), mT: mT.slice(0, np), H: H.slice(), WET: WET.slice(), CV: CV.slice(), TP: TP.slice(), F: F.slice(), QX: QX.slice(), QZ: QZ.slice(), SP: SP.slice(), fBox: { ...fBox } };
+      return { np, px: px.slice(0, np), py: py.slice(0, np), pz: pz.slice(0, np), pvx: pvx.slice(0, np), pvy: pvy.slice(0, np), pvz: pvz.slice(0, np), ph: ph.slice(0, np), st: st.slice(0, np), mT: mT.slice(0, np), H: H.slice(), FIX: FIX.slice(), WET: WET.slice(), CV: CV.slice(), TP: TP.slice(), F: F.slice(), QX: QX.slice(), QZ: QZ.slice(), SP: SP.slice(), fBox: { ...fBox } };
     }
     function restore(s) {
       np = s.np; px.set(s.px); py.set(s.py); pz.set(s.pz); pvx.set(s.pvx); pvy.set(s.pvy); pvz.set(s.pvz); ph.set(s.ph); st.set(s.st); mT.set(s.mT); AV.fill(0);
-      ox.set(s.px); oy.set(s.py); oz.set(s.pz); pStill.fill(0, 0, np); H.set(s.H); WET.set(s.WET); CV.set(s.CV); TP.set(s.TP); hDirty = true; hVersion++;
+      ox.set(s.px); oy.set(s.py); oz.set(s.pz); pStill.fill(0, 0, np); H.set(s.H); if (s.FIX) FIX.set(s.FIX); WET.set(s.WET); CV.set(s.CV); TP.set(s.TP); hDirty = true; hVersion++;
       if (s.F) { F.set(s.F); QX.set(s.QX); QZ.set(s.QZ); SP.set(s.SP); Object.assign(fBox, s.fBox); filmVer++; }
     }
     return {
-      PR, PD, S, NX, NZ, X0, Z0, H, WET, F, FB, FS, FNX, FNZ, fBox, filmVol, deposit, px,
+      PR, PD, S, NX, NZ, X0, Z0, H, FIX, WET, loosen, looseAt, F, FB, FS, FNX, FNZ, fBox, filmVol, deposit, px,
       get filmVer() { return filmVer; }, py, pz, pvx, pvy, pvz, ph, st, mT, look, AV, nb, nbc, MAXN,
       get np() { return np; },
       get hVersion() { return hVersion; },

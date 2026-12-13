@@ -15,11 +15,13 @@ Now with these physics locked in, I want you to write a game brief for a cosy su
 
 Added: Add an extra system - creature breeding. You can collect samples of creatures, examine the DNA and create your own unique creatures which can help you in various ways.
 
+After play: Gathering pieces should be automatic when you walk over collectable materials when chopping, digging or mining. Chopping, digging and mining should continue working when left mouse button or the screen is held down. The tools clip through the pile of dirt in a strange way. All dirt should be digable. The terrain plain remains as a static mesh until it is hit with the shovel tool, then the radius that is contacted with the shovel becomes movable dirt until it is dumped elsewhere.
+
 **Pitch:** You wake on an empty plot in a valley made fresh from a seed, with an axe, a pick and a town down the path, and live off the land with real wood, rock, water and dirt: fell trees, break stone, dig channels and raise a snug cabin against rain and cold, grow crops and mine bright ore to sell in town, and breed creatures of your own from the valley's wildlife to help you.
 
 **Genre:** cosy survival-crafting, first person, with creature breeding *(inferred (strong))*
 
-**Controls:** WASD walk, mouse look, click to swing the held tool, 1-4 tools, B build, wheel turns a ghost piece, E pick up and use; on touch the left stick walks, a drag looks, a tap swings *(guessed: carried over from the clean room)*
+**Controls:** WASD walk, mouse look, click to swing the held tool and hold to keep swinging, 1-4 tools, B build, wheel turns a ghost piece, walk over loose wood and stone to pick it up, E picks up your pack and feeds the fire; on touch the left stick walks, a drag looks, a tap swings and a held finger keeps swinging
 
 **Question:** Does the starting point feel good: waking on your plot, felling a tree, cutting logs and snapping up a wall and a hearth before the first rain comes in?
 
@@ -58,6 +60,8 @@ Rain and cold arrive at about 4-6 minutes. Standing in the rain or at night drai
 - [ ] A warmth meter, and rain as real water at the first dusk
 - [ ] Bedroll respawn with the pack dropped where you fell
 - [ ] Crops and the town shop (thin stand-in)
+- [x] Loose wood and stone picked up as you walk over it; the axe, pick and spade keep swinging while held
+- [x] The whole plot is soil 0.5 m deep: turf that stays put until the spade bites it, then loose dirt you can move and dump anywhere
 
 ## Your systems
 - seed-generated world, town near your base · in the slice

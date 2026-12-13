@@ -58,7 +58,7 @@ function buildTree(x, z, o = {}) { // o: { H, R, branches } for this tree, else 
   const H = o.H || tune.treeHeight, R = o.R || tune.treeRadius, sides = 10;
   const lean = rng() * Math.PI * 2, tilt = 0.035; // a slight lean, as trees have
   const up = [Math.sin(lean) * tilt, Math.cos(tilt), Math.cos(lean) * tilt];
-  const b = newBody('wood', [0, 1, 0], [x, 0, z], { x: 0, y: 0, z: 0, w: 1 }, true);
+  const b = newBody('wood', [0, 1, 0], [x, typeof GROUND === 'number' ? GROUND : 0, z], { x: 0, y: 0, z: 0, w: 1 }, true); // on the ground's top
   b.rooted = true; b.rootY = 0.03; b.tree = true;
   // trunk: a short flared root, then segments up to the crown
   const cuts = [-0.06, 0.3];

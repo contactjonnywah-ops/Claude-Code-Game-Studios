@@ -37,7 +37,7 @@ function fpEnter() {
 }
 /** Moves you (the capsule) to x, z facing yaw: waking at the bedroll. */
 function fpTeleport(x, z, yaw) {
-  const rb = fpBody(), y = fp.hh + tune.fpRadius + 0.05;
+  const rb = fpBody(), y = (typeof groundAt === 'function' ? groundAt(x, z) : 0) + fp.hh + tune.fpRadius + 0.05;
   rb.setTranslation({ x, y, z }, true); rb.setNextKinematicTranslation({ x, y, z });
   fp.yaw = yaw; fp.pitch = -0.1; fp.vy = 0;
 }
@@ -146,7 +146,7 @@ function fpBuildView() {
   }
   for (const k in tools) {
     tilt.add(tools[k]);
-    tools[k].traverse(m => { if (!m.isMesh) return; m.castShadow = false; m.renderOrder = 20; m.material = m.material.clone(); m.material.depthTest = false; m.material.depthWrite = false; });
+    tools[k].traverse(m => { if (!m.isMesh) return; m.castShadow = false; m.renderOrder = 20; m.material = m.material.clone(); m.material.depthTest = false; m.material.depthWrite = false; m.material.transparent = true; }); // drawn last of all: the ground and water are see-through materials, drawn after every solid one, and would paint over a tool drawn with them
   }
   g.position.set(TOUCH ? -0.02 : 0.1, -0.24, 0); g.scale.setScalar(0.78); // a little smaller in the view than life, so the work stays in sight
   camera.add(g); if (!camera.parent) scene3.add(camera);

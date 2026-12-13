@@ -41,6 +41,8 @@ window.CONFIG = {
 
   // ---- Gathering and the pack ---------------------------------------------------------------------------
   gatherRange: { value: 2.6, min: 1, max: 6, step: 0.1 },             // m from you: E gathers every loose piece this close
+  autoGatherRadius: { value: 1.3, min: 0, max: 4, step: 0.1 },        // m round your feet: loose wood and stone this close is picked up as you walk (0: E only)
+  holdDelay: { value: 0.25, min: 0.05, max: 1, step: 0.05 },          // s a finger rests on the screen before it counts as held (the tool keeps swinging)
   carryMax: { value: 70, min: 5, max: 400, step: 5 },                 // kg: a piece heavier than this has to be cut smaller first
   logMass: { value: 25, min: 5, max: 100, step: 1 },                  // kg of wood that makes one log in the pack
   stoneMass: { value: 12, min: 2, max: 60, step: 1 },                 // kg of rock that makes one stone
@@ -72,7 +74,9 @@ window.CONFIG = {
   boulderCount: { value: 3, min: 1, max: 6, step: 1 },                // boulders in the outcrop
   boulderSize: { value: 0.75, min: 0.3, max: 1.6, step: 0.05 },       // m, half across the biggest
   townDistance: { value: 48, min: 30, max: 90, step: 1 },             // m from your plot to the town's square
-  soilHeight: { value: 0.9, min: 0.2, max: 2, step: 0.05 },           // m, the bank of soil by the plot
+  soilHeight: { value: 0.9, min: 0.2, max: 2, step: 0.05 },           // m, the bank of soil by the plot, over the ground
+  soilDepth: { value: 0.5, min: 0.1, max: 1.5, step: 0.05 },          // m of soil over the bedrock, the whole plot (read on reset)
+  spadeLoosenRadius: { value: 0.4, min: 0.1, max: 1.5, step: 0.05 },  // m round where the spade bites: the turf there comes loose for good
   rainDrops: { value: 260, min: 0, max: 1500, step: 10 },             // drops a second over the ground near you at the full storm
   rainDropVolume: { value: 0.00012, min: 0.00001, max: 0.001, step: 0.00001 }, // m^3 of water one drop leaves on what it lands on
   rainRadius: { value: 9, min: 3, max: 16, step: 0.5 },               // m around you the rain lands as water (beyond, it is only drawn)
