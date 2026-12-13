@@ -400,7 +400,7 @@ function syncHeightfield() {
   heightVersion = grains.hVersion;
   if (heightCol) { colMap.delete(heightCol.handle); world.removeCollider(heightCol, true); }
   const NX = grains.NX, NZ = grains.NZ, S = grains.S, h = new Float32Array(NX * NZ);
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const v = grains.H[i + j * NX]; h[j + i * NZ] = v > 0 ? v : -0.05; } // bare cells sit under the floor, so solids there touch only the floor
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const v = grains.colliderH(i + j * NX); h[j + i * NZ] = v > 0 ? v : -0.05; } // bare cells sit under the floor, so solids there touch only the floor
   const desc = RAPIER.ColliderDesc.heightfield(NZ - 1, NX - 1, h, { x: (NX - 1) * S, y: 1, z: (NZ - 1) * S })
     .setTranslation(grains.X0 + NX * S / 2, 0, grains.Z0 + NZ * S / 2).setFriction(0.9); // cell centres, as hAt reads them
   heightCol = world.createCollider(desc); colMap.set(heightCol.handle, { fixture: 'dirt' });
@@ -656,20 +656,42 @@ function updatePuffs(dt) {
 // ---- Water and dirt rendering ------------------------------------------------------------------
 let waterMesh = null, dirtMesh = null, dirtGround = null;
 const dummy = new THREE.Object3D();
-/** One grain drawn as a crumb of a few small clods filling its sphere, so moving dirt reads as soil. */
-function clodGeometry(r) {
-  const parts = [], pos = [];
-  let s = 11; const f = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let k = 0; k < 7; k++) {
-    const g = new THREE.IcosahedronGeometry(r * (0.38 + f() * 0.3), 0);
-    const a = f() * Math.PI * 2, b = Math.acos(f() * 2 - 1), d = k === 0 ? 0 : r * (0.45 + f() * 0.3);
-    g.scale(1, 0.7 + f() * 0.4, 1).rotateX(f() * 3).rotateY(f() * 3);
-    g.translate(Math.sin(b) * Math.cos(a) * d, Math.cos(b) * d * 0.8, Math.sin(b) * Math.sin(a) * d);
-    parts.push(g);
-  }
-  for (const g of parts) { const p = g.toNonIndexed().attributes.position.array; for (let i = 0; i < p.length; i++) pos.push(p[i]); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
-  return geo;
+// Each simulated grain is drawn as a cloud of tiny grains (specks). The specks are placed on the GPU:
+// the grains' positions and motion go into two float textures each frame, and every speck finds its
+// grain by its instance number and its own place by a hash. Moving, the specks string out along the
+// motion; sinking, each goes under at its own moment, so dirt melts into the ground speck by speck.
+const SPECK_TEX = 128; // 128 x 128 grains, more than the particle limit
+const speckTex = () => new THREE.DataTexture(new Float32Array(SPECK_TEX * SPECK_TEX * 4), SPECK_TEX, SPECK_TEX, THREE.RGBAFormat, THREE.FloatType);
+const speckU = { uP: { value: speckTex() }, uV: { value: speckTex() }, uK: { value: 24 }, uR: { value: 0.08 }, uS: { value: 0.018 }, uStreak: { value: 0.12 } };
+function speckShader(mat, shade) {
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, speckU);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+uniform highp sampler2D uP; uniform highp sampler2D uV; uniform float uK, uR, uS, uStreak;
+${shade ? 'varying float vShade;' : ''}
+float sh1(float n) { return fract(sin(n) * 43758.5453); }`).replace('#include <begin_vertex>', `
+int sid = gl_InstanceID, sK = int(uK), sg = sid / sK, sk = sid - sg * sK;
+ivec2 stc = ivec2(sg % ${SPECK_TEX}, sg / ${SPECK_TEX});
+vec4 sP = texelFetch(uP, stc, 0), sV = texelFetch(uV, stc, 0);
+float sd = sP.w * 0.0173 + float(sk) * 7.31;
+float sa = sh1(sd) * 6.2832, sc = sh1(sd + 1.7) * 2. - 1., ss = sqrt(max(0., 1. - sc * sc));
+vec3 soff = vec3(ss * cos(sa), sc, ss * sin(sa)) * pow(sh1(sd + 2.9), 0.5) * uR;
+float sv = length(sV.xyz);
+if (sv > 0.05) { vec3 sdir = sV.xyz / sv; soff += sdir * dot(soff, sdir) * min(sv * uStreak, 4.); }
+float ssz = uS * (0.55 + sh1(sd + 4.1) * 0.9);
+if (sV.w > 0.) ssz *= clamp((sh1(sd + 5.3) * 0.85 - sV.w) * 8. + 1., 0., 1.);
+float r1 = sh1(sd + 6.7) * 6.2832, r2 = sh1(sd + 8.3) * 6.2832;
+mat3 sR = mat3(cos(r1), 0., -sin(r1), 0., 1., 0., sin(r1), 0., cos(r1)) * mat3(1., 0., 0., 0., cos(r2), sin(r2), 0., -sin(r2), cos(r2));
+vec3 transformed = sR * (position * ssz) + sP.xyz + soff;
+${shade ? 'vShade = 0.78 + sh1(sd + 9.9) * 0.44;' : ''}`);
+    if (shade) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vShade;');
+  };
+  return mat;
+}
+function speckGeometry() {
+  const base = new THREE.OctahedronGeometry(1, 0).scale(1, 0.7, 0.85), g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', base.attributes.position); g.setAttribute('normal', base.attributes.normal); g.instanceCount = 0;
+  return g;
 }
 const DIRT_RGB = new THREE.Color(0x6e4f33); // the grains' colour, so ground and grains are one material
 // the dirt's surface: crumbs and pits, lighter and darker around white, so the ground's form catches the light
@@ -687,8 +709,10 @@ function buildGrainMeshes() {
   if (waterMesh) { scene3.remove(waterMesh); scene3.remove(dirtMesh); scene3.remove(dirtGround); }
   const r = grains.PR;
   waterMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r * 1.25, 1), new THREE.MeshStandardMaterial({ color: 0x3b86d6, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.78 }), 15000);
-  dirtMesh = new THREE.InstancedMesh(clodGeometry(r), new THREE.MeshStandardMaterial({ color: DIRT_RGB.clone().multiplyScalar(0.69), roughness: 1, flatShading: true }), 15000); // the ground's colour under its texture
-  waterMesh.count = dirtMesh.count = 0; dirtMesh.castShadow = true;
+  dirtMesh = new THREE.Mesh(speckGeometry(), speckShader(new THREE.MeshStandardMaterial({ color: DIRT_RGB.clone().multiplyScalar(0.69), roughness: 1, flatShading: true }), true)); // the ground's colour under its texture
+  dirtMesh.customDepthMaterial = speckShader(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false);
+  speckU.uK.value = Math.max(1, Math.round(tune.dirtSpecks * (TOUCH ? 0.5 : 1)));
+  waterMesh.count = 0; dirtMesh.castShadow = true;
   waterMesh.frustumCulled = dirtMesh.frustumCulled = false; // their bounds change every frame
   scene3.add(waterMesh, dirtMesh);
   const NX = grains.NX, NZ = grains.NZ, S = grains.S;
@@ -703,14 +727,19 @@ function buildGrainMeshes() {
 }
 let dirtDrawn = -1;
 function drawGrains() {
-  const n = grains.np; let w = 0, d = 0;
+  const n = grains.np, P = speckU.uP.value.image.data, V = speckU.uV.value.image.data, MS = Math.max(1, Math.round(tune.dirtSinkSteps));
+  let w = 0, d = 0;
   for (let i = 0; i < n; i++) {
-    dummy.position.set(grains.px[i], grains.py[i], grains.pz[i]);
-    if (grains.ph[i]) { const k = grains.look[i]; dummy.rotation.set(k * 0.37, k * 0.11, k * 0.73); dummy.updateMatrix(); dummy.rotation.set(0, 0, 0); dirtMesh.setMatrixAt(d++, dummy.matrix); }
-    else { dummy.updateMatrix(); waterMesh.setMatrixAt(w++, dummy.matrix); }
+    if (grains.ph[i]) {
+      const q = d++ * 4;
+      P[q] = grains.px[i]; P[q + 1] = grains.py[i]; P[q + 2] = grains.pz[i]; P[q + 3] = grains.look[i];
+      V[q] = grains.pvx[i]; V[q + 1] = grains.pvy[i]; V[q + 2] = grains.pvz[i]; V[q + 3] = grains.st[i] === 1 ? grains.mT[i] / MS : 0;
+    } else { dummy.position.set(grains.px[i], grains.py[i], grains.pz[i]); dummy.updateMatrix(); waterMesh.setMatrixAt(w++, dummy.matrix); }
   }
-  waterMesh.count = w; dirtMesh.count = d;
-  waterMesh.instanceMatrix.needsUpdate = dirtMesh.instanceMatrix.needsUpdate = true;
+  waterMesh.count = w; waterMesh.instanceMatrix.needsUpdate = true;
+  dirtMesh.geometry.instanceCount = d * speckU.uK.value;
+  speckU.uR.value = grains.PR * tune.dirtSpeckSpread; speckU.uS.value = tune.dirtSpeckSize; speckU.uStreak.value = tune.dirtStreak;
+  if (d) speckU.uP.value.needsUpdate = speckU.uV.value.needsUpdate = true;
   if (dirtDrawn !== grains.hVersion || stepN % 30 === 0) {
     dirtDrawn = grains.hVersion;
     const NX = grains.NX, NZ = grains.NZ, pos = dirtGround.geometry.attributes.position, col = dirtGround.geometry.attributes.color;

@@ -93,6 +93,11 @@ window.CONFIG = {
   dirtContactDamp: { value: 0.35, min: 0, max: 0.95, step: 0.05 },   // share of a grain's sideways speed lost each frame it touches ground or grains
   dirtImpactShare: { value: 0.05, min: 0, max: 1, step: 0.05 },     // share of a hit's energy a solid takes when it lands on dirt
   dirtDampAbove: { value: 1.2, min: 0, max: 10, step: 0.1 },         // m/s, a grain faster than this on contact is landing, and loses its splash
+  dirtHoldGap: { value: 0.15, min: 0, max: 0.5, step: 0.01 },       // m, a solid this close above the dirt holds its cells: no dirt goes under it
+  dirtSpecks: { value: 32, min: 4, max: 64, step: 1 },               // tiny grains drawn for each simulated grain (read on reset; half on touch)
+  dirtSpeckSize: { value: 0.012, min: 0.005, max: 0.06, step: 0.001 },// m, a tiny grain's radius
+  dirtSpeckSpread: { value: 1.4, min: 0.5, max: 2, step: 0.05 },    // how far a grain's tiny grains spread, times its radius
+  dirtStreak: { value: 0.12, min: 0, max: 1, step: 0.01 },           // tiny grains string out along the motion, per m/s
   dirtDensity: { value: 1600, min: 800, max: 2500, step: 10 },        // kg/m^3
   craterShare: { value: 0.5, min: 0, max: 1, step: 0.05 },           // share of a strike's dug dirt thrown as grains
   digToughness: { value: 20000, min: 1000, max: 1000000, step: 1000 },// J per m^3 of dirt a strike moves
