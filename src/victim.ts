@@ -13,12 +13,14 @@ export interface VictimData {
   shirtColor: string; hairColor: string;
   start: { room: string; spot: number[] };
   routine: RoutineStep[];
+  phobias: string[]; traits: string[];
+  clues?: (import('./world').FurnitureData & { floor: number })[];
 }
 
 /** What the victim is doing: following the routine, checking a noise, running off, frozen, or dead. */
-export type Mode = 'routine' | 'investigate' | 'flee' | 'frozen' | 'dead';
+export type Mode = 'routine' | 'investigate' | 'flee' | 'frozen' | 'escape' | 'gone' | 'dead';
 
-export interface VictimTuning { walk: number; run: number; investigate: number; fallAsleep: number }
+export interface VictimTuning { walk: number; run: number; investigate: number; fallAsleep: number; flightAfterBlocked: number }
 
 export class Victim {
   readonly mind: Mind = newMind();
@@ -34,7 +36,11 @@ export class Victim {
   private still = 0; // seconds at the routine spot, for falling asleep
   private hair: THREE.MeshStandardMaterial;
 
-  constructor(readonly data: VictimData, private house: HouseData, private doors: Door[], private tun: () => VictimTuning) {
+  /** Set while the victim runs for the front door: 'door' on the way to it, 'out' once through. */
+  private leg: 'door' | 'out' | null = null;
+
+  constructor(readonly data: VictimData, private house: HouseData, private doors: Door[], private tun: () => VictimTuning,
+    private doorLocked: () => boolean) {
     const [x, z] = data.start.spot;
     this.room = data.start.room;
     this.pos = new THREE.Vector3(x, this.floorOf(this.room) * house.floorHeight, z);
@@ -62,7 +68,9 @@ export class Victim {
 
   /** One step of behaviour at game hour `hour`. */
   update(dt: number, hour: number): void {
-    if (this.mode === 'dead') return;
+    if (this.mode === 'dead' || this.mode === 'gone') return;
+    if (this.mode === 'escape') { this.runForTheDoor(dt); return; }
+    if (this.mind.flight >= 100) { this.escape(); return; }
     const state = fearState(this.mind.fear);
     if (state === 'Petrified') { this.mode = 'frozen'; this.path = []; this.doing = 'Frozen with terror'; return; }
     if (this.mode === 'frozen') this.backToRoutine();
@@ -92,7 +100,7 @@ export class Victim {
    * but not their exact rules.
    */
   react(at: { x: number; z: number }): void {
-    if (this.mode === 'dead') return;
+    if (this.mode === 'dead' || this.mode === 'gone' || this.mode === 'escape') return;
     this.mind.asleep = false;
     this.still = 0;
     const state = fearState(this.mind.fear);
@@ -110,6 +118,35 @@ export class Victim {
       this.path = [{ x: at.x, z: at.z, floor: this.floor }];
       this.wait = this.tun().investigate;
       this.doing = state === 'Calm' ? 'What was that?' : 'Checking the noise…';
+    }
+  }
+
+  /** Flight hit 100: run for the front door. Slamming it shut in time keeps them in. */
+  private escape(): void {
+    this.mode = 'escape';
+    this.mind.asleep = false;
+    this.leg = 'door';
+    this.goTo(this.house.exit.room, this.house.exit.door);
+    this.doing = 'Running for the door!';
+  }
+
+  private runForTheDoor(dt: number): void {
+    if (!this.walk(dt)) return;
+    if (this.leg === 'door') {
+      if (this.doorLocked()) {
+        this.mind.flight = this.tun().flightAfterBlocked;
+        this.leg = null;
+        this.backToRoutine();
+        this.doing = "The door won't open!";
+        return;
+      }
+      this.leg = 'out';
+      const [x, z] = this.house.exit.outside;
+      this.path = [{ x, z, floor: 0 }];
+    } else {
+      this.mode = 'gone';
+      this.doing = 'Fled the house';
+      this.body.visible = false;
     }
   }
 
@@ -134,7 +171,7 @@ export class Victim {
   /** Moves along the path; true once there is nothing left to walk. */
   private walk(dt: number): boolean {
     if (!this.path.length) return true;
-    const speed = this.mode === 'flee' ? this.tun().run : this.tun().walk;
+    const speed = this.mode === 'flee' || this.mode === 'escape' ? this.tun().run : this.tun().walk;
     let budget = speed * dt;
     while (this.path.length && budget > 0) {
       const w = this.path[0];
@@ -143,7 +180,7 @@ export class Victim {
       if (d <= budget) { this.pos.copy(to); this.path.shift(); budget -= d; }
       else { this.face(to); this.pos.lerp(to, budget / d); budget = 0; }
     }
-    const here = roomAt(this.house.floors[this.floor].rooms, this.pos.x, this.pos.z);
+    const here = roomAt(this.house.floors[this.floor]?.rooms ?? [], this.pos.x, this.pos.z);
     if (here) this.room = here.name;
     return !this.path.length;
   }

@@ -2,11 +2,15 @@
 import { describe, expect, it } from 'vitest';
 import abilities from '../../data/abilities.json';
 import config from '../../data/config.json';
-import { applyScare, decayFear, fearState, newMind, resolveScare, type Ability } from '../../src/game/fear';
+import traitsData from '../../data/traits.json';
+import { applyScare, decayFear, fearState, newMind, resolveScare, type Ability, type Trait } from '../../src/game/fear';
+
+const traits = traitsData as unknown as Record<string, Trait>;
 
 const tun = {
   comboWindow: config.comboWindow.value, comboStep: config.comboStep.value, comboMax: config.comboMax.value,
   stateBonus: config.stateBonus.value, decayPerSecond: config.fearDecayPerSecond.value, decayDelay: config.fearDecayDelay.value,
+  fearMatch: config.fearMatch.value, flightMargin: config.flightMargin.value, flightScale: config.flightScale.value, flightDecayPerSecond: config.flightDecayPerSecond.value,
 };
 const byId = (id: string): Ability => (abilities as Ability[]).find(a => a.id === id)!;
 const knock = byId('knock'), flicker = byId('flicker'), nudge = byId('nudge');
@@ -79,5 +83,48 @@ describe('applyScare and decayFear', () => {
     const dead = { ...newMind(), fear: 100 };
     decayFear(dead, 1000, 10, tun);
     expect(dead.fear).toBe(100);
+  });
+});
+
+describe('Milestone 4: phobias, traits and Flight', () => {
+  const levitate = { ...nudge, id: 'levitate', types: ['sight' as const], baseFear: 60, tier: 3 };
+  it('a phobia doubles the scare: the ability\'s own (flicker: the dark) or its object\'s (a doll)', () => {
+    const v = { ...plain, phobias: ['the_dark', 'dolls'] };
+    expect(resolveScare(newMind(), flicker, 'f', 0, v, tun).gain).toBe(flicker.baseFear * tun.fearMatch);
+    expect(resolveScare(newMind(), flicker, 'f', 0, v, tun).matched).toBe('the_dark');
+    expect(resolveScare(newMind(), nudge, 'n', 0, { ...v, phobia: 'dolls' }, tun).gain).toBe(nudge.baseFear * tun.fearMatch);
+    expect(resolveScare(newMind(), nudge, 'n', 0, v, tun).gain).toBe(nudge.baseFear);
+  });
+  it('deaf ignores Sound; blind ignores Sight but feels the rest more', () => {
+    expect(resolveScare(newMind(), knock, 'k', 0, { ...plain, traits: [traits.deaf] }, tun).gain).toBe(0);
+    expect(resolveScare(newMind(), flicker, 'f', 0, { ...plain, traits: [traits.blind] }, tun).gain).toBe(0);
+    expect(resolveScare(newMind(), knock, 'k', 0, { ...plain, traits: [traits.blind] }, tun).gain).toBe(knock.baseFear * 1.25);
+  });
+  it('a sceptic takes half until they witness tier 3, then one and a half', () => {
+    const m = newMind(), v = { ...plain, traits: [traits.sceptic] };
+    expect(resolveScare(m, knock, 'k', 0, v, tun).traitMult).toBe(0.5);
+    applyScare(m, levitate, 'l', 0, resolveScare(m, levitate, 'l', 0, v, tun));
+    expect(resolveScare(m, knock, 'k', 100, v, tun).traitMult).toBe(1.5);
+  });
+  it('a heavy sleeper is woken only by Touch', () => {
+    const m = { ...newMind(), asleep: true }, v = { ...plain, traits: [traits.heavy_sleeper] };
+    const r = resolveScare(m, knock, 'k', 0, v, tun);
+    expect(r.gain).toBe(0);
+    expect(r.slept).toBe(true);
+    expect(resolveScare(m, { ...knock, types: ['touch'] }, 't', 0, v, tun).woke).toBe(true);
+  });
+  it('small scares add no Flight; a scare far beyond the state adds the excess, double for a scaredy-cat', () => {
+    expect(resolveScare(newMind(), knock, 'k', 0, plain, tun).flight).toBe(0);
+    const excess = levitate.baseFear - (0 + tun.flightMargin);
+    expect(resolveScare(newMind(), levitate, 'l', 0, plain, tun).flight).toBe(excess * tun.flightScale);
+    const scaredy = resolveScare(newMind(), levitate, 'l', 0, { ...plain, traits: [traits.scaredy_cat] }, tun);
+    expect(scaredy.flight).toBe((levitate.baseFear * 1.5 - tun.flightMargin) * tun.flightScale * 2);
+    // Already Terrified (60+), the same scare is within what they can handle.
+    expect(resolveScare({ ...newMind(), fear: 65 }, levitate, 'l', 0, plain, tun).flight).toBe(0);
+  });
+  it('Flight drains over time', () => {
+    const m = { ...newMind(), flight: 10 };
+    decayFear(m, 0, 4, tun);
+    expect(m.flight).toBeCloseTo(10 - 4 * tun.flightDecayPerSecond, 9);
   });
 });

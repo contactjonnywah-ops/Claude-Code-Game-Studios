@@ -8,8 +8,8 @@ import * as THREE from 'three';
 import config from '../data/config.json';
 import abilitiesData from '../data/abilities.json';
 import house from '../data/house.json';
-import victimData from '../data/victims/gerald_finch.json';
-import { applyScare, decayFear, fearState, resolveScare, type Ability, type FearTuning } from './game/fear';
+import traitsData from '../data/traits.json';
+import { applyScare, decayFear, fearState, resolveScare, type Ability, type FearTuning, type Trait } from './game/fear';
 import { formatTime, type Door } from './game/routine';
 import nightData from '../data/night.json';
 import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, rangeFor, spend, tierFor, trickle, type Night } from './game/energy';
@@ -20,7 +20,7 @@ import {
 } from './game/rules';
 import { audioContext, clock, install, manual, params } from './hook';
 import { Victim, type VictimData } from './victim';
-import { buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
+import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
 
 const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value: number }).value;
 const limits = { pitchMin: v('cameraPitchMin'), pitchMax: v('cameraPitchMax'), distMin: v('cameraDistMin'), distMax: v('cameraDistMax') };
@@ -36,9 +36,15 @@ const floorY = (f: number): number => f * house.floorHeight;
 type AbilityDef = Ability & { tier: number; target: 'room' | 'object' | 'victim'; text?: string };
 const abilities = abilitiesData as AbilityDef[];
 const night = nightData as Night;
+// The contract's victim: ?victim=<file name in data/victims/>, Gerald by default.
+const victimFiles = import.meta.glob<VictimData>('../data/victims/*.json', { eager: true, import: 'default' });
+const victimData = victimFiles[`../data/victims/${params.get('victim') ?? 'gerald_finch'}.json`] ?? victimFiles['../data/victims/gerald_finch.json'];
+const traitDefs = traitsData as unknown as Record<string, Trait>;
+const victimTraits = victimData.traits.map(id => traitDefs[id]).filter(t => t && !t.later);
 const fearTuning = (): FearTuning => ({
   comboWindow: v('comboWindow'), comboStep: v('comboStep'), comboMax: v('comboMax'),
   stateBonus: v('stateBonus'), decayPerSecond: v('fearDecayPerSecond'), decayDelay: v('fearDecayDelay'),
+  fearMatch: v('fearMatch'), flightMargin: v('flightMargin'), flightScale: v('flightScale'), flightDecayPerSecond: v('flightDecayPerSecond'),
 });
 
 // ---- State --------------------------------------------------------------------------------
@@ -57,6 +63,10 @@ const state = {
   witching: false,
   won: false,
   lost: false,
+  lostWhy: '' as '' | 'daybreak' | 'fled',
+  /** What the player has found out about the victim: 'phobia:dolls', 'trait:deaf'. */
+  known: [] as string[],
+  doorLockedUntil: -1,
 };
 const hour = (): number => Math.min(night.end, night.start + state.t / v('hourSeconds'));
 const over = (): boolean => state.won || state.lost;
@@ -85,9 +95,10 @@ view.add(moon, moon.target);
 
 const levels = buildHouse(view, house as HouseData);
 const lampBase = (house as HouseData).lampIntensity;
-const victim = new Victim(victimData as VictimData, house as HouseData, house.doors as Door[], () => ({
-  walk: v('victimSpeed'), run: v('victimRunSpeed'), investigate: v('investigateSeconds'), fallAsleep: v('fallAsleepSeconds'),
-}));
+for (const c of victimData.clues ?? []) addObject(levels[c.floor], house as HouseData, c.floor, c);
+const victim = new Victim(victimData, house as HouseData, house.doors as Door[], () => ({
+  walk: v('victimSpeed'), run: v('victimRunSpeed'), investigate: v('investigateSeconds'), fallAsleep: v('fallAsleepSeconds'), flightAfterBlocked: v('flightAfterBlocked'),
+}), () => state.t < state.doorLockedUntil);
 view.add(victim.body);
 const effects = new Effects(view, () => state.t);
 view.userData.camera = camera; // for words that face the camera
@@ -116,7 +127,7 @@ function panel(css: string): HTMLDivElement {
 const card = panel('right:12px;top:10px;width:260px;background:rgba(20,18,30,0.78);padding:10px 12px;border-radius:8px;line-height:1.4');
 const bar = panel('left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:5px');
 const label = panel('transform:translate(-50%,-100%);text-align:center;font-size:12px;white-space:nowrap');
-const toast = panel('left:50%;top:14px;transform:translateX(-50%);font-size:16px;background:rgba(20,18,30,0.7);padding:4px 12px;border-radius:6px');
+const toast = panel('left:50%;bottom:92px;transform:translateX(-50%);max-width:560px;text-align:center;font-size:16px;background:rgba(20,18,30,0.8);padding:6px 14px;border-radius:6px');
 const banner = panel('inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:34px;text-align:center');
 const shown = new Map<HTMLElement, string>();
 function say(el: HTMLElement, html: string): void { if (shown.get(el) !== html) { el.innerHTML = html; shown.set(el, html); } }
@@ -191,17 +202,18 @@ function useAbility(a: AbilityDef): string {
   const cost = costAt(night, a.cost, hour());
   if (state.energy.current < cost) { note(`${a.name} needs ${cost} energy`); return 'no-energy'; }
   const y = floorY(state.floor);
-  let room = ghostRoom(), at = new THREE.Vector3(state.ghost.x, y, state.ghost.z), key: string;
+  let room = ghostRoom(), at = new THREE.Vector3(state.ghost.x, y, state.ghost.z), key: string, phobia: string | undefined;
   if (a.target === 'object') {
     const objs = levels[state.floor].objects
       .filter(o => o.affords.includes(a.id) && !o.busy && dist(o.group.position.x, o.group.position.z) <= range())
       .sort((p, q) => dist(p.group.position.x, p.group.position.z) - dist(q.group.position.x, q.group.position.z));
     if (!objs.length) { note(`Nothing for ${a.name} within ${range()} m`); return 'no-target'; }
     const o = objs[0];
-    room = o.room; at = o.group.position.clone(); key = `${a.id}:${o.id}`;
+    room = o.room; at = o.group.position.clone(); key = `${a.id}:${o.id}`; phobia = o.phobia;
     objectEffect(a, o);
+    if (o.kind === 'door' && a.id === 'slam') { state.doorLockedUntil = state.t + v('doorLockSeconds'); note(`The front door slams and locks for ${v('doorLockSeconds')} seconds`); }
   } else if (a.target === 'victim') {
-    if (victim.mode === 'dead' || victim.floor !== state.floor || dist(victim.pos.x, victim.pos.z) > range()) {
+    if (!alive() || victim.floor !== state.floor || dist(victim.pos.x, victim.pos.z) > range()) {
       note(`${first} must be within ${range()} m`); return 'no-target';
     }
     room = victim.room; at = victim.pos.clone(); key = a.id;
@@ -215,18 +227,56 @@ function useAbility(a: AbilityDef): string {
   spend(state.energy, cost);
   state.ready[a.id] = state.t + a.cooldown;
   // [GUESS] a victim notices a scare only in the same room as its effect.
-  if (victim.mode === 'dead' || victim.room !== room || victim.floor !== state.floor) { note('Nobody noticed'); return 'unseen'; }
+  if (!alive() || victim.room !== room || victim.floor !== state.floor) { note('Nobody noticed'); return 'unseen'; }
   const r = resolveScare(victim.mind, a, key, state.t, {
     resolve: victimData.resolve, typeModifiers: victimData.type_modifiers, alone: true, dark: false,
+    phobias: victimData.phobias, traits: victimTraits, phobia,
   }, fearTuning());
-  if (r.typeMod === 0) { note(`${first} is asleep and didn't see it`); return 'asleep'; }
+  // Watching reactions is how the player learns who they are dealing with.
+  const immune = victimData.traits.find(id => a.types.every(ty => traitDefs[id]?.typeModifiers?.[ty] === 0));
+  if (r.slept) {
+    if (victimData.traits.includes('heavy_sleeper') && !(a.types as string[]).includes('sight')) reveal('trait:heavy_sleeper', `${first} snores straight through it. A heavy sleeper!`);
+    else note(`${first} is asleep and didn't see it`);
+    return 'asleep';
+  }
+  if (r.typeMod === 0) {
+    if (immune) reveal(`trait:${immune}`, `${first} didn't react at all. ${traitDefs[immune].name}?`);
+    else note(`${first} didn't notice`);
+    return 'immune';
+  }
   applyScare(victim.mind, a, key, state.t, r);
   victim.react(at);
   const got = earnFromScare(night, state.energy, r.gain, hour());
-  const bits = [r.freshness < 1 && 'stale', r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!'].filter(Boolean).join(', ');
-  note(`+${r.gain.toFixed(1)} fear, +${got.toFixed(0)} energy${bits ? ` (${bits})` : ''}`);
+  if (r.matched) reveal(`phobia:${r.matched}`, `${first} shrieks! Phobia found: ${nice(r.matched)}`);
+  if (r.flight > 0 && victimData.traits.includes('scaredy_cat')) reveal('trait:scaredy_cat', `${first} is halfway to the door already. A scaredy-cat!`);
+  if (victimData.traits.includes('sceptic') && !victim.mind.convinced) reveal('trait:sceptic', `${first} shrugs: "Old pipes." A sceptic.`);
+  const bits = [r.matched && 'phobia ×2', r.freshness < 1 && 'stale', r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!', r.flight > 0 && `+${r.flight.toFixed(0)} Flight!`].filter(Boolean).join(', ');
+  if (!r.matched || state.known.includes(`phobia:${r.matched}`)) note(`+${r.gain.toFixed(1)} fear, +${got.toFixed(0)} energy${bits ? ` (${bits})` : ''}`);
   if (fearState(victim.mind.fear) === 'Dead') state.won = true;
   return 'scared';
+}
+
+const alive = (): boolean => victim.mode !== 'dead' && victim.mode !== 'gone';
+const nice = (id: string): string => id.replace('the_', 'the ').replace('_', ' ');
+/** Adds a discovery to the case file, once, and says it. */
+function reveal(what: string, text: string): void {
+  if (!state.known.includes(what)) { state.known.push(what); note(text); }
+}
+/** F: inspect the nearest clue in range. */
+function nearestClue(): Interactable | undefined {
+  return levels[state.floor].objects
+    .filter(o => o.clue && dist(o.group.position.x, o.group.position.z) <= range())
+    .sort((p, q) => dist(p.group.position.x, p.group.position.z) - dist(q.group.position.x, q.group.position.z))[0];
+}
+function inspect(): string {
+  const o = nearestClue();
+  if (!o?.clue) { note(`Nothing to inspect within ${range()} m`); return 'nothing'; }
+  const what = o.clue.reveals;
+  if (state.known.includes(what)) { note(o.clue.text); return 'known'; }
+  state.known.push(what);
+  note(o.clue.text);
+  toastUntil = state.t + 6;
+  return what;
 }
 
 function objectEffect(a: AbilityDef, o: Interactable): void {
@@ -339,6 +389,7 @@ function play(dt: number): void {
   if (state.lost && pressed('Enter')) location.reload();
   if (over()) { effects.update(); victim.update(dt, hour()); state.t += state.won ? dt : 0; return; }
   for (const a of abilities) if (pressed(a.key)) useAbility(a);
+  if (pressed('KeyF')) inspect();
   effects.update();
   const before = hour();
   state.t += dt;
@@ -350,7 +401,8 @@ function play(dt: number): void {
   if (tier > state.tier) { state.tier = tier; note(`Tier ${tier} unlocked: ${night.tiers[tier - 1].name}. Range ${range()} m.`); }
   if (isWitching(night, h) !== state.witching) setWitching(!state.witching);
   if (before < night.dawnWarning && h >= night.dawnWarning) note('5:00 am. The sun rises in an hour.');
-  if (isDaybreak(night, h)) state.lost = true;
+  if (isDaybreak(night, h)) { state.lost = true; state.lostWhy = 'daybreak'; }
+  if (victim.mode === 'gone') { state.lost = true; state.lostWhy = 'fled'; }
 }
 
 // ---- Draw ------------------------------------------------------------------------------------
@@ -365,8 +417,12 @@ function drawVictimHud(): void {
     <div style="height:4px;background:#333;border-radius:2px;overflow:hidden;margin:2px 0 6px"><div style="height:100%;width:${next ? Math.min(100, (e.earned / next.at) * 100) : 100}%;background:#8fb8ff"></div></div>
     <div style="font-size:17px;margin-top:4px"><b>${victimData.name}</b>, ${victimData.age}</div>
     <div style="font-size:12px;opacity:.85;margin:2px 0 6px">${victimData.bio}</div>
+    <div style="font-size:13px">Phobias: ${victimData.phobias.map(p => state.known.includes(`phobia:${p}`) ? `<b>${nice(p)}</b>` : '???').join(', ') || 'none'}</div>
+    <div style="font-size:13px;margin-bottom:4px">Traits: ${victimData.traits.map(id => state.known.includes(`trait:${id}`) ? `<b>${traitDefs[id]?.name ?? id}</b>` : '???').join(', ') || 'none'}</div>
     <div>Fear <b>${Math.floor(f)}</b> · ${st}</div>
     <div style="height:8px;background:#333;border-radius:4px;overflow:hidden"><div style="height:100%;width:${f}%;background:${fearColour(f)}"></div></div>
+    <div style="font-size:13px;margin-top:3px">Flight <b>${Math.floor(m.flight)}</b>${m.flight > 60 ? ' · <span style="color:#ff7a5a">about to bolt!</span>' : ''}</div>
+    <div style="height:5px;background:#333;border-radius:3px;overflow:hidden"><div style="height:100%;width:${m.flight}%;background:#ff7a5a"></div></div>
     <div style="margin-top:6px;font-size:13px">${status}</div>`);
   say(bar, abilities.map(a => {
     const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), locked = a.tier > state.tier;
@@ -375,14 +431,14 @@ function drawVictimHud(): void {
       <b>${keyLabel(a.key)}</b> ${a.name}<br><span style="opacity:.8">${locked ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡`}</span></div>`;
   }).join(''));
   const head = victim.body.position.clone().add(new THREE.Vector3(0, victim.mind.asleep || victim.mode === 'dead' ? 0.8 : 2, 0)).project(camera);
-  const onScreen = victim.body.visible && head.z < 1;
+  const onScreen = victim.body.visible && victim.floor === state.floor && head.z < 1;
   label.style.left = `${((head.x + 1) / 2) * innerWidth}px`;
   label.style.top = `${((1 - head.y) / 2) * innerHeight}px`;
   say(label, onScreen ? `${victimData.name.split(' ')[0]}${m.asleep ? ' 💤' : ''}<div style="width:60px;height:5px;background:#333;margin:2px auto 0"><div style="height:100%;width:${f}%;background:${fearColour(f)}"></div></div>` : '');
   if (state.t > toastUntil) say(toast, '');
   toast.style.display = shown.get(toast) ? 'block' : 'none';
   say(banner, state.won ? `<div><b>${victimData.name} was scared to death!</b></div><div style="font-size:18px;margin-top:8px">Contract complete at ${formatTime(hour())}. The Reaper arrives in Milestone 6.</div>`
-    : state.lost ? `<div><b>The sun has risen.</b></div><div style="font-size:18px;margin-top:8px">You are pulled back to Death Inc. Contract failed. Press Enter to try again.</div>` : '');
+    : state.lost ? `<div><b>${state.lostWhy === 'fled' ? `${victimData.name} fled the house!` : 'The sun has risen.'}</b></div><div style="font-size:18px;margin-top:8px">${state.lostWhy === 'fled' ? 'Too much, too soon.' : 'You are pulled back to Death Inc.'} Contract failed. Press Enter to try again.</div>` : '');
 }
 
 let t = 0;
@@ -395,9 +451,9 @@ function draw(): void {
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, y + 0.02, state.target.z);
   const floorName = house.floors[state.floor].name;
-  say(hud, `<b>${floorName}</b><br>Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · Page Up/Down: floor · Tab: speed up time · Esc: pause`);
+  say(hud, `<b>${floorName}</b><br>Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · Page Up/Down: floor · F: inspect · Tab: speed up time · Esc: pause${nearestClue() ? `<br><span style="color:#ffd27a">F: inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
   victim.draw(t);
-  victim.body.visible = victim.floor <= state.floor;
+  victim.body.visible = victim.mode !== 'gone' && victim.floor <= state.floor;
   drawVictimHud();
   renderer.render(view, camera);
 }
@@ -430,13 +486,15 @@ Object.assign(window, { debug: {
   fear(f: number) { victim.mind.fear = f; },
   use(id: string) { return useAbility(abilities.find(a => a.id === id)!); },
   victimAt() { return { x: victim.pos.x, z: victim.pos.z }; },
+  flight(f: number) { victim.mind.flight = f; },
+  inspect,
   energy(current: number, earned = state.energy.earned) { state.energy.current = current; state.energy.earned = earned; },
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
 } });
 
 install({
   get scene() { return scene; },
-  get state() { return { ...state, hour: hour(), victim: { fear: victim.mind.fear, state: fearState(victim.mind.fear), mode: victim.mode, room: victim.room, floor: victim.floor, asleep: victim.mind.asleep, doing: victim.doing } }; },
+  get state() { return { ...state, hour: hour(), victim: { flight: victim.mind.flight, fear: victim.mind.fear, state: fearState(victim.mind.fear), mode: victim.mode, room: victim.room, floor: victim.floor, asleep: victim.mind.asleep, doing: victim.doing } }; },
   press(code) { hit.add(code); },
   hold(code, on) { if (on) down.add(code); else down.delete(code); },
   step(n = 1, redraw = true) { for (let i = 0; i < n; i++) step(); if (redraw) draw(); },

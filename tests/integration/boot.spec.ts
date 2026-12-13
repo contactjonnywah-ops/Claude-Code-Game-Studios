@@ -95,11 +95,11 @@ test('Milestone 3: tiers unlock by energy earned, witching hour cuts costs, dayb
   // 250 earned is tier 3: throw works on the kettle, levitate on the kitchen table.
   await dbg(page, 'debug.energy(200, 250); game.step(1)');
   expect((await g(page)).tier).toBe(3);
-  expect(await dbg(page, "debug.use('levitate')")).not.toBe('locked');
+  expect(await dbg(page, "const r = debug.use('levitate'); debug.flight(0); r")).not.toBe('locked'); // too big a scare for Calm: keep him in
   await dbg(page, 'game.step(20)');
   await page.screenshot({ path: 'production/qa/evidence/m3-tier3-levitate.png' });
   // The witching hour: 3 am, costs cut by a quarter.
-  await dbg(page, 'debug.time(27.2); debug.energy(100); game.step(2)');
+  await dbg(page, 'debug.time(27.2); debug.energy(100); debug.fear(0); debug.flight(0); game.step(2)');
   const w = await g(page);
   expect(w.witching).toBe(true);
   expect(await dbg(page, "debug.use('writing')")).not.toBe('locked');
@@ -133,4 +133,54 @@ test('passing through a wall costs energy; with none left the wall stops the gho
   await dbg(page, "debug.ghost(6, 5); debug.energy(0); game.hold('KeyD', true); game.step(60); game.hold('KeyD', false)");
   const t = await g(page) as G & { ghost: { x: number } };
   expect(t.ghost.x).toBeLessThan(7);
+});
+
+type K = G & { known: string[]; lostWhy: string; victim: V & { flight: number } };
+const k = (page: Page): Promise<K> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)));
+
+test('Milestone 4: inspecting a clue fills in the case file', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, 'debug.ghost(11, 4.2, 1); game.step(2)');
+  expect(await dbg(page, 'debug.inspect()')).toBe('phobia:dolls');
+  expect((await k(page)).known).toContain('phobia:dolls');
+  await dbg(page, 'game.step(10)');
+  await page.screenshot({ path: 'production/qa/evidence/m4-clue.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Milestone 4: a phobia scare is found by its reaction and counts double', async ({ page }) => {
+  await open(page, 'manual=1');
+  await dbg(page, 'game.step(60); debug.ghost(9.5, 4.5); game.step(300)'); // Gerald at dinner
+  expect(await dbg(page, "debug.use('flicker')")).toBe('scared'); // the dark
+  expect((await k(page)).known).toContain('phobia:the_dark');
+});
+
+test('Milestone 4: Flight 100 sends the victim out of the front door and loses the round', async ({ page }) => {
+  await open(page, 'manual=1');
+  await dbg(page, 'game.step(60); debug.flight(100); game.step(60 * 20)');
+  const s = await k(page);
+  expect(s.lost).toBe(true);
+  expect(s.lostWhy).toBe('fled');
+  await page.screenshot({ path: 'production/qa/evidence/m4-fled.png' });
+});
+
+test('Milestone 4: slamming the front door in time keeps a fleeing victim in', async ({ page }) => {
+  await open(page, 'manual=1');
+  await dbg(page, 'game.step(60); debug.energy(100, 120); game.step(1); debug.ghost(2, 9.2); debug.flight(100); game.step(1)');
+  expect(await dbg(page, "debug.use('slam')")).not.toBe('locked');
+  await dbg(page, 'game.step(60 * 5)');
+  const s = await k(page);
+  expect(s.lost).toBe(false);
+  expect(s.victim.flight).toBeLessThan(100);
+  expect(s.victim.flight).toBeGreaterThan(50); // set back to flightAfterBlocked (60), then draining
+});
+
+test('Milestone 4: a deaf victim (from her own file) ignores Sound, and that gives her away', async ({ page }) => {
+  await open(page, 'manual=1&victim=doris_pemberton');
+  await dbg(page, 'game.step(60); debug.ghost(3.5, 2.5); game.step(1)');
+  expect(await dbg(page, "debug.use('knock')")).toBe('immune');
+  expect((await k(page)).known).toContain('trait:deaf');
+  expect(await dbg(page, "debug.use('flicker')")).toBe('scared');
+  await dbg(page, 'game.step(20)');
+  await page.screenshot({ path: 'production/qa/evidence/m4-doris-deaf.png' });
 });

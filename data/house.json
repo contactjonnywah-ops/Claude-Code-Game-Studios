@@ -1,5 +1,5 @@
 {
-  "_comment": "The Milestone 1 house, in metres. Rooms: rect [x, z, width, depth], floor wood|tile|carpet, wallColor is the wallpaper on that room's side of each wall. Walls are [x1, z1, x2, z2] segments; a gap between two segments is a doorway. Furniture: at [centre x, centre z, width, depth, height], rot in degrees (0 = back against -z). Lamps are ceiling lights per room. Doors list the doorways victims walk through; stairs are a door with a far end (to) on the next floor. affords lists the abilities that work on an object (brief: Interactable objects); y lifts an object onto a surface.",
+  "_comment": "The Milestone 1 house, in metres. Rooms: rect [x, z, width, depth], floor wood|tile|carpet, wallColor is the wallpaper on that room's side of each wall. Walls are [x1, z1, x2, z2] segments; a gap between two segments is a doorway. Furniture: at [centre x, centre z, width, depth, height], rot in degrees (0 = back against -z). Lamps are ceiling lights per room. Doors list the doorways victims walk through; stairs are a door with a far end (to) on the next floor. affords lists the abilities that work on an object (brief: Interactable objects); y lifts an object onto a surface. frontDoor fills the hall doorway; exit is where a fleeing victim leaves.",
   "wallHeight": 2.6,
   "wallThickness": 0.15,
   "floorHeight": 3,
@@ -741,5 +741,25 @@
     ],
     "width": 0.9,
     "steps": 12
+  },
+  "frontDoor": {
+    "at": [
+      2,
+      10
+    ],
+    "width": 1,
+    "height": 2.1,
+    "color": "#5a3a24"
+  },
+  "exit": {
+    "room": "Hall",
+    "door": [
+      2,
+      9.5
+    ],
+    "outside": [
+      2,
+      13
+    ]
   }
 }

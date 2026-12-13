@@ -6,20 +6,29 @@ import * as THREE from 'three';
 import type { Wall } from './game/rules';
 
 export interface RoomData { name: string; rect: number[]; floor: string; floorColor: string; wallColor: string }
-export interface FurnitureData { kind: string; at: number[]; color: string; rot?: number; y?: number; affords?: string[] }
+export interface FurnitureData {
+  kind: string; at: number[]; color: string; rot?: number; y?: number; affords?: string[];
+  /** A phobia this object touches (a doll), and what inspecting it reveals. */
+  phobia?: string; reveals?: string; text?: string;
+}
 export interface FloorData { name: string; rooms: RoomData[]; walls: number[][]; furniture: FurnitureData[] }
 export interface HouseData {
   wallHeight: number; wallThickness: number; floorHeight: number;
   exteriorColor: string; wallCapColor: string; lampColor: string; lampIntensity: number;
   garden: { path: number[]; trees: number[][]; hedges: number[][] };
   stairs: { from: number[]; to: number[]; width: number; steps: number };
+  frontDoor: { at: number[]; width: number; height: number; color: string };
+  exit: { room: string; door: number[]; outside: number[] };
   floors: FloorData[];
 }
 
 /** A wall whose opacity the cutaway drives. */
 export interface WallMesh { wall: Wall; mesh: THREE.Mesh; mats: THREE.MeshStandardMaterial[] }
 /** An object some abilities work on (the brief's Interactable): affords names them. */
-export interface Interactable { group: THREE.Group; floor: number; room: string; tipped: boolean; id: string; kind: string; affords: string[]; busy: boolean }
+export interface Interactable {
+  group: THREE.Group; floor: number; room: string; tipped: boolean; id: string; kind: string; affords: string[]; busy: boolean;
+  phobia?: string; clue?: { reveals: string; text: string };
+}
 export interface Level { group: THREE.Group; walls: WallMesh[]; lamps: Map<string, THREE.PointLight>; objects: Interactable[] }
 
 // ---- Canvas textures --------------------------------------------------------------------
@@ -95,6 +104,7 @@ function parts(kind: string, w: number, d: number, h: number, c: string): Part[]
     case 'wardrobe': return [[0, h / 2, 0, w, h, d], [0, h / 2, d / 2 + 0.01, 0.02, h - 0.1, 0.02, dark]];
     case 'nightstand': return [[0, h / 2, 0, w, h, d], [0, h + 0.15, 0, 0.18, 0.3, 0.18, '#f3e3b5']];
     case 'plant': return [[0, 0.2, 0, w * 0.6, 0.4, d * 0.6, '#9b5a3a'], [0, 0.4 + (h - 0.4) / 2, 0, w, h - 0.4, d, c]];
+    case 'doll': return [[0, h * 0.3, 0, w, h * 0.6, d], [0, h * 0.8, 0, w * 0.8, h * 0.4, d * 0.9, '#f8e6dc'], [0, h * 0.97, 0, w * 0.85, h * 0.1, d, '#6b3a1e']];
     case 'rug': return [[0, 0.01, 0, w, 0.02, d], [0, 0.015, 0, w - 0.3, 0.02, d - 0.3, shade(c, 1.25)]];
     default: return [[0, h / 2, 0, w, h, d]];
   }
@@ -144,14 +154,9 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
       group.add(lamp);
       lamps.set(room.name, lamp);
     }
-    const objects: Interactable[] = [];
-    fl.furniture.forEach((furn, i) => {
-      const g = furniture(furn, y);
-      group.add(g);
-      const room = roomAt(fl.rooms, furn.at[0], furn.at[1])?.name;
-      if (furn.affords && room) objects.push({ group: g, floor: f, room, tipped: false, id: `${f}:${i}:${furn.kind}`, kind: furn.kind, affords: furn.affords, busy: false });
-    });
-    if (f === 0) group.add(stairs(house));
+    const level: Level = { group, walls: [], lamps, objects: [] };
+    fl.furniture.forEach(furn => addObject(level, house, f, furn));
+    if (f === 0) { group.add(stairs(house)); frontDoor(level, house); }
     const walls = (fl.walls as Wall[]).map(wall => {
       const [x1, z1, x2, z2] = wall;
       const len = Math.hypot(x2 - x1, z2 - z1) + house.wallThickness; // overlap at the corners
@@ -170,8 +175,39 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
       return { wall, mesh, mats };
     });
     view.add(group);
-    return { group, walls, lamps, objects };
+    level.walls = walls;
+    return level;
   });
+}
+
+/** Adds a piece of furniture to a floor; it becomes an Interactable if anything affords it. */
+export function addObject(level: Level, house: HouseData, floor: number, furn: FurnitureData): Interactable | undefined {
+  const g = furniture(furn, floor * house.floorHeight);
+  level.group.add(g);
+  const room = roomAt(house.floors[floor].rooms, furn.at[0], furn.at[1])?.name;
+  if (!room || !(furn.affords || furn.reveals)) return undefined;
+  const o: Interactable = {
+    group: g, floor, room, tipped: false, id: `${floor}:${level.objects.length}:${furn.kind}`, kind: furn.kind,
+    affords: furn.affords ?? [], busy: false, phobia: furn.phobia,
+    clue: furn.reveals ? { reveals: furn.reveals, text: furn.text ?? '' } : undefined,
+  };
+  level.objects.push(o);
+  return o;
+}
+
+/** The front door in the hall doorway: Slam it to lock a fleeing victim in. */
+function frontDoor(level: Level, house: HouseData): void {
+  const { at: [x, z], width, height, color } = house.frontDoor;
+  const g = new THREE.Group();
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.06), new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
+  panel.position.y = height / 2;
+  panel.castShadow = true;
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), mat('#c9a24a', 0.3));
+  knob.position.set(width / 2 - 0.12, 1, 0.05);
+  g.add(panel, knob);
+  g.position.set(x, 0, z);
+  level.group.add(g);
+  level.objects.push({ group: g, floor: 0, room: house.exit.room, tipped: false, id: 'front-door', kind: 'door', affords: ['slam', 'knock'], busy: false });
 }
 
 /** A straight flight of steps from the ground floor up to the next. */
