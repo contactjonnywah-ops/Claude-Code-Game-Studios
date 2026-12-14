@@ -204,6 +204,42 @@
     "max": 5,
     "step": 0.1
   },
+  "scareSettleSeconds": {
+    "value": 12,
+    "min": 0,
+    "max": 40,
+    "step": 1
+  },
+  "rushDamp": {
+    "value": 0.4,
+    "min": 0,
+    "max": 1,
+    "step": 0.05
+  },
+  "rushFlight": {
+    "value": 1.5,
+    "min": 0,
+    "max": 4,
+    "step": 0.1
+  },
+  "timingBonus": {
+    "value": 0.25,
+    "min": 0,
+    "max": 1,
+    "step": 0.05
+  },
+  "flightQuietBoost": {
+    "value": 5,
+    "min": 0,
+    "max": 10,
+    "step": 0.5
+  },
+  "flightQuietRamp": {
+    "value": 10,
+    "min": 1,
+    "max": 40,
+    "step": 1
+  },
   "flightAfterBlocked": {
     "value": 60,
     "min": 0,

@@ -35,6 +35,7 @@ import { Pet, type PetData } from './pet';
 import { Sound } from './audio';
 import { ghostModel, loadModels } from './models';
 import { Physics } from './physics';
+import { Telekinesis, chooseLift, type LiftRule } from './telekinesis';
 import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
 
 const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value: number }).value;
@@ -59,7 +60,11 @@ const bounds = {
 const centre: Vec2 = { x: (bounds.x0 + bounds.x1) / 2, z: (bounds.z0 + bounds.z1) / 2 };
 const floorY = (f: number): number => f * house.floorHeight;
 type AbilityDef = Ability & {
-  tier: number; target: 'room' | 'object' | 'victim' | 'house'; text?: string;
+  tier: number; text?: string;
+  /** What it works on: a room, an object, a victim, the house; lift (telekinesis) or held (throw what telekinesis holds). */
+  target: 'room' | 'object' | 'victim' | 'house' | 'lift' | 'held';
+  /** Telekinesis: what it can pick up (src/telekinesis.ts chooseLift). */
+  lift?: LiftRule;
   /** Possess object: works on any object that affords one of these abilities. */
   via?: string[];
   /** Phobia illusion: conjures a phobia the player has found, drawn as looks[phobia]. */
@@ -80,6 +85,8 @@ const fearTuning = (): FearTuning => ({
   comboWindow: v('comboWindow'), comboStep: v('comboStep'), comboMax: v('comboMax'),
   stateBonus: v('stateBonus'), decayPerSecond: v('fearDecayPerSecond'), decayDelay: v('fearDecayDelay'),
   fearMatch: v('fearMatch'), flightMargin: v('flightMargin'), flightScale: v('flightScale'), flightDecayPerSecond: v('flightDecayPerSecond'),
+  settle: v('scareSettleSeconds'), rushDamp: v('rushDamp'), rushFlight: v('rushFlight'), timingBonus: v('timingBonus'),
+  quietBoost: v('flightQuietBoost'), quietRamp: v('flightQuietRamp'),
 });
 
 // ---- Settings and campaign progress, kept between visits -------------------------------------
@@ -203,12 +210,19 @@ const hunter = new Hunter(threats.hunter, house as HouseData, house.doors as Doo
 const visitors: Visitor[] = [priest, hunter];
 // Physics: the house is solid, loose things tumble, runners shove and trip (data/physics.json).
 const physics = new Physics(house as HouseData, levels);
+const tk = new Telekinesis(view, physics);
+/** Where the mouse is over the canvas (screen px), for aiming a throw; null on touch or before it moves. */
+let mouseAt: { x: number; y: number } | null = null;
 for (const o of household) { o.v.physics = physics; physics.addPerson(o.v); }
 effects.loose = o => physics.loose(o);
 /** One physics step: people's capsules follow them, then trips knock runners flat. */
 function physicsStep(dt: number): void {
   for (const o of household) physics.movePerson(o.v, o.v.pos, dt, o.v.running && !o.v.limp && isAlive(o.v));
-  for (const trip of physics.step(dt)) (trip.who as Victim).stagger(trip.kind, trip.dir, trip.strength);
+  for (const trip of physics.step(dt)) {
+    const who = trip.who as Victim;
+    who.stagger(trip.kind, trip.dir, trip.strength, trip.momentum);
+    if (trip.kind === 'hit' && trip.momentum) struck(who, trip.momentum);
+  }
 }
 // A ghost-hunting victim has the hunter in the house from the start.
 if (householdData.some(d => d.traits.some(id => traitDefs[id]?.callsHunter))) hunter.call(0);
@@ -357,6 +371,7 @@ canvas.addEventListener('pointerdown', e => {
   if (e.button === 0 && scene === 'play') clickFloor(e.clientX, e.clientY);
 });
 canvas.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') mouseAt = { x: e.clientX, y: e.clientY };
   if (e.pointerType === 'touch') {
     const was = fingers.get(e.pointerId);
     if (!was) return;
@@ -428,6 +443,24 @@ function clickFloor(cx: number, cy: number): void {
   if (p) state.target = clampToHouse({ x: p.x, z: p.z });
 }
 
+/**
+ * Where a throw goes: the floor under the mouse, or with no mouse the poltergeist's spot; snapped
+ * onto anyone close to it (telekinesis.assist m round the mouse, or anyone in range without one).
+ */
+function aimTarget(): { at: THREE.Vector3; snapped: boolean } {
+  const y = floorY(state.floor), tkd = physics.d.telekinesis;
+  let base: THREE.Vector3 | null = null;
+  if (mouseAt && !coarse) {
+    ray.setFromCamera(new THREE.Vector2((mouseAt.x / innerWidth) * 2 - 1, -(mouseAt.y / innerHeight) * 2 + 1), camera);
+    base = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+  }
+  const ref = base ?? new THREE.Vector3(state.ghost.x, y, state.ghost.z), reach = base ? tkd.assist : range();
+  const near = household.filter(o => isAlive(o.v) && o.v.floor === state.floor && Math.hypot(o.v.pos.x - ref.x, o.v.pos.z - ref.z) <= reach)
+    .sort((p, q) => Math.hypot(p.v.pos.x - ref.x, p.v.pos.z - ref.z) - Math.hypot(q.v.pos.x - ref.x, q.v.pos.z - ref.z))[0];
+  if (near) return { at: new THREE.Vector3(near.v.pos.x, y + tkd.chest, near.v.pos.z), snapped: true };
+  return { at: ref.setY(y), snapped: false };
+}
+
 function clampToHouse(p: Vec2): Vec2 {
   return { x: clamp(p.x, bounds.x0, bounds.x1), z: clamp(p.z, bounds.z0, bounds.z1) };
 }
@@ -477,6 +510,25 @@ function useAbility(a: AbilityDef): string {
     } else if (a.sleepersOnly) effects.words('💭', at.clone().setY(y + 1.2), '#d9a6ff', a.duration, { rise: 0.8, size: 1.4 });
     else if (a.id === 'whisper') effects.words(`${first}…`, at.clone().setY(y + 1.9), '#dfe8ff', a.duration, { rise: 0.6, size: 1.2 });
     else effects.ripple(at, '#9fd0ff', a.duration, 1);
+  } else if (a.target === 'lift') {
+    // Telekinesis: lift the nearest thing it can carry (Powerful: a big one, or a handful of small).
+    const rule = a.lift!, found = physics.liftable(state.ghost.x, state.ghost.z, y, range(), rule.min_mass, rule.max_mass);
+    const props = chooseLift(found, rule, physics.d.solid_mass);
+    if (!props.length) { note(`Nothing ${rule.max_mass < physics.d.solid_mass ? 'small enough ' : ''}to lift within ${range()} m`); return 'no-target'; }
+    const g = props[0].piece.group;
+    room = roomAt(house.floors[props[0].piece.floor].rooms, g.position.x, g.position.z)?.name ?? room;
+    if (room && priest.blessed.includes(room)) { note(`The ${room.toLowerCase()} is blessed. Your powers fail there.`); return 'blessed'; }
+    at = g.position.clone(); key = `${a.id}:${props.map(p => p.piece.furn.kind).join('+')}`; phobia = props.map(p => p.piece.obj?.phobia).find(Boolean);
+    tk.lift(props, floorY(props[0].piece.floor), state.t + a.duration);
+    note(`${props.length > 1 ? `${props.length} things float` : `The ${props[0].piece.furn.kind.replace('_', ' ')} floats`} up in a ghostly bubble. ${keyLabel(abilities.find(b => b.target === 'held')?.key ?? '')}: throw`);
+  } else if (a.target === 'held') {
+    if (!tk.holding) { note(`Lift something with ${abilities.find(b => b.target === 'lift')?.name ?? 'telekinesis'} first`); return 'nothing-held'; }
+    const aim = aimTarget();
+    room = roomAt(house.floors[state.floor].rooms, aim.at.x, aim.at.z)?.name ?? room;
+    if (!room) { note('Aim inside the house'); return 'no-target'; }
+    const props = tk.props;
+    at = aim.at.clone().setY(y); key = `${a.id}:${props.map(p => p.piece.furn.kind).join('+')}`; phobia = props.map(p => p.piece.obj?.phobia).find(Boolean);
+    tk.throwAt(aim.at.clone().setY(aim.snapped ? aim.at.y - props[0].half : y));
   } else if (a.target === 'house') {
     // Every room at once: the whole household feels it wherever they are.
     room = victim.room; at = new THREE.Vector3(state.ghost.x, y, state.ghost.z); key = a.id;
@@ -509,13 +561,25 @@ function useAbility(a: AbilityDef): string {
 }
 
 /** Lands a scare on one member of the household; returns what happened. */
-function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | undefined, at: THREE.Vector3, company: number): string {
+/**
+ * Something thrown struck a victim: a touch scare as big as the blow (physics.json stagger.hit
+ * fear_per_momentum, fear_min to fear_max), on top of the stagger. Repeat hits go stale like any scare.
+ */
+function struck(who: Victim, momentum: number): void {
+  const o = household.find(q => q.v === who);
+  if (!o || !isAlive(o.v)) return;
+  const h = physics.d.stagger.hit, base = abilities.find(b => b.target === 'held')!;
+  const hit: AbilityDef = { ...base, id: 'hit', name: 'Hit', types: ['touch'], suspicion: 0, baseFear: clamp(momentum * h.fear_per_momentum, h.fear_min, h.fear_max) };
+  scareOne(o, hit, 'hit', undefined, o.v.pos.clone(), 0, true); // part of the throw: no pacing of its own
+}
+
+function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | undefined, at: THREE.Vector3, company: number, chained = false): string {
   const victim = o.v, victimData = o.data, victimTraits = o.traits, first = o.first;
   // Company comforts: alone means no visitor and nobody else from the household in the room.
   const others = household.filter(q => q !== o && isAlive(q.v) && q.v.room === victim.room && q.v.floor === victim.floor).length;
   const r = resolveScare(victim.mind, a, key, state.t, {
     resolve: victimData.resolve, typeModifiers: victimData.type_modifiers, alone: company === 0 && others === 0, dark: false,
-    phobias: victimData.phobias, traits: victimTraits, phobia,
+    phobias: victimData.phobias, traits: victimTraits, phobia, chained,
   }, fearTuning());
   if (state.t < state.prayingUntil) { r.gain *= threats.devoutPrayMult; r.flight *= threats.devoutPrayMult; }
   // Watching reactions is how the player learns who they are dealing with.
@@ -547,7 +611,7 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   if (r.matched) reveal(`phobia:${r.matched}`, `${first} shrieks! Phobia found: ${nice(r.matched)}`);
   if (r.flight > 0 && victimData.traits.includes('scaredy_cat')) reveal('trait:scaredy_cat', `${first} is halfway to the door already. A scaredy-cat!`);
   if (victimData.traits.includes('sceptic') && !victim.mind.convinced) reveal('trait:sceptic', `${first} shrugs: "Old pipes." A sceptic.`);
-  const bits = [r.matched && 'phobia ×2', r.freshness < 1 && 'stale', r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!', r.flight > 0 && `+${r.flight.toFixed(0)} Flight!`].filter(Boolean).join(', ');
+  const bits = [r.timing > 1 && `well timed ×${r.timing}`, r.rush > 0.05 && `too soon! −${Math.round(fearTuning().rushDamp * r.rush * 100)}%`, r.matched && 'phobia ×2', r.freshness < 1 && 'stale', r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!', r.flight > 0 && `+${r.flight.toFixed(0)} Flight!`].filter(Boolean).join(', ');
   if (!r.matched || state.known.includes(`phobia:${r.matched}`)) note(`+${r.gain.toFixed(1)} fright, +${got.toFixed(0)} energy${bits ? ` (${bits})` : ''}`);
   if (!state.stats.abilities.includes(a.id)) state.stats.abilities.push(a.id);
   if (r.combo > 1) state.stats.combos++;
@@ -1035,6 +1099,8 @@ function play(dt: number): void {
   for (const a of abilities) if (pressed(a.key)) useAbility(a);
   if (pressed('KeyF')) inspect();
   effects.update();
+  const aim = tk.holding ? aimTarget() : null;
+  tk.update(state.t, aim?.at ?? null, !!aim?.snapped);
   const before = hour();
   state.t += dt;
   const h = hour();
@@ -1263,6 +1329,8 @@ function fallback(): void { if (document.visibilityState === 'visible' && clock.
 Object.assign(window, { debug: {
   ghost(x: number, z: number, floor = state.floor) { state.ghost = { x, z }; state.floor = floor; state.target = null; },
   fear(f: number, i = 0) { household[i].v.mind.fear = f; },
+  /** As if they were scared just now: the next scare counts as rushed (pacing). */
+  justScared(i = 0) { household[i].v.mind.lastScareAt = state.t; },
   use(id: string) { return useAbility(abilities.find(a => a.id === id)!); },
   victimAt(i = 0) { const w = household[i].v; return { x: w.pos.x, z: w.pos.z, floor: w.floor }; },
   flight(f: number, i?: number) { for (const o of i === undefined ? household : [household[i]]) o.v.mind.flight = f; },
@@ -1276,6 +1344,8 @@ Object.assign(window, { debug: {
   trip(i = 0, x = 0, z = 1, kind: 'trip' | 'bump' | 'hit' = 'trip') { household[i].v.stagger(kind, new THREE.Vector3(x, 0, z)); },
   object(id: string) { const o = levels.flatMap(l => l.objects).find(q => q.id === id || q.kind === id); return o && { id: o.id, x: o.group.position.x, y: o.group.position.y, z: o.group.position.z, tipped: o.tipped, up: new THREE.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y }; },
   objects() { return levels.flatMap(l => l.objects).map(o => ({ id: o.id, kind: o.kind, affords: o.affords, x: o.group.position.x, z: o.group.position.z, floor: o.floor, loose: physics.loose(o) })); },
+  /** What telekinesis holds now (kinds), and where a throw would go. */
+  held() { return { kinds: tk.props.map(p => p.piece.furn.kind), aim: tk.holding ? aimTarget() : null }; },
   energy(current: number, earned = state.energy.earned) { state.energy.current = current; state.energy.earned = earned; },
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
 } });

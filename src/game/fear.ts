@@ -20,6 +20,14 @@ export interface FearTuning {
   comboWindow: number; comboStep: number; comboMax: number;
   stateBonus: number; decayPerSecond: number; decayDelay: number;
   fearMatch: number; flightMargin: number; flightScale: number; flightDecayPerSecond: number;
+  /** Pacing: seconds a victim needs to settle between scares. */
+  settle: number;
+  /** A rushed scare (inside settle) loses up to rushDamp of its fright and adds rushFlight × its fright to Flight. */
+  rushDamp: number; rushFlight: number;
+  /** A scare that waits out settle lands timingBonus harder. */
+  timingBonus: number;
+  /** In a quiet spell Flight drains up to (1 + quietBoost) times faster, reached after quietRamp seconds. */
+  quietBoost: number; quietRamp: number;
 }
 
 /** A trait from data/traits.json. */
@@ -35,6 +43,8 @@ export interface Target {
   phobias?: string[]; traits?: Trait[];
   /** A phobia the scare's object touches (a doll), on top of the ability's own. */
   phobia?: string;
+  /** Part of the scare just before it (a thrown thing landing): no pacing of its own. */
+  chained?: boolean;
 }
 
 /** What a victim's fear remembers between scares. */
@@ -78,6 +88,8 @@ export interface ScareResult {
   flight: number;
   /** A sleeper who did not even stir (asleep, and a type that cannot wake them). */
   slept: boolean;
+  /** Pacing: 0 well spaced to 1 straight after the last scare; timing is the bonus multiplier (1 if none). */
+  rush: number; timing: number;
 }
 
 /**
@@ -92,9 +104,14 @@ export interface ScareResult {
  * - state modifier: stateBonus if the victim is alone, in the dark or just woken.
  * - traits: fearMult (scaredy-cat ×1.5; sceptic ×0.5 until convinced, then ×1.5).
  *
+ * - pacing (Jonny, 2026-12-14: timing and finesse, not spamming): rush = 1 − gap / settle (0 once
+ *   settle seconds have passed since the last scare). A rushed scare's fright × (1 − rushDamp ×
+ *   rush); a patient one (gap ≥ settle) × (1 + timingBonus).
+ *
  * Flight: [GUESS] "more than 30 points above what the current state can handle" is read as a
- * gain above (the state's lowest fear + flightMargin); the excess × flightScale (× trait
- * flightMult) is added to Flight.
+ * gain above (the state's lowest fear + flightMargin); the excess × flightScale is added to
+ * Flight, plus gain × rushFlight × rush for crowding scares together (so Flight outpaces Fright
+ * when too much happens too quickly); both × trait flightMult.
  */
 export function resolveScare(mind: Mind, ability: Ability, scareKey: string, t: number, v: Target, tun: FearTuning): ScareResult {
   const traits = v.traits ?? [];
@@ -115,11 +132,14 @@ export function resolveScare(mind: Mind, ability: Ability, scareKey: string, t: 
     m * (tr.convertedMult !== undefined ? (mind.convinced ? tr.convertedMult : tr.fearMult ?? 1) : tr.fearMult ?? 1), 1);
   // [GUESS] the brief calls resolve "how hard they are to scare (fear gain multiplier)": we divide,
   // so a resolve above 1 means less fear.
-  const gain = (ability.baseFear * typeMod * match * freshness * combo * stateMod * traitMult) / v.resolve;
+  const gap = t - mind.lastScareAt;
+  const rush = v.chained ? 0 : Math.max(0, Math.min(1, 1 - gap / tun.settle));
+  const timing = !v.chained && gap >= tun.settle ? 1 + tun.timingBonus : 1;
+  const gain = (ability.baseFear * typeMod * match * freshness * combo * stateMod * traitMult * timing * (1 - tun.rushDamp * rush)) / v.resolve;
   const floor = FEAR_STATES.filter(([, from]) => mind.fear >= from).pop()![1];
   const excess = Math.max(0, gain - (floor + tun.flightMargin));
-  const flight = excess * tun.flightScale * traits.reduce((m, tr) => m * (tr.flightMult ?? 1), 1);
-  return { gain, typeMod, freshness, combo, stateMod, woke, matched: hits, traitMult, flight, slept };
+  const flight = (excess * tun.flightScale + gain * tun.rushFlight * rush) * traits.reduce((m, tr) => m * (tr.flightMult ?? 1), 1);
+  return { gain, typeMod, freshness, combo, stateMod, woke, matched: hits, traitMult, flight, slept, rush, timing };
 }
 
 /** Lands a resolved scare on the mind: fear goes up (to 100 at most), the scare is remembered. */
@@ -135,10 +155,15 @@ export function applyScare(mind: Mind, ability: Ability, scareKey: string, t: nu
   if ((ability.tier ?? 1) >= 3) mind.convinced = true; // a sceptic has now seen the undeniable
 }
 
-/** Fear drains slowly once decayDelay seconds pass with no scare; the dead stay dead. */
+/**
+ * Fear drains slowly once decayDelay seconds pass with no scare; the dead stay dead. Flight drains
+ * all the time, and faster the longer it is quiet: flightDecayPerSecond × (1 + quietBoost × the
+ * share of quietRamp seconds since the last scare), so waiting lets Flight fall well ahead of Fright.
+ */
 export function decayFear(mind: Mind, t: number, dt: number, tun: FearTuning): void {
   if (mind.fear >= FEAR_MAX) return;
-  mind.flight = Math.max(0, mind.flight - tun.flightDecayPerSecond * dt);
+  const quiet = Math.max(0, Math.min(1, (t - mind.lastScareAt) / tun.quietRamp));
+  mind.flight = Math.max(0, mind.flight - tun.flightDecayPerSecond * (1 + tun.quietBoost * quiet) * dt);
   if (t - mind.lastScareAt < tun.decayDelay) return;
   mind.fear = Math.max(0, mind.fear - tun.decayPerSecond * dt);
 }

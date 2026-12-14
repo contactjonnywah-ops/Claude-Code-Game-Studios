@@ -5,6 +5,7 @@
   "restitution": 0.15,
   "mass_by_kind": {
     "chair": 6, "plant": 4, "vase": 1.5, "toy": 0.5, "cup": 0.3, "book": 0.6, "kettle": 1.2, "trap": 2,
+    "doll": 0.8, "bible": 0.6, "bottle": 0.5, "jar": 0.6, "nightlight": 0.3, "torch": 0.4, "torches": 0.8, "crystal": 0.4, "hearing_aid": 0.05, "earplugs": 0.02,
     "table": 18, "nightstand": 10, "tv": 14, "armchair": 25, "desk": 35,
     "sofa": 0, "bed": 0, "wardrobe": 0, "counter": 0, "fridge": 0, "bath": 0
   },
@@ -19,16 +20,19 @@
   "_people": "People are pushed through the world on their paths (kinematic), so they shove loose things aside. radius and height of their collision capsule.",
   "person_radius": 0.22,
   "person_height": 1.7,
-  "_scares": "nudge_speed: the shove a nudge gives (m/s at the object's top). throw_time: seconds a thrown object is in the air. throw_spin: its tumble (rad/s). levitate drops what it lifts when it ends.",
+  "_scares": "nudge_speed: the shove a nudge gives (m/s at the object's top). A throw flies at throw_speed (m/s across the floor), in the air between throw_time_min and throw_time seconds. throw_spin: its tumble (rad/s). telekinesis: held things glide to their floating point at follow (1/s), turning at spin (rad/s), hover m above their floor, bobbing bob m. A throw aimed within assist m of someone locks onto them, chest m above the floor.",
   "nudge_speed": 2.2,
   "throw_time": 0.75,
+  "throw_time_min": 0.3,
+  "throw_speed": 7,
+  "telekinesis": { "follow": 6, "spin": 0.6, "hover": 1.3, "bob": 0.08, "assist": 1.2, "chest": 0.9 },
   "throw_spin": 9,
   "trip": { "max_height": 0.7, "min_speed": 2.0, "cooldown": 4 },
-  "_stagger": "What knocks people off balance (src/physics.ts reports, src/victim.ts reacts). push: the shove in m/s (+ forward along their run or the object's flight, - back); lift: upward part; strength: the balance they start with (0 limp, 1 full); sweep: m/s the legs are caught and pulled back (trips only). bump: running into anything taller than trip.max_height and heavier than min_mass. hit: a thrown object faster than min_speed striking them. Running into solid furniture (see solid_mass), the bump starts at strength less solid_per_speed for each m/s over trip.min_speed (never under solid_min), so a fast flight into the sofa can floor them.",
+  "_stagger": "What knocks people off balance (src/physics.ts reports, src/victim.ts reacts). push: the shove in m/s (+ forward along their run or the object's flight, - back); lift: upward part; strength: the balance they start with (0 limp, 1 full); sweep: m/s the legs are caught and pulled back (trips only). bump: running into anything taller than trip.max_height and heavier than min_mass. hit: a thrown object striking them before it lands (in the air min_air s and slowed under landed_speed m/s): it leaves strength less per_momentum per kg m/s of the object (never under min_strength), pushes push x momentum/push_ref (0.5 to 2 times), and frightens by fear_per_momentum per kg m/s (fear_min to fear_max) as a touch scare. Running into solid furniture (see solid_mass), the bump starts at strength less solid_per_speed for each m/s over trip.min_speed (never under solid_min), so a fast flight into the sofa can floor them.",
   "stagger": {
     "trip": { "push": 1.6, "lift": 0.3, "strength": 0.45, "sweep": 1.8 },
     "bump": { "push": -1.1, "lift": 0.2, "strength": 1, "min_mass": 5, "solid_per_speed": 0.6, "solid_min": 0.35 },
-    "hit": { "push": 1.3, "lift": 0.3, "strength": 0.85, "min_speed": 3 }
+    "hit": { "push": 1.3, "lift": 0.3, "strength": 0.95, "per_momentum": 0.012, "min_strength": 0.05, "push_ref": 20, "min_air": 0.25, "landed_speed": 0.8, "fear_per_momentum": 0.25, "fear_min": 3, "fear_max": 25 }
   },
   "ragdoll": {
     "max_time": 4,

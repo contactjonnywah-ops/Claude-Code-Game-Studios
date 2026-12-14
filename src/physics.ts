@@ -14,8 +14,12 @@ export type PhysicsData = typeof physicsData;
 /** Collision groups: what touches what. */
 export const GROUP = { world: 1, prop: 2, person: 4, ragdoll: 8, solid: 16 } as const;
 
-/** A loose piece of furniture with its body; half is half its height (the body sits at its middle). */
-interface Prop { body: CANNON.Body; piece: Piece; half: number; held: boolean; prev: CANNON.Vec3; flying?: boolean }
+/**
+ * A loose piece of furniture with its body; half is half its height (the body sits at its middle).
+ * held: an effect animates it; grip: telekinesis holds it floating at that point; flying: thrown
+ * (since flyingAt) and not yet landed, so it can hit someone.
+ */
+export interface Prop { body: CANNON.Body; piece: Piece; half: number; held: boolean; prev: CANNON.Vec3; flying?: boolean; flyingAt?: number; grip?: THREE.Vector3 }
 
 /** Someone walking the house: a kinematic capsule that shoves props while they run. */
 interface Person { body: CANNON.Body; last: THREE.Vector3 | null; tripAt: number; touching: Set<CANNON.Body>; near: Set<CANNON.Body> }
@@ -24,7 +28,13 @@ interface Person { body: CANNON.Body; last: THREE.Vector3 | null; tripAt: number
  * Something knocked a person off balance: a runner tripped on a low loose object (trip) or ran
  * into a big one (bump), or a thrown object struck them (hit). dir: the way they are shoved.
  */
-export interface Trip { who: object; kind: 'trip' | 'bump' | 'hit'; dir: THREE.Vector3; strength?: number }
+export interface Trip {
+  who: object; kind: 'trip' | 'bump' | 'hit'; dir: THREE.Vector3;
+  /** Balance left after it (stagger default when absent). */
+  strength?: number;
+  /** A hit's mass × speed (kg m/s): how hard it struck, for the push and the fright. */
+  momentum?: number;
+}
 
 const v3 = (v: THREE.Vector3): CANNON.Vec3 => new CANNON.Vec3(v.x, v.y, v.z);
 
@@ -177,15 +187,52 @@ export class Physics {
   throw(o: Interactable, to: THREE.Vector3): boolean {
     const p = this.byGroup.get(o.group);
     if (!p) return false;
-    const b = p.body, t = this.d.throw_time, g = this.d.gravity;
+    this.hurl(p, to);
+    return true;
+  }
+
+  /** Throws a prop to land at `to` (its base), quicker over short distances, tumbling as it flies. */
+  hurl(p: Prop, to: THREE.Vector3): void {
+    p.grip = undefined;
+    const b = p.body, g = this.d.gravity;
+    b.type = CANNON.Body.DYNAMIC;
+    const far = Math.hypot(to.x - b.position.x, to.z - b.position.z);
+    const t = Math.max(this.d.throw_time_min, Math.min(this.d.throw_time, far / this.d.throw_speed));
     const dx = to.x - b.position.x, dz = to.z - b.position.z, dy = to.y + p.half - b.position.y;
     b.wakeUp();
     p.flying = true;
+    p.flyingAt = this.time;
     b.velocity.set(dx / t, dy / t + 0.5 * g * t, dz / t);
     // Spin about the axis across the line of flight, end over end.
     const len = Math.hypot(dx, dz) || 1;
     b.angularVelocity.set((dz / len) * this.d.throw_spin, 0, (-dx / len) * this.d.throw_spin);
-    return true;
+  }
+
+  /**
+   * Loose props telekinesis could lift near (x, z) on the floor at height y: within range, weighing
+   * minMass to maxMass (kg), not already held or in flight; nearest first.
+   */
+  liftable(x: number, z: number, y: number, range: number, minMass: number, maxMass: number): Prop[] {
+    return this.props
+      .filter(p => !p.held && !p.grip && !p.flying && p.body.mass >= minMass && p.body.mass <= maxMass
+        && Math.abs(p.body.position.y - p.half - y) < 1.2 && Math.hypot(p.body.position.x - x, p.body.position.z - z) <= range)
+      .sort((p, q) => Math.hypot(p.body.position.x - x, p.body.position.z - z) - Math.hypot(q.body.position.x - x, q.body.position.z - z));
+  }
+
+  /** Holds a prop floating with its middle at `at` (telekinesis); moving `at` moves it smoothly. */
+  grip(p: Prop, at: THREE.Vector3): void {
+    p.grip = at.clone();
+    p.body.type = CANNON.Body.KINEMATIC;
+    p.body.wakeUp();
+  }
+
+  /** Lets go of a held prop: it drops where it floats. */
+  letGo(p: Prop): void {
+    if (!p.grip) return;
+    p.grip = undefined;
+    p.body.type = CANNON.Body.DYNAMIC;
+    p.body.velocity.set(0, 0, 0);
+    p.body.wakeUp();
   }
 
   /** Registers someone who walks the house. */
@@ -228,6 +275,12 @@ export class Physics {
         b.velocity.set((b.position.x - p.prev.x) / dt, (b.position.y - p.prev.y) / dt, (b.position.z - p.prev.z) / dt);
       } else if (p.held) {
         b.type = CANNON.Body.DYNAMIC; b.wakeUp(); p.held = false;
+      } else if (p.grip) {
+        // Telekinesis: glide toward the grip point, turning slowly in the bubble.
+        const k = this.d.telekinesis.follow;
+        b.velocity.set((p.grip.x - b.position.x) * k, (p.grip.y - b.position.y) * k, (p.grip.z - b.position.z) * k);
+        b.angularVelocity.set(0, this.d.telekinesis.spin, 0);
+        b.wakeUp();
       }
     }
     this.world.step(dt);
@@ -238,9 +291,19 @@ export class Physics {
       const up = new THREE.Vector3(0, p.half, 0).applyQuaternion(g.quaternion);
       g.position.set(b.position.x - up.x, b.position.y - up.y, b.position.z - up.z);
       if (p.piece.obj) p.piece.obj.tipped = up.y < p.half * 0.6;
-      if (p.flying && b.velocity.length() < this.d.stagger.hit.min_speed) p.flying = false; // landed
+      if (p.flying && this.time - (p.flyingAt ?? 0) > this.d.stagger.hit.min_air && b.velocity.length() < this.d.stagger.hit.landed_speed) p.flying = false; // landed
     }
     return this.trips();
+  }
+
+  /**
+   * A thrown thing striking someone: the heavier and faster, the less balance it leaves them
+   * (stagger.hit strength less per_momentum per kg m/s, never under min_strength).
+   */
+  private hit(who: object, b: CANNON.Body, v: THREE.Vector3): Trip {
+    const h = this.d.stagger.hit, momentum = b.mass * v.length();
+    const strength = Math.max(h.min_strength, Math.min(1, h.strength - momentum * h.per_momentum));
+    return { who, kind: 'hit', dir: v.clone().setY(0).normalize(), strength, momentum };
   }
 
   /** People knocked off balance this step: runners into loose things, anyone into flying things. */
@@ -266,7 +329,7 @@ export class Physics {
         if (!other || other.type !== CANNON.Body.DYNAMIC) continue;
         const flying = new THREE.Vector3(other.velocity.x, other.velocity.y, other.velocity.z);
         let hit: Trip | null = null;
-        if (this.byBody.get(other)?.flying && flying.length() > st.hit.min_speed) hit = { who, kind: 'hit', dir: flying.setY(0) };
+        if (this.byBody.get(other)?.flying) hit = this.hit(who, other, flying);
         else if (p.body.collisionResponse && speed >= this.d.trip.min_speed && !was.has(other)) {
           other.updateAABB();
           const low = other.aabb.upperBound.y - p.body.position.y <= this.d.trip.max_height;
@@ -303,7 +366,7 @@ export class Physics {
       if (!fresh || found) continue;
       const flying = new THREE.Vector3(b.velocity.x, b.velocity.y, b.velocity.z);
       // Only something thrown hits them: a piece an effect shook (a knock, a slam) doesn't.
-      if (this.byBody.get(b)?.flying && flying.length() > st.hit.min_speed) { found = { who: person, kind: 'hit', dir: flying.setY(0).normalize() }; continue; }
+      if (this.byBody.get(b)?.flying) { found = this.hit(person, b, flying); continue; }
       if (!person.collisionResponse || speed < this.d.trip.min_speed) continue;
       const dir = run.clone().normalize();
       const toward = new THREE.Vector3(b.position.x - at.x, 0, b.position.z - at.z);

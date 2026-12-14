@@ -1,0 +1,131 @@
+// Telekinesis: things the poltergeist holds floating in an ethereal bubble, and the aim line a
+// throw will follow. Telekinesis lifts one small object; Powerful telekinesis a large one or
+// several small ones (data/abilities.json lift). Throw lets go of everything held at the aim
+// point. The physics (src/physics.ts grip, hurl) moves the objects; this draws the rest.
+
+import * as THREE from 'three';
+import type { Physics, Prop } from './physics';
+
+/** Something held: the prop, its bubble, where it floats, and its bob's phase. */
+interface Held { prop: Prop; bubble: THREE.Group; at: THREE.Vector3; phase: number }
+
+/** What an ability may lift (data/abilities.json lift). */
+export interface LiftRule { min_mass: number; max_mass: number; count: number; cluster: number }
+
+/**
+ * The props a lift takes near (x, z): the nearest that fits; if it is small (under solidMass) and
+ * the rule allows more, other small ones within `cluster` m of it, up to `count`.
+ */
+export function chooseLift(found: Prop[], rule: LiftRule, solidMass: number): Prop[] {
+  const first = found[0];
+  if (!first) return [];
+  if (first.body.mass >= solidMass || rule.count <= 1) return [first];
+  const near = found.filter(p => p !== first && p.body.mass < solidMass
+    && Math.hypot(p.body.position.x - first.body.position.x, p.body.position.z - first.body.position.z) <= rule.cluster);
+  return [first, ...near].slice(0, rule.count);
+}
+
+/**
+ * Points along a throw's arc from `from` to `to`, peaking `rise` m above the straight line: what
+ * the aim line draws. n points, ends included.
+ */
+export function arc(from: THREE.Vector3, to: THREE.Vector3, rise: number, n: number): THREE.Vector3[] {
+  return Array.from({ length: n }, (_, i) => {
+    const k = i / (n - 1);
+    return from.clone().lerp(to, k).setY(from.y + (to.y - from.y) * k + 4 * rise * k * (1 - k));
+  });
+}
+
+export class Telekinesis {
+  private held: Held[] = [];
+  private until = 0;
+  private readonly line: THREE.Line;
+  private readonly ring: THREE.Mesh;
+  private readonly bubbleMat: THREE.MeshStandardMaterial;
+  private readonly rimMat: THREE.MeshBasicMaterial;
+
+  constructor(private scene: THREE.Object3D, private physics: Physics) {
+    this.bubbleMat = new THREE.MeshStandardMaterial({ color: '#bff4ff', emissive: '#56d6ff', emissiveIntensity: 0.7, transparent: true, opacity: 0.14, depthWrite: false, roughness: 0.1 });
+    this.rimMat = new THREE.MeshBasicMaterial({ color: '#8fe9ff', transparent: true, opacity: 0.28, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const lineMat = new THREE.LineDashedMaterial({ color: '#9ff0ff', dashSize: 0.18, gapSize: 0.12, transparent: true, opacity: 0.9, depthTest: false });
+    this.line = new THREE.Line(new THREE.BufferGeometry(), lineMat);
+    this.line.renderOrder = 5;
+    this.line.visible = false;
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 32), new THREE.MeshBasicMaterial({ color: '#9ff0ff', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false }));
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.renderOrder = 5;
+    this.ring.visible = false;
+    scene.add(this.line, this.ring);
+  }
+
+  /** True while anything is held. */
+  get holding(): boolean { return this.held.length > 0; }
+
+  /** The props held now. */
+  get props(): Prop[] { return this.held.map(h => h.prop); }
+
+  /** Lifts props to float above their floor (floorY) until time `until`; anything held before drops. */
+  lift(props: Prop[], floorY: number, until: number): void {
+    this.drop();
+    const tk = this.physics.d.telekinesis;
+    this.held = props.map((prop, i) => {
+      const b = prop.body, g = prop.piece.group;
+      // Size the bubble to the object as drawn.
+      const size = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3());
+      const r = Math.max(0.22, size.length() / 2 + 0.08);
+      const bubble = new THREE.Group();
+      bubble.add(new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), this.bubbleMat), new THREE.Mesh(new THREE.SphereGeometry(r * 1.06, 24, 16), this.rimMat));
+      this.scene.add(bubble);
+      const at = new THREE.Vector3(b.position.x, floorY + Math.max(tk.hover, prop.half + 0.4), b.position.z);
+      this.physics.grip(prop, at);
+      return { prop, bubble, at, phase: i * 1.7 };
+    });
+    this.until = until;
+  }
+
+  /** Lets go of everything: it falls where it floats. */
+  drop(): void {
+    for (const h of this.held) { this.physics.letGo(h.prop); this.scene.remove(h.bubble); }
+    this.held = [];
+    this.line.visible = this.ring.visible = false;
+  }
+
+  /** Throws everything held at `to` (several spread a little around it); returns what was thrown. */
+  throwAt(to: THREE.Vector3): Prop[] {
+    const thrown = this.held.map(h => h.prop);
+    this.held.forEach((h, i) => {
+      const spread = i === 0 ? new THREE.Vector3() : new THREE.Vector3(Math.cos(i * 2.1), 0, Math.sin(i * 2.1)).multiplyScalar(0.35);
+      this.physics.hurl(h.prop, to.clone().add(spread));
+      this.scene.remove(h.bubble);
+    });
+    this.held = [];
+    this.line.visible = this.ring.visible = false;
+    return thrown;
+  }
+
+  /**
+   * Each frame: bob and draw the bubbles where the objects are, drop them when time runs out, and
+   * draw the aim line to `aim` (none: hidden). snapped: the aim is locked on someone.
+   */
+  update(t: number, aim: THREE.Vector3 | null, snapped: boolean): void {
+    if (!this.held.length) return;
+    if (t >= this.until) { this.drop(); return; }
+    const tk = this.physics.d.telekinesis;
+    for (const h of this.held) {
+      h.prop.grip?.copy(h.at).setY(h.at.y + Math.sin(t * 2.2 + h.phase) * tk.bob);
+      const p = h.prop.body.position;
+      h.bubble.position.set(p.x, p.y, p.z);
+      const pulse = 1 + Math.sin(t * 5 + h.phase) * 0.03;
+      h.bubble.scale.setScalar(pulse);
+    }
+    this.line.visible = this.ring.visible = !!aim;
+    if (!aim) return;
+    const b0 = this.held[0].prop.body.position, from = new THREE.Vector3(b0.x, b0.y, b0.z);
+    const pts = arc(from, aim, Math.min(1.2, from.distanceTo(aim) * 0.18), 24);
+    this.line.geometry.setFromPoints(pts);
+    this.line.computeLineDistances();
+    (this.line.material as THREE.LineDashedMaterial).color.set(snapped ? '#ff9f9f' : '#9ff0ff');
+    (this.ring.material as THREE.MeshBasicMaterial).color.set(snapped ? '#ff9f9f' : '#9ff0ff');
+    this.ring.position.set(aim.x, (snapped ? aim.y - 1.05 : aim.y) + 0.03, aim.z);
+  }
+}

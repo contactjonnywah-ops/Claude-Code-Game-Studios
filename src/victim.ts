@@ -266,11 +266,15 @@ export class Victim extends Walker {
    * Knocked off balance: tripped over something low, ran into something big, or hit by a thrown
    * object. They fight to keep their feet (data/physics.json stagger) and may go down.
    */
-  stagger(kind: 'trip' | 'bump' | 'hit', dir: THREE.Vector3, strength?: number): void {
-    if (!this.physics || this.mode === 'dead' || this.mode === 'gone' || this.limp || this.mind.asleep) return;
-    if (kind !== 'trip' && ((!this.model && strength === undefined) || (this.settle.seat && !this.walking))) return; // seated, or a code-drawn body lightly knocked: shrug it off
+  stagger(kind: 'trip' | 'bump' | 'hit', dir: THREE.Vector3, strength?: number, momentum?: number): void {
+    if (!this.physics || this.mode === 'dead' || this.mode === 'gone' || this.limp) return;
+    if (this.mind.asleep && kind !== 'hit') return;
+    // Seated, or a code-drawn body lightly knocked: shrug it off. Something thrown knocks anyone.
+    if (kind === 'bump' && ((!this.model && strength === undefined) || (this.settle.seat && !this.walking))) return;
     const k = this.physics.d.stagger[kind];
-    this.fall(dir.clone().setY(0).normalize().multiplyScalar(k.push).setY(k.lift), this.model ? strength ?? k.strength : 0, ('sweep' in k ? k.sweep : 0));
+    // A hit shoves harder the heavier and faster the thing was (stagger.hit push_ref).
+    const push = kind === 'hit' && momentum ? k.push * Math.max(0.5, Math.min(2, momentum / this.physics.d.stagger.hit.push_ref)) : k.push;
+    this.fall(dir.clone().setY(0).normalize().multiplyScalar(push).setY(k.lift), this.model ? strength ?? k.strength : 0, ('sweep' in k ? k.sweep : 0));
     this.doing = kind === 'trip' ? 'Tripped!' : kind === 'bump' ? 'Whoa!' : 'Ow!';
   }
 

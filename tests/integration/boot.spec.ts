@@ -93,10 +93,10 @@ test('Milestone 3: tiers unlock by energy earned, witching hour cuts costs, dayb
   const e0 = (await g(page)).energy.current;
   expect(await dbg(page, "debug.use('flicker')")).toBe('scared');
   expect((await g(page)).energy.current).toBeGreaterThan(e0 - 5);
-  // 250 earned is tier 3: throw works on the kettle, levitate on the kitchen table.
+  // 250 earned is tier 3: telekinesis lifts something in the kitchen.
   await dbg(page, 'debug.energy(200, 250); game.step(1)');
   expect((await g(page)).tier).toBe(3);
-  expect(await dbg(page, "const r = debug.use('levitate'); debug.flight(0); r")).not.toBe('locked'); // too big a scare for Calm: keep him in
+  expect(await dbg(page, "const r = debug.use('telekinesis'); debug.flight(0); r")).not.toBe('locked'); // too big a scare for Calm: keep him in
   await dbg(page, 'game.step(20)');
   await page.screenshot({ path: 'production/qa/evidence/m3-tier3-levitate.png' });
   // The witching hour: 3 am, costs cut by a quarter.
@@ -308,8 +308,9 @@ test('Milestone 7: tier 4 and 5 powers', async ({ page }) => {
   // Use a power beside Gerald (a Terrified victim flees the room), then clear Flight at once so Gerald stays put for the next one.
   const use = (id: string): string => `(() => { debug.fear(0); debug.flight(0); const at = debug.victimAt(); debug.ghost(at.x, at.z, 0); game.step(1); const r = debug.use('${id}'); debug.flight(0); return r; })()`;
   expect(await dbg(page, `${calm} (() => { const at = debug.victimAt(); debug.ghost(at.x, at.z, 0); return debug.use('nightmare'); })()`)).toBe('awake');
-  // Nightmare on a sleeper leaves him Petrified.
-  await dbg(page, `${calm} debug.asleep(true); debug.energy(900, 900)`);
+  // Nightmare on a sleeper leaves him Petrified (rushed after another scare: a patient, well-timed
+  // nightmare is enough to finish a scaredy-cat outright).
+  await dbg(page, `${calm} debug.asleep(true); debug.energy(900, 900); debug.justScared()`);
   expect((await victim(page)).asleep).toBe(true);
   expect(await dbg(page, use('nightmare'))).toBe('scared');
   expect((await victim(page)).state).toBe('Petrified');
@@ -466,16 +467,44 @@ test('Stairs: the ghost glides up the stairs onto the next floor', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('Physics: a nudged chair topples, a thrown vase lands across the room, a levitated table crashes down', async ({ page }) => {
+test('Physics: a nudged chair topples, a thrown vase flies, a big table held by Powerful telekinesis crashes down when let go', async ({ page }) => {
   const errors = await open(page, 'manual=1');
   await dbg(page, 'debug.energy(200, 400); debug.time(21.0); game.step(60 * 30, false); debug.ghost(8.9, 3.35, 0); debug.use("nudge"); game.step(120)');
   expect(((await dbg(page, 'debug.object("0:5:chair")')) as Obj).tipped).toBe(true);
-  await dbg(page, 'debug.ghost(3.2, 3.4, 0); game.step(60 * 4, false); debug.use("throw"); game.step(150)');
+  await dbg(page, 'debug.ghost(3.2, 3.4, 0); game.step(60 * 4, false); debug.use("telekinesis"); game.step(40, false); debug.use("throw"); game.step(150)');
   const vase = (await dbg(page, 'debug.object("0:11:vase")')) as Obj;
   expect(Math.hypot(vase.x - 3.2, vase.z - 2.8)).toBeGreaterThan(0.5);
-  await dbg(page, 'debug.ghost(3.5, 3.4, 0); game.step(60 * 4, false); debug.use("levitate"); game.step(60 * 6)');
+  await dbg(page, 'debug.energy(200, 600); debug.ghost(3.5, 3.4, 0); game.step(60 * 4, false); debug.use("telekinesis_power"); game.step(60 * 2, false)');
+  expect(((await dbg(page, 'debug.object("0:0:table")')) as { y: number }).y).toBeGreaterThan(0.5); // floating
+  await dbg(page, 'game.step(60 * 18)'); // the hold runs out
   expect(((await dbg(page, 'debug.object("0:0:table")')) as { y: number }).y).toBeLessThan(0.05);
   await page.screenshot({ path: 'production/qa/evidence/physics-knocked-over.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Telekinesis: lift a small thing in a bubble, the aim line snaps to the victim, a throw knocks him off balance and frightens him', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, 'debug.energy(300, 300); debug.time(21.0); game.step(60 * 30, false)'); // Gerald at dinner
+  const at = (await dbg(page, 'debug.victimAt()')) as { x: number; z: number };
+  expect(await dbg(page, 'debug.ghost(3.2, 3.4, 0); game.step(60, false); debug.use("throw")')).toBe('nothing-held');
+  expect(await dbg(page, 'const r = debug.use("telekinesis"); debug.flight(0); r')).not.toBe('no-target');
+  await dbg(page, 'game.step(60, false)');
+  const held = (await dbg(page, 'debug.held()')) as { kinds: string[]; aim: { snapped: boolean; at: { x: number; z: number } } };
+  expect(held.kinds.length).toBe(1);
+  // Over to Gerald: within range, the aim locks onto him.
+  await dbg(page, `debug.ghost(${at.x - 2.5}, ${at.z}, 0); game.step(90)`);
+  const aim = ((await dbg(page, 'debug.held()')) as typeof held).aim;
+  expect(aim.snapped).toBe(true);
+  expect(Math.hypot(aim.at.x - at.x, aim.at.z - at.z)).toBeLessThan(0.3);
+  await page.screenshot({ path: 'production/qa/evidence/telekinesis-aim.png' });
+  const fear0 = (await vic(page) as unknown as { fear: number }).fear;
+  await dbg(page, 'debug.fear(0); debug.flight(0); debug.use("throw")');
+  const hit = await dbg(page, 'let s = ""; for (let i = 0; i < 120 && !game.state.victim.limp; i++) game.step(1, false); game.state.victim.doing');
+  expect(hit).toBe('Ow!');
+  expect((await vic(page) as unknown as { fear: number }).fear).toBeGreaterThan(0);
+  await dbg(page, 'game.step(10)');
+  await page.screenshot({ path: 'production/qa/evidence/telekinesis-hit.png' });
+  void fear0;
   expect(errors).toEqual([]);
 });
 

@@ -11,7 +11,11 @@ const tun = {
   comboWindow: config.comboWindow.value, comboStep: config.comboStep.value, comboMax: config.comboMax.value,
   stateBonus: config.stateBonus.value, decayPerSecond: config.fearDecayPerSecond.value, decayDelay: config.fearDecayDelay.value,
   fearMatch: config.fearMatch.value, flightMargin: config.flightMargin.value, flightScale: config.flightScale.value, flightDecayPerSecond: config.flightDecayPerSecond.value,
+  // Pacing off here, so the formula's other parts can be checked alone; 'pacing' below turns it on.
+  settle: config.scareSettleSeconds.value, rushDamp: 0, rushFlight: 0, timingBonus: 0, quietBoost: 0, quietRamp: config.flightQuietRamp.value,
 };
+/** The game's own tuning, pacing included. */
+const paced = { ...tun, rushDamp: config.rushDamp.value, rushFlight: config.rushFlight.value, timingBonus: config.timingBonus.value, quietBoost: config.flightQuietBoost.value };
 const byId = (id: string): Ability => (abilities as Ability[]).find(a => a.id === id)!;
 const knock = byId('knock'), flicker = byId('flicker'), nudge = byId('nudge');
 const plain = { resolve: 1, typeModifiers: {}, alone: false, dark: false };
@@ -143,5 +147,37 @@ describe('Nightmare (tier 5)', () => {
     const m = { ...newMind(), asleep: true, fear: 90 };
     applyScare(m, nightmare, 'nightmare', 0, resolveScare(m, nightmare, 'nightmare', 0, plain, tun));
     expect(m.fear).toBeGreaterThan(90);
+  });
+});
+
+describe('pacing (timing and finesse, not spamming)', () => {
+  const settled = (t: number) => ({ ...newMind(), lastScareAt: t });
+  it('rewards a scare that waits for the victim to settle', () => {
+    const r = resolveScare(settled(0), knock, 'k', paced.settle, plain, paced);
+    expect(r.rush).toBe(0);
+    expect(r.gain).toBeCloseTo(knock.baseFear * (1 + paced.timingBonus), 9);
+  });
+  it('a scare straight after another frightens less and sends Flight up faster than Fright', () => {
+    const r = resolveScare(settled(10), knock, 'k', 10, plain, paced);
+    expect(r.rush).toBe(1);
+    expect(r.gain).toBeCloseTo(knock.baseFear * (1 - paced.rushDamp), 9);
+    expect(r.flight).toBeGreaterThan(r.gain);
+  });
+  it('half way through settling, half the rush', () => {
+    expect(resolveScare(settled(0), knock, 'k', paced.settle / 2, plain, paced).rush).toBeCloseTo(0.5, 9);
+  });
+  it('a chained scare (a thrown thing landing) has no pacing of its own', () => {
+    const r = resolveScare(settled(10), knock, 'k', 10, { ...plain, chained: true }, paced);
+    expect(r.rush).toBe(0);
+    expect(r.timing).toBe(1);
+    expect(r.flight).toBe(0);
+  });
+  it('Flight drains faster the longer it is quiet; Fright barely moves', () => {
+    const fresh = { ...newMind(), fear: 50, flight: 50, lastScareAt: 0 };
+    decayFear(fresh, 0, 1, paced);
+    const quiet = { ...newMind(), fear: 50, flight: 50, lastScareAt: 0 };
+    decayFear(quiet, paced.quietRamp, 1, paced);
+    expect(50 - quiet.flight).toBeCloseTo((50 - fresh.flight) * (1 + paced.quietBoost), 9);
+    expect(50 - quiet.flight).toBeGreaterThan(50 - quiet.fear);
   });
 });
