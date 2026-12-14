@@ -36,6 +36,8 @@ import { Sound } from './audio';
 import { ghostModel, loadModels } from './models';
 import { Physics } from './physics';
 import { Pathfinder } from './navigation';
+import tutorialData from '../data/tutorial.json';
+import { Tutorial, type TutorialData } from './game/tutorial';
 import { Telekinesis, chooseLift, type LiftRule } from './telekinesis';
 import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
 
@@ -45,6 +47,8 @@ const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value
 interface Contract {
   id: string; number: number; title: string; basePay: number; stars: number[]; next: string | null;
   victim?: string; victims?: string[]; needed?: number; house?: string; brief?: string;
+  /** First-night guidance (data/tutorial.json) on this contract. */
+  tutorial?: boolean;
 }
 const contracts = Object.values(import.meta.glob<Contract>('../data/contracts/*.json', { eager: true, import: 'default' })).sort((a, b) => a.number - b.number);
 const contract = contracts.find(c => c.id === params.get('contract')) ?? contracts[0];
@@ -218,6 +222,11 @@ let mouseAt: { x: number; y: number } | null = null;
 const nav = new Pathfinder(house as HouseData, physics.d.nav, y => physics.solidBoxes(y));
 for (const o of household) { o.v.physics = physics; o.v.nav = nav; physics.addPerson(o.v); }
 for (const v of visitors) v.nav = nav;
+/** First-night guidance, on a tutorial contract until skipped (Settings brings it back). */
+let tutorial: Tutorial | null = contract.tutorial && (params.get('tutorial') === '1' || (!manual && settings.tutorial)) ? new Tutorial(tutorialData as TutorialData) : null;
+const tutor = (flag: string): void => tutorial?.happen(flag, state.t);
+/** How far the ghost has drifted (tutorial: has the player tried moving yet?). */
+let drifted = 0, driftFrom = { x: 0, z: 0 };
 effects.loose = o => physics.loose(o);
 /** One physics step: people's capsules follow them, then trips knock runners flat. */
 function physicsStep(dt: number): void {
@@ -319,7 +328,7 @@ caseFile.addEventListener('click', e => {
   if (who !== null && who !== undefined) { setFocus(household[Number(who)]); return; }
   if (e.target === caseFile || (e.target as HTMLElement).closest('#file-close')) toggleFile();
 });
-function toggleFile(): void { scene = scene === 'file' ? 'play' : scene === 'play' ? 'file' : scene; }
+function toggleFile(): void { scene = scene === 'file' ? 'play' : scene === 'play' ? 'file' : scene; if (scene === 'file') tutor('file'); }
 const meter = (v: number, colour: string, w = 90): string =>
   `<span class="meter" style="display:inline-block;width:${w}px;height:8px;background:#333;border-radius:4px;overflow:hidden;vertical-align:middle"><span style="display:block;height:100%;width:${Math.min(100, v)}%;background:${colour}"></span></span>`;
 const bar = panel('left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:5px;width:max-content;max-width:96vw');
@@ -327,6 +336,10 @@ bar.id = 'abilities';
 // Tap or click an ability to use it, just like its key.
 bar.addEventListener('click', e => { const k = (e.target as HTMLElement).closest('[data-key]')?.getAttribute('data-key'); if (k) hit.add(k); });
 const toast = panel('left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(560px, 90vw);text-align:center;font-size:16px;background:rgba(20,18,30,0.8);padding:6px 14px;border-radius:6px');
+// First-night guidance: one step at a time, under the top bar (tests turn it on with ?tutorial=1).
+const tutorBox = panel('left:50%;transform:translateX(-50%);width:min(620px, 92vw);box-sizing:border-box;font-size:15px;line-height:1.4;background:rgba(32,26,52,0.92);border:1px solid #8fb8ff;padding:8px 12px;border-radius:8px;display:flex;gap:10px;align-items:center;pointer-events:auto');
+tutorBox.id = 'tutorial';
+tutorBox.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-tut="skip"]')) { tutorial = null; settings = { ...settings, tutorial: false }; saveSettings(); } });
 const banner = panel('inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:34px;text-align:center');
 const shown = new Map<HTMLElement, string>();
 function say(el: HTMLElement, html: string): void { if (shown.get(el) !== html) { el.innerHTML = html; shown.set(el, html); } }
@@ -613,6 +626,16 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
     note(`${first} prays: fright gains halved for ${threats.devoutPraySeconds} seconds`);
   }
   if (r.matched) reveal(`phobia:${r.matched}`, `${first} shrieks! Phobia found: ${nice(r.matched)}`);
+  if (!chained) {
+    // The night's first scare is always "well timed": waiting only counts from the second.
+    if (r.timing > 1 && tutorial?.flags.has('scare')) tutor('timed');
+    tutor('scare');
+    if (r.rush > 0.05) tutor('rushed');
+    if (r.freshness < 1) tutor('stale');
+    if (r.matched) tutor('phobia');
+    if (r.flight > 0) tutor('flight');
+    if (new Set([...state.stats.abilities, a.id]).size >= 2) tutor('varied');
+  }
   if (r.flight > 0 && victimData.traits.includes('scaredy_cat')) reveal('trait:scaredy_cat', `${first} is halfway to the door already. A scaredy-cat!`);
   if (victimData.traits.includes('sceptic') && !victim.mind.convinced) reveal('trait:sceptic', `${first} shrugs: "Old pipes." A sceptic.`);
   const bits = [r.timing > 1 && `well timed ×${r.timing}`, r.rush > 0.05 && `too soon! −${Math.round(fearTuning().rushDamp * r.rush * 100)}%`, r.matched && 'phobia ×2', r.freshness < 1 && 'stale', r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!', r.flight > 0 && `+${r.flight.toFixed(0)} Flight!`].filter(Boolean).join(', ');
@@ -732,6 +755,7 @@ function menuHtml(): string {
       ${row('Graphics quality', sel('quality', [['low', 'Low (no shadows)'], ['medium', 'Medium'], ['high', 'High']], settings.quality))}
       ${row('Touch controls', sel('touch', [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Off']], settings.touch))}
       ${row('Show control hints', `<input data-set="help" type="checkbox" ${settings.help ? 'checked' : ''}>`)}
+      ${row('First-night tutorial', `<input data-set="tutorial" type="checkbox" ${settings.tutorial ? 'checked' : ''}>`)}
       <div style="text-align:left;font-size:12px;opacity:.7;margin:14px 0;line-height:1.6">Keys: WASD or click to move · Q/E or right-drag to turn · wheel to zoom · arrows to pan · [ ] floors · 1–0, -, =, Z X V B N powers · F inspect · C case file · Tab fast-forward · M mute · Esc pause</div>
       <div style="display:flex;flex-direction:column;align-items:center">${btn('back', 'Back (Esc)', true)}
       ${btn('reset', confirmReset ? 'Really wipe all progress? Click again' : 'Reset campaign progress', false, confirmReset ? 'data-armed="1"' : '')}</div>`);
@@ -937,6 +961,7 @@ function inspect(): string {
   if (state.known.includes(what)) { note(o.clue.text); return 'known'; }
   state.known.push(what);
   state.notes.push(o.clue.text);
+  tutor('inspect');
   note(`${o.clue.text} (added to the case file)`);
   toastUntil = state.t + 6;
   return what;
@@ -1047,7 +1072,7 @@ const axis = (plus: string, minus: string): number => (down.has(plus) ? 1 : 0) -
 
 function play(dt: number): void {
   if (pressed('Escape')) { scene = 'pause'; return; }
-  if (pressed('KeyC')) { scene = 'file'; return; }
+  if (pressed('KeyC')) { scene = 'file'; tutor('file'); return; }
   if (pressed('KeyM') && sound) { sound.setMuted(!sound.muted); store.setItem(MUTE, sound.muted ? '1' : '0'); note(sound.muted ? 'Sound off (M)' : 'Sound on (M)'); }
   // Floors: the camera and the ghost change floor together. [GUESS] the brief does not say
   // whether changing floor moves the poltergeist or only the view. ] goes up, [ down (Jonny's
@@ -1119,9 +1144,18 @@ function play(dt: number): void {
     }
     householdSenses(o);
   }
+  if (tutorial) {
+    const g = household[focusIx].v, f = g.mind.fear;
+    if (state.t > dt) drifted += Math.hypot(state.ghost.x - driftFrom.x, state.ghost.z - driftFrom.z);
+    driftFrom = { ...state.ghost };
+    if (drifted > 2) tutor('moved');
+    if (g.floor === state.floor && dist(g.pos.x, g.pos.z) <= range()) tutor('near');
+    if (f >= 40) tutor('scared');
+    if (f >= 80) tutor('petrified');
+  }
   trickle(night, state.energy, dt);
   const tier = tierFor(night, state.energy.earned);
-  if (tier > state.tier) { state.tier = tier; note(`Tier ${tier} unlocked: ${night.tiers[tier - 1].name}. Range ${range()} m.`); }
+  if (tier > state.tier) { state.tier = tier; tutor(`tier${tier}`); note(`Tier ${tier} unlocked: ${night.tiers[tier - 1].name}. Range ${range()} m.`); }
   if (isWitching(night, h) !== state.witching) setWitching(!state.witching);
   if (before < night.dawnWarning && h >= night.dawnWarning) note('5:00 am. The sun rises in an hour.');
   for (const vis of visitors) decayFear(vis.mind, state.t, dt, fearTuning());
@@ -1196,6 +1230,16 @@ function drawVictimHud(): void {
     <span style="flex:1"></span>
     <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File${touch ? '' : ' (C)'}</button>`);
   hud.style.top = `${top.offsetHeight + 8}px`;
+  const lesson = scene === 'play' && tutorial ? tutorial.text(state.t, touch) : null;
+  tutorBox.style.display = lesson ? 'flex' : 'none';
+  if (lesson && tutorial) {
+    tutorBox.style.top = `${top.offsetHeight + 8}px`;
+    const n = tutorial.data.steps.length, tipping = !!tutorial.tip && state.t < tutorial.tip.until;
+    say(tutorBox, `<span style="flex:none;font-size:22px">${tipping ? '💡' : '👻'}</span><span style="flex:1"><b style="color:#8fb8ff">${tipping ? 'Tip' : `First night ${Math.min(tutorial.at + 1, n)}/${n}`}</b> · ${lesson}</span><button data-tut="skip" style="flex:none;font:12px sans-serif;background:#444;color:#eee;border:0;border-radius:4px;padding:4px 8px;cursor:pointer">Skip</button>`);
+    // On a narrow screen the guidance takes the control hints' place; on a wide one they sit below it.
+    if (innerWidth < 760) hud.style.display = 'none';
+    else { hud.style.display = settings.help ? '' : 'none'; hud.style.top = `${top.offsetHeight + tutorBox.offsetHeight + 16}px`; }
+  } else hud.style.display = settings.help ? '' : 'none';
   toast.style.bottom = `calc(${bar.offsetHeight + 24}px + env(safe-area-inset-bottom))`;
   pad.style.display = touch && scene === 'play' ? 'flex' : 'none';
   caseFile.style.display = scene === 'file' ? 'flex' : 'none';

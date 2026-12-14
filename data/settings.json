@@ -1,6 +1,6 @@
 {
-  "_comment": "Default player settings (Milestone 8). quality: low | medium | high (pixel ratio cap and shadows, below). touch: auto | on | off.",
-  "defaults": { "volume": 0.8, "ambient": true, "quality": "high", "touch": "auto", "help": true },
+  "_comment": "Default player settings (Milestone 8). quality: low | medium | high (pixel ratio cap and shadows, below). touch: auto | on | off. tutorial: first-night guidance on contract 1 (Skip turns it off).",
+  "defaults": { "volume": 0.8, "ambient": true, "quality": "high", "touch": "auto", "help": true, "tutorial": true },
   "quality": {
     "low": { "pixelRatio": 1, "shadows": false },
     "medium": { "pixelRatio": 1.5, "shadows": true },

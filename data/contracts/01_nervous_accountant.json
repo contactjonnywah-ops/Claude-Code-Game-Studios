@@ -3,6 +3,7 @@
   "number": 1,
   "title": "The Nervous Accountant",
   "victim": "gerald_finch",
+  "tutorial": true,
   "basePay": 300,
   "stars": [500, 800],
   "next": "02_deaf_organist"

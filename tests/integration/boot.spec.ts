@@ -596,6 +596,28 @@ test('Ragdoll: scared to death on the stairs, the body tumbles down them', async
   expect(errors).toEqual([]);
 });
 
+test('Tutorial: the first night teaches one step at a time, tips on a rushed scare, and Skip turns it off', async ({ page }) => {
+  const errors = await open(page, 'manual=1&tutorial=1');
+  const box = page.locator('#tutorial');
+  await page.evaluate(() => window.game!.step(2));
+  await expect(box).toContainText('First night 1/');
+  await expect(box).toContainText('drift over to Gerald');
+  await page.evaluate(() => { const a = window.debug!.victimAt(); window.debug!.ghost(a.x - 1, a.z, a.floor); window.game!.step(2); });
+  await expect(box).toContainText('Press 1 to flicker');
+  await page.screenshot({ path: 'production/qa/evidence/tutorial-step-2.png' });
+  await page.evaluate(() => { window.debug!.use('flicker'); window.game!.step(2); });
+  await expect(box).toContainText('hold back');
+  // Straight away again: too soon, so a tip.
+  await page.evaluate(() => { window.debug!.use('knock'); window.game!.step(2); });
+  await expect(box).toContainText('Too soon!');
+  await page.screenshot({ path: 'production/qa/evidence/tutorial-tip.png' });
+  await page.locator('#tutorial [data-tut="skip"]').click();
+  await page.evaluate(() => window.game!.step(2));
+  await expect(box).toBeHidden();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('scared-to-death.settings') ?? '{}').tutorial)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
 test.describe('Mobile', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   type T = S & { target: { x: number; z: number } | null; orbit: { yaw: number; dist: number; focus: { x: number; z: number } }; ready: Record<string, number> };
@@ -658,6 +680,16 @@ test.describe('Mobile', () => {
     await page.evaluate(() => window.game!.step(2));
     expect(await page.evaluate(() => window.game!.scene)).toBe('file');
     await page.screenshot({ path: 'production/qa/evidence/mobile-case-file.png' });
+    expect(errors).toEqual([]);
+  });
+
+  test('portrait phone: the tutorial uses touch wording and replaces the control hints', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const errors = await open(page, 'manual=1&tutorial=1&touch=1');
+    await page.evaluate(() => window.game!.step(2));
+    await expect(page.locator('#tutorial')).toContainText('Tap the floor');
+    await expect(page.locator('#help')).toBeHidden();
+    await page.screenshot({ path: 'production/qa/evidence/tutorial-mobile.png' });
     expect(errors).toEqual([]);
   });
 });
