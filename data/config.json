@@ -162,6 +162,12 @@
     "max": 15,
     "step": 0.5
   },
+  "avoidRoomSeconds": {
+    "value": 60,
+    "min": 0,
+    "max": 240,
+    "step": 5
+  },
   "fallAsleepSeconds": {
     "value": 10,
     "min": 0,

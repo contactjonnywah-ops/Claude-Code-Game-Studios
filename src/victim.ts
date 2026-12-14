@@ -25,10 +25,16 @@ export interface VictimData {
 /** What the victim is doing: following the routine, checking a noise, running off, frozen, or dead. */
 export type Mode = 'routine' | 'investigate' | 'flee' | 'frozen' | 'escape' | 'gone' | 'dead';
 
-export interface VictimTuning { walk: number; run: number; investigate: number; fallAsleep: number; flightAfterBlocked: number }
+export interface VictimTuning { walk: number; run: number; investigate: number; fallAsleep: number; flightAfterBlocked: number; avoidRoom: number }
 
 export class Victim extends Walker {
   mode: Mode = 'routine';
+  /** Where they were running to when Terrified, so a stumble on the way doesn't end the flight. */
+  private fledTo: { room: string; spot: [number, number] } | null = null;
+  /** The room that terrified them: they won't go back in for a while (seconds left). */
+  private avoid: { room: string; left: number } | null = null;
+  /** Where they were heading when knocked off balance, to carry on afterwards. */
+  private wasHeading: typeof this.path = [];
   /** What the HUD says they are doing. */
   doing = '';
   private planned: RoutineStep | null = null;
@@ -52,6 +58,7 @@ export class Victim extends Walker {
 
   /** One step of behaviour at game hour `hour`. */
   update(dt: number, hour: number): void {
+    if (this.avoid && (this.avoid.left -= dt) <= 0) this.avoid = null;
     if (this.ragdoll) {
       // Fighting for balance, or lying where they fell; alive, they get up once still.
       const r = this.ragdollStep(dt);
@@ -68,6 +75,13 @@ export class Victim extends Walker {
     if (this.mode === 'frozen') this.backToRoutine();
 
     const step = currentStep(this.data.routine, hour);
+    if (this.mode === 'routine' && this.avoid && step.room === this.avoid.room) {
+      // Still too shaken to go back in there: they keep their distance, jumpy.
+      if (this.planned) { this.planned = null; this.path = []; this.settle = { done: true }; }
+      this.doing = `Won't go back in the ${this.avoid.room}`;
+      this.move(dt);
+      return;
+    }
     if (this.mode === 'routine' && step !== this.planned) {
       this.planned = step;
       this.goTo(step.room, step.spot);
@@ -106,7 +120,9 @@ export class Victim extends Walker {
       const room = away ? (away.a === this.room ? away.b : away.a) : this.room;
       const r = this.house.floors[this.floorOf(room)].rooms.find(x => x.name === room)!.rect;
       this.mode = 'flee';
-      this.goTo(room, [r[0] + r[2] / 2, r[1] + r[3] / 2]);
+      this.avoid = { room: this.room, left: this.tun().avoidRoom };
+      this.fledTo = { room, spot: [r[0] + r[2] / 2, r[1] + r[3] / 2] };
+      this.goTo(room, this.fledTo.spot);
       this.wait = this.tun().investigate;
       this.doing = 'Running away!';
     } else if (state !== 'Petrified') {
@@ -154,6 +170,7 @@ export class Victim extends Walker {
     if (!this.physics || this.mode === 'dead' || this.mode === 'gone' || this.limp || this.mind.asleep) return;
     if (kind !== 'trip' && ((!this.model && strength === undefined) || (this.settle.seat && !this.walking))) return; // seated, or a code-drawn body lightly knocked: shrug it off
     const k = this.physics.d.stagger[kind];
+    this.wasHeading = [...this.path];
     this.fall(dir.clone().setY(0).normalize().multiplyScalar(k.push).setY(k.lift), this.model ? strength ?? k.strength : 0, ('sweep' in k ? k.sweep : 0));
     this.doing = kind === 'trip' ? 'Tripped!' : kind === 'bump' ? 'Whoa!' : 'Ow!';
   }
@@ -166,6 +183,7 @@ export class Victim extends Walker {
     this.standUp();
     this.settle = { done: false };
     if (this.mode === 'escape') { this.escape(); return; }
+    if (this.carryOn()) return;
     this.backToRoutine();
     this.reactWith('Nervous');
     this.doing = 'Picking themselves up';
@@ -176,8 +194,25 @@ export class Victim extends Walker {
     this.standUp();
     this.settle = { done: false };
     if (this.mode === 'escape') { this.escape(); return; }
+    if (this.carryOn()) return;
     this.backToRoutine();
     this.doing = 'Phew!';
+  }
+
+  /** Back up mid-flight or mid-search: they carry on with it rather than forget it. */
+  private carryOn(): boolean {
+    if (this.mode === 'flee' && this.fledTo) {
+      this.goTo(this.fledTo.room, this.fledTo.spot);
+      this.wait = this.tun().investigate;
+      this.doing = 'Running away!';
+      return true;
+    }
+    if (this.mode === 'investigate') {
+      this.path = this.wasHeading.slice(-1);
+      this.wait = this.tun().investigate;
+      return true;
+    }
+    return false;
   }
 
   private die(): void {
@@ -236,6 +271,7 @@ export class Victim extends Walker {
     if (this.mode === 'frozen') return 'Cower';
     if (this.mind.asleep) return 'Sleep';
     if (this.mode === 'investigate' || this.mode === 'flee') return state === 'Calm' ? 'Suspicious' : 'Nervous';
+    if (this.mode === 'routine' && this.avoid && !this.planned) return 'Nervous'; // keeping away from that room
     const { rule, seat, done } = this.settle;
     if (this.mode === 'routine' && done && rule) {
       const clip = rule.seat && !seat ? rule.stand_in ?? 'Idle' : rule.clip;

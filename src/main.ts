@@ -174,7 +174,7 @@ interface Occupant { v: Victim; data: HouseholdData; traits: TraitDef[]; first: 
 const household: Occupant[] = householdData.map(data => {
   for (const c of data.clues ?? []) addObject(levels[c.floor], house as HouseData, c.floor, c);
   const vic = new Victim(data, house as HouseData, house.doors as Door[], () => ({
-    walk: v('victimSpeed'), run: v('victimRunSpeed'), investigate: v('investigateSeconds'), fallAsleep: v('fallAsleepSeconds'), flightAfterBlocked: v('flightAfterBlocked'),
+    walk: v('victimSpeed'), run: v('victimRunSpeed'), investigate: v('investigateSeconds'), fallAsleep: v('fallAsleepSeconds'), flightAfterBlocked: v('flightAfterBlocked'), avoidRoom: v('avoidRoomSeconds'),
   }), () => state.t < state.doorLockedUntil);
   view.add(vic.body);
   const pet = data.pet ? new Pet(data.pet, vic.pos.clone().add(new THREE.Vector3(0.6, 0, 0.4))) : undefined;

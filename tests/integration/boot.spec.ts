@@ -451,7 +451,7 @@ test('Milestone 8: settings save and apply; Esc opens the pause menu', async ({ 
   await dbg(page, 'localStorage.clear()');
 });
 
-type Vic = { limp: boolean; balancing: boolean; mode: string; fallen: { x: number; y: number; z: number } | null; doing: string };
+type Vic = { limp: boolean; balancing: boolean; room: string; mode: string; fallen: { x: number; y: number; z: number } | null; doing: string };
 const vic = (page: Page): Promise<Vic> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)).victim);
 type Obj = { tipped: boolean; x: number; z: number };
 
@@ -520,6 +520,20 @@ test('Solid furniture: a fleeing victim runs into the TV and staggers; the TV do
   await page.screenshot({ path: 'production/qa/evidence/solid-furniture-bump.png' });
   const after = (await tv()) as { x: number; z: number };
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(0.05);
+  expect(errors).toEqual([]);
+});
+
+test('A terrified victim who trips while fleeing gets up, keeps running, and stays out of the scary room', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, "game.step(60); debug.ghost(9.5, 4.5); game.step(300, false); debug.energy(200, 400); debug.fear(62); debug.use('knock'); game.step(30, false)");
+  expect((await vic(page)).mode).toBe('flee');
+  await dbg(page, "debug.trip(0, 0, 1, 'trip')");
+  expect((await vic(page)).limp).toBe(true);
+  const after = await dbg(page, 'for (let i = 0; i < 900 && game.state.victim.limp; i++) game.step(1, false); game.state.victim.mode');
+  expect(after).toBe('flee'); // still running away, not back to dinner
+  const rooms = await dbg(page, 'const seen = new Set(); for (let i = 0; i < 60 * 40; i++) { game.step(1, false); if (i > 60 * 8) seen.add(game.state.victim.room); } [...seen]');
+  expect(rooms).not.toContain('Kitchen');
+  expect((await vic(page)).doing).toBe("Won't go back in the Kitchen");
   expect(errors).toEqual([]);
 });
 

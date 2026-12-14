@@ -124,6 +124,36 @@ export class Physics {
     return { ...furn, at: [g.position.x, g.position.z, ...furn.at.slice(2)], rot: (Math.atan2(fwd.x, fwd.z) * 180) / Math.PI };
   }
 
+  /**
+   * Moves a standing spot (x, z at floor height y) out of any solid furniture, the shortest way,
+   * so someone getting up after a fall never stands inside the dining table.
+   */
+  clear(x: number, z: number, y: number): { x: number; z: number } {
+    const r = this.d.person_radius, h = this.d.person_height;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (const b of this.solids) {
+        b.updateAABB();
+        if (b.aabb.upperBound.y < y + 0.1 || b.aabb.lowerBound.y > y + h) continue;
+        const half = (b.shapes[0] as CANNON.Box).halfExtents;
+        const local = b.pointToLocalFrame(new CANNON.Vec3(x, b.position.y, z));
+        const px = half.x + r - Math.abs(local.x), pz = half.z + r - Math.abs(local.z);
+        if (px <= 0 || pz <= 0) continue;
+        if (px < pz) local.x += Math.sign(local.x || 1) * px; else local.z += Math.sign(local.z || 1) * pz;
+        const out = b.pointToWorldFrame(local);
+        x = out.x; z = out.z; moved = true;
+      }
+      if (!moved) break;
+    }
+    return { x, z };
+  }
+
+  /** True when a person standing at (x, z) on floor height y would be inside solid furniture. */
+  blocked(x: number, z: number, y: number): boolean {
+    const c = this.clear(x, z, y);
+    return Math.hypot(c.x - x, c.z - z) > 1e-3;
+  }
+
   /** True when the object is loose (physics moves it). */
   loose(o: Interactable): boolean { return this.byGroup.has(o.group); }
 

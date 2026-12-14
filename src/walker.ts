@@ -217,7 +217,8 @@ export class Walker {
     const k = stairProgress(this.house.stairs, at.x, at.z);
     const y = k !== null ? stairHeight(this.house.stairs, k, this.house.floorHeight)
       : Math.max(0, Math.min(this.house.floors.length - 1, Math.round((at.y - 0.3) / this.house.floorHeight))) * this.house.floorHeight;
-    this.pos.set(at.x, y, at.z);
+    const spot = this.physics ? this.physics.clear(at.x, at.z, y) : at; // never up inside the furniture
+    this.pos.set(spot.x, y, spot.z);
     const pose = new Map<THREE.Object3D, THREE.Quaternion>();
     this.model?.root.traverse(o => { if ((o as THREE.Bone).isBone) pose.set(o, o.quaternion.clone()); });
     const hips = this.model?.bones.get('Hips');
