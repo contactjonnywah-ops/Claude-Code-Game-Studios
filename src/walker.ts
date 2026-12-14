@@ -7,6 +7,7 @@ import { roomPath, type Door, type Waypoint } from './game/routine';
 import { roomAt, type HouseData } from './world';
 import type { PersonModel } from './models';
 import type { Physics } from './physics';
+import type { Pathfinder } from './navigation';
 import { Ragdoll, type RagdollState } from './ragdoll';
 import { stairHeight, stairProgress } from './game/stairs';
 
@@ -27,6 +28,8 @@ export class Walker {
   protected model: PersonModel | null = null;
   private clip: THREE.AnimationAction | undefined;
   private flail: THREE.AnimationAction | undefined;
+  /** Path planning around furniture, when there is some (main.ts); without it they walk door to door. */
+  nav: Pathfinder | null = null;
   /** The physics world, when there is one: lets them fall over. */
   physics: Physics | null = null;
   /** Their body gone limp (tripped, or dead on the stairs), or null on their feet. */
@@ -95,7 +98,26 @@ export class Walker {
   /** Plans a path to a spot in a room, through doorways and stairs. */
   goTo(room: string, spot: number[]): void {
     const via = roomPath(this.doors, r => this.floorOf(r), this.room, room) ?? [];
-    this.path = [...via, { x: spot[0], z: spot[1], floor: this.floorOf(room) }];
+    const stops: Waypoint[] = [...via, { x: spot[0], z: spot[1], floor: this.floorOf(room) }];
+    this.path = this.nav ? this.around(stops) : stops;
+  }
+
+  /** Walks to a spot on the floor they are on, around furniture (no room-to-room planning). */
+  walkTo(x: number, z: number): void {
+    const stop = { x, z, floor: this.floor };
+    this.path = this.nav ? this.around([stop]) : [stop];
+  }
+
+  /** Each stretch between stops on one floor, routed around walls and furniture; stairs straight. */
+  private around(stops: Waypoint[]): Waypoint[] {
+    const out: Waypoint[] = [];
+    let at = { x: this.pos.x, z: this.pos.z, floor: this.floor };
+    for (const p of stops) {
+      if (p.floor === at.floor) out.push(...this.nav!.route(p.floor, at, p).map(q => ({ x: q.x, z: q.z, floor: p.floor })));
+      else out.push(p);
+      at = p;
+    }
+    return out;
   }
 
   /** Walks straight to points (outside the house, say). */

@@ -35,6 +35,7 @@ import { Pet, type PetData } from './pet';
 import { Sound } from './audio';
 import { ghostModel, loadModels } from './models';
 import { Physics } from './physics';
+import { Pathfinder } from './navigation';
 import { Telekinesis, chooseLift, type LiftRule } from './telekinesis';
 import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
 
@@ -213,7 +214,10 @@ const physics = new Physics(house as HouseData, levels);
 const tk = new Telekinesis(view, physics);
 /** Where the mouse is over the canvas (screen px), for aiming a throw; null on touch or before it moves. */
 let mouseAt: { x: number; y: number } | null = null;
-for (const o of household) { o.v.physics = physics; physics.addPerson(o.v); }
+// Walking paths around walls, the stairwell and solid furniture where it stands now.
+const nav = new Pathfinder(house as HouseData, physics.d.nav, y => physics.solidBoxes(y));
+for (const o of household) { o.v.physics = physics; o.v.nav = nav; physics.addPerson(o.v); }
+for (const v of visitors) v.nav = nav;
 effects.loose = o => physics.loose(o);
 /** One physics step: people's capsules follow them, then trips knock runners flat. */
 function physicsStep(dt: number): void {

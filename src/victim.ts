@@ -197,7 +197,7 @@ export class Victim extends Walker {
     const rooms = this.house.floors[this.floor]?.rooms ?? [];
     const aim = (room: string, x: number, z: number): void => { a.goal = { i: a.i, room, spot: [x, z] }; this.goTo(room, [x, z]); };
     if (s.go === 'scare') {
-      if (a.at.floor === this.floor) this.path = [{ ...a.at }];
+      if (a.at.floor === this.floor) this.walkTo(a.at.x, a.at.z);
       else this.goTo(a.room, [a.at.x, a.at.z]);
     } else if (s.go === 'away') {
       const door = this.doors.find(d => d.a === this.room || d.b === this.room);

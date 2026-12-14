@@ -17,6 +17,8 @@
   "steer_stuck": 1.5,
   "steer_run_up": 0.6,
   "steer_head_on_deg": 20,
+  "_nav": "Walking paths (src/navigation.ts, game/nav.ts): each floor is a grid of cell-metre squares; walls are widened by wall_pad and solid furniture by furniture_pad (both counted from the centre of the walker) so routes leave elbow room. stair_foot: metres at the bottom of the flight left open to step on from.",
+  "nav": { "cell": 0.15, "wall_pad": 0.3, "furniture_pad": 0.3, "stair_foot": 0.4 },
   "_people": "People are pushed through the world on their paths (kinematic), so they shove loose things aside. radius and height of their collision capsule.",
   "person_radius": 0.22,
   "person_height": 1.7,

@@ -162,6 +162,20 @@ export class Physics {
     return { x, z };
   }
 
+  /**
+   * The solid furniture a person on floor height y could walk into, as boxes [minX, minZ, maxX, maxZ]
+   * where it stands now (pushed aside or tipped over), for planning paths around it.
+   */
+  solidBoxes(y: number): number[][] {
+    const out: number[][] = [];
+    for (const b of this.solids) {
+      b.updateAABB();
+      if (b.aabb.upperBound.y < y + 0.1 || b.aabb.lowerBound.y > y + this.d.person_height) continue;
+      out.push([b.aabb.lowerBound.x, b.aabb.lowerBound.z, b.aabb.upperBound.x, b.aabb.upperBound.z]);
+    }
+    return out;
+  }
+
   /** True when a person standing at (x, z) on floor height y would be inside solid furniture. */
   blocked(x: number, z: number, y: number): boolean {
     const c = this.clear(x, z, y);
