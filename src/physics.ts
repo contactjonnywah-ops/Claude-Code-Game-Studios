@@ -12,19 +12,19 @@ import type { HouseData, Interactable, Level, Piece } from './world';
 export type PhysicsData = typeof physicsData;
 
 /** Collision groups: what touches what. */
-export const GROUP = { world: 1, prop: 2, person: 4, ragdoll: 8 } as const;
+export const GROUP = { world: 1, prop: 2, person: 4, ragdoll: 8, solid: 16 } as const;
 
 /** A loose piece of furniture with its body; half is half its height (the body sits at its middle). */
 interface Prop { body: CANNON.Body; piece: Piece; half: number; held: boolean; prev: CANNON.Vec3 }
 
 /** Someone walking the house: a kinematic capsule that shoves props while they run. */
-interface Person { body: CANNON.Body; last: THREE.Vector3 | null; tripAt: number }
+interface Person { body: CANNON.Body; last: THREE.Vector3 | null; tripAt: number; touching: Set<CANNON.Body> }
 
 /**
  * Something knocked a person off balance: a runner tripped on a low loose object (trip) or ran
  * into a big one (bump), or a thrown object struck them (hit). dir: the way they are shoved.
  */
-export interface Trip { who: object; kind: 'trip' | 'bump' | 'hit'; dir: THREE.Vector3 }
+export interface Trip { who: object; kind: 'trip' | 'bump' | 'hit'; dir: THREE.Vector3; strength?: number }
 
 const v3 = (v: THREE.Vector3): CANNON.Vec3 => new CANNON.Vec3(v.x, v.y, v.z);
 
@@ -32,6 +32,8 @@ export class Physics {
   readonly world = new CANNON.World();
   readonly material: CANNON.Material;
   private props: Prop[] = [];
+  /** Furniture too big for a runner to shove (fixed or heavy): checked by hand in trips(). */
+  private solids: CANNON.Body[] = [];
   private byGroup = new Map<THREE.Object3D, Prop>();
   private people = new Map<object, Person>();
   private time = 0;
@@ -46,7 +48,7 @@ export class Physics {
 
     const fixed = (shape: CANNON.Shape, pos: CANNON.Vec3, quat?: CANNON.Quaternion): void => {
       const b = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, shape, position: pos, material: this.material,
-        collisionFilterGroup: GROUP.world, collisionFilterMask: GROUP.prop | GROUP.ragdoll });
+        collisionFilterGroup: GROUP.world, collisionFilterMask: GROUP.prop | GROUP.solid | GROUP.ragdoll });
       if (quat) b.quaternion.copy(quat);
       this.world.addBody(b);
     };
@@ -88,16 +90,19 @@ export class Physics {
   /** Gives a built piece of furniture (or a trap) a body: m = 0 fixes it in place. */
   addPiece(piece: Piece, m = (this.d.mass_by_kind as Record<string, number>)[piece.furn.kind] ?? 1): void {
     const [, , w, dd, h] = piece.furn.at, g = piece.group;
+    // Large props (and fixed ones) are too heavy for a runner to shove: they run into them instead.
+    const solid = m === 0 || m >= this.d.solid_mass;
     const body = new CANNON.Body({
       mass: m, type: m > 0 ? CANNON.Body.DYNAMIC : CANNON.Body.STATIC, material: this.material,
       shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, dd / 2)),
-      collisionFilterGroup: m > 0 ? GROUP.prop : GROUP.world,
-      collisionFilterMask: m > 0 ? GROUP.world | GROUP.prop | GROUP.person | GROUP.ragdoll : GROUP.prop | GROUP.ragdoll,
+      collisionFilterGroup: m === 0 ? GROUP.world : solid ? GROUP.solid : GROUP.prop,
+      collisionFilterMask: m > 0 ? GROUP.world | GROUP.prop | GROUP.solid | (solid ? 0 : GROUP.person) | GROUP.ragdoll : GROUP.prop | GROUP.solid | GROUP.ragdoll,
       sleepSpeedLimit: 0.15, sleepTimeLimit: 0.5, angularDamping: 0.2, linearDamping: 0.05,
     });
     body.quaternion.set(g.quaternion.x, g.quaternion.y, g.quaternion.z, g.quaternion.w);
     body.position.set(g.position.x, g.position.y + h / 2, g.position.z);
     this.world.addBody(body);
+    if (solid) this.solids.push(body);
     if (m > 0) {
       body.sleep(); // furniture starts at rest until something disturbs it
       const prop: Prop = { body, piece, half: h / 2, held: false, prev: body.position.clone() };
@@ -155,7 +160,7 @@ export class Physics {
     for (const y of [r, h / 2, h - r]) body.addShape(new CANNON.Sphere(r), new CANNON.Vec3(0, y, 0));
     body.collisionResponse = false;
     this.world.addBody(body);
-    this.people.set(who, { body, last: null, tripAt: -Infinity });
+    this.people.set(who, { body, last: null, tripAt: -Infinity, touching: new Set() });
   }
 
   /**
@@ -207,7 +212,10 @@ export class Physics {
     const out: Trip[] = [];
     const st = this.d.stagger;
     for (const [who, p] of this.people) {
+      const run0 = new THREE.Vector3(p.body.velocity.x, 0, p.body.velocity.z);
+      const solid = this.intoSolid(p, run0, run0.length()); // kept up to date even while cooling down
       if (this.time - p.tripAt < this.d.trip.cooldown) continue;
+      if (solid) { solid.who = who; p.tripAt = this.time; out.push(solid); continue; }
       const run = new THREE.Vector3(p.body.velocity.x, 0, p.body.velocity.z), speed = run.length();
       for (const c of this.world.contacts) {
         const other = c.bi === p.body ? c.bj : c.bj === p.body ? c.bi : null;
@@ -229,5 +237,36 @@ export class Physics {
       }
     }
     return out;
+  }
+
+  /**
+   * A person's capsule against the big furniture people cannot shove: thrown at them, it hits; run
+   * into, a low piece trips them and a tall one bumps them, harder the faster they were going.
+   * Only a piece they have just come into contact with, heading into it, counts: someone getting
+   * up out of an armchair is not running into it.
+   */
+  private intoSolid(p: Person, run: THREE.Vector3, speed: number): Trip | null {
+    const st = this.d.stagger, r = this.d.person_radius, h = this.d.person_height, person = p.body, at = person.position;
+    let found: Trip | null = null;
+    for (const b of this.solids) {
+      b.updateAABB();
+      const half = (b.shapes[0] as CANNON.Box).halfExtents;
+      const local = b.pointToLocalFrame(new CANNON.Vec3(at.x, b.position.y, at.z));
+      const touches = !(b.aabb.upperBound.y < at.y || b.aabb.lowerBound.y > at.y + h)
+        && Math.abs(local.x) <= half.x + r && Math.abs(local.z) <= half.z + r && Math.abs(local.y) <= half.y + r;
+      const fresh = touches && !p.touching.has(b);
+      if (touches) p.touching.add(b); else p.touching.delete(b);
+      if (!fresh || found) continue;
+      const flying = new THREE.Vector3(b.velocity.x, b.velocity.y, b.velocity.z);
+      if (flying.length() > st.hit.min_speed) { found = { who: person, kind: 'hit', dir: flying.setY(0).normalize() }; continue; }
+      if (!person.collisionResponse || speed < this.d.trip.min_speed) continue;
+      const dir = run.clone().normalize();
+      const toward = new THREE.Vector3(b.position.x - at.x, 0, b.position.z - at.z);
+      if (toward.dot(dir) <= 0) continue; // brushing past, or moving away
+      if (b.aabb.upperBound.y - at.y <= this.d.trip.max_height) { found = { who: person, kind: 'trip', dir }; continue; }
+      const strength = Math.max(st.bump.solid_min, Math.min(1, st.bump.strength - (speed - this.d.trip.min_speed) * st.bump.solid_per_speed));
+      found = { who: person, kind: 'bump', dir, strength };
+    }
+    return found;
   }
 }

@@ -201,7 +201,7 @@ effects.loose = o => physics.loose(o);
 /** One physics step: people's capsules follow them, then trips knock runners flat. */
 function physicsStep(dt: number): void {
   for (const o of household) physics.movePerson(o.v, o.v.pos, dt, o.v.running && !o.v.limp && isAlive(o.v));
-  for (const trip of physics.step(dt)) (trip.who as Victim).stagger(trip.kind, trip.dir);
+  for (const trip of physics.step(dt)) (trip.who as Victim).stagger(trip.kind, trip.dir, trip.strength);
 }
 // A ghost-hunting victim has the hunter in the house from the start.
 if (householdData.some(d => d.traits.some(id => traitDefs[id]?.callsHunter))) hunter.call(0);

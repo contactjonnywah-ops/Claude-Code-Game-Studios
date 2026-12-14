@@ -508,6 +508,21 @@ test('Active ragdoll: a bump is fought off (windmilling, then "Phew!"); a trip s
   expect(errors).toEqual([]);
 });
 
+test('Solid furniture: a fleeing victim runs into the TV and staggers; the TV does not budge', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  const tv = () => dbg(page, 'debug.objects().find(o => o.kind === "tv")');
+  await dbg(page, 'debug.time(21.74); game.step(120, false)');
+  const before = (await tv()) as { x: number; z: number };
+  await dbg(page, 'debug.flight(100)');
+  const hit = await dbg(page, 'for (let i = 0; i < 600 && !game.state.victim.limp; i++) game.step(1, false); game.state.victim.doing');
+  expect(['Whoa!', 'Tripped!']).toContain(hit);
+  await dbg(page, 'game.step(30)');
+  await page.screenshot({ path: 'production/qa/evidence/solid-furniture-bump.png' });
+  const after = (await tv()) as { x: number; z: number };
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(0.05);
+  expect(errors).toEqual([]);
+});
+
 test('Ragdoll: scared to death on the stairs, the body tumbles down them', async ({ page }) => {
   const errors = await open(page, 'manual=1');
   const on = await dbg(page, `(() => { debug.time(23.45); for (let i = 0; i < 60 * 120; i++) { game.step(1, false); const a = debug.victimAt(); if (a.x < 1.1 && a.z > 7.2 && a.z < 8.2) return a; } return null; })()`);

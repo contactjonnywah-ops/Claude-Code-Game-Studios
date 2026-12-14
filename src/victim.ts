@@ -150,11 +150,11 @@ export class Victim extends Walker {
    * Knocked off balance: tripped over something low, ran into something big, or hit by a thrown
    * object. They fight to keep their feet (data/physics.json stagger) and may go down.
    */
-  stagger(kind: 'trip' | 'bump' | 'hit', dir: THREE.Vector3): void {
+  stagger(kind: 'trip' | 'bump' | 'hit', dir: THREE.Vector3, strength?: number): void {
     if (!this.physics || this.mode === 'dead' || this.mode === 'gone' || this.limp || this.mind.asleep) return;
-    if (kind !== 'trip' && (!this.model || (this.settle.seat && !this.walking))) return; // seated or code-drawn: shrug it off
+    if (kind !== 'trip' && ((!this.model && strength === undefined) || (this.settle.seat && !this.walking))) return; // seated, or a code-drawn body lightly knocked: shrug it off
     const k = this.physics.d.stagger[kind];
-    this.fall(dir.clone().setY(0).normalize().multiplyScalar(k.push).setY(k.lift), this.model ? k.strength : 0, ('sweep' in k ? k.sweep : 0));
+    this.fall(dir.clone().setY(0).normalize().multiplyScalar(k.push).setY(k.lift), this.model ? strength ?? k.strength : 0, ('sweep' in k ? k.sweep : 0));
     this.doing = kind === 'trip' ? 'Tripped!' : kind === 'bump' ? 'Whoa!' : 'Ow!';
   }
 

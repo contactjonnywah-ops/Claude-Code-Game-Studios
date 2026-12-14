@@ -8,6 +8,8 @@
     "table": 18, "nightstand": 10, "tv": 14, "armchair": 25, "desk": 35,
     "sofa": 0, "bed": 0, "wardrobe": 0, "counter": 0, "fridge": 0, "bath": 0
   },
+  "_solid": "solid_mass: furniture this heavy (kg) or fixed (0) cannot be shoved by a runner; they bump, trip or fall over it instead.",
+  "solid_mass": 10,
   "_people": "People are pushed through the world on their paths (kinematic), so they shove loose things aside. radius and height of their collision capsule.",
   "person_radius": 0.22,
   "person_height": 1.7,
@@ -16,10 +18,10 @@
   "throw_time": 0.75,
   "throw_spin": 9,
   "trip": { "max_height": 0.7, "min_speed": 2.0, "cooldown": 4 },
-  "_stagger": "What knocks people off balance (src/physics.ts reports, src/victim.ts reacts). push: the shove in m/s (+ forward along their run or the object's flight, - back); lift: upward part; strength: the balance they start with (0 limp, 1 full); sweep: m/s the legs are caught and pulled back (trips only). bump: running into anything taller than trip.max_height and heavier than min_mass. hit: a thrown object faster than min_speed striking them.",
+  "_stagger": "What knocks people off balance (src/physics.ts reports, src/victim.ts reacts). push: the shove in m/s (+ forward along their run or the object's flight, - back); lift: upward part; strength: the balance they start with (0 limp, 1 full); sweep: m/s the legs are caught and pulled back (trips only). bump: running into anything taller than trip.max_height and heavier than min_mass. hit: a thrown object faster than min_speed striking them. Running into solid furniture (see solid_mass), the bump starts at strength less solid_per_speed for each m/s over trip.min_speed (never under solid_min), so a fast flight into the sofa can floor them.",
   "stagger": {
     "trip": { "push": 1.6, "lift": 0.3, "strength": 0.45, "sweep": 1.8 },
-    "bump": { "push": -1.1, "lift": 0.2, "strength": 1, "min_mass": 5 },
+    "bump": { "push": -1.1, "lift": 0.2, "strength": 1, "min_mass": 5, "solid_per_speed": 0.6, "solid_min": 0.35 },
     "hit": { "push": 1.3, "lift": 0.3, "strength": 0.85, "min_speed": 3 }
   },
   "ragdoll": {

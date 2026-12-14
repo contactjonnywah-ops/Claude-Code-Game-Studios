@@ -71,7 +71,7 @@ export class Ragdoll {
     body.updateMatrixWorld(true);
     const make = (shape: CANNON.Shape, mass: number, pos: THREE.Vector3, quat: THREE.Quaternion): CANNON.Body => {
       const b = new CANNON.Body({ mass, shape, material: physics.material, linearDamping: 0.05, angularDamping: 0.3,
-        collisionFilterGroup: GROUP.ragdoll, collisionFilterMask: GROUP.world | GROUP.prop });
+        collisionFilterGroup: GROUP.ragdoll, collisionFilterMask: GROUP.world | GROUP.prop | GROUP.solid });
       b.position.copy(toCannon(pos));
       b.quaternion.set(quat.x, quat.y, quat.z, quat.w);
       b.velocity.copy(toCannon(vel.clone().add(push)));
