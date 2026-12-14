@@ -16,6 +16,7 @@
     "smoke": "npm run build:single && playwright test --grep @boot"
   },
   "dependencies": {
+    "cannon-es": "^0.20.0",
     "three": "0.186.1"
   },
   "devDependencies": {

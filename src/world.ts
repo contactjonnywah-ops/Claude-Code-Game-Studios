@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Wall } from './game/rules';
 import { furnitureModel } from './models';
+import { rectMinus, stairwell } from './game/stairs';
 
 export interface RoomData { name: string; rect: number[]; floor: string; floorColor: string; wallColor: string }
 export interface FurnitureData {
@@ -30,7 +31,9 @@ export interface Interactable {
   group: THREE.Group; floor: number; room: string; tipped: boolean; id: string; kind: string; affords: string[]; busy: boolean;
   phobia?: string; clue?: { reveals: string; text: string };
 }
-export interface Level { group: THREE.Group; walls: WallMesh[]; lamps: Map<string, THREE.PointLight>; objects: Interactable[] }
+/** A piece of furniture as built: its group (base at the group's origin) and its house-file entry. */
+export interface Piece { group: THREE.Group; furn: FurnitureData; floor: number; obj?: Interactable }
+export interface Level { group: THREE.Group; walls: WallMesh[]; lamps: Map<string, THREE.PointLight>; objects: Interactable[]; pieces: Piece[] }
 
 // ---- Canvas textures --------------------------------------------------------------------
 function canvasTexture(draw: (g: CanvasRenderingContext2D, s: number) => void, size = 256): THREE.CanvasTexture {
@@ -146,18 +149,21 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
     const lamps = new Map<string, THREE.PointLight>();
     for (const room of fl.rooms) {
       const [x, z, w, d] = room.rect;
-      const tex = (textures[room.floor] ?? textures.carpet)(room.floorColor);
-      tex.repeat.set(w / 2, d / 2);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), new THREE.MeshStandardMaterial({ map: tex, roughness: room.floor === 'tile' ? 0.35 : 0.8 }));
-      slab.position.set(x + w / 2, y - 0.05, z + d / 2);
-      slab.receiveShadow = true;
-      group.add(slab);
+      // The floor above the stairs leaves the stairwell open, so you can see and walk up through it.
+      for (const [px, pz, pw, pd] of f === 1 ? rectMinus(room.rect, stairwell(house.stairs)) : [room.rect]) {
+        const tex = (textures[room.floor] ?? textures.carpet)(room.floorColor);
+        tex.repeat.set(pw / 2, pd / 2);
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.1, pd), new THREE.MeshStandardMaterial({ map: tex, roughness: room.floor === 'tile' ? 0.35 : 0.8 }));
+        slab.position.set(px + pw / 2, y - 0.05, pz + pd / 2);
+        slab.receiveShadow = true;
+        group.add(slab);
+      }
       const lamp = new THREE.PointLight(house.lampColor, house.lampIntensity, 0, 2);
       lamp.position.set(x + w / 2, y + house.wallHeight - 0.3, z + d / 2);
       group.add(lamp);
       lamps.set(room.name, lamp);
     }
-    const level: Level = { group, walls: [], lamps, objects: [] };
+    const level: Level = { group, walls: [], lamps, objects: [], pieces: [] };
     fl.furniture.forEach(furn => addObject(level, house, f, furn));
     if (f === 0) { group.add(stairs(house)); frontDoor(level, house); }
     const walls = (fl.walls as Wall[]).map(wall => {
@@ -188,6 +194,8 @@ export function addObject(level: Level, house: HouseData, floor: number, furn: F
   const g = furniture(furn, floor * house.floorHeight);
   level.group.add(g);
   const room = roomAt(house.floors[floor].rooms, furn.at[0], furn.at[1])?.name;
+  const piece: Piece = { group: g, furn, floor };
+  level.pieces.push(piece);
   if (!room || !(furn.affords || furn.reveals)) return undefined;
   const o: Interactable = {
     group: g, floor, room, tipped: false, id: `${floor}:${level.objects.length}:${furn.kind}`, kind: furn.kind,
@@ -195,6 +203,7 @@ export function addObject(level: Level, house: HouseData, floor: number, furn: F
     clue: furn.reveals ? { reveals: furn.reveals, text: furn.text ?? '' } : undefined,
   };
   level.objects.push(o);
+  piece.obj = o;
   return o;
 }
 

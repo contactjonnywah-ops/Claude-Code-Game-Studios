@@ -7,6 +7,7 @@ import { currentStep, type Door, type RoutineStep } from './game/routine';
 import { Walker } from './walker';
 import { personModel } from './models';
 import models from '../data/models.json';
+import { stairProgress } from './game/stairs';
 import { activityRule, facingToward, nearest, seatSpot, type ActivityRule, type Furn } from './game/seat';
 import type { HouseData } from './world';
 
@@ -51,6 +52,11 @@ export class Victim extends Walker {
 
   /** One step of behaviour at game hour `hour`. */
   update(dt: number, hour: number): void {
+    if (this.ragdoll) {
+      // Lying where they fell; alive, they get up once the body is still.
+      if (this.ragdollStep(dt) && this.mode !== 'dead') this.pickUp();
+      return;
+    }
     if (this.mode === 'dead') { this.hold(dt); return; }
     if (this.mode === 'gone') return;
     if (this.mode === 'escape') { this.runForTheDoor(dt); return; }
@@ -138,7 +144,30 @@ export class Victim extends Walker {
     }
   }
 
+  /** Ran into something low and went flying. */
+  trip(dir: THREE.Vector3): void {
+    if (!this.physics || this.mode === 'dead' || this.mode === 'gone' || this.limp) return;
+    this.fall(dir.clone().multiplyScalar(this.physics.d.ragdoll.fall_push).setY(0.5));
+    this.doing = 'Tripped!';
+  }
+
+  /** Back on their feet: someone running for the door carries on; anyone else gathers themselves. */
+  private pickUp(): void {
+    this.standUp();
+    this.settle = { done: false };
+    if (this.mode === 'escape') { this.escape(); return; }
+    this.backToRoutine();
+    this.reactWith('Nervous');
+    this.doing = 'Picking themselves up';
+  }
+
   private die(): void {
+    // Dead on the stairs: they tumble down them.
+    const s = this.house.stairs;
+    if (this.physics && stairProgress(s, this.pos.x, this.pos.z) !== null) {
+      const down = new THREE.Vector3(s.from[0] - s.to[0], 0, s.from[1] - s.to[1]).normalize();
+      this.fall(down.multiplyScalar(this.physics.d.ragdoll.stairs_push));
+    }
     this.mode = 'dead';
     this.path = [];
     this.mind.asleep = false;
@@ -163,7 +192,9 @@ export class Victim extends Walker {
     const rule = activityRule(models.activities as ActivityRule[], this.planned?.activity ?? '');
     this.settle = { rule, done: true };
     if (!rule || !this.model) return false;
-    const furniture = (this.house.floors[this.floor]?.furniture ?? []) as Furn[];
+    // Where things are now: a seat pushed aside is used where it stands, a toppled one not at all.
+    const furniture = ((this.house.floors[this.floor]?.furniture ?? []) as Furn[])
+      .map(f => this.physics ? this.physics.where(f) : f).filter((f): f is Furn => !!f);
     if (rule.seat) {
       const f = nearest(furniture, rule.seat, this.pos.x, this.pos.z, models.seat_reach);
       if (!f) return false;
@@ -204,6 +235,7 @@ export class Victim extends Walker {
   /** Places the body: standing, sitting or lying on a seat (a model), lying in bed asleep or flat on the floor when dead. */
   draw(t: number): void {
     this.body.position.copy(this.pos);
+    if (this.limp && !this.model) { this.drawLimp(); return; }
     this.body.rotation.z = 0;
     if (this.model) {
       this.body.rotation.x = 0;
@@ -216,6 +248,7 @@ export class Victim extends Walker {
         } else if (face !== undefined) this.body.rotation.y = face;
       }
       if (this.mode === 'frozen') this.body.position.x += Math.sin(t * 60) * 0.008; // trembling
+      this.drawLimp();
       return;
     }
     const lying = this.mind.asleep || this.mode === 'dead';

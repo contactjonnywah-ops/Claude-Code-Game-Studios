@@ -11,6 +11,7 @@ import defaultHouse from '../data/house.json';
 import traitsData from '../data/traits.json';
 import { applyScare, decayFear, fearState, resolveScare, type Ability, type FearTuning, type Trait } from './game/fear';
 import { formatTime, type Door } from './game/routine';
+import { stairFloor, stairHeight, stairProgress } from './game/stairs';
 import nightData from '../data/night.json';
 import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, rangeFor, spend, tierFor, trickle, type Night } from './game/energy';
 import { Effects } from './effects';
@@ -33,6 +34,7 @@ import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
 import { Sound } from './audio';
 import { ghostModel, loadModels } from './models';
+import { Physics } from './physics';
 import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
 
 const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value: number }).value;
@@ -192,6 +194,15 @@ const visitorSpeed = (): number => threats.visitorSpeed;
 const priest = new Priest(threats.priest, house as HouseData, house.doors as Door[], visitorSpeed, () => threats.priest);
 const hunter = new Hunter(threats.hunter, house as HouseData, house.doors as Door[], visitorSpeed, () => threats.hunter);
 const visitors: Visitor[] = [priest, hunter];
+// Physics: the house is solid, loose things tumble, runners shove and trip (data/physics.json).
+const physics = new Physics(house as HouseData, levels);
+for (const o of household) { o.v.physics = physics; physics.addPerson(o.v); }
+effects.loose = o => physics.loose(o);
+/** One physics step: people's capsules follow them, then trips knock runners flat. */
+function physicsStep(dt: number): void {
+  for (const o of household) physics.movePerson(o.v, o.v.pos, dt, o.v.running && !o.v.limp && isAlive(o.v));
+  for (const trip of physics.step(dt)) (trip.who as Victim).trip(trip.dir);
+}
 // A ghost-hunting victim has the hunter in the house from the start.
 if (householdData.some(d => d.traits.some(id => traitDefs[id]?.callsHunter))) hunter.call(0);
 view.add(priest.body, hunter.body);
@@ -857,7 +868,7 @@ function inspect(): string {
 }
 
 function objectEffect(a: AbilityDef, o: Interactable): void {
-  if (a.id === 'nudge') effects.tip(o, a.duration);
+  if (a.id === 'nudge') { if (!physics.nudge(o, state.ghost)) effects.tip(o, a.duration); }
   else if (a.id === 'slam') effects.jolt(o, a.duration);
   else if (a.id === 'appliance') effects.possess(o, a.duration);
   else if (a.id === 'levitate') effects.lift(o, a.duration);
@@ -866,7 +877,8 @@ function objectEffect(a: AbilityDef, o: Interactable): void {
     // Across the room: mirror the object's spot through the room's centre.
     const [rx, rz, rw, rd] = house.floors[o.floor].rooms.find(r => r.name === o.room)!.rect;
     const cx = rx + rw / 2, cz = rz + rd / 2, p = o.group.position;
-    effects.hurl(o, new THREE.Vector3(clamp(2 * cx - p.x, rx + 0.4, rx + rw - 0.4), floorY(o.floor), clamp(2 * cz - p.z, rz + 0.4, rz + rd - 0.4)), a.duration);
+    const to = new THREE.Vector3(clamp(2 * cx - p.x, rx + 0.4, rx + rw - 0.4), floorY(o.floor), clamp(2 * cz - p.z, rz + 0.4, rz + rd - 0.4));
+    if (!physics.throw(o, to)) effects.hurl(o, to, a.duration);
   }
 }
 
@@ -994,6 +1006,10 @@ function play(dt: number): void {
     if (state.t > toastUntil) note(`Passing through a wall costs ${v('wallPassCost')} energy`);
   }
   state.ghost = next;
+  // The stairs are a slope: on them the ghost rises and sinks with the treads, and past halfway
+  // it is on the floor above (seamless floors; [ and ] still jump).
+  const k = stairProgress(house.stairs, next.x, next.z);
+  if (k !== null) state.floor = stairFloor(k);
   if (state.target && next.x === state.target.x && next.z === state.target.z) state.target = null;
 
   // Cutaway: walls on the viewed floor between the camera and its focus fade out.
@@ -1034,6 +1050,7 @@ function play(dt: number): void {
   const arriving = visitors.filter(vis => vis.mode === 'away' && state.t >= vis.arriveAt);
   priest.update(dt, state.t, () => priest.work(dt, ghostRoom()));
   hunter.update(dt, state.t, () => hunter.work(dt, state.t));
+  physicsStep(dt);
   for (const vis of arriving) if (vis.present) note(`${vis.data.name} has arrived.`);
   showBlessed();
   if (hunter.trap && !trapObj) placeTrap(hunter.trap);
@@ -1129,21 +1146,32 @@ function drawVictimHud(): void {
 }
 
 let t = 0;
+/** Height of the ghost's floor where it is: on the stairs, the tread under it. */
+function ghostFloorY(): number {
+  const k = stairProgress(house.stairs, state.ghost.x, state.ghost.z);
+  return k === null ? floorY(state.floor) : stairHeight(house.stairs, k, house.floorHeight);
+}
+let camY = 0, lastDraw = 0;
 function draw(): void {
-  const o = state.orbit, off = cameraOffset(o), y = floorY(state.floor);
+  // The view glides up and down with the ghost instead of jumping a floor.
+  const dt = Math.min(0.1, Math.max(0, t - lastDraw)); lastDraw = t;
+  camY += (ghostFloorY() - camY) * Math.min(1, dt * v('cameraFloorGlide'));
+  // Off the stairs ([ or ], or a jump) the view moves straight to the floor.
+  if (stairProgress(house.stairs, state.ghost.x, state.ghost.z) === null) camY = ghostFloorY();
+  const o = state.orbit, off = cameraOffset(o), y = camY;
   camera.position.set(o.focus.x + off.x, y + off.y, o.focus.z + off.z);
   camera.lookAt(o.focus.x, y, o.focus.z);
   levels.forEach((lvl, f) => { lvl.group.visible = f <= state.floor; });
-  ghost.position.set(state.ghost.x, y + v('ghostHover') + Math.sin(t * 2) * 0.08, state.ghost.z);
+  ghost.position.set(state.ghost.x, ghostFloorY() + v('ghostHover') + Math.sin(t * 2) * 0.08, state.ghost.z);
   // The sheet faces the camera a little and sways as it drifts.
   ghost.rotation.y = state.orbit.yaw * Math.PI / 180 + Math.sin(t * 1.3) * 0.25;
   sheet.rotation.z = Math.sin(t * 2.1) * 0.06;
   marker.visible = !!state.target;
-  if (state.target) marker.position.set(state.target.x, y + 0.02, state.target.z);
+  if (state.target) marker.position.set(state.target.x, floorY(state.floor) + 0.02, state.target.z);
   const floorName = house.floors[state.floor].name;
   say(hud, `<b>${floorName}</b><br>${touch ? 'Tap: move · Drag: rotate · Pinch: zoom · Two fingers: pan<br>▲▼: floor · Tap a power to use it' : 'Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · M: sound · Esc: pause'}${nearestClue() ? `<br><span style="color:#ffd27a">${touch ? '🔍' : 'F:'} inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
   for (const o of household) o.v.draw(t);
-  deathScene?.pose(victim.body);
+  if (!victim.limp) deathScene?.pose(victim.body);
   for (const vis of visitors) {
     vis.body.position.copy(vis.pos);
     vis.body.visible = vis.present && vis.floor <= state.floor;
@@ -1165,7 +1193,8 @@ function step(): void {
   if (scene === 'play') for (let i = 0; i < runs; i++) { play(STEP); t += STEP; if (i === 0) hit.clear(); }
   else if (scene === 'death' && deathScene) {
     deathScene.update(STEP);
-    for (const o of household) o.v.hold(STEP); // the body's death clip plays on
+    for (const o of household) { if (o.v.limp) o.v.update(STEP, hour()); else o.v.hold(STEP); } // the death clip or tumble plays on
+    physicsStep(STEP);
     if (deathScene.done) finishContract();
   }
   else if (scene === 'results') {
@@ -1236,11 +1265,14 @@ Object.assign(window, { debug: {
   inspect,
   wallet(credits: number) { wallet = { ...wallet, credits }; saveWallet(); },
   asleep(on: boolean, i = 0) { household[i].v.mind.asleep = on; },
+  trip(i = 0, x = 0, z = 1) { household[i].v.trip(new THREE.Vector3(x, 0, z)); },
+  object(id: string) { const o = levels.flatMap(l => l.objects).find(q => q.id === id || q.kind === id); return o && { id: o.id, x: o.group.position.x, y: o.group.position.y, z: o.group.position.z, tipped: o.tipped, up: new THREE.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y }; },
+  objects() { return levels.flatMap(l => l.objects).map(o => ({ id: o.id, kind: o.kind, affords: o.affords, x: o.group.position.x, z: o.group.position.z, floor: o.floor, loose: physics.loose(o) })); },
   energy(current: number, earned = state.energy.earned) { state.energy.current = current; state.energy.earned = earned; },
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
 } });
 
-const who = (o: Occupant): Record<string, unknown> => ({ name: o.data.name, flight: o.v.mind.flight, fear: o.v.mind.fear, state: fearState(o.v.mind.fear), mode: o.v.mode, room: o.v.room, floor: o.v.floor, asleep: o.v.mind.asleep, doing: o.v.doing, pet: o.pet ? { x: o.pet.pos.x, z: o.pet.pos.z, floor: o.pet.floor } : null });
+const who = (o: Occupant): Record<string, unknown> => ({ name: o.data.name, flight: o.v.mind.flight, fear: o.v.mind.fear, state: fearState(o.v.mind.fear), mode: o.v.mode, limp: o.v.limp, fallen: o.v.fallen, clips: o.v.clips, y: o.v.pos.y, room: o.v.room, floor: o.v.floor, asleep: o.v.mind.asleep, doing: o.v.doing, pet: o.pet ? { x: o.pet.pos.x, z: o.pet.pos.z, floor: o.pet.floor } : null });
 install({
   get scene() { return scene; },
   get state() { return { ...state, hour: hour(), priest: { mode: priest.mode, doing: priest.doing, blessed: priest.blessed, rite: priest.rite, fear: priest.mind.fear, ...posOf(priest) }, hunter: { mode: hunter.mode, doing: hunter.doing, trap: hunter.trap, ...posOf(hunter) }, victim: who(household[0]), victims: household.map(who), needed, dead: deadCount(), house: contract.house ?? 'house' }; },

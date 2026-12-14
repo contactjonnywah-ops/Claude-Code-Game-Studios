@@ -1,0 +1,221 @@
+// The house as a physics world (cannon-es): walls, floors and stairs are solid; loose furniture
+// and props fall, tumble and get knocked over; running people shove things aside and trip over
+// low clutter. Values are in data/physics.json. Ragdolls (src/ragdoll.ts) share this world.
+
+import * as CANNON from 'cannon-es';
+import * as THREE from 'three';
+import physicsData from '../data/physics.json';
+import { rectMinus, stairwell } from './game/stairs';
+import type { HouseData, Interactable, Level, Piece } from './world';
+
+/** The tuning in data/physics.json. */
+export type PhysicsData = typeof physicsData;
+
+/** Collision groups: what touches what. */
+export const GROUP = { world: 1, prop: 2, person: 4, ragdoll: 8 } as const;
+
+/** A loose piece of furniture with its body; half is half its height (the body sits at its middle). */
+interface Prop { body: CANNON.Body; piece: Piece; half: number; held: boolean; prev: CANNON.Vec3 }
+
+/** Someone walking the house: a kinematic capsule that shoves props while they run. */
+interface Person { body: CANNON.Body; last: THREE.Vector3 | null; tripAt: number }
+
+/** A running person hit a low loose object hard enough to trip on it. */
+export interface Trip { who: object; dir: THREE.Vector3 }
+
+const v3 = (v: THREE.Vector3): CANNON.Vec3 => new CANNON.Vec3(v.x, v.y, v.z);
+
+export class Physics {
+  readonly world = new CANNON.World();
+  readonly material: CANNON.Material;
+  private props: Prop[] = [];
+  private byGroup = new Map<THREE.Object3D, Prop>();
+  private people = new Map<object, Person>();
+  private time = 0;
+
+  constructor(house: HouseData, levels: Level[], readonly d: PhysicsData = physicsData) {
+    this.world.gravity.set(0, -d.gravity, 0);
+    this.world.allowSleep = true;
+    this.world.broadphase = new CANNON.SAPBroadphase(this.world);
+    this.material = new CANNON.Material('house');
+    this.world.defaultContactMaterial.friction = d.friction;
+    this.world.defaultContactMaterial.restitution = d.restitution;
+
+    const fixed = (shape: CANNON.Shape, pos: CANNON.Vec3, quat?: CANNON.Quaternion): void => {
+      const b = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, shape, position: pos, material: this.material,
+        collisionFilterGroup: GROUP.world, collisionFilterMask: GROUP.prop | GROUP.ragdoll });
+      if (quat) b.quaternion.copy(quat);
+      this.world.addBody(b);
+    };
+    // The ground under everything, then each upper floor's slabs (the stairwell left open).
+    fixed(new CANNON.Box(new CANNON.Vec3(80, 0.5, 80)), new CANNON.Vec3(6, -0.5, 5));
+    house.floors.forEach((fl, f) => {
+      if (f === 0) return;
+      const y = f * house.floorHeight;
+      for (const room of fl.rooms) {
+        for (const [x, z, w, dd] of f === 1 ? rectMinus(room.rect, stairwell(house.stairs)) : [room.rect]) {
+          fixed(new CANNON.Box(new CANNON.Vec3(w / 2, 0.05, dd / 2)), new CANNON.Vec3(x + w / 2, y - 0.05, z + dd / 2));
+        }
+      }
+    });
+    // Walls, from the wall meshes as built.
+    for (const level of levels) for (const { mesh } of level.walls) {
+      const g = mesh.geometry as THREE.BoxGeometry, p = g.parameters;
+      fixed(new CANNON.Box(new CANNON.Vec3(p.width / 2, p.height / 2, p.depth / 2)), v3(mesh.position),
+        new CANNON.Quaternion(mesh.quaternion.x, mesh.quaternion.y, mesh.quaternion.z, mesh.quaternion.w));
+    }
+    // The stairs: one solid block per tread, as world.ts draws them.
+    const { from: [x0, z0], to: [x1, z1], width, steps } = house.stairs;
+    const rise = house.floorHeight / steps, run = Math.hypot(x1 - x0, z1 - z0) / steps;
+    const turn = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.atan2(x1 - x0, z1 - z0));
+    for (let i = 0; i < steps; i++) {
+      const k = (i + 0.5) / steps;
+      fixed(new CANNON.Box(new CANNON.Vec3(width / 2, (rise * (i + 1)) / 2, run / 2)),
+        new CANNON.Vec3(x0 + (x1 - x0) * k, (rise * (i + 1)) / 2, z0 + (z1 - z0) * k), turn);
+    }
+    // Furniture: heavy kinds are fixed, the rest are loose; kinds with no mass entry (rugs) have no body.
+    const mass = d.mass_by_kind as Record<string, number>;
+    for (const level of levels) for (const piece of level.pieces) {
+      const m = mass[piece.furn.kind];
+      if (m === undefined) continue;
+      this.addPiece(piece, m);
+    }
+  }
+
+  /** Gives a built piece of furniture (or a trap) a body: m = 0 fixes it in place. */
+  addPiece(piece: Piece, m = (this.d.mass_by_kind as Record<string, number>)[piece.furn.kind] ?? 1): void {
+    const [, , w, dd, h] = piece.furn.at, g = piece.group;
+    const body = new CANNON.Body({
+      mass: m, type: m > 0 ? CANNON.Body.DYNAMIC : CANNON.Body.STATIC, material: this.material,
+      shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, dd / 2)),
+      collisionFilterGroup: m > 0 ? GROUP.prop : GROUP.world,
+      collisionFilterMask: m > 0 ? GROUP.world | GROUP.prop | GROUP.person | GROUP.ragdoll : GROUP.prop | GROUP.ragdoll,
+      sleepSpeedLimit: 0.15, sleepTimeLimit: 0.5, angularDamping: 0.2, linearDamping: 0.05,
+    });
+    body.quaternion.set(g.quaternion.x, g.quaternion.y, g.quaternion.z, g.quaternion.w);
+    body.position.set(g.position.x, g.position.y + h / 2, g.position.z);
+    this.world.addBody(body);
+    if (m > 0) {
+      body.sleep(); // furniture starts at rest until something disturbs it
+      const prop: Prop = { body, piece, half: h / 2, held: false, prev: body.position.clone() };
+      this.props.push(prop);
+      this.byGroup.set(g, prop);
+    }
+  }
+
+  /**
+   * A piece of furniture as it stands now: moved and turned where physics has pushed it, or
+   * null when it lies knocked over (nobody sits on a toppled chair).
+   */
+  where<F extends { at: number[]; rot?: number }>(furn: F): F | null {
+    const p = this.props.find(q => q.piece.furn === (furn as unknown));
+    if (!p) return furn;
+    const g = p.piece.group, up = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion);
+    if (up.y < 0.8) return null;
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion);
+    return { ...furn, at: [g.position.x, g.position.z, ...furn.at.slice(2)], rot: (Math.atan2(fwd.x, fwd.z) * 180) / Math.PI };
+  }
+
+  /** True when the object is loose (physics moves it). */
+  loose(o: Interactable): boolean { return this.byGroup.has(o.group); }
+
+  /** Shoves an object over from the side away from `from`, at its top so it topples. */
+  nudge(o: Interactable, from: { x: number; z: number }): boolean {
+    const p = this.byGroup.get(o.group);
+    if (!p) return false;
+    const b = p.body, dir = new CANNON.Vec3(b.position.x - from.x, 0, b.position.z - from.z);
+    if (dir.length() < 1e-3) dir.set(1, 0, 0);
+    dir.normalize();
+    b.wakeUp();
+    b.applyImpulse(dir.scale(b.mass * this.d.nudge_speed), new CANNON.Vec3(0, p.half * 0.8, 0));
+    return true;
+  }
+
+  /** Throws an object to land at `to` (its base) after throw_time, tumbling as it flies. */
+  throw(o: Interactable, to: THREE.Vector3): boolean {
+    const p = this.byGroup.get(o.group);
+    if (!p) return false;
+    const b = p.body, t = this.d.throw_time, g = this.d.gravity;
+    const dx = to.x - b.position.x, dz = to.z - b.position.z, dy = to.y + p.half - b.position.y;
+    b.wakeUp();
+    b.velocity.set(dx / t, dy / t + 0.5 * g * t, dz / t);
+    // Spin about the axis across the line of flight, end over end.
+    const len = Math.hypot(dx, dz) || 1;
+    b.angularVelocity.set((dz / len) * this.d.throw_spin, 0, (-dx / len) * this.d.throw_spin);
+    return true;
+  }
+
+  /** Registers someone who walks the house. */
+  addPerson(who: object): void {
+    const r = this.d.person_radius, h = this.d.person_height;
+    const body = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, allowSleep: false, collisionFilterGroup: GROUP.person, collisionFilterMask: GROUP.prop });
+    for (const y of [r, h / 2, h - r]) body.addShape(new CANNON.Sphere(r), new CANNON.Vec3(0, y, 0));
+    body.collisionResponse = false;
+    this.world.addBody(body);
+    this.people.set(who, { body, last: null, tripAt: -Infinity });
+  }
+
+  /**
+   * Moves a person's capsule to where they stand. Only a runner shoves things (walking people
+   * step round clutter, as in The Sims); anyone limp, gone or seated has no capsule.
+   */
+  movePerson(who: object, at: THREE.Vector3, dt: number, running: boolean): void {
+    const p = this.people.get(who);
+    if (!p) return;
+    const b = p.body;
+    if (p.last && dt > 0) b.velocity.set((at.x - p.last.x) / dt, (at.y - p.last.y) / dt, (at.z - p.last.z) / dt);
+    b.position.set(at.x, at.y, at.z);
+    b.collisionResponse = running;
+    p.last = at.clone();
+  }
+
+  /** Advances the world one fixed step, keeps meshes and bodies in step, and reports trips. */
+  step(dt: number): Trip[] {
+    this.time += dt;
+    // Objects an effect is animating (levitate, possess, a slam) follow their mesh, as kinematic
+    // bodies whose speed carries on when the effect lets go.
+    for (const p of this.props) {
+      const busy = !!p.piece.obj?.busy, b = p.body, g = p.piece.group;
+      if (busy) {
+        if (!p.held) { b.type = CANNON.Body.KINEMATIC; b.wakeUp(); p.held = true; }
+        const up = new THREE.Vector3(0, p.half, 0).applyQuaternion(g.quaternion);
+        p.prev.copy(b.position);
+        b.position.set(g.position.x + up.x, g.position.y + up.y, g.position.z + up.z);
+        b.quaternion.set(g.quaternion.x, g.quaternion.y, g.quaternion.z, g.quaternion.w);
+        b.velocity.set((b.position.x - p.prev.x) / dt, (b.position.y - p.prev.y) / dt, (b.position.z - p.prev.z) / dt);
+      } else if (p.held) {
+        b.type = CANNON.Body.DYNAMIC; b.wakeUp(); p.held = false;
+      }
+    }
+    this.world.step(dt);
+    for (const p of this.props) {
+      if (p.held || p.body.sleepState === CANNON.Body.SLEEPING) continue;
+      const b = p.body, g = p.piece.group;
+      g.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+      const up = new THREE.Vector3(0, p.half, 0).applyQuaternion(g.quaternion);
+      g.position.set(b.position.x - up.x, b.position.y - up.y, b.position.z - up.z);
+      if (p.piece.obj) p.piece.obj.tipped = up.y < p.half * 0.6;
+    }
+    return this.trips();
+  }
+
+  /** Runners whose capsule touches a low loose object hard enough to fall over it. */
+  private trips(): Trip[] {
+    const out: Trip[] = [];
+    for (const [who, p] of this.people) {
+      if (!p.body.collisionResponse || this.time - p.tripAt < this.d.trip.cooldown) continue;
+      const speed = Math.hypot(p.body.velocity.x, p.body.velocity.z);
+      if (speed < this.d.trip.min_speed) continue;
+      for (const c of this.world.contacts) {
+        const other = c.bi === p.body ? c.bj : c.bj === p.body ? c.bi : null;
+        if (!other || other.type !== CANNON.Body.DYNAMIC) continue;
+        other.updateAABB();
+        if (other.aabb.upperBound.y - p.body.position.y > this.d.trip.max_height) continue;
+        p.tripAt = this.time;
+        out.push({ who, dir: new THREE.Vector3(p.body.velocity.x, 0, p.body.velocity.z).normalize() });
+        break;
+      }
+    }
+    return out;
+  }
+}

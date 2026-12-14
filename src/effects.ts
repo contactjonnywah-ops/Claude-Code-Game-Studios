@@ -9,6 +9,8 @@ interface Effect { until: number; tick(left: number, k: number): void; end(): vo
 /** Runs scare animations against the game clock (seconds). */
 export class Effects {
   private list: (Effect & { dur: number })[] = [];
+  /** True when physics moves the object: a levitated one is then dropped, not set down. */
+  loose?: (o: Interactable) => boolean;
   /** The camera words face; defaults to the scene's. */
   camera?: THREE.Camera;
   constructor(private view: THREE.Scene, private now: () => number) {}
@@ -92,7 +94,8 @@ export class Effects {
   /** A hard jolt: a slammed cupboard. */
   jolt(o: Interactable, dur: number): void {
     const base = o.group.position.clone();
-    this.add(dur, (_, k) => { o.group.position.x = base.x + Math.sin(k * 40) * 0.06 * (1 - k); }, () => o.group.position.copy(base));
+    o.busy = true;
+    this.add(dur, (_, k) => { o.group.position.x = base.x + Math.sin(k * 40) * 0.06 * (1 - k); }, () => { o.group.position.copy(base); o.busy = false; });
   }
 
   /** An appliance switching itself on: it buzzes and glows. */
@@ -119,14 +122,14 @@ export class Effects {
     }, () => { o.group.position.copy(to); o.group.rotation.z = Math.PI / 2; o.tipped = true; o.busy = false; });
   }
 
-  /** Lifts furniture into the air, wobbles it, and drops it back. */
+  /** Lifts furniture into the air and wobbles it; then it crashes down (loose) or is set back. */
   lift(o: Interactable, dur: number): void {
-    const base = o.group.position.clone();
+    const base = o.group.position.clone(), drop = this.loose?.(o) ?? false;
     o.busy = true;
     this.add(dur, (left, k) => {
-      o.group.position.y = base.y + Math.min(1, k * 5, (1 - k) * 10) * 1.1;
+      o.group.position.y = base.y + Math.min(1, k * 5, drop ? 1 : (1 - k) * 10) * 1.1;
       o.group.rotation.z = Math.sin(left * 5) * 0.12;
-    }, () => { o.group.position.copy(base); o.group.rotation.z = 0; o.busy = false; });
+    }, () => { if (!drop) { o.group.position.copy(base); o.group.rotation.z = 0; } o.busy = false; });
   }
 
   /** Phobia illusion: a ring of the phobia's picture swirling round the victim. */

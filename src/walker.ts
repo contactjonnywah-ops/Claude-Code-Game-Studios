@@ -6,6 +6,9 @@ import { newMind, type Mind } from './game/fear';
 import { roomPath, type Door, type Waypoint } from './game/routine';
 import { roomAt, type HouseData } from './world';
 import type { PersonModel } from './models';
+import type { Physics } from './physics';
+import { Ragdoll } from './ragdoll';
+import { stairHeight, stairProgress } from './game/stairs';
 
 /** How a walker looks: shirt, hair and trouser colours, plus any extra kit (a collar, a backpack). */
 export interface Look { shirt: string; hair: string; legs?: string; extra?: (body: THREE.Group) => void }
@@ -24,6 +27,15 @@ export class Walker {
   protected model: PersonModel | null = null;
   private clip: THREE.AnimationAction | undefined;
   private flail: THREE.AnimationAction | undefined;
+  /** The physics world, when there is one: lets them fall over. */
+  physics: Physics | null = null;
+  /** Their body gone limp (tripped, or dead on the stairs), or null on their feet. */
+  protected ragdoll: Ragdoll | null = null;
+  /** Getting back up: the pose they lay in, blended back to standing over `of` seconds. */
+  private rising: { left: number; of: number; pose: Map<THREE.Object3D, THREE.Quaternion>; hips?: THREE.Vector3 } | null = null;
+  /** Speed over the last step (m/s), and its direction. */
+  private speedNow = 0;
+  private heading = new THREE.Vector3(0, 0, 1);
   /** A one-off reaction (a startle) and the seconds it has left. */
   private shot = { name: '', left: 0 };
 
@@ -121,7 +133,7 @@ export class Walker {
   /** Walk or run while moving (arms flung up in a panic), a reaction, or the pose for now. */
   private animate(dt: number, moved: number, speed: number): void {
     const m = this.model;
-    if (!m) return;
+    if (!m || this.ragdoll) return;
     this.shot.left -= dt;
     const running = moved > 0 && speed > 2, panic = running && this.flailing() && m.actions.has('RunLegs');
     const name = moved > 0 ? (panic ? 'RunLegs' : running ? 'Run' : 'Walk') : this.shot.left > 0 ? this.shot.name : this.pose();
@@ -132,8 +144,72 @@ export class Walker {
       flail?.reset().fadeIn(0.2).play();
       this.flail = flail;
     }
+    // Getting up: bones no clip names go back to rest, so the blend below has a target for them.
+    if (this.rising) for (const [b, { q, p }] of m.rest) { b.quaternion.copy(q); b.position.copy(p); }
     m.mixer.update(dt);
+    if (this.rising) {
+      // Blend from the pose they lay in back to the animation.
+      const r = this.rising, k = 1 - Math.max(0, (r.left -= dt) / r.of);
+      for (const [o, q] of r.pose) o.quaternion.copy(q.clone().slerp(o.quaternion, k));
+      const hips = m.bones.get('Hips');
+      if (hips && r.hips) hips.position.lerpVectors(r.hips, hips.position.clone(), k);
+      if (r.left <= 0) this.rising = null;
+    }
   }
+
+  /** Where a limp body's hips are now, or null on their feet. */
+  get fallen(): THREE.Vector3 | null { return this.ragdoll?.hips ?? null; }
+
+  /** True while their body is limp. */
+  get limp(): boolean { return !!this.ragdoll; }
+
+  /** The clips playing now and their weights, for checks. */
+  get clips(): string[] { return this.model ? [...this.model.actions].filter(([, a]) => a.isRunning()).map(([n, a]) => `${n}:${a.getEffectiveWeight().toFixed(2)}`) : []; }
+
+  /** True while they run (fast enough to shove things and trip). */
+  get running(): boolean { return this.speedNow > 2; }
+
+  /** Goes limp and falls, shoved by push (m/s) on top of how they were moving. */
+  fall(push: THREE.Vector3): void {
+    if (!this.physics || this.ragdoll) return;
+    this.model?.mixer.stopAllAction();
+    this.clip = this.flail = undefined;
+    this.shot.left = 0;
+    this.rising = null;
+    this.body.position.copy(this.pos); // the body may not have been drawn since they last moved
+    const vel = this.heading.clone().multiplyScalar(this.speedNow);
+    this.ragdoll = new Ragdoll(this.physics, this.body, this.model?.bones ?? null, vel, push);
+  }
+
+  /** One step of lying limp: true once the body has come to rest. */
+  protected ragdollStep(dt: number): boolean { return this.ragdoll?.step(dt) ?? true; }
+
+  /** Gets up where they fell: on the floor (or tread) under their hips, the pose blending back. */
+  protected standUp(): void {
+    const r = this.ragdoll;
+    if (!r) return;
+    const at = r.hips;
+    const k = stairProgress(this.house.stairs, at.x, at.z);
+    const y = k !== null ? stairHeight(this.house.stairs, k, this.house.floorHeight)
+      : Math.max(0, Math.min(this.house.floors.length - 1, Math.round((at.y - 0.3) / this.house.floorHeight))) * this.house.floorHeight;
+    this.pos.set(at.x, y, at.z);
+    const pose = new Map<THREE.Object3D, THREE.Quaternion>();
+    this.model?.root.traverse(o => { if ((o as THREE.Bone).isBone) pose.set(o, o.quaternion.clone()); });
+    const hips = this.model?.bones.get('Hips');
+    const lay = hips?.position.clone();
+    for (const [b, { q, p }] of this.model?.rest ?? []) { b.quaternion.copy(q); b.position.copy(p); }
+    r.dispose();
+    this.ragdoll = null;
+    this.body.quaternion.identity();
+    this.body.rotation.y = Math.atan2(this.heading.x, this.heading.z);
+    if (this.model) this.rising = { left: this.physics!.d.ragdoll.get_up_time, of: this.physics!.d.ragdoll.get_up_time, pose, hips: lay };
+    this.path = [];
+    const here = roomAt(this.house.floors[this.floor]?.rooms ?? [], this.pos.x, this.pos.z);
+    if (here) this.room = here.name;
+  }
+
+  /** Poses the limp body from physics; call after the body is placed. */
+  protected drawLimp(): void { this.ragdoll?.apply(); }
 
   /** Swings arms and legs by distance walked; at rest they hang straight. */
   protected swing(moved: number): void {
@@ -154,7 +230,7 @@ export class Walker {
 
   /** Moves along the path at speed; true once there is nothing left to walk. */
   protected walk(dt: number, speed: number): boolean {
-    if (!this.path.length) { this.swing(0); this.animate(dt, 0, speed); return true; }
+    if (!this.path.length) { this.speedNow = 0; this.swing(0); this.animate(dt, 0, speed); return true; }
     // A model finishes its startle before it sets off.
     if (this.model && this.shot.left > 0) { this.animate(dt, 0, speed); return false; }
     const from = this.pos.clone();
@@ -166,8 +242,11 @@ export class Walker {
       if (d <= budget) { this.pos.copy(to); this.path.shift(); budget -= d; }
       else { this.body.rotation.y = Math.atan2(to.x - this.pos.x, to.z - this.pos.z); this.pos.lerp(to, budget / d); budget = 0; }
     }
-    this.swing(this.pos.distanceTo(from));
-    this.animate(dt, this.pos.distanceTo(from), speed);
+    const moved = this.pos.distanceTo(from);
+    this.speedNow = dt > 0 ? moved / dt : 0;
+    if (moved > 1e-4) this.heading.subVectors(this.pos, from).setY(0).normalize();
+    this.swing(moved);
+    this.animate(dt, moved, speed);
     const here = roomAt(this.house.floors[this.floor]?.rooms ?? [], this.pos.x, this.pos.z);
     if (here) this.room = here.name;
     return !this.path.length;

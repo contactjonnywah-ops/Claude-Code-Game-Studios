@@ -53,7 +53,11 @@ export function furnitureModel(kind: string, w: number, d: number, h: number): T
 }
 
 /** A person: the model, its mixer, its clips by name (Walk, Run, RunLegs, Death and those of anims.ts), and whether each loops. */
-export interface PersonModel { root: THREE.Group; mixer: THREE.AnimationMixer; actions: Map<string, THREE.AnimationAction>; bones: Map<string, THREE.Bone> }
+export interface PersonModel {
+  root: THREE.Group; mixer: THREE.AnimationMixer; actions: Map<string, THREE.AnimationAction>; bones: Map<string, THREE.Bone>;
+  /** Each bone's bind pose, to return to after a ragdoll (clips leave bones they don't name alone). */
+  rest: Map<THREE.Bone, { q: THREE.Quaternion; p: THREE.Vector3 }>;
+}
 
 type PersonDef = { file: string; height: number; clips?: Record<string, string> };
 
@@ -80,8 +84,13 @@ export function personModel(id: string): PersonModel | null {
     if (name === 'Run') add('RunLegs', withoutBones(c, UPPER), true);
   }
   const bones = new Map<string, THREE.Bone>();
-  root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(boneKey(o.name), o as THREE.Bone); });
-  return { root, mixer, actions, bones };
+  const rest = new Map<THREE.Bone, { q: THREE.Quaternion; p: THREE.Vector3 }>();
+  root.traverse(o => {
+    if (!(o as THREE.Bone).isBone) return;
+    bones.set(boneKey(o.name), o as THREE.Bone);
+    rest.set(o as THREE.Bone, { q: o.quaternion.clone(), p: o.position.clone() });
+  });
+  return { root, mixer, actions, bones, rest };
 }
 
 /** The poltergeist model, or null. */

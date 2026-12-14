@@ -451,6 +451,61 @@ test('Milestone 8: settings save and apply; Esc opens the pause menu', async ({ 
   await dbg(page, 'localStorage.clear()');
 });
 
+type Vic = { limp: boolean; mode: string; fallen: { x: number; y: number; z: number } | null; doing: string };
+const vic = (page: Page): Promise<Vic> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)).victim);
+type Obj = { tipped: boolean; x: number; z: number };
+
+test('Stairs: the ghost glides up the stairs onto the next floor', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  for (const [z, floor] of [[9.3, 0], [8.4, 0], [7.4, 1], [6.6, 1]] as const) {
+    await dbg(page, `for (let i = 0; i < 10; i++) { debug.ghost(0.55, ${z}); game.step(1) }`);
+    expect((await state(page)).floor).toBe(floor);
+  }
+  await page.screenshot({ path: 'production/qa/evidence/physics-stairs-top.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Physics: a nudged chair topples, a thrown vase lands across the room, a levitated table crashes down', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, 'debug.energy(200, 400); debug.time(21.0); game.step(60 * 30, false); debug.ghost(8.9, 3.35, 0); debug.use("nudge"); game.step(120)');
+  expect(((await dbg(page, 'debug.object("0:5:chair")')) as Obj).tipped).toBe(true);
+  await dbg(page, 'debug.ghost(3.2, 3.4, 0); game.step(60 * 4, false); debug.use("throw"); game.step(150)');
+  const vase = (await dbg(page, 'debug.object("0:11:vase")')) as Obj;
+  expect(Math.hypot(vase.x - 3.2, vase.z - 2.8)).toBeGreaterThan(0.5);
+  await dbg(page, 'debug.ghost(3.5, 3.4, 0); game.step(60 * 4, false); debug.use("levitate"); game.step(60 * 6)');
+  expect(((await dbg(page, 'debug.object("0:0:table")')) as { y: number }).y).toBeLessThan(0.05);
+  await page.screenshot({ path: 'production/qa/evidence/physics-knocked-over.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Ragdoll: a fleeing victim trips over a knocked-over chair, then gets back up', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  // Knock the chair into the kitchen doorway path, then terrify Gerald so he runs for it.
+  await dbg(page, 'debug.energy(200, 400); debug.time(21.0); game.step(60 * 30, false); debug.ghost(8.9, 3.35, 0); debug.use("nudge"); game.step(120, false)');
+  await dbg(page, 'debug.ghost(9.5, 4.5, 0); game.step(60 * 4, false); debug.fear(62); debug.use("knock")');
+  expect(await dbg(page, 'for (let i = 0; i < 600 && !game.state.victim.limp; i++) game.step(1, false); game.state.victim.limp')).toBe(true);
+  expect((await vic(page)).doing).toBe('Tripped!');
+  await dbg(page, 'game.step(20)');
+  await page.screenshot({ path: 'production/qa/evidence/physics-trip.png' });
+  expect(await dbg(page, 'for (let i = 0; i < 600 && game.state.victim.limp; i++) game.step(1, false); game.state.victim.limp')).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('Ragdoll: scared to death on the stairs, the body tumbles down them', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  const on = await dbg(page, `(() => { debug.time(23.45); for (let i = 0; i < 60 * 120; i++) { game.step(1, false); const a = debug.victimAt(); if (a.x < 1.1 && a.z > 7.2 && a.z < 8.2) return a; } return null; })()`);
+  expect(on).not.toBeNull();
+  await dbg(page, 'const a = debug.victimAt(); debug.ghost(3.5, a.z, 0); debug.energy(200, 400); debug.fear(99); game.step(60, false); debug.use("knock")');
+  expect((await vic(page)).limp).toBe(true);
+  await dbg(page, 'game.step(120, false)');
+  const fallen = (await vic(page)).fallen!;
+  expect(fallen.z).toBeGreaterThan(9); // the foot of the stairs
+  expect(fallen.y).toBeLessThan(1);
+  await dbg(page, 'const o = game.state.orbit; o.focus.x = 0.6; o.focus.z = 8.8; o.dist = 6; o.pitch = 45; o.yaw = 90; game.step(1)');
+  await page.screenshot({ path: 'production/qa/evidence/physics-stairs-fall.png' });
+  expect(errors).toEqual([]);
+});
+
 test.describe('Mobile', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   type T = S & { target: { x: number; z: number } | null; orbit: { yaw: number; dist: number; focus: { x: number; z: number } }; ready: Record<string, number> };

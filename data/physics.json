@@ -1,0 +1,34 @@
+{
+  "_comment": "Physics (src/physics.ts, src/ragdoll.ts, cannon-es). Units: metres, kilograms, seconds. mass_by_kind: a furniture kind's mass; 0 = fixed in place; a kind left out has no collider (rugs). trip: a running person trips over a loose object whose top is below max_height and which they hit faster than min_speed. ragdoll: how a fallen body settles and gets back up.",
+  "gravity": 9.81,
+  "friction": 0.45,
+  "restitution": 0.15,
+  "mass_by_kind": {
+    "chair": 6, "plant": 4, "vase": 1.5, "toy": 0.5, "cup": 0.3, "book": 0.6, "kettle": 1.2, "trap": 2,
+    "table": 18, "nightstand": 10, "tv": 14, "armchair": 25, "desk": 35,
+    "sofa": 0, "bed": 0, "wardrobe": 0, "counter": 0, "fridge": 0, "bath": 0
+  },
+  "_people": "People are pushed through the world on their paths (kinematic), so they shove loose things aside. radius and height of their collision capsule.",
+  "person_radius": 0.22,
+  "person_height": 1.7,
+  "_scares": "nudge_speed: the shove a nudge gives (m/s at the object's top). throw_time: seconds a thrown object is in the air. throw_spin: its tumble (rad/s). levitate drops what it lifts when it ends.",
+  "nudge_speed": 2.2,
+  "throw_time": 0.75,
+  "throw_spin": 9,
+  "trip": { "max_height": 0.7, "min_speed": 2.0, "cooldown": 4 },
+  "ragdoll": {
+    "max_time": 4,
+    "rest_speed": 0.25,
+    "rest_time": 0.8,
+    "get_up_time": 0.7,
+    "fall_push": 1.5,
+    "stairs_push": 2.5,
+    "limb_radius": 0.07,
+    "torso_radius": 0.15,
+    "head_radius": 0.12,
+    "mass": 70,
+    "joint_angle_deg": 50,
+    "twist_angle_deg": 25,
+    "brace_torque": 6
+  }
+}
