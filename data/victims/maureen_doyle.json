@@ -1,0 +1,113 @@
+{
+  "id": "maureen_doyle",
+  "name": "Maureen Doyle",
+  "age": 53,
+  "bio": "Night nurse on her first night off in six weeks. Cannot sleep before 7 am, has seen everything on the ward, and is not impressed by anything she can see.",
+  "resolve": 0.85,
+  "phobias": [
+    "water",
+    "the_dark"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "stubborn"
+  ],
+  "karma": 8,
+  "shirtColor": "#5a8a9a",
+  "hairColor": "#8a5a3a",
+  "start": {
+    "room": "Parlour",
+    "spot": [
+      3,
+      2.0
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Watching a box set",
+      "room": "Parlour",
+      "spot": [
+        3,
+        2.0
+      ]
+    },
+    {
+      "time": "23:00",
+      "activity": "Making tea",
+      "room": "Kitchen",
+      "spot": [
+        8,
+        2.5
+      ]
+    },
+    {
+      "time": "00:30",
+      "activity": "Doing a jigsaw",
+      "room": "Box room",
+      "spot": [
+        7.2,
+        1.3
+      ]
+    },
+    {
+      "time": "02:30",
+      "activity": "Watching a box set",
+      "room": "Parlour",
+      "spot": [
+        3,
+        2.0
+      ]
+    },
+    {
+      "time": "04:00",
+      "activity": "Making toast",
+      "room": "Kitchen",
+      "spot": [
+        8,
+        2.5
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "hot water bottle",
+      "at": [
+        8.5,
+        0.5,
+        0.15,
+        0.15,
+        0.3
+      ],
+      "floor": 1,
+      "y": 0.78,
+      "color": "#d04040",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "trait:stubborn",
+      "text": "Two hot water bottles and a note to self: 'Do NOT go to bed before 7.' Maureen is stubborn: she won't run, whatever happens."
+    },
+    {
+      "kind": "leak",
+      "at": [
+        9.6,
+        4.5,
+        0.3,
+        0.3,
+        0.05
+      ],
+      "floor": 0,
+      "y": 1.5,
+      "color": "#6a9ac0",
+      "affords": [
+        "nudge"
+      ],
+      "reveals": "phobia:water",
+      "text": "A bucket under a drip and a plumber's card, unanswered. Maureen hasn't swum since a holiday in Skegness.",
+      "phobia": "water"
+    }
+  ],
+  "reaperLine": "Six weeks of nights and you finally get one off. Rest now, Maureen. Upstairs. Properly, this time."
+}

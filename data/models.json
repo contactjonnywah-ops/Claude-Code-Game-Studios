@@ -10,9 +10,9 @@
     { "match": "bath", "clip": "SitIdle", "seat": ["bath"], "stand_in": "Idle" },
     { "match": "eating|crisps", "clip": "SitEat", "seat": ["chair", "sofa", "armchair"], "stand_in": "Busy" },
     { "match": "watching", "clip": "SitIdle", "seat": ["sofa", "armchair", "chair"], "stand_in": "Idle" },
-    { "match": "video games|beat|knitting|revising|tarot|crossword|ship in a bottle|editing|séance", "clip": "SitBusy", "seat": ["chair", "sofa", "armchair", "bed"], "stand_in": "Busy" },
+    { "match": "video games|beat|knitting|revising|tarot|crossword|ship in a bottle|editing|séance|jigsaw|letters|brochure|reading in the", "clip": "SitBusy", "seat": ["chair", "sofa", "armchair", "bed"], "stand_in": "Busy" },
     { "match": "pray", "clip": "Pray" },
-    { "match": "making|washing|brushing|polishing|filming", "clip": "Busy", "face": ["counter", "desk", "table", "fridge", "bath", "telescope"] }
+    { "match": "making|washing|brushing|polishing|filming|fixing", "clip": "Busy", "face": ["counter", "desk", "table", "fridge", "bath", "telescope"] }
   ],
   "_seats": "Where the hips sit on each kind, in metres above the floor; seat_reach: how far from the routine spot a seat can be. sit_height and lie_height: the seat heights the Sit and lying clips were posed for.",
   "seats": { "chair": 0.47, "sofa": 0.47, "armchair": 0.47, "bed": 0.55, "bath": 0.25 },

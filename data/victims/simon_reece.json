@@ -1,0 +1,85 @@
+{
+  "id": "simon_reece",
+  "name": "Simon Reece",
+  "age": 29,
+  "bio": "The lodger. Pays £900 a month for a box room he can't swing a cat in, and has never once missed rent. Hides in his room. Always.",
+  "resolve": 1.3,
+  "phobias": [
+    "spiders",
+    "heights"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "stubborn"
+  ],
+  "karma": 9,
+  "shirtColor": "#3a7a4a",
+  "hairColor": "#2a1a10",
+  "start": {
+    "room": "Spare bedroom",
+    "spot": [
+      9.5,
+      4.5
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Playing video games",
+      "room": "Spare bedroom",
+      "spot": [
+        9.5,
+        4.5
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Making a sandwich",
+      "room": "Kitchen",
+      "spot": [
+        10.2,
+        1.0
+      ]
+    },
+    {
+      "time": "23:00",
+      "activity": "Watching TV",
+      "room": "Spare bedroom",
+      "spot": [
+        9.5,
+        4.5
+      ]
+    },
+    {
+      "time": "00:30",
+      "activity": "Asleep",
+      "room": "Spare bedroom",
+      "spot": [
+        8.5,
+        2.0
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "jar",
+      "at": [
+        11.5,
+        8.0,
+        0.2,
+        0.2,
+        0.25
+      ],
+      "floor": 0,
+      "y": 0.9,
+      "color": "#a8d0e0",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "phobia:spiders",
+      "text": "A jar, a spider, and a note: 'Derek, please deal with this.' Unanswered since June."
+    }
+  ],
+  "reaperLine": "Never late with the rent. Shame about the landlord. Upstairs, Simon: we have bigger rooms."
+}

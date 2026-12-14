@@ -824,7 +824,7 @@ function menuHtml(): string {
   }
   if (scene === 'map') {
     const acts = [...new Set(list.map(c => c.act ?? 1))].sort();
-    const actNames: Record<number, string> = { 1: 'Act One: Back from Retirement', 2: 'Act Two: Under New Management' };
+    const actNames: Record<number, string> = { 1: 'Act One: Back from Retirement', 2: 'Act Two: Under New Management', 3: 'Act Three: Performance Improvement Plan' };
     const cardsOf = (act: number): string => [...list].filter(c => (c.act ?? 1) === act).sort((a, b) => a.number - b.number).map(c => {
       const open = unlocked(list, st, c.id), got = st[c.id] ?? 0;
       return `<div ${open ? `data-act="play" data-id="${c.id}"` : ''} style="width:190px;min-height:104px;padding:10px 12px;box-sizing:border-box;text-align:left;background:${open ? '#e3c98f' : '#6b5a3a'};color:#2e2410;border-radius:3px 10px 10px 10px;cursor:${open ? 'pointer' : 'default'};opacity:${open ? 1 : 0.55};box-shadow:0 8px 20px rgba(0,0,0,.45);font:13px 'Courier New',monospace">

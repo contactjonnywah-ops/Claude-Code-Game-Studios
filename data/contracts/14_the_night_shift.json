@@ -1,0 +1,24 @@
+{
+  "id": "14_the_night_shift",
+  "number": 14,
+  "act": 3,
+  "house": "cottage",
+  "title": "The Night Shift",
+  "victims": [
+    "maureen_doyle"
+  ],
+  "basePay": 1450,
+  "stars": [
+    1950,
+    3100
+  ],
+  "brief": "A night nurse who won't sleep before dawn and has seen it all. So don't let her see anything.",
+  "twist": {
+    "label": "Unseen: nothing she can see",
+    "rule": "No scare she can see: no flickers, nudges, writing, apparitions or lifting things.",
+    "bannedTypes": [
+      "sight"
+    ]
+  },
+  "next": "15_the_lodger"
+}

@@ -16,8 +16,8 @@
   "start": {
     "room": "Library",
     "spot": [
-      3,
-      8
+      4,
+      3.5
     ]
   },
   "routine": [
@@ -26,8 +26,8 @@
       "activity": "Writing letters of complaint",
       "room": "Library",
       "spot": [
-        3,
-        8
+        4,
+        3.5
       ]
     },
     {

@@ -279,7 +279,9 @@ Each contract pairs a house with a set of victims. Houses are built from reusabl
 
 Later acts remix traits and houses, and introduce contracts with twists, such as "scare only the husband" or "no abilities above tier 3".
 
-**Act two, "Under New Management" (built 2026-12-14):** Eternal Holdings buys Death Inc., and every contract carries a client requirement. Contracts 8 to 12: Just the Husband (spare the wife), Budget Cuts (tier 3 at most), Quiet Hours (no sound scares), An Unfortunate Accident (death only in the kitchen), The Audit (each power twice at most). The auditor, Prudence Vale, is the last victim: she booked it herself and becomes Mortimer's line manager. Details and balance: design/balance/act-two-2026-12-14.md.
+**Act two, "Under New Management" (built 2026-12-14):** Eternal Holdings buys Death Inc., and every contract carries a client requirement. Contracts 8 to 12: Just the Husband (spare the wife), Budget Cuts (tier 3 at most), Quiet Hours (no sound scares), An Unfortunate Accident (death only in the kitchen), The Audit (each power twice at most). The auditor, Prudence Vale, is the last victim: she booked it herself and becomes Mortimer's line manager. Details and balance: design/balance/acts-two-and-three-2026-12-14.md.
+
+**Act three, "Performance Improvement Plan" (built 2026-12-14):** Prudence, now Mortimer's dead line manager, puts him on a PIP of five contracts with mixed requirements: Two for One (both by 4 am), The Night Shift (nothing she can see), The Lodger (spare the landlord, only in the lodger's room), The Smart Home (silent, each power four times), The Exit Interview (Mortimer's descendant, in the library where Mortimer died, by 4 am, tier 4 at most). Mortimer passes; his retirement request is "filed", and his descendant becomes his trainee.
 
 ## Technical plan for Claude Code
 

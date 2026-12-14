@@ -1,0 +1,105 @@
+{
+  "id": "rupert_mortimer",
+  "name": "Rupert Mortimer-Smythe",
+  "age": 42,
+  "bio": "Your great-great-great-great-great-great-great-great-great-great-great-grandson. Selling the family manor to Eternal Holdings as a 'premium haunted experience'. Has your nose.",
+  "resolve": 1.9,
+  "phobias": [
+    "the_dark",
+    "dolls"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "stubborn"
+  ],
+  "karma": 5,
+  "shirtColor": "#3a2a5a",
+  "hairColor": "#3a2a1a",
+  "start": {
+    "room": "Library",
+    "spot": [
+      4,
+      3.5
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Writing a sales brochure",
+      "room": "Library",
+      "spot": [
+        4,
+        3.5
+      ]
+    },
+    {
+      "time": "22:00",
+      "activity": "Eating a cold supper",
+      "room": "Kitchen",
+      "spot": [
+        10,
+        8.0
+      ]
+    },
+    {
+      "time": "22:45",
+      "activity": "Reading in the library",
+      "room": "Library",
+      "spot": [
+        4,
+        3.5
+      ]
+    },
+    {
+      "time": "02:00",
+      "activity": "Asleep",
+      "room": "Guest room",
+      "spot": [
+        12,
+        1.6
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "portrait",
+      "at": [
+        13.8,
+        4.6,
+        0.4,
+        0.4,
+        0.4
+      ],
+      "floor": 1,
+      "y": 0.75,
+      "color": "#8a6a3a",
+      "affords": [
+        "nudge",
+        "throw",
+        "appliance"
+      ],
+      "reveals": "note:portrait",
+      "text": "A portrait of a gentleman in a ruff, dated 1625, labelled 'Ancestor (died in the library, cause unclear)'. He has your nose. You have his face."
+    },
+    {
+      "kind": "doll",
+      "at": [
+        7.6,
+        4.5,
+        0.4,
+        0.3,
+        0.3
+      ],
+      "floor": 0,
+      "y": 0.01,
+      "color": "#f2d6cc",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "phobia:dolls",
+      "text": "Great-Grandmama's porcelain doll, which Rupert keeps in a locked trunk. He has never opened it. He has never needed to."
+    }
+  ],
+  "reaperLine": "Family business, Rupert. Welcome to it. Your great-great... oh, whatever he is, will show you the ropes."
+}

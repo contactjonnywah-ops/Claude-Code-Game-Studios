@@ -1,0 +1,25 @@
+{
+  "id": "16_the_smart_home",
+  "number": 16,
+  "act": 3,
+  "house": "manor",
+  "title": "The Smart Home",
+  "victims": [
+    "zane_holloway"
+  ],
+  "basePay": 1600,
+  "stars": [
+    2100,
+    3400
+  ],
+  "brief": "The man building your replacement. His speakers log every sound, and he doesn't believe in you.",
+  "twist": {
+    "label": "Silent, and each power four times",
+    "rule": "No scare that makes a sound, and every power may be used four times at most.",
+    "bannedTypes": [
+      "sound"
+    ],
+    "maxUses": 4
+  },
+  "next": "17_the_exit_interview"
+}

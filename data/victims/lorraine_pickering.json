@@ -1,0 +1,103 @@
+{
+  "id": "lorraine_pickering",
+  "name": "Lorraine Pickering",
+  "age": 45,
+  "bio": "Runs a scented candle shop, which is how she lost her sense of smell in 2015. Talks to the plants. The plants have stopped listening.",
+  "resolve": 1.0,
+  "phobias": [
+    "the_dark",
+    "rats"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "anosmic"
+  ],
+  "karma": 7,
+  "shirtColor": "#9a6ab8",
+  "hairColor": "#d08040",
+  "start": {
+    "room": "Living room",
+    "spot": [
+      4.2,
+      1.2
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Doing the crossword",
+      "room": "Living room",
+      "spot": [
+        4.2,
+        1.2
+      ]
+    },
+    {
+      "time": "22:00",
+      "activity": "Making cocoa",
+      "room": "Kitchen",
+      "spot": [
+        8.9,
+        3.3
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Reading in bed",
+      "room": "Main bedroom",
+      "spot": [
+        3.6,
+        3.0
+      ]
+    },
+    {
+      "time": "23:20",
+      "activity": "Asleep",
+      "room": "Main bedroom",
+      "spot": [
+        3.6,
+        2.0
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "torch",
+      "at": [
+        1.6,
+        0.35,
+        0.3,
+        0.12,
+        0.12
+      ],
+      "floor": 1,
+      "y": 0.56,
+      "color": "#e8b84a",
+      "affords": [
+        "nudge"
+      ],
+      "reveals": "phobia:the_dark",
+      "text": "Three torches by the bed. Lorraine hates the dark."
+    },
+    {
+      "kind": "trap",
+      "at": [
+        11.4,
+        5.6,
+        0.3,
+        0.15,
+        0.08
+      ],
+      "floor": 0,
+      "y": 0.02,
+      "color": "#8a6a3a",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "trait:anosmic",
+      "text": "A crate of 'Midnight Musk' candles, all lit at once, and a note from the fire brigade. Lorraine can't smell a thing."
+    }
+  ],
+  "reaperLine": "Smells like smoke, Lorraine. Oh, you can't. Upstairs, love."
+}

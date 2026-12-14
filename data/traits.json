@@ -66,5 +66,25 @@
     "seeEvery": 8,
     "seeSuspicion": 2,
     "counter": "Win them over with illusions, or ignore them"
+  },
+  "stubborn": {
+    "name": "Stubborn",
+    "flightMult": 0.4,
+    "fearMult": 0.9,
+    "counter": "They won't run: frighten them where they stand"
+  },
+  "anosmic": {
+    "name": "No sense of smell",
+    "typeModifiers": {
+      "smell": 0
+    },
+    "counter": "Foul smells are wasted on them"
+  },
+  "chilly": {
+    "name": "Always cold",
+    "typeModifiers": {
+      "temperature": 0
+    },
+    "counter": "Cold spots won't register: they're always freezing"
   }
 }

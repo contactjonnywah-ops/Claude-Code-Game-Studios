@@ -1,0 +1,26 @@
+{
+  "id": "17_the_exit_interview",
+  "number": 17,
+  "act": 3,
+  "house": "manor",
+  "title": "The Exit Interview",
+  "victims": [
+    "rupert_mortimer"
+  ],
+  "basePay": 1800,
+  "stars": [
+    2400,
+    3800
+  ],
+  "brief": "Your own descendant, selling your manor to Eternal Holdings. Ms Vale wants it where you went: the library. By four. End of act three.",
+  "twist": {
+    "label": "In the library, by 4:00 am, tier 4 at most",
+    "rule": "Rupert can only die in the Library (scares there count double), before 4:00 am, with powers up to tier 4.",
+    "deathRoom": "Library",
+    "roomBonus": 2,
+    "deadline": 28,
+    "maxTier": 4
+  },
+  "epilogue": "MEMO from Prudence Vale, Head of Continuous Improvement (Deceased):\nPerformance Improvement Plan: PASSED. Your retirement request has been received and filed.\nIn other news, Mr Rupert Mortimer-Smythe has joined us as a Contract Poltergeist (trainee). You are his mentor. He has your nose, and, I'm told, your attitude.\nAct Three complete.",
+  "next": null
+}

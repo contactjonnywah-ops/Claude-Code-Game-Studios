@@ -1,0 +1,114 @@
+{
+  "id": "zane_holloway",
+  "name": "Zane Holloway",
+  "age": 34,
+  "bio": "Founder of Spectr-O-Matic, the 'AI haunting experience' Eternal Holdings wants to replace you with. His smart speakers log every noise in the house. Refuses to be driven out of anything. Sleeps four hours a night, and tells everyone.",
+  "resolve": 1.2,
+  "phobias": [
+    "clowns",
+    "the_dark"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "stubborn"
+  ],
+  "karma": 2,
+  "shirtColor": "#1a1a1a",
+  "hairColor": "#e0c080",
+  "start": {
+    "room": "Hall",
+    "spot": [
+      3,
+      8
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Filming a pitch video",
+      "room": "Hall",
+      "spot": [
+        3,
+        8
+      ]
+    },
+    {
+      "time": "21:40",
+      "activity": "Eating a protein bar",
+      "room": "Kitchen",
+      "spot": [
+        10,
+        8.0
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Editing a pitch deck",
+      "room": "Guest room",
+      "spot": [
+        14,
+        4
+      ]
+    },
+    {
+      "time": "01:00",
+      "activity": "Reading in the library",
+      "room": "Library",
+      "spot": [
+        4,
+        3.5
+      ]
+    },
+    {
+      "time": "03:30",
+      "activity": "Asleep",
+      "room": "Guest room",
+      "spot": [
+        12,
+        1.6
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "smart speaker",
+      "at": [
+        13.8,
+        4.6,
+        0.4,
+        0.4,
+        0.4
+      ],
+      "floor": 1,
+      "y": 0.75,
+      "color": "#303040",
+      "affords": [
+        "nudge",
+        "throw",
+        "appliance"
+      ],
+      "reveals": "trait:stubborn",
+      "text": "A smart speaker with a pitch deck taped to it: 'Spectr-O-Matic: ghosts, without the ghosts.' Zane is stubborn: he'll stay put out of spite."
+    },
+    {
+      "kind": "costume",
+      "at": [
+        7.6,
+        4.5,
+        0.4,
+        0.3,
+        0.3
+      ],
+      "floor": 0,
+      "y": 0.01,
+      "color": "#e03030",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "phobia:clowns",
+      "text": "A clown mask from a focus group. 'Too scary for the product.' He keeps it in a drawer, face down."
+    }
+  ],
+  "reaperLine": "Ghosts without the ghosts, Zane? Death without the dying, then. No? Downstairs."
+}

@@ -1,0 +1,105 @@
+{
+  "id": "gary_pickering",
+  "name": "Gary Pickering",
+  "age": 47,
+  "bio": "Driving instructor. Has never once been frightened in a car, and sees no reason to start in his own home. Refuses to leave anywhere before he's ready.",
+  "resolve": 1.2,
+  "phobias": [
+    "clowns",
+    "spiders"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "stubborn"
+  ],
+  "karma": 4,
+  "shirtColor": "#7a3a2a",
+  "hairColor": "#6a4a2a",
+  "start": {
+    "room": "Kitchen",
+    "spot": [
+      10.2,
+      1.0
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Washing up",
+      "room": "Kitchen",
+      "spot": [
+        10.2,
+        1.0
+      ]
+    },
+    {
+      "time": "21:30",
+      "activity": "Watching the football",
+      "room": "Living room",
+      "spot": [
+        3.0,
+        1.2
+      ]
+    },
+    {
+      "time": "23:15",
+      "activity": "Brushing his teeth",
+      "room": "Bathroom",
+      "spot": [
+        9.5,
+        8.6
+      ]
+    },
+    {
+      "time": "23:30",
+      "activity": "Asleep",
+      "room": "Main bedroom",
+      "spot": [
+        2.4,
+        2.0
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "poster",
+      "at": [
+        6.85,
+        1.5,
+        0.05,
+        0.8,
+        0.6
+      ],
+      "floor": 0,
+      "y": 1.4,
+      "color": "#e8d040",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "phobia:clowns",
+      "text": "A clown poster, slashed through with a red pen. Gary doesn't talk about the 1987 birthday party.",
+      "phobia": "clowns"
+    },
+    {
+      "kind": "jar",
+      "at": [
+        11.5,
+        8.0,
+        0.2,
+        0.2,
+        0.25
+      ],
+      "floor": 0,
+      "y": 0.9,
+      "color": "#a8d0e0",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "trait:stubborn",
+      "text": "A jar holding a spider, and a note: 'I am NOT moving out because of you.' Gary is stubborn: he won't run, whatever you do."
+    }
+  ],
+  "reaperLine": "Never rattled in forty years of three-point turns. Well. Downstairs, Gary. Mirror, signal, manoeuvre."
+}

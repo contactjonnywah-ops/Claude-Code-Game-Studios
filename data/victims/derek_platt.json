@@ -1,0 +1,94 @@
+{
+  "id": "derek_platt",
+  "name": "Derek Platt",
+  "age": 61,
+  "bio": "Landlord. Charges the lodger for the hot water, the light bulbs and 'wear on the stairs'. He is also the client, and wants the room back.",
+  "resolve": 1.0,
+  "phobias": [
+    "dolls",
+    "the_dark"
+  ],
+  "type_modifiers": {},
+  "traits": [],
+  "karma": 2,
+  "shirtColor": "#4a4a6a",
+  "hairColor": "#aaaaaa",
+  "start": {
+    "room": "Kitchen",
+    "spot": [
+      8.9,
+      3.3
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Eating dinner",
+      "room": "Kitchen",
+      "spot": [
+        8.9,
+        3.3
+      ]
+    },
+    {
+      "time": "21:45",
+      "activity": "Watching TV",
+      "room": "Living room",
+      "spot": [
+        3.5,
+        1.2
+      ]
+    },
+    {
+      "time": "23:00",
+      "activity": "Having a bath",
+      "room": "Bathroom",
+      "spot": [
+        10.4,
+        8.6
+      ]
+    },
+    {
+      "time": "23:30",
+      "activity": "Reading in bed",
+      "room": "Main bedroom",
+      "spot": [
+        3,
+        3
+      ]
+    },
+    {
+      "time": "23:50",
+      "activity": "Asleep",
+      "room": "Main bedroom",
+      "spot": [
+        3,
+        2.0
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "doll",
+      "at": [
+        11.6,
+        4.0,
+        0.22,
+        0.18,
+        0.4
+      ],
+      "floor": 1,
+      "y": 0.75,
+      "color": "#f2d6cc",
+      "affords": [
+        "nudge",
+        "throw",
+        "appliance"
+      ],
+      "phobia": "dolls",
+      "reveals": "phobia:dolls",
+      "text": "A porcelain doll he won't throw out and can't look at."
+    }
+  ],
+  "reaperLine": "Shouldn't be here yet, Derek. Off you pop."
+}

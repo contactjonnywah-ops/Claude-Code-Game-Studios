@@ -18,6 +18,6 @@
     "rule": "Every power may be used twice tonight, and no more.",
     "maxUses": 2
   },
-  "epilogue": "MEMO: Following her sudden passing, Ms Prudence Vale has accepted the post of Head of Continuous Improvement (Deceased). She will be your line manager, Mortimer. For eternity.\nHer first note on your file: 'Showed initiative.'\nAct Two complete.",
-  "next": null
+  "epilogue": "MEMO: Following her sudden passing, Ms Prudence Vale has accepted the post of Head of Continuous Improvement (Deceased). She will be your line manager, Mortimer. For eternity.\nHer first note on your file: 'Showed initiative.'\nAct Two complete. A meeting has been booked in your diary. It is titled 'Quick chat'.",
+  "next": "13_two_for_one"
 }

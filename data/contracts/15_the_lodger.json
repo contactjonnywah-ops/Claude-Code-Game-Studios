@@ -1,0 +1,27 @@
+{
+  "id": "15_the_lodger",
+  "number": 15,
+  "act": 3,
+  "title": "The Lodger",
+  "victims": [
+    "simon_reece",
+    "derek_platt"
+  ],
+  "needed": 1,
+  "basePay": 1500,
+  "stars": [
+    2000,
+    3200
+  ],
+  "brief": "The landlord wants the box room back. He is the client, so he stays alive. The lodger goes, and only in his own room.",
+  "twist": {
+    "label": "In his own room, and spare the landlord",
+    "rule": "Simon can only die in the Spare bedroom (scares there count 1.5x). If Derek dies, the contract fails.",
+    "spare": [
+      "derek_platt"
+    ],
+    "deathRoom": "Spare bedroom",
+    "roomBonus": 1.5
+  },
+  "next": "16_the_smart_home"
+}

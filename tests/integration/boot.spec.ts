@@ -689,6 +689,35 @@ test('Act two twists: sound is banned in quiet hours; Terry cannot die outside t
   expect(errors).toEqual([]);
 });
 
+test('Act three: the performance improvement plan letter, mixed requirements and the map', async ({ page }) => {
+  const errors = await open(page, 'manual=1&intro=1&contract=13_two_for_one');
+  await page.evaluate(() => window.game!.step(2));
+  await expect(page.locator('text=PERFORMANCE IMPROVEMENT PLAN').first()).toBeVisible();
+  await page.screenshot({ path: 'production/qa/evidence/act3-letter.png' });
+  await page.locator('[data-go="intro"]').click();
+  await page.evaluate(() => window.game!.step(30));
+  await expect(page.locator('#topbar')).toContainText('Both by 4:00 am');
+
+  // The night shift: nothing she can see.
+  await open(page, 'manual=1&contract=14_the_night_shift');
+  await page.evaluate(() => { const d = window.debug!; const a = d.victimAt(); d.ghost(a.x - 1, a.z, a.floor); window.game!.step(30); });
+  expect(await dbg(page, 'debug.use("flicker")')).toBe('banned');
+  expect(await dbg(page, 'debug.use("knock")')).not.toBe('banned');
+
+  // The finale: in the library, by four, tier 4 at most.
+  await open(page, 'manual=1&contract=17_the_exit_interview');
+  await page.evaluate(() => { const d = window.debug!; d.energy(500, 2000); window.game!.step(30); });
+  expect(await dbg(page, 'game.state.tier')).toBe(4);
+  await page.evaluate(() => { const g = window.game!; g.press('KeyC'); g.step(2); });
+  await expect(page.locator('text=Library').first()).toBeVisible();
+  await page.screenshot({ path: 'production/qa/evidence/act3-finale-file.png' });
+
+  await open(page, 'menu=map');
+  await page.evaluate(() => window.game!.step(2));
+  await expect(page.locator('text=Act Three: Performance Improvement Plan')).toBeAttached();
+  expect(errors).toEqual([]);
+});
+
 test.describe('Mobile', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   type T = S & { target: { x: number; z: number } | null; orbit: { yaw: number; dist: number; focus: { x: number; z: number } }; ready: Record<string, number> };

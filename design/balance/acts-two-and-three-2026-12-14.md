@@ -28,3 +28,21 @@ Also supported, unused so far: `deadline` (hour the night ends), `banned` (abili
 Tuning: Nigel resolve 1.5, Barry 0.9 (awake until 1:30 so the sceptic can be converted), Philippa 1.7, Terry 1.3 with
 three kitchen visits, Prudence 1.5. The sim targets only non-spared victims and, with a death room, saves scares for it
 once fright reaches 70. Run it with `CHROME=/opt/pw-browsers/chromium` when the pinned Playwright has no browser.
+
+# Act three: Performance Improvement Plan (2026-12-14)
+
+Prudence Vale, now dead and Mortimer's line manager, puts him on a PIP: five contracts that mix requirements. The
+finale is at his old manor; the victim is his descendant, who joins Death Inc. as his trainee (epilogue). New traits in
+data/traits.json, data only: `stubborn` (flightMult 0.4, fearMult 0.9), `anosmic` (smell 0), `chilly` (temperature 0,
+unused after tuning).
+
+| # | Contract | House | Twist | Patient | Spammy |
+|---|---|---|---|---|---|
+| 13 | Two for One | house | both by 4 am (`deadline: 28`) | won 560 s | won 273 s |
+| 14 | The Night Shift | cottage | `bannedTypes: [sight]`, never sleeps | won 534 s | won 485 s |
+| 15 | The Lodger | house | spare the landlord + death only in the Spare bedroom (x1.5) | won 404 s | won 357 s |
+| 16 | The Smart Home | manor | no sound + each power 4 times | won 703 s | lost at dawn |
+| 17 | The Exit Interview | manor | Library only (x2), by 4 am, tier 4 at most | won 430 s | lost at deadline |
+
+Tuning: Maureen resolve 0.85 (stubborn), Zane 1.2 (stubborn, awake till 3:30: asleep victims ignore silent scares),
+Rupert 1.9 (in the library 22:45 to 2:00).
