@@ -10,3 +10,21 @@
 #   date: 2026-01-31
 #   ships: true               # false for a file only the build uses
 #   placeholder: true         # until it is replaced, with _ph before the extension; leave the line out otherwise
+- path: assets/models/armchair.glb
+  origin: ai
+  tool: "Seedream image to Meshy 3D (made by Jonny); textures cut to webp with gltf-transform"
+  model: "Meshy AI"
+  date: 2026-12-14
+  ships: true
+- path: assets/models/poltergeist.glb
+  origin: ai
+  tool: "Seedream image to Meshy 3D (made by Jonny); textures cut to webp with gltf-transform"
+  model: "Meshy AI"
+  date: 2026-12-14
+  ships: true
+- path: assets/models/gerald_finch.glb
+  origin: ai
+  tool: "Seedream image to Meshy 3D (made by Jonny); textures cut to webp with gltf-transform"
+  model: "Meshy AI"
+  date: 2026-12-14
+  ships: true

@@ -1,0 +1,6 @@
+{
+  "_comment": "3D models (assets/models/, made in Seedream + Meshy, textures shrunk to WebP). furniture: kind -> file, stretched to the furniture's box in the house file. people: victim id -> file and standing height in metres; walk and run name the clips. ghost: the poltergeist, its height in metres. A missing model falls back to the shapes drawn in code.",
+  "furniture": { "armchair": "armchair.glb" },
+  "people": { "gerald_finch": { "file": "gerald_finch.glb", "height": 1.76, "walk": "Walking", "run": "Running" } },
+  "ghost": { "file": "poltergeist.glb", "height": 1.15 }
+}

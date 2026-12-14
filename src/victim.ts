@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { fearState, type ScareType } from './game/fear';
 import { currentStep, type Door, type RoutineStep } from './game/routine';
 import { Walker } from './walker';
+import { personModel } from './models';
 import type { HouseData } from './world';
 
 /** A victim file from data/victims/. */
@@ -37,6 +38,8 @@ export class Victim extends Walker {
   constructor(readonly data: VictimData, house: HouseData, doors: Door[], private tun: () => VictimTuning,
     private doorLocked: () => boolean) {
     super(house, doors, data.start.room, data.start.spot, { shirt: data.shirtColor, hair: data.hairColor });
+    const m = personModel(data.id);
+    if (m) this.useModel(m);
   }
 
   get asleep(): boolean { return this.mind.asleep; }
@@ -131,6 +134,8 @@ export class Victim extends Walker {
     this.mind.asleep = false;
     this.doing = 'Scared to death';
     this.hairMat.color.set('#f4f4f4'); // the brief's comic touch: hair turns white
+    // A model has no separate hair: it drains to a ghostly pale instead.
+    this.model?.root.traverse(o => { const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (mat?.color) { mat.color.set('#d8dde8'); } });
   }
 
   private backToRoutine(): void {

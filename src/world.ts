@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import type { Wall } from './game/rules';
+import { furnitureModel } from './models';
 
 export interface RoomData { name: string; rect: number[]; floor: string; floorColor: string; wallColor: string }
 export interface FurnitureData {
@@ -118,7 +119,9 @@ function mat(color: string, roughness = 0.75): THREE.MeshStandardMaterial {
 function furniture(f: FurnitureData, y: number): THREE.Group {
   const [x, z, w, d, h] = f.at;
   const g = new THREE.Group();
-  for (const [px, py, pz, pw, ph, pd, pc] of parts(f.kind, w, d, h, f.color)) {
+  const model = furnitureModel(f.kind, w, d, h); // a Meshy model where data/models.json has one
+  if (model) g.add(model);
+  else for (const [px, py, pz, pw, ph, pd, pc] of parts(f.kind, w, d, h, f.color)) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), mat(pc ?? f.color, f.kind === 'fridge' || f.kind === 'bath' ? 0.3 : 0.75));
     m.position.set(px, py, pz);
     m.castShadow = m.receiveShadow = f.kind !== 'rug';

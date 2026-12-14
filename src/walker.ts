@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { newMind, type Mind } from './game/fear';
 import { roomPath, type Door, type Waypoint } from './game/routine';
 import { roomAt, type HouseData } from './world';
+import type { PersonModel } from './models';
 
 /** How a walker looks: shirt, hair and trouser colours, plus any extra kit (a collar, a backpack). */
 export interface Look { shirt: string; hair: string; legs?: string; extra?: (body: THREE.Group) => void }
@@ -19,6 +20,9 @@ export class Walker {
   /** Limb pivots for the walk cycle and poses: [left leg, right leg, left arm, right arm]. */
   protected limbs: THREE.Group[] = [];
   private stride = 0;
+  /** A rigged 3D model in place of the code-drawn body, when there is one. */
+  protected model: PersonModel | null = null;
+  private clip: THREE.AnimationAction | undefined;
 
   constructor(protected house: HouseData, protected doors: Door[], room: string, spot: number[], look: Look) {
     this.room = room;
@@ -82,6 +86,35 @@ export class Walker {
   stop(): void { this.path = []; }
 
   /** Moves along the path at speed; true once there is nothing left to walk. */
+  /** Swaps the code-drawn body for a rigged model (its walk and run clips drive it). */
+  protected useModel(m: PersonModel): void {
+    for (const c of this.body.children) c.visible = false;
+    this.body.add(m.root);
+    this.model = m;
+    this.restArms();
+  }
+
+  /** The model's arms down by its sides (Meshy rigs come in an A-pose). */
+  private restArms(): void {
+    const b = this.model?.bones;
+    if (!b) return;
+    for (const [name, z] of [['LeftArm', 0.55], ['RightArm', -0.55]] as const) { const bone = b.get(name); if (bone) bone.rotation.z += z; }
+  }
+
+  /** Plays the model's walk or run clip while moving, stands still otherwise. */
+  private animate(dt: number, moved: number, speed: number): void {
+    const m = this.model;
+    if (!m) return;
+    const want = moved > 0 ? (speed > 2 && m.run ? m.run : m.walk) : undefined;
+    if (want !== this.clip) {
+      this.clip?.fadeOut(0.2);
+      if (want) want.reset().fadeIn(0.2).play();
+      else { m.mixer.stopAllAction(); this.restArms(); }
+      this.clip = want;
+    }
+    m.mixer.update(dt);
+  }
+
   /** Swings arms and legs by distance walked; at rest they hang straight. */
   protected swing(moved: number): void {
     this.stride += moved * 5;
@@ -93,13 +126,14 @@ export class Walker {
 
   /** Arms up in terror (a frozen or fleeing victim). */
   protected panic(t: number): void {
+    if (this.model) { this.model.root.rotation.y = Math.sin(t * 30) * 0.05; return; }
     const [, , la, ra] = this.limbs;
     la.rotation.x = ra.rotation.x = Math.PI * 0.85 + Math.sin(t * 20) * 0.1;
     la.rotation.z = -0.3; ra.rotation.z = 0.3;
   }
 
   protected walk(dt: number, speed: number): boolean {
-    if (!this.path.length) { this.swing(0); return true; }
+    if (!this.path.length) { this.swing(0); this.animate(dt, 0, speed); return true; }
     const from = this.pos.clone();
     let budget = speed * dt;
     while (this.path.length && budget > 0) {
@@ -110,6 +144,7 @@ export class Walker {
       else { this.body.rotation.y = Math.atan2(to.x - this.pos.x, to.z - this.pos.z); this.pos.lerp(to, budget / d); budget = 0; }
     }
     this.swing(this.pos.distanceTo(from));
+    this.animate(dt, this.pos.distanceTo(from), speed);
     const here = roomAt(this.house.floors[this.floor]?.rooms ?? [], this.pos.x, this.pos.z);
     if (here) this.room = here.name;
     return !this.path.length;

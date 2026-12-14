@@ -32,6 +32,7 @@ import { audioContext, clock, goTo, install, manual, params } from './hook';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
 import { Sound } from './audio';
+import { ghostModel, loadModels } from './models';
 import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
 
 const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value: number }).value;
@@ -163,6 +164,7 @@ Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, 
 moon.shadow.bias = -0.0005;
 view.add(moon, moon.target);
 
+await loadModels(); // Meshy models (data/models.json), before anything that uses them
 const levels = buildHouse(view, house as HouseData);
 const lampBase = (house as HouseData).lampIntensity;
 /** One member of the household: their walker, file, traits, head label and pet. */
@@ -216,6 +218,14 @@ const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.02, 6, 12), hollow)
 mouth.position.set(0, 0.2, 0.36);
 ghost.add(sheet, mouth);
 ghost.add(new THREE.PointLight(outfit.glow, 2, 4, 2)); // the ghost's own eerie glow
+// The Meshy poltergeist replaces the sheet where there is one; the outfit tints its glow.
+const ghostMesh = ghostModel();
+if (ghostMesh) {
+  for (const c of ghost.children) if (!(c as THREE.Light).isLight) c.visible = false;
+  ghostMesh.position.y = -0.55;
+  ghostMesh.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.emissive) { m.emissive.set(outfit.glow); m.emissiveIntensity = 0.18; m.transparent = true; m.opacity = 0.92; } });
+  ghost.add(ghostMesh);
+}
 view.add(ghost);
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 24), new THREE.MeshBasicMaterial({ color: '#6fa8ff' }));
 marker.rotation.x = -Math.PI / 2;
