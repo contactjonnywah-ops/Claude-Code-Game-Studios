@@ -63,8 +63,8 @@
     "typeModifiers": {
       "illusion": 2
     },
-    "seeEvery": 8,
-    "seeSuspicion": 2,
+    "seeEvery": 10,
+    "seeSuspicion": 1,
     "counter": "Win them over with illusions, or ignore them"
   },
   "stubborn": {

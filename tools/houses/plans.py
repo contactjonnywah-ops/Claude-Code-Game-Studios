@@ -139,7 +139,7 @@ HOUSES = [
              ('Watch room', 'bare', [0, 0, 5.5, 5.5], look('wood', '#6a5a4a', '#d8d0c0', extras=[
                  ('table', 'C', (0.5, 0.3), (1.0, 0.7, 0.75), '#5a3a22'),
                  ('chair', 'C', (0.5, 0.45), (0.45, 0.45, 0.9), '#5a3a22', {'rot': 180}),
-                 ('book', 'C', (0.5, 0.3), (0.3, 0.2, 0.06), '#2a4a7a', {'y': 0.75})])),
+                 ('book', 'C', (0.5, 0.3), (0.3, 0.2, 0.06), '#2a4a7a', {'y': 0.75})], spots={'table': (0.5, 0.48)})),
          ]},
          {'name': 'Lamp room', 'rooms': [
              ('Lamp room', 'bare', [0, 0, 5.5, 5.5], look('wood', '#8a7a5a', '#f0e8c0', extras=[
@@ -429,8 +429,8 @@ VICTIMS = {
         ('21:00', 'Reading tarot', 'Parlour', 'armchair'), ('22:30', 'Holding a séance', 'Seance room', 'table'),
         ('23:30', 'Asleep', 'Bedroom', 'bedL')], 'clues': [('Seance room', 'table')]},
     'bernard_crump': {'house': 'lighthouse', 'routine': [
-        ('21:00', 'Building a ship in a bottle', 'Kitchen', 'table'), ('22:30', 'Polishing his telescope', 'Lamp room', 'telescope'),
-        ('23:00', 'Asleep', 'Bedroom', 'bedR')], 'clues': [('Watch room', 'table')]},
+        ('21:00', 'Building a ship in a bottle', 'Kitchen', 'table'), ('22:15', 'Polishing his telescope', 'Lamp room', 'telescope'),
+        ('23:15', 'Keeping watch', 'Watch room', 'table'), ('00:45', 'Asleep', 'Bedroom', 'bedR')], 'clues': [('Watch room', 'table')]},
     # act two
     'nigel_oddie': {'house': 'oddie_semi', 'routine': [
         ('21:00', 'Washing up', 'Kitchen', 'counter'), ('21:30', 'Watching the snooker', 'Lounge', 'sofa'),

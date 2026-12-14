@@ -3,7 +3,7 @@
   "name": "Bernard Crump",
   "age": 66,
   "bio": "Retired lighthouse keeper. Deaf in one ear and selectively in the other. Collects ships in bottles.",
-  "resolve": 1.1,
+  "resolve": 0.9,
   "phobias": [
     "water",
     "heights"
@@ -33,7 +33,7 @@
       ]
     },
     {
-      "time": "22:30",
+      "time": "22:15",
       "activity": "Polishing his telescope",
       "room": "Lamp room",
       "spot": [
@@ -42,7 +42,16 @@
       ]
     },
     {
-      "time": "23:00",
+      "time": "23:15",
+      "activity": "Keeping watch",
+      "room": "Watch room",
+      "spot": [
+        2.75,
+        2.64
+      ]
+    },
+    {
+      "time": "00:45",
       "activity": "Asleep",
       "room": "Bedroom",
       "spot": [

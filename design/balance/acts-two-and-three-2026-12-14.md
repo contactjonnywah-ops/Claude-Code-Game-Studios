@@ -107,3 +107,12 @@ on someone already frightened. Pieces are `setpiece` options in tools/houses/pla
 
 Nigel's resolve 1.5 -> 1.3: contract 8 was a knife-edge the sim lost to collateral scares on Wendy.
 Sim after: patient wins all but 07; spam loses all but 15.
+
+## Lighthouse fix (2026-12-14, Jonny's pick)
+
+Contract 07 was the one patient play lost: Edna's sightings filled Suspicion, the priest came at
+midnight, and Bernard slept in the tower from 23:00 where deaf-and-asleep left little that landed.
+Medium seeEvery 8 -> 10 and seeSuspicion 2 -> 1; Edna resolve 1.0 -> 0.8, Bernard 1.1 -> 0.9;
+Bernard keeps watch in the watch room 23:15-00:45 before bed. Sim: patient wins at 300 s, spam
+flees at 334 s. Every contract is now won by patient play and lost by spam except 15 (spam wins
+slowly there).
