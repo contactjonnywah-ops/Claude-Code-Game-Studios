@@ -55,6 +55,9 @@ export class Pathfinder {
     return g;
   }
 
+  /** True where someone could stand: clear of walls, the stairwell and heavy furniture. */
+  free(floor: number, p: Pt): boolean { return !!this.floors[floor] && !isBlocked(this.furnished(floor), p); }
+
   /** The planned path, or null when there is no way through. */
   plan(floor: number, from: Pt, to: Pt): Pt[] | null {
     const base = this.floors[floor];

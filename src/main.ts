@@ -294,6 +294,8 @@ ghost.add(sheet, mouth);
 ghost.add(new THREE.PointLight(outfit.glow, 2, 4, 2)); // the ghost's own eerie glow
 // The Meshy poltergeist replaces the sheet where there is one; the outfit tints its glow.
 const ghostMesh = ghostModel();
+/** Where Mortimer was last frame, the way he is heading, and the way he faces now (easing round to it). */
+let ghostWas = { x: NaN, z: NaN }, ghostHeading = NaN, ghostFacing = NaN, ghostDrawnAt = 0;
 if (ghostMesh) {
   for (const c of ghost.children) if (!(c as THREE.Light).isLight) c.visible = false;
   ghostMesh.position.y = -0.55;
@@ -1354,8 +1356,15 @@ function draw(): void {
   camera.lookAt(o.focus.x, y, o.focus.z);
   levels.forEach((lvl, f) => { lvl.group.visible = f <= state.floor; });
   ghost.position.set(state.ghost.x, ghostFloorY() + v('ghostHover') + Math.sin(t * 2) * 0.08, state.ghost.z);
-  // The sheet faces the camera a little and sways as it drifts.
-  ghost.rotation.y = state.orbit.yaw * Math.PI / 180 + Math.sin(t * 1.3) * 0.25;
+  // Mortimer turns to face where he is drifting (Jonny, 2026-12-14), easing round, and sways a little.
+  if (Number.isNaN(ghostFacing)) { ghostFacing = ghostHeading = state.orbit.yaw * Math.PI / 180; ghostWas = { ...state.ghost }; } // first look: towards the camera
+  const mdx = state.ghost.x - ghostWas.x, mdz = state.ghost.z - ghostWas.z, moved = Math.hypot(mdx, mdz);
+  if (moved > 1e-3 && moved < 1) ghostHeading = Math.atan2(mdx, mdz); // a jump (a teleport) keeps his heading
+  ghostWas = { ...state.ghost };
+  const turn = Math.atan2(Math.sin(ghostHeading - ghostFacing), Math.cos(ghostHeading - ghostFacing));
+  ghostFacing += turn * Math.min(1, v('ghostTurnRate') * Math.max(0, t - ghostDrawnAt));
+  ghostDrawnAt = t;
+  ghost.rotation.y = ghostFacing + Math.sin(t * 1.3) * 0.12;
   sheet.rotation.z = Math.sin(t * 2.1) * 0.06;
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, floorY(state.floor) + 0.02, state.target.z);

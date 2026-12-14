@@ -8,7 +8,7 @@ import { Walker } from './walker';
 import { personModel } from './models';
 import models from '../data/models.json';
 import { stairProgress } from './game/stairs';
-import { activityRule, facingToward, nearest, seatSpot, type ActivityRule, type Furn } from './game/seat';
+import { activityRule, facingToward, nearest, seatSpot, standSpots, closestPoint, type ActivityRule, type Furn } from './game/seat';
 import { roomAt, type HouseData } from './world';
 import behaviours from '../data/behaviours.json';
 import { expand, mindset, pickScript, seeded, type BehaviourData, type Mindset, type Situation, type Step } from './game/behaviour';
@@ -61,7 +61,32 @@ export class Victim extends Walker {
   private leg: 'door' | 'out' | null = null;
 
   /** How they settle at the routine spot: the activity's rule, the seat taken, the way they face. */
-  private settle: { rule?: ActivityRule; seat?: { kind: string; facing: number; lying: boolean }; face?: number; done: boolean } = { done: false };
+  private settle: { rule?: ActivityRule; seat?: { kind: string; facing: number; lying: boolean; on: Furn }; face?: number; done: boolean } = { done: false };
+
+  /**
+   * Changes how they settle. Leaving a seat (a scare, the next routine step), they stand up beside
+   * it rather than inside it: the first free stand spot (seat.ts standSpots), else where they are.
+   */
+  private static readonly GLIDE = 0.4;
+  /** Getting up out of a seat: how far the body still lags behind pos, easing to nothing. */
+  private glide: { dx: number; dz: number; left: number; of: number } | null = null;
+  private resettle(next: Victim['settle']): void {
+    const seat = this.settle.seat;
+    this.settle = next;
+    if (!seat || next.seat || this.limp) return;
+    // Only if they are on it (not on their way to it): inside, or touching, its footprint.
+    const [cx, cz] = closestPoint(seat.on, this.pos.x, this.pos.z);
+    if (Math.hypot(cx - this.pos.x, cz - this.pos.z) > 0.1) return;
+    const room = (this.physics?.d.person_radius ?? 0.22) + 0.08;
+    for (const [x, z] of standSpots(seat.on, room)) {
+      if (this.nav && !this.nav.free(this.floor, { x, z })) continue;
+      if (this.physics?.blocked(x, z, this.pos.y)) continue;
+      // They are there now (paths start from it), but the body glides across rather than jumping.
+      this.glide = { dx: this.pos.x - x, dz: this.pos.z - z, left: Victim.GLIDE, of: Victim.GLIDE };
+      this.pos.x = x; this.pos.z = z;
+      return;
+    }
+  }
 
   constructor(readonly data: VictimData, house: HouseData, doors: Door[], private tun: () => VictimTuning,
     private doorLocked: () => boolean) {
@@ -83,6 +108,7 @@ export class Victim extends Walker {
 
   /** One step of behaviour at game hour `hour`. */
   update(dt: number, hour: number): void {
+    if (this.glide && (this.glide.left -= dt) <= 0) this.glide = null;
     if (this.avoid && (this.avoid.left -= dt) <= 0) this.avoid = null;
     if (this.ragdoll) {
       // Fighting for balance, or lying where they fell; alive, they get up once still.
@@ -103,7 +129,7 @@ export class Victim extends Walker {
     const step = currentStep(this.data.routine, hour);
     if (this.mode === 'routine' && this.avoid && step.room === this.avoid.room) {
       // Still too shaken to go back in there: they keep their distance, jumpy.
-      if (this.planned) { this.planned = null; this.path = []; this.settle = { done: true }; }
+      if (this.planned) { this.planned = null; this.path = []; this.resettle({ done: true }); }
       this.doing = `Won't go back in the ${this.avoid.room}`;
       this.move(dt);
       return;
@@ -114,7 +140,7 @@ export class Victim extends Walker {
       this.doing = step.activity;
       this.mind.asleep = false;
       this.still = 0;
-      this.settle = { done: false };
+      this.resettle({ done: false });
     }
     const arrived = this.move(dt);
     if (!arrived) return;
@@ -138,7 +164,7 @@ export class Victim extends Walker {
     this.mind.asleep = false;
     this.still = 0;
     this.idleFor = 0;
-    this.settle = { done: false };
+    this.resettle({ done: false });
     const state = fearState(this.mind.fear);
     if (state === 'Dead') { this.die(); return; }
     this.reactWith('Startled');
@@ -154,7 +180,7 @@ export class Victim extends Walker {
       at: at ?? { x: this.pos.x, z: this.pos.z, floor: this.floor }, room: this.room, said: this.doing };
     this.mode = 'act';
     this.path = [];
-    this.settle = { done: false };
+    this.resettle({ done: false });
     return true;
   }
 
@@ -187,11 +213,11 @@ export class Victim extends Walker {
     if ('avoid' in s) { this.avoid = { room: a.room, left: this.tun().avoidRoom }; return; }
     if ('face' in s) {
       const turn = Math.atan2(a.at.x - this.pos.x, a.at.z - this.pos.z) + (s.face === 'away' ? Math.PI : 0);
-      this.settle = { done: true, face: turn };
+      this.resettle({ done: true, face: turn });
       return;
     }
     a.pace = s.pace ?? 'walk';
-    this.settle = { done: false };
+    this.resettle({ done: false });
     this.path = [];
     if (a.goal?.i === a.i) { this.goTo(a.goal.room, a.goal.spot); return; } // back on their feet: same place
     const rooms = this.house.floors[this.floor]?.rooms ?? [];
@@ -284,7 +310,7 @@ export class Victim extends Walker {
   /** Back on their feet: someone running for the door carries on; anyone else gathers themselves. */
   private pickUp(): void {
     this.standUp();
-    this.settle = { done: false };
+    this.resettle({ done: false });
     if (this.mode === 'escape') { this.escape(); return; }
     if (this.carryOn()) return;
     this.backToRoutine();
@@ -296,7 +322,7 @@ export class Victim extends Walker {
   /** Stayed upright after a stagger: on with what they were doing. */
   private keptFeet(): void {
     this.standUp();
-    this.settle = { done: false };
+    this.resettle({ done: false });
     if (this.mode === 'escape') { this.escape(); return; }
     if (this.carryOn()) return;
     this.backToRoutine();
@@ -333,7 +359,7 @@ export class Victim extends Walker {
     this.act = null;
     this.idleFor = 0;
     this.planned = null;
-    this.settle = { done: false };
+    this.resettle({ done: false });
   }
 
   /**
@@ -343,7 +369,7 @@ export class Victim extends Walker {
    */
   private settleIn(): boolean {
     const rule = activityRule(models.activities as ActivityRule[], this.planned?.activity ?? '');
-    this.settle = { rule, done: true };
+    this.resettle({ rule, done: true });
     if (!rule || !this.model) return false;
     // Where things are now: a seat pushed aside is used where it stands, a toppled one not at all.
     const furniture = ((this.house.floors[this.floor]?.furniture ?? []) as Furn[])
@@ -353,7 +379,7 @@ export class Victim extends Walker {
       if (!f) return false;
       const lying = ['Sleep', 'BedRead'].includes(rule.clip);
       const spot = seatSpot(f, this.pos.x, this.pos.z, lying);
-      this.settle.seat = { kind: f.kind, facing: spot.facing, lying };
+      this.settle.seat = { kind: f.kind, facing: spot.facing, lying, on: f };
       this.path = [{ x: spot.x, z: spot.z, floor: this.floor }];
       return true;
     }
@@ -394,6 +420,10 @@ export class Victim extends Walker {
   /** Places the body: standing, sitting or lying on a seat (a model), lying in bed asleep or flat on the floor when dead. */
   draw(t: number): void {
     this.body.position.copy(this.pos);
+    if (this.glide) {
+      const k = this.glide.left / this.glide.of, e = k * k * (3 - 2 * k); // smoothstep, 1 → 0
+      this.body.position.x += this.glide.dx * e; this.body.position.z += this.glide.dz * e;
+    }
     if (this.limp && !this.model) { this.drawLimp(); return; }
     this.body.rotation.z = 0;
     if (this.model) {

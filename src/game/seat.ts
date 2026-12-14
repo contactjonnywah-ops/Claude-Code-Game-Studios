@@ -58,6 +58,17 @@ export function seatSpot(f: Furn, x: number, z: number, lying: boolean): Spot {
   return { x: sx, z: sz, facing: ((f.rot ?? 0) * Math.PI) / 180 };
 }
 
+/**
+ * Where to stand up to from a seat, best first: in front of it, beside it (either side), behind it,
+ * each clear of its footprint by `room` metres (a body's radius and a little). The caller takes the
+ * first that is free of walls and heavy furniture: a dining chair's front is under the table, so
+ * from one they get up to the side (Jonny, 2026-12-14: no clipping into chairs on standing up).
+ */
+export function standSpots(f: Furn, room: number): [number, number][] {
+  const w = f.at[2] / 2 + room, d = f.at[3] / 2 + room;
+  return [[0, d], [-w, 0], [w, 0], [0, -d]].map(([lx, lz]) => toWorld(f, lx, lz));
+}
+
 /** The body's turn to face the nearest point of a piece of furniture. */
 export function facingToward(f: Furn, x: number, z: number): number {
   const [px, pz] = closestPoint(f, x, z);
