@@ -53,8 +53,10 @@ export class Victim extends Walker {
   /** One step of behaviour at game hour `hour`. */
   update(dt: number, hour: number): void {
     if (this.ragdoll) {
-      // Lying where they fell; alive, they get up once the body is still.
-      if (this.ragdollStep(dt) && this.mode !== 'dead') this.pickUp();
+      // Fighting for balance, or lying where they fell; alive, they get up once still.
+      const r = this.ragdollStep(dt);
+      if (this.mode !== 'dead' && r === 'down') this.pickUp();
+      if (this.mode !== 'dead' && r === 'recovered') this.keptFeet();
       return;
     }
     if (this.mode === 'dead') { this.hold(dt); return; }
@@ -144,12 +146,20 @@ export class Victim extends Walker {
     }
   }
 
-  /** Ran into something low and went flying. */
-  trip(dir: THREE.Vector3): void {
-    if (!this.physics || this.mode === 'dead' || this.mode === 'gone' || this.limp) return;
-    this.fall(dir.clone().multiplyScalar(this.physics.d.ragdoll.fall_push).setY(0.5));
-    this.doing = 'Tripped!';
+  /**
+   * Knocked off balance: tripped over something low, ran into something big, or hit by a thrown
+   * object. They fight to keep their feet (data/physics.json stagger) and may go down.
+   */
+  stagger(kind: 'trip' | 'bump' | 'hit', dir: THREE.Vector3): void {
+    if (!this.physics || this.mode === 'dead' || this.mode === 'gone' || this.limp || this.mind.asleep) return;
+    if (kind !== 'trip' && (!this.model || (this.settle.seat && !this.walking))) return; // seated or code-drawn: shrug it off
+    const k = this.physics.d.stagger[kind];
+    this.fall(dir.clone().setY(0).normalize().multiplyScalar(k.push).setY(k.lift), this.model ? k.strength : 0, ('sweep' in k ? k.sweep : 0));
+    this.doing = kind === 'trip' ? 'Tripped!' : kind === 'bump' ? 'Whoa!' : 'Ow!';
   }
+
+  /** Ran into something low (the old name, kept for checks): a trip. */
+  trip(dir: THREE.Vector3): void { this.stagger('trip', dir); }
 
   /** Back on their feet: someone running for the door carries on; anyone else gathers themselves. */
   private pickUp(): void {
@@ -159,6 +169,15 @@ export class Victim extends Walker {
     this.backToRoutine();
     this.reactWith('Nervous');
     this.doing = 'Picking themselves up';
+  }
+
+  /** Stayed upright after a stagger: on with what they were doing. */
+  private keptFeet(): void {
+    this.standUp();
+    this.settle = { done: false };
+    if (this.mode === 'escape') { this.escape(); return; }
+    this.backToRoutine();
+    this.doing = 'Phew!';
   }
 
   private die(): void {

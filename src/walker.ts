@@ -7,7 +7,7 @@ import { roomPath, type Door, type Waypoint } from './game/routine';
 import { roomAt, type HouseData } from './world';
 import type { PersonModel } from './models';
 import type { Physics } from './physics';
-import { Ragdoll } from './ragdoll';
+import { Ragdoll, type RagdollState } from './ragdoll';
 import { stairHeight, stairProgress } from './game/stairs';
 
 /** How a walker looks: shirt, hair and trouser colours, plus any extra kit (a collar, a backpack). */
@@ -160,6 +160,12 @@ export class Walker {
   /** Where a limp body's hips are now, or null on their feet. */
   get fallen(): THREE.Vector3 | null { return this.ragdoll?.hips ?? null; }
 
+  /** For checks: the ragdoll's strength and lean, or null. */
+  get ragdollInfo(): { strength: number; lean: number; hips: number } | null { return this.ragdoll?.info ?? null; }
+
+  /** True while a staggering body still fights for balance. */
+  get balancing(): boolean { return !!this.ragdoll?.balancing; }
+
   /** True while their body is limp. */
   get limp(): boolean { return !!this.ragdoll; }
 
@@ -169,8 +175,11 @@ export class Walker {
   /** True while they run (fast enough to shove things and trip). */
   get running(): boolean { return this.speedNow > 2; }
 
-  /** Goes limp and falls, shoved by push (m/s) on top of how they were moving. */
-  fall(push: THREE.Vector3): void {
+  /**
+   * Physics takes the body, shoved by push (m/s) on top of how they were moving. strength 0 is a
+   * limp fall; above it they fight to keep their feet (an active ragdoll).
+   */
+  fall(push: THREE.Vector3, strength = 0, sweep = 0): void {
     if (!this.physics || this.ragdoll) return;
     this.model?.mixer.stopAllAction();
     this.clip = this.flail = undefined;
@@ -178,11 +187,27 @@ export class Walker {
     this.rising = null;
     this.body.position.copy(this.pos); // the body may not have been drawn since they last moved
     const vel = this.heading.clone().multiplyScalar(this.speedNow);
-    this.ragdoll = new Ragdoll(this.physics, this.body, this.model?.bones ?? null, vel, push);
+    this.ragdoll = new Ragdoll(this.physics, this.body, this.model?.bones ?? null, vel, push, strength, sweep);
   }
 
-  /** One step of lying limp: true once the body has come to rest. */
-  protected ragdollStep(dt: number): boolean { return this.ragdoll?.step(dt) ?? true; }
+  /**
+   * One step of the ragdoll. A rig's muscles aim for a pose the animation gives: arms windmilling
+   * while they fight for balance, braced once they lose it.
+   */
+  protected ragdollStep(dt: number): RagdollState {
+    const r = this.ragdoll, m = this.model;
+    if (!r) return 'down';
+    let target: Map<string, THREE.Quaternion> | undefined;
+    if (m) {
+      const act = m.actions.get(r.balancing ? 'Windmill' : 'Brace');
+      if (act && !act.isRunning()) { m.mixer.stopAllAction(); act.reset().play(); }
+      for (const [b, { q, p }] of m.rest) { b.quaternion.copy(q); b.position.copy(p); }
+      m.mixer.update(dt);
+      this.body.updateMatrixWorld(true);
+      target = Ragdoll.relative(m.bones);
+    }
+    return r.step(dt, target);
+  }
 
   /** Gets up where they fell: on the floor (or tread) under their hips, the pose blending back. */
   protected standUp(): void {
@@ -200,6 +225,8 @@ export class Walker {
     for (const [b, { q, p }] of this.model?.rest ?? []) { b.quaternion.copy(q); b.position.copy(p); }
     r.dispose();
     this.ragdoll = null;
+    this.model?.mixer.stopAllAction();
+    this.clip = this.flail = undefined;
     this.body.quaternion.identity();
     this.body.rotation.y = Math.atan2(this.heading.x, this.heading.z);
     if (this.model) this.rising = { left: this.physics!.d.ragdoll.get_up_time, of: this.physics!.d.ragdoll.get_up_time, pose, hips: lay };

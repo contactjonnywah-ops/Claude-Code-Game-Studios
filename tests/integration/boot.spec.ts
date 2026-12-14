@@ -451,7 +451,7 @@ test('Milestone 8: settings save and apply; Esc opens the pause menu', async ({ 
   await dbg(page, 'localStorage.clear()');
 });
 
-type Vic = { limp: boolean; mode: string; fallen: { x: number; y: number; z: number } | null; doing: string };
+type Vic = { limp: boolean; balancing: boolean; mode: string; fallen: { x: number; y: number; z: number } | null; doing: string };
 const vic = (page: Page): Promise<Vic> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)).victim);
 type Obj = { tipped: boolean; x: number; z: number };
 
@@ -478,16 +478,33 @@ test('Physics: a nudged chair topples, a thrown vase lands across the room, a le
   expect(errors).toEqual([]);
 });
 
-test('Ragdoll: a fleeing victim trips over a knocked-over chair, then gets back up', async ({ page }) => {
+test('Ragdoll: a fleeing victim staggers into the knocked-over clutter, then carries on', async ({ page }) => {
   const errors = await open(page, 'manual=1');
   // Knock the chair into the kitchen doorway path, then terrify Gerald so he runs for it.
   await dbg(page, 'debug.energy(200, 400); debug.time(21.0); game.step(60 * 30, false); debug.ghost(8.9, 3.35, 0); debug.use("nudge"); game.step(120, false)');
   await dbg(page, 'debug.ghost(9.5, 4.5, 0); game.step(60 * 4, false); debug.fear(62); debug.use("knock")');
   expect(await dbg(page, 'for (let i = 0; i < 600 && !game.state.victim.limp; i++) game.step(1, false); game.state.victim.limp')).toBe(true);
-  expect((await vic(page)).doing).toBe('Tripped!');
+  expect(['Tripped!', 'Whoa!']).toContain((await vic(page)).doing); // the chair on its side, or furniture brushed on the way
   await dbg(page, 'game.step(20)');
   await page.screenshot({ path: 'production/qa/evidence/physics-trip.png' });
   expect(await dbg(page, 'for (let i = 0; i < 600 && game.state.victim.limp; i++) game.step(1, false); game.state.victim.limp')).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('Active ragdoll: a bump is fought off (windmilling, then "Phew!"); a trip struggles, then falls', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, 'debug.time(21.74); game.step(120, false)');
+  await dbg(page, 'debug.trip(0, -1, 0, "bump"); game.step(12, false)');
+  const bump = await vic(page);
+  expect(bump.limp).toBe(true);
+  expect(bump.balancing).toBe(true);
+  const kept = await dbg(page, 'let gave = false; for (let i = 0; i < 600 && game.state.victim.limp; i++) { game.step(1, false); if (game.state.victim.limp && !game.state.victim.balancing) gave = true; } !gave && !game.state.victim.limp');
+  expect(kept).toBe(true);
+  await dbg(page, 'game.step(60 * 6, false); debug.trip(0, 1, 0, "trip")');
+  const fell = await dbg(page, 'let held = 0, gave = false; for (let i = 0; i < 300 && !gave; i++) { game.step(1, false); if (game.state.victim.balancing) held++; else gave = true; } gave && held > 10');
+  expect(fell).toBe(true);
+  await dbg(page, 'game.step(20)');
+  await page.screenshot({ path: 'production/qa/evidence/active-ragdoll-trip.png' });
   expect(errors).toEqual([]);
 });
 

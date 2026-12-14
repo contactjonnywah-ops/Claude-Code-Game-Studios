@@ -16,6 +16,12 @@
   "throw_time": 0.75,
   "throw_spin": 9,
   "trip": { "max_height": 0.7, "min_speed": 2.0, "cooldown": 4 },
+  "_stagger": "What knocks people off balance (src/physics.ts reports, src/victim.ts reacts). push: the shove in m/s (+ forward along their run or the object's flight, - back); lift: upward part; strength: the balance they start with (0 limp, 1 full); sweep: m/s the legs are caught and pulled back (trips only). bump: running into anything taller than trip.max_height and heavier than min_mass. hit: a thrown object faster than min_speed striking them.",
+  "stagger": {
+    "trip": { "push": 1.6, "lift": 0.3, "strength": 0.45, "sweep": 1.8 },
+    "bump": { "push": -1.1, "lift": 0.2, "strength": 1, "min_mass": 5 },
+    "hit": { "push": 1.3, "lift": 0.3, "strength": 0.85, "min_speed": 3 }
+  },
   "ragdoll": {
     "max_time": 4,
     "rest_speed": 0.25,
@@ -30,5 +36,13 @@
     "joint_angle_deg": 50,
     "twist_angle_deg": 25,
     "brace_torque": 6
+  },
+  "_active": "Active ragdoll (Endorphin-style balance), src/ragdoll.ts. Muscles: each limb's spin relative to its parent is steered toward closing its gap to the target pose at joint_freq (1/s), blending joint_blend of the way each step at full strength. Balance: hips and chest are steered upright at balance_freq with balance_blend, pulled back over the feet at balance_pull (1/s), and hip_assist (share of each part's weight) is carried while the feet are under them (stand_height m). Past lose_angle_deg of lean, strength drains at decay per second; under it, it returns at regain. Gone below give_up, they fall and the arms brace (protect strength). Upright within recover_angle_deg and slow for recover_time, they have kept their feet. A catch step swings the trailing foot under the body when the hips are more than step_dist past the feet.",
+  "active": {
+    "joint_freq": 14, "joint_blend": 0.5,
+    "balance_freq": 8, "balance_blend": 0.4, "balance_pull": 4, "hip_assist": 0.95, "stand_height": 0.85,
+    "lose_angle_deg": 38, "decay": 1.6, "regain": 0.2, "give_up": 0.12, "protect": 0.45,
+    "recover_angle_deg": 20, "recover_time": 0.6,
+    "step_dist": 0.16, "step_speed": 2.4, "step_lift": 1.6, "step_cooldown": 0.3
   }
 }

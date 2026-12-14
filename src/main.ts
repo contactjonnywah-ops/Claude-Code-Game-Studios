@@ -201,7 +201,7 @@ effects.loose = o => physics.loose(o);
 /** One physics step: people's capsules follow them, then trips knock runners flat. */
 function physicsStep(dt: number): void {
   for (const o of household) physics.movePerson(o.v, o.v.pos, dt, o.v.running && !o.v.limp && isAlive(o.v));
-  for (const trip of physics.step(dt)) (trip.who as Victim).trip(trip.dir);
+  for (const trip of physics.step(dt)) (trip.who as Victim).stagger(trip.kind, trip.dir);
 }
 // A ghost-hunting victim has the hunter in the house from the start.
 if (householdData.some(d => d.traits.some(id => traitDefs[id]?.callsHunter))) hunter.call(0);
@@ -1265,14 +1265,14 @@ Object.assign(window, { debug: {
   inspect,
   wallet(credits: number) { wallet = { ...wallet, credits }; saveWallet(); },
   asleep(on: boolean, i = 0) { household[i].v.mind.asleep = on; },
-  trip(i = 0, x = 0, z = 1) { household[i].v.trip(new THREE.Vector3(x, 0, z)); },
+  trip(i = 0, x = 0, z = 1, kind: 'trip' | 'bump' | 'hit' = 'trip') { household[i].v.stagger(kind, new THREE.Vector3(x, 0, z)); },
   object(id: string) { const o = levels.flatMap(l => l.objects).find(q => q.id === id || q.kind === id); return o && { id: o.id, x: o.group.position.x, y: o.group.position.y, z: o.group.position.z, tipped: o.tipped, up: new THREE.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y }; },
   objects() { return levels.flatMap(l => l.objects).map(o => ({ id: o.id, kind: o.kind, affords: o.affords, x: o.group.position.x, z: o.group.position.z, floor: o.floor, loose: physics.loose(o) })); },
   energy(current: number, earned = state.energy.earned) { state.energy.current = current; state.energy.earned = earned; },
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
 } });
 
-const who = (o: Occupant): Record<string, unknown> => ({ name: o.data.name, flight: o.v.mind.flight, fear: o.v.mind.fear, state: fearState(o.v.mind.fear), mode: o.v.mode, limp: o.v.limp, fallen: o.v.fallen, clips: o.v.clips, y: o.v.pos.y, room: o.v.room, floor: o.v.floor, asleep: o.v.mind.asleep, doing: o.v.doing, pet: o.pet ? { x: o.pet.pos.x, z: o.pet.pos.z, floor: o.pet.floor } : null });
+const who = (o: Occupant): Record<string, unknown> => ({ name: o.data.name, flight: o.v.mind.flight, fear: o.v.mind.fear, state: fearState(o.v.mind.fear), mode: o.v.mode, limp: o.v.limp, fallen: o.v.fallen, balancing: o.v.balancing, ragdoll: o.v.ragdollInfo, clips: o.v.clips, y: o.v.pos.y, room: o.v.room, floor: o.v.floor, asleep: o.v.mind.asleep, doing: o.v.doing, pet: o.pet ? { x: o.pet.pos.x, z: o.pet.pos.z, floor: o.pet.floor } : null });
 install({
   get scene() { return scene; },
   get state() { return { ...state, hour: hour(), priest: { mode: priest.mode, doing: priest.doing, blessed: priest.blessed, rite: priest.rite, fear: priest.mind.fear, ...posOf(priest) }, hunter: { mode: hunter.mode, doing: hunter.doing, trap: hunter.trap, ...posOf(hunter) }, victim: who(household[0]), victims: household.map(who), needed, dead: deadCount(), house: contract.house ?? 'house' }; },

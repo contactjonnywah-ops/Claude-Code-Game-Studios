@@ -20,8 +20,11 @@ interface Prop { body: CANNON.Body; piece: Piece; half: number; held: boolean; p
 /** Someone walking the house: a kinematic capsule that shoves props while they run. */
 interface Person { body: CANNON.Body; last: THREE.Vector3 | null; tripAt: number }
 
-/** A running person hit a low loose object hard enough to trip on it. */
-export interface Trip { who: object; dir: THREE.Vector3 }
+/**
+ * Something knocked a person off balance: a runner tripped on a low loose object (trip) or ran
+ * into a big one (bump), or a thrown object struck them (hit). dir: the way they are shoved.
+ */
+export interface Trip { who: object; kind: 'trip' | 'bump' | 'hit'; dir: THREE.Vector3 }
 
 const v3 = (v: THREE.Vector3): CANNON.Vec3 => new CANNON.Vec3(v.x, v.y, v.z);
 
@@ -199,20 +202,29 @@ export class Physics {
     return this.trips();
   }
 
-  /** Runners whose capsule touches a low loose object hard enough to fall over it. */
+  /** People knocked off balance this step: runners into loose things, anyone into flying things. */
   private trips(): Trip[] {
     const out: Trip[] = [];
+    const st = this.d.stagger;
     for (const [who, p] of this.people) {
-      if (!p.body.collisionResponse || this.time - p.tripAt < this.d.trip.cooldown) continue;
-      const speed = Math.hypot(p.body.velocity.x, p.body.velocity.z);
-      if (speed < this.d.trip.min_speed) continue;
+      if (this.time - p.tripAt < this.d.trip.cooldown) continue;
+      const run = new THREE.Vector3(p.body.velocity.x, 0, p.body.velocity.z), speed = run.length();
       for (const c of this.world.contacts) {
         const other = c.bi === p.body ? c.bj : c.bj === p.body ? c.bi : null;
         if (!other || other.type !== CANNON.Body.DYNAMIC) continue;
-        other.updateAABB();
-        if (other.aabb.upperBound.y - p.body.position.y > this.d.trip.max_height) continue;
+        const flying = new THREE.Vector3(other.velocity.x, other.velocity.y, other.velocity.z);
+        let hit: Trip | null = null;
+        if (flying.length() > st.hit.min_speed) hit = { who, kind: 'hit', dir: flying.setY(0) };
+        else if (p.body.collisionResponse && speed >= this.d.trip.min_speed) {
+          other.updateAABB();
+          const low = other.aabb.upperBound.y - p.body.position.y <= this.d.trip.max_height;
+          if (low) hit = { who, kind: 'trip', dir: run.clone() };
+          else if (other.mass >= st.bump.min_mass) hit = { who, kind: 'bump', dir: run.clone() };
+        }
+        if (!hit) continue;
+        hit.dir.normalize();
         p.tripAt = this.time;
-        out.push({ who, dir: new THREE.Vector3(p.body.velocity.x, 0, p.body.velocity.z).normalize() });
+        out.push(hit);
         break;
       }
     }

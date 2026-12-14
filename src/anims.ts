@@ -141,6 +141,17 @@ export const CLIPS: Record<string, { keys: Key[]; loop: boolean }> = {
     [3.8, stand({ LeftShoulder: [0, 0, 20], RightShoulder: [0, 0, -20], Head: [0, 0, -6], LeftArm: [-20, 0, -5], RightArm: [-20, 0, 5], LeftForeArm: [60, 0, -40], RightForeArm: [60, 0, 40] })],
     [4.4, stand()],
   ] },
+  /** Off balance: arms thrown out and circling, knees soft. The active ragdoll's target pose. */
+  Windmill: { loop: true, keys: [
+    [0, windmill(0)], [0.15, windmill(1)], [0.3, windmill(2)], [0.45, windmill(3)], [0.6, windmill(0)],
+  ] },
+  /** Going down: arms reach forward to break the fall, head up. The active ragdoll's target when it loses balance. */
+  Brace: { loop: true, keys: [
+    [0, { Head: [-25, 0, 0], Neck: [-10, 0, 0], LeftArm: [-75, 0, -5], RightArm: [-75, 0, 5], LeftForeArm: [20, 0, 0], RightForeArm: [20, 0, 0],
+      LeftUpLeg: [-20, 0, 4], RightUpLeg: [-5, 0, -4], LeftLeg: [30, 0, 0], RightLeg: [15, 0, 0] }],
+    [1, { Head: [-25, 0, 0], Neck: [-10, 0, 0], LeftArm: [-75, 0, -5], RightArm: [-75, 0, 5], LeftForeArm: [20, 0, 0], RightForeArm: [20, 0, 0],
+      LeftUpLeg: [-20, 0, 4], RightUpLeg: [-5, 0, -4], LeftLeg: [30, 0, 0], RightLeg: [15, 0, 0] }],
+  ] },
   /** Arms flailing over the head: laid over the run clip's legs. */
   Flail: { loop: true, keys: [
     [0, flail(0)], [0.25, flail(1)], [0.5, flail(0)],
@@ -153,6 +164,15 @@ function cower(shake: number, peek = false): Pose {
     LeftUpLeg: [-110, 0, 12], RightUpLeg: [-110, 0, -12], LeftLeg: [135, 0, 0], RightLeg: [135, 0, 0],
     LeftArm: peek ? [-60, 0, 30] : [-30, 0, 70], RightArm: peek ? [-60, 0, -30] : [-30, 0, -70],
     LeftForeArm: [130, 0, 0], RightForeArm: [130, 0, 0],
+  };
+}
+
+function windmill(i: number): Pose {
+  const a = (i * Math.PI) / 2, up = Math.sin(a) * 25, fwd = Math.cos(a) * 25;
+  return {
+    Spine: [8, 0, 0], Head: [-8, 0, 0], hips: [0, -0.05, 0],
+    LeftUpLeg: [-18, 0, 6], RightUpLeg: [-18, 0, -6], LeftLeg: [25, 0, 0], RightLeg: [25, 0, 0],
+    LeftArm: [-fwd, 0, 70 + up], RightArm: [fwd, 0, -70 - up], LeftForeArm: [25, 0, 0], RightForeArm: [25, 0, 0],
   };
 }
 
