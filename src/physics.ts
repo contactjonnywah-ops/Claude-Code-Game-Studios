@@ -15,10 +15,10 @@ export type PhysicsData = typeof physicsData;
 export const GROUP = { world: 1, prop: 2, person: 4, ragdoll: 8, solid: 16 } as const;
 
 /** A loose piece of furniture with its body; half is half its height (the body sits at its middle). */
-interface Prop { body: CANNON.Body; piece: Piece; half: number; held: boolean; prev: CANNON.Vec3 }
+interface Prop { body: CANNON.Body; piece: Piece; half: number; held: boolean; prev: CANNON.Vec3; flying?: boolean }
 
 /** Someone walking the house: a kinematic capsule that shoves props while they run. */
-interface Person { body: CANNON.Body; last: THREE.Vector3 | null; tripAt: number; touching: Set<CANNON.Body> }
+interface Person { body: CANNON.Body; last: THREE.Vector3 | null; tripAt: number; touching: Set<CANNON.Body>; near: Set<CANNON.Body> }
 
 /**
  * Something knocked a person off balance: a runner tripped on a low loose object (trip) or ran
@@ -34,6 +34,8 @@ export class Physics {
   private props: Prop[] = [];
   /** Furniture too big for a runner to shove (fixed or heavy): checked by hand in trips(). */
   private solids: CANNON.Body[] = [];
+  /** Each loose prop by its body. A prop is `flying` from a throw until it slows: only then can it hit someone. */
+  private byBody = new Map<CANNON.Body, Prop>();
   private byGroup = new Map<THREE.Object3D, Prop>();
   private people = new Map<object, Person>();
   private time = 0;
@@ -106,6 +108,7 @@ export class Physics {
     if (m > 0) {
       body.sleep(); // furniture starts at rest until something disturbs it
       const prop: Prop = { body, piece, half: h / 2, held: false, prev: body.position.clone() };
+      this.byBody.set(body, prop);
       this.props.push(prop);
       this.byGroup.set(g, prop);
     }
@@ -126,10 +129,11 @@ export class Physics {
 
   /**
    * Moves a standing spot (x, z at floor height y) out of any solid furniture, the shortest way,
-   * so someone getting up after a fall never stands inside the dining table.
+   * so someone getting up after a fall never stands inside the dining table. extra: more room (m),
+   * for a spot where they will stand and pose (a cower leans forward).
    */
-  clear(x: number, z: number, y: number): { x: number; z: number } {
-    const r = this.d.person_radius, h = this.d.person_height;
+  clear(x: number, z: number, y: number, extra = 0): { x: number; z: number } {
+    const r = this.d.person_radius + extra, h = this.d.person_height;
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
       for (const b of this.solids) {
@@ -176,6 +180,7 @@ export class Physics {
     const b = p.body, t = this.d.throw_time, g = this.d.gravity;
     const dx = to.x - b.position.x, dz = to.z - b.position.z, dy = to.y + p.half - b.position.y;
     b.wakeUp();
+    p.flying = true;
     b.velocity.set(dx / t, dy / t + 0.5 * g * t, dz / t);
     // Spin about the axis across the line of flight, end over end.
     const len = Math.hypot(dx, dz) || 1;
@@ -190,7 +195,7 @@ export class Physics {
     for (const y of [r, h / 2, h - r]) body.addShape(new CANNON.Sphere(r), new CANNON.Vec3(0, y, 0));
     body.collisionResponse = false;
     this.world.addBody(body);
-    this.people.set(who, { body, last: null, tripAt: -Infinity, touching: new Set() });
+    this.people.set(who, { body, last: null, tripAt: -Infinity, touching: new Set(), near: new Set() });
   }
 
   /**
@@ -233,6 +238,7 @@ export class Physics {
       const up = new THREE.Vector3(0, p.half, 0).applyQuaternion(g.quaternion);
       g.position.set(b.position.x - up.x, b.position.y - up.y, b.position.z - up.z);
       if (p.piece.obj) p.piece.obj.tipped = up.y < p.half * 0.6;
+      if (p.flying && b.velocity.length() < this.d.stagger.hit.min_speed) p.flying = false; // landed
     }
     return this.trips();
   }
@@ -242,6 +248,14 @@ export class Physics {
     const out: Trip[] = [];
     const st = this.d.stagger;
     for (const [who, p] of this.people) {
+      // Loose things touching them now; only one they were not already touching can trip or bump
+      // them (not the chair they are getting up from).
+      const was = p.near;
+      p.near = new Set();
+      for (const c of this.world.contacts) {
+        const other = c.bi === p.body ? c.bj : c.bj === p.body ? c.bi : null;
+        if (other) p.near.add(other);
+      }
       const run0 = new THREE.Vector3(p.body.velocity.x, 0, p.body.velocity.z);
       const solid = this.intoSolid(p, run0, run0.length()); // kept up to date even while cooling down
       if (this.time - p.tripAt < this.d.trip.cooldown) continue;
@@ -252,8 +266,8 @@ export class Physics {
         if (!other || other.type !== CANNON.Body.DYNAMIC) continue;
         const flying = new THREE.Vector3(other.velocity.x, other.velocity.y, other.velocity.z);
         let hit: Trip | null = null;
-        if (flying.length() > st.hit.min_speed) hit = { who, kind: 'hit', dir: flying.setY(0) };
-        else if (p.body.collisionResponse && speed >= this.d.trip.min_speed) {
+        if (this.byBody.get(other)?.flying && flying.length() > st.hit.min_speed) hit = { who, kind: 'hit', dir: flying.setY(0) };
+        else if (p.body.collisionResponse && speed >= this.d.trip.min_speed && !was.has(other)) {
           other.updateAABB();
           const low = other.aabb.upperBound.y - p.body.position.y <= this.d.trip.max_height;
           if (low) hit = { who, kind: 'trip', dir: run.clone() };
@@ -288,7 +302,8 @@ export class Physics {
       if (touches) p.touching.add(b); else p.touching.delete(b);
       if (!fresh || found) continue;
       const flying = new THREE.Vector3(b.velocity.x, b.velocity.y, b.velocity.z);
-      if (flying.length() > st.hit.min_speed) { found = { who: person, kind: 'hit', dir: flying.setY(0).normalize() }; continue; }
+      // Only something thrown hits them: a piece an effect shook (a knock, a slam) doesn't.
+      if (this.byBody.get(b)?.flying && flying.length() > st.hit.min_speed) { found = { who: person, kind: 'hit', dir: flying.setY(0).normalize() }; continue; }
       if (!person.collisionResponse || speed < this.d.trip.min_speed) continue;
       const dir = run.clone().normalize();
       const toward = new THREE.Vector3(b.position.x - at.x, 0, b.position.z - at.z);

@@ -1,0 +1,224 @@
+{
+  "_comment": "Behaviour scripts for victims (src/game/behaviour.ts picks and flattens them, src/victim.ts plays them). Mindset: terrified at Fright >= terrified_at; suspicious if an unconvinced sceptic, or Fright under worried_at while house Suspicion >= suspicious_at; worried at Fright >= worried_at; otherwise normal. Petrified (frozen) and Flight 100 (running for the front door) are handled outside scripts. Situations: scare (they noticed a scare), idle (a chance every idle_every s, idle_chance each time, while settled at their routine), recover (back on their feet after a stagger, when not mid-script). A script is chosen at random by weight among those whose mind and on lists fit. Steps, played in order: say (what the label shows), clip (an animation held for seconds: Idle, Busy, Startled, Nervous, Cower, Suspicious, Pray, Flail, Windmill, Brace), wait (seconds in their mood's pose), go (scare: to where it happened; away: run to the next room through the nearest door; around: a few steps about the room; exit: to the front door; furniture:<kind>: beside the nearest one on this floor) at pace walk, run or creep (creep_pace x walking speed), face (scare or away from it), calm (lower Fright by that much), avoid (keep out of the scare's room for avoidRoomSeconds), call (play another script here), pick (play one of these scripts at random). When a script ends they go back to their routine.",
+  "worried_at": 20,
+  "terrified_at": 60,
+  "suspicious_at": 40,
+  "idle_every": 20,
+  "idle_chance": 0.35,
+  "creep_pace": 0.55,
+  "scripts": {
+    "what_was_that": {
+      "mind": ["normal"], "on": ["scare"], "weight": 3,
+      "steps": [
+        { "clip": "Startled", "seconds": 0.8 },
+        { "say": "What was that?" },
+        { "face": "scare" },
+        { "go": "scare", "pace": "walk" },
+        { "say": "Hmm…" },
+        { "clip": "Suspicious", "seconds": 2 },
+        { "pick": ["shrug_wind", "shrug_pipes", "shrug_cat"] }
+      ]
+    },
+    "ignore_it": {
+      "mind": ["normal"], "on": ["scare"], "weight": 1,
+      "steps": [
+        { "clip": "Startled", "seconds": 0.6 },
+        { "face": "scare" },
+        { "say": "…Huh." },
+        { "clip": "Suspicious", "seconds": 1.5 },
+        { "say": "Probably nothing." }
+      ]
+    },
+    "shrug_wind": { "mind": [], "on": [], "steps": [{ "say": "Must be the wind." }, { "wait": 1 }] },
+    "shrug_pipes": { "mind": [], "on": [], "steps": [{ "say": "Those old pipes again." }, { "wait": 1 }] },
+    "shrug_cat": { "mind": [], "on": [], "steps": [{ "say": "Next door's cat, I bet." }, { "wait": 1 }] },
+
+    "hum_a_tune": {
+      "mind": ["normal"], "on": ["idle"], "weight": 2,
+      "steps": [{ "say": "♪ Hums a tune ♪" }, { "clip": "Idle", "seconds": 3 }]
+    },
+    "check_phone": {
+      "mind": ["normal"], "on": ["idle"], "weight": 2,
+      "steps": [{ "say": "Checks their phone" }, { "clip": "Busy", "seconds": 3 }]
+    },
+    "fancy_a_snack": {
+      "mind": ["normal"], "on": ["idle"], "weight": 1,
+      "steps": [
+        { "say": "Peckish…" },
+        { "go": "furniture:fridge", "pace": "walk" },
+        { "say": "Rummages in the fridge" },
+        { "clip": "Busy", "seconds": 3 },
+        { "say": "Nothing good." }
+      ]
+    },
+    "stretch_legs": {
+      "mind": ["normal"], "on": ["idle"], "weight": 1,
+      "steps": [{ "say": "Stretches their legs" }, { "go": "around", "pace": "walk" }, { "clip": "Idle", "seconds": 1.5 }]
+    },
+
+    "hello_anyone": {
+      "mind": ["worried"], "on": ["scare"], "weight": 3,
+      "steps": [
+        { "clip": "Startled", "seconds": 0.8 },
+        { "face": "scare" },
+        { "say": "H-hello? Is someone there?" },
+        { "clip": "Nervous", "seconds": 1.5 },
+        { "go": "scare", "pace": "creep" },
+        { "clip": "Suspicious", "seconds": 2 },
+        { "say": "Nobody… nobody there." },
+        { "clip": "Nervous", "seconds": 1.5 }
+      ]
+    },
+    "back_away": {
+      "mind": ["worried"], "on": ["scare"], "weight": 2,
+      "steps": [
+        { "clip": "Startled", "seconds": 0.8 },
+        { "face": "scare" },
+        { "say": "Nope. Not today." },
+        { "go": "around", "pace": "walk" },
+        { "clip": "Nervous", "seconds": 2.5 }
+      ]
+    },
+    "brave_face": {
+      "mind": ["worried"], "on": ["scare"], "weight": 1,
+      "steps": [
+        { "clip": "Startled", "seconds": 0.6 },
+        { "say": "It's an old house. Old houses creak." },
+        { "clip": "Nervous", "seconds": 2 },
+        { "say": "…Right?" },
+        { "wait": 1 }
+      ]
+    },
+    "over_the_shoulder": {
+      "mind": ["worried"], "on": ["idle"], "weight": 3,
+      "steps": [{ "say": "Glances over their shoulder" }, { "clip": "Nervous", "seconds": 2 }]
+    },
+    "check_the_door": {
+      "mind": ["worried"], "on": ["idle"], "weight": 1,
+      "steps": [
+        { "say": "Checking the front door's locked…" },
+        { "go": "exit", "pace": "walk" },
+        { "clip": "Busy", "seconds": 2 },
+        { "say": "Locked. Good." }
+      ]
+    },
+    "nice_cup_of_tea": {
+      "mind": ["worried"], "on": ["idle"], "weight": 2,
+      "steps": [
+        { "say": "A nice cup of tea will sort me out" },
+        { "go": "furniture:counter", "pace": "walk" },
+        { "say": "Making tea" },
+        { "clip": "Busy", "seconds": 4 },
+        { "calm": 4 },
+        { "say": "That's better." }
+      ]
+    },
+
+    "run_for_it": {
+      "mind": ["terrified"], "on": ["scare"], "weight": 3,
+      "steps": [
+        { "clip": "Startled", "seconds": 0.5 },
+        { "say": "Running away!" },
+        { "avoid": true },
+        { "go": "away", "pace": "run" },
+        { "call": "refuge" }
+      ]
+    },
+    "scream_and_run": {
+      "mind": ["terrified"], "on": ["scare"], "weight": 2,
+      "steps": [
+        { "say": "AAAAARGH!" },
+        { "clip": "Flail", "seconds": 1 },
+        { "say": "Running away!" },
+        { "avoid": true },
+        { "go": "away", "pace": "run" },
+        { "call": "refuge" }
+      ]
+    },
+    "refuge": {
+      "mind": [], "on": [],
+      "steps": [{ "pick": ["cower", "pray", "phone_mum", "talk_self_down", "hide_behind_furniture"] }]
+    },
+    "cower": { "mind": [], "on": [], "steps": [{ "say": "Make it stop… make it stop…" }, { "clip": "Cower", "seconds": 5 }] },
+    "pray": { "mind": [], "on": [], "steps": [{ "say": "Please, please, please…" }, { "clip": "Pray", "seconds": 5 }] },
+    "phone_mum": {
+      "mind": [], "on": [],
+      "steps": [{ "say": "Phones their mum" }, { "clip": "Busy", "seconds": 3 }, { "say": "No, Mum, I'm NOT making it up!" }, { "clip": "Nervous", "seconds": 2 }, { "calm": 3 }]
+    },
+    "talk_self_down": {
+      "mind": [], "on": [],
+      "steps": [{ "say": "Breathe. In… and out." }, { "clip": "Nervous", "seconds": 4 }, { "calm": 2 }]
+    },
+    "hide_behind_furniture": {
+      "mind": [], "on": [],
+      "steps": [{ "say": "Hiding behind the sofa" }, { "go": "furniture:sofa", "pace": "run" }, { "clip": "Cower", "seconds": 5 }]
+    },
+    "jumpy": {
+      "mind": ["terrified"], "on": ["idle"], "weight": 2,
+      "steps": [{ "clip": "Startled", "seconds": 0.6 }, { "say": "Jumps at their own shadow" }, { "clip": "Nervous", "seconds": 2 }]
+    },
+    "keep_the_wall_close": {
+      "mind": ["terrified"], "on": ["idle"], "weight": 1,
+      "steps": [{ "say": "Back to the wall, watching the room" }, { "go": "around", "pace": "creep" }, { "clip": "Cower", "seconds": 3 }]
+    },
+
+    "right_whos_there": {
+      "mind": ["suspicious"], "on": ["scare"], "weight": 3,
+      "steps": [
+        { "face": "scare" },
+        { "say": "Right. Who's there?" },
+        { "go": "scare", "pace": "walk" },
+        { "clip": "Suspicious", "seconds": 2.5 },
+        { "go": "around", "pace": "walk" },
+        { "clip": "Suspicious", "seconds": 2 },
+        { "pick": ["very_funny", "hidden_speakers"] }
+      ]
+    },
+    "debunk": {
+      "mind": ["suspicious"], "on": ["scare"], "weight": 2,
+      "steps": [
+        { "face": "scare" },
+        { "clip": "Suspicious", "seconds": 1.5 },
+        { "say": "There's a perfectly rational explanation." },
+        { "wait": 1.5 }
+      ]
+    },
+    "film_it": {
+      "mind": ["suspicious"], "on": ["scare"], "weight": 1,
+      "steps": [
+        { "face": "scare" },
+        { "say": "Filming it. For the internet." },
+        { "go": "scare", "pace": "creep" },
+        { "clip": "Busy", "seconds": 3 },
+        { "say": "…Nothing. Typical." }
+      ]
+    },
+    "very_funny": { "mind": [], "on": [], "steps": [{ "say": "Very funny, Kevin." }, { "wait": 1 }] },
+    "hidden_speakers": { "mind": [], "on": [], "steps": [{ "say": "Looking for hidden speakers…" }, { "clip": "Busy", "seconds": 3 }] },
+    "tap_the_walls": {
+      "mind": ["suspicious"], "on": ["idle"], "weight": 2,
+      "steps": [{ "say": "Taps the walls, listening" }, { "go": "around", "pace": "walk" }, { "clip": "Busy", "seconds": 2.5 }]
+    },
+    "mutter_draughts": {
+      "mind": ["suspicious"], "on": ["idle"], "weight": 1,
+      "steps": [{ "say": "Mutters about draughts and dodgy wiring" }, { "clip": "Suspicious", "seconds": 2.5 }]
+    },
+
+    "who_left_that": {
+      "mind": ["normal", "suspicious"], "on": ["recover"], "weight": 1,
+      "steps": [{ "say": "Who left that there?!" }, { "clip": "Suspicious", "seconds": 1.5 }]
+    },
+    "clumsy_me": {
+      "mind": ["normal"], "on": ["recover"], "weight": 1,
+      "steps": [{ "say": "Phew! Clumsy me." }, { "wait": 1 }]
+    },
+    "im_fine": {
+      "mind": ["worried", "terrified"], "on": ["recover"], "weight": 1,
+      "steps": [{ "say": "I-I'm fine. I'm fine." }, { "clip": "Nervous", "seconds": 2 }]
+    },
+    "something_pushed_me": {
+      "mind": ["worried", "terrified", "suspicious"], "on": ["recover"], "weight": 1,
+      "steps": [{ "say": "Something pushed me…" }, { "clip": "Nervous", "seconds": 2 }]
+    }
+  }
+}

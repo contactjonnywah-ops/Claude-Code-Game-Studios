@@ -35,6 +35,9 @@ export class Walker {
   private rising: { left: number; of: number; pose: Map<THREE.Object3D, THREE.Quaternion>; hips?: THREE.Vector3 } | null = null;
   /** Speed over the last step (m/s), and its direction. */
   private speedNow = 0;
+  /** Seconds running flat out without a break, and seconds stuck against furniture. */
+  private runFor = 0;
+  private stuckFor = 0;
   private heading = new THREE.Vector3(0, 0, 1);
   /** A one-off reaction (a startle) and the seconds it has left. */
   private shot = { name: '', left: 0 };
@@ -185,6 +188,9 @@ export class Walker {
     this.clip = this.flail = undefined;
     this.shot.left = 0;
     this.rising = null;
+    // Out of any solid furniture first (sat at the table, say), so the body isn't born inside it.
+    const c = this.physics.clear(this.pos.x, this.pos.z, this.pos.y);
+    this.pos.x = c.x; this.pos.z = c.z;
     this.body.position.copy(this.pos); // the body may not have been drawn since they last moved
     const vel = this.heading.clone().multiplyScalar(this.speedNow);
     this.ragdoll = new Ragdoll(this.physics, this.body, this.model?.bones ?? null, vel, push, strength, sweep);
@@ -215,8 +221,10 @@ export class Walker {
     if (!r) return;
     const at = r.hips;
     const k = stairProgress(this.house.stairs, at.x, at.z);
-    const y = k !== null ? stairHeight(this.house.stairs, k, this.house.floorHeight)
-      : Math.max(0, Math.min(this.house.floors.length - 1, Math.round((at.y - 0.3) / this.house.floorHeight))) * this.house.floorHeight;
+    // Their own floor, or the one below if they fell down the stairwell: never up onto the next
+    // floor because the body came to rest on top of the furniture.
+    const fh = this.house.floorHeight, below = at.y < this.floor * fh - fh / 2;
+    const y = k !== null ? stairHeight(this.house.stairs, k, fh) : Math.max(0, this.floor - (below ? 1 : 0)) * fh;
     const spot = this.physics ? this.physics.clear(at.x, at.z, y) : at; // never up inside the furniture
     this.pos.set(spot.x, y, spot.z);
     const pose = new Map<THREE.Object3D, THREE.Quaternion>();
@@ -256,6 +264,31 @@ export class Walker {
     la.rotation.z = -0.3; ra.rotation.z = 0.3;
   }
 
+  /**
+   * Keeps a walker out of solid furniture: a step that would end inside it slides along its side
+   * instead (paths only know doorways). A runner already at full pelt who meets it head-on is let
+   * through to the physics, which staggers them. Someone setting out from inside it (risen from
+   * the dining table), arriving at a seat beside it, or stuck for steer_stuck seconds walks on.
+   */
+  private steer(from: THREE.Vector3, dt: number, speed: number): void {
+    const ph = this.physics;
+    const running = speed > 2;
+    this.runFor = running ? this.runFor + dt : 0;
+    if (!ph || !this.path.length) return;
+    const end = this.path[this.path.length - 1];
+    if (this.path.length === 1 && Math.hypot(end.x - this.pos.x, end.z - this.pos.z) < ph.d.steer_arrive) return;
+    if (ph.blocked(from.x, from.z, from.y) || this.stuckFor > ph.d.steer_stuck) { this.stuckFor = 0; return; }
+    const c = ph.clear(this.pos.x, this.pos.z, this.pos.y);
+    const out = new THREE.Vector3(c.x - this.pos.x, 0, c.z - this.pos.z);
+    if (out.lengthSq() < 1e-8) return;
+    const step = new THREE.Vector3(this.pos.x - from.x, 0, this.pos.z - from.z).normalize();
+    const headOn = -step.dot(out.clone().normalize()) > Math.cos((ph.d.steer_head_on_deg * Math.PI) / 180);
+    if (running && headOn && this.runFor > ph.d.steer_run_up) return; // straight into it: the physics trips or bumps them
+    this.pos.x = c.x; this.pos.z = c.z;
+    const made = Math.hypot(this.pos.x - from.x, this.pos.z - from.z);
+    this.stuckFor = made < speed * dt * 0.25 ? this.stuckFor + dt : 0;
+  }
+
   /** Moves along the path at speed; true once there is nothing left to walk. */
   protected walk(dt: number, speed: number): boolean {
     if (!this.path.length) { this.speedNow = 0; this.swing(0); this.animate(dt, 0, speed); return true; }
@@ -270,6 +303,7 @@ export class Walker {
       if (d <= budget) { this.pos.copy(to); this.path.shift(); budget -= d; }
       else { this.body.rotation.y = Math.atan2(to.x - this.pos.x, to.z - this.pos.z); this.pos.lerp(to, budget / d); budget = 0; }
     }
+    this.steer(from, dt, speed);
     const moved = this.pos.distanceTo(from);
     this.speedNow = dt > 0 ? moved / dt : 0;
     if (moved > 1e-4) this.heading.subVectors(this.pos, from).setY(0).normalize();

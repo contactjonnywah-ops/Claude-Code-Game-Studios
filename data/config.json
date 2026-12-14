@@ -156,12 +156,6 @@
     "max": 6,
     "step": 0.1
   },
-  "investigateSeconds": {
-    "value": 4,
-    "min": 0,
-    "max": 15,
-    "step": 0.5
-  },
   "avoidRoomSeconds": {
     "value": 60,
     "min": 0,

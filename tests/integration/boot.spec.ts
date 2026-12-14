@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+const behaviours = JSON.parse(readFileSync(resolve('data/behaviours.json'), 'utf8')) as { scripts: unknown };
 
 const build = (query: string): string => `${pathToFileURL(resolve('dist-single/index.html')).href}?${query}`;
 type S = { floor: number; ghost: { x: number; z: number }; orbit: { yaw: number }; fadedWalls: number };
@@ -526,14 +527,28 @@ test('Solid furniture: a fleeing victim runs into the TV and staggers; the TV do
 test('A terrified victim who trips while fleeing gets up, keeps running, and stays out of the scary room', async ({ page }) => {
   const errors = await open(page, 'manual=1');
   await dbg(page, "game.step(60); debug.ghost(9.5, 4.5); game.step(300, false); debug.energy(200, 400); debug.fear(62); debug.use('knock'); game.step(30, false)");
-  expect((await vic(page)).mode).toBe('flee');
+  expect((await vic(page)).mode).toBe('act');
   await dbg(page, "debug.trip(0, 0, 1, 'trip')");
   expect((await vic(page)).limp).toBe(true);
   const after = await dbg(page, 'for (let i = 0; i < 900 && game.state.victim.limp; i++) game.step(1, false); game.state.victim.mode');
-  expect(after).toBe('flee'); // still running away, not back to dinner
+  expect(after).toBe('act'); // still running away, not back to dinner
   const rooms = await dbg(page, 'const seen = new Set(); for (let i = 0; i < 60 * 40; i++) { game.step(1, false); if (i > 60 * 8) seen.add(game.state.victim.room); } [...seen]');
   expect(rooms).not.toContain('Kitchen');
   expect((await vic(page)).doing).toBe("Won't go back in the Kitchen");
+  expect(errors).toEqual([]);
+});
+
+test('Behaviour scripts: a scare plays a script that suits the victim\'s mindset', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  const scripts = behaviours.scripts as Record<string, { mind: string[]; on: string[] }>;
+  for (const [fear, suspicion, outlook] of [[0, 0, 'normal'], [30, 0, 'worried'], [65, 0, 'terrified'], [0, 50, 'suspicious']] as const) {
+    await page.evaluate(() => window.game!.step(60 * 30, false)); // let any earlier script play out
+    const got = await dbg(page, `(() => { const at = debug.victimAt(); debug.ghost(at.x + 1, at.z, at.floor); })(); game.step(1, false); debug.energy(200, 400); debug.suspicion(${suspicion}); game.step(1, false); debug.fear(${fear}); debug.flight(0); debug.use('knock'); debug.flight(0); game.step(2, false); ({ outlook: game.state.victim.outlook, script: game.state.victim.script })`) as { outlook: string; script: string };
+    expect(got.outlook).toBe(outlook);
+    expect(scripts[got.script]?.mind).toContain(outlook);
+    expect(scripts[got.script]?.on).toContain('scare');
+    await dbg(page, 'debug.fear(0); debug.suspicion(0); game.step(60 * 25, false)');
+  }
   expect(errors).toEqual([]);
 });
 

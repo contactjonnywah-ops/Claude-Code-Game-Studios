@@ -174,7 +174,7 @@ interface Occupant { v: Victim; data: HouseholdData; traits: TraitDef[]; first: 
 const household: Occupant[] = householdData.map(data => {
   for (const c of data.clues ?? []) addObject(levels[c.floor], house as HouseData, c.floor, c);
   const vic = new Victim(data, house as HouseData, house.doors as Door[], () => ({
-    walk: v('victimSpeed'), run: v('victimRunSpeed'), investigate: v('investigateSeconds'), fallAsleep: v('fallAsleepSeconds'), flightAfterBlocked: v('flightAfterBlocked'), avoidRoom: v('avoidRoomSeconds'),
+    walk: v('victimSpeed'), run: v('victimRunSpeed'), fallAsleep: v('fallAsleepSeconds'), flightAfterBlocked: v('flightAfterBlocked'), avoidRoom: v('avoidRoomSeconds'),
   }), () => state.t < state.doorLockedUntil);
   view.add(vic.body);
   const pet = data.pet ? new Pet(data.pet, vic.pos.clone().add(new THREE.Vector3(0.6, 0, 0.4))) : undefined;
@@ -1032,6 +1032,7 @@ function play(dt: number): void {
   state.t += dt;
   const h = hour();
   for (const o of household) {
+    o.v.houseSuspicion = state.suspicion;
     o.v.update(dt, h);
     decayFear(o.v.mind, state.t, dt, fearTuning());
     if (!isAlive(o.v)) continue;
@@ -1272,7 +1273,7 @@ Object.assign(window, { debug: {
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
 } });
 
-const who = (o: Occupant): Record<string, unknown> => ({ name: o.data.name, flight: o.v.mind.flight, fear: o.v.mind.fear, state: fearState(o.v.mind.fear), mode: o.v.mode, limp: o.v.limp, fallen: o.v.fallen, balancing: o.v.balancing, ragdoll: o.v.ragdollInfo, clips: o.v.clips, y: o.v.pos.y, room: o.v.room, floor: o.v.floor, asleep: o.v.mind.asleep, doing: o.v.doing, pet: o.pet ? { x: o.pet.pos.x, z: o.pet.pos.z, floor: o.pet.floor } : null });
+const who = (o: Occupant): Record<string, unknown> => ({ name: o.data.name, script: o.v.script, outlook: o.v.outlook, flight: o.v.mind.flight, fear: o.v.mind.fear, state: fearState(o.v.mind.fear), mode: o.v.mode, limp: o.v.limp, fallen: o.v.fallen, balancing: o.v.balancing, ragdoll: o.v.ragdollInfo, clips: o.v.clips, y: o.v.pos.y, room: o.v.room, floor: o.v.floor, asleep: o.v.mind.asleep, doing: o.v.doing, pet: o.pet ? { x: o.pet.pos.x, z: o.pet.pos.z, floor: o.pet.floor } : null });
 install({
   get scene() { return scene; },
   get state() { return { ...state, hour: hour(), priest: { mode: priest.mode, doing: priest.doing, blessed: priest.blessed, rite: priest.rite, fear: priest.mind.fear, ...posOf(priest) }, hunter: { mode: hunter.mode, doing: hunter.doing, trap: hunter.trap, ...posOf(hunter) }, victim: who(household[0]), victims: household.map(who), needed, dead: deadCount(), house: contract.house ?? 'house' }; },
