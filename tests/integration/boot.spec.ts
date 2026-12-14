@@ -626,7 +626,11 @@ test('Mortimer: the recall notice opens contract 1, then he speaks up at the sta
   expect(await dbg(page, 'game.scene')).toBe('intro');
   await expect(page.locator('text=Dear Mr Mortimer')).toBeVisible();
   await page.screenshot({ path: 'production/qa/evidence/mortimer-intro.png' });
+  // HR reads it aloud (Jonny's recording); leaving the intro stops it.
+  await page.locator('[data-go="listen"]').click();
+  await expect.poll(() => dbg(page, 'debug.letter().playing')).toBe(true);
   await page.locator('[data-go="intro"]').click();
+  expect(await dbg(page, 'debug.letter().playing')).toBe(false);
   await page.evaluate(() => window.game!.step(2));
   expect(await dbg(page, 'game.scene')).toBe('play');
   const box = page.locator('#mortimer');

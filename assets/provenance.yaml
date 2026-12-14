@@ -28,3 +28,9 @@
   model: "Meshy AI"
   date: 2026-12-14
   ships: true
+- path: assets/audio/hr-recall-letter.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech, voice 'Fjalar - Gruff Scottish Dwarf Warrior' (made by Jonny); Death Inc. HR reading Mortimer's recall notice"
+  model: "ElevenLabs eleven_v4"
+  date: 2026-12-14
+  ships: true

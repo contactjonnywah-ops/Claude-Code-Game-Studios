@@ -39,6 +39,7 @@ import { Pathfinder } from './navigation';
 import tutorialData from '../data/tutorial.json';
 import mortimerData from '../data/mortimer.json';
 import { Quips, type MortimerData } from './game/quips';
+import letterVoice from '../assets/audio/hr-recall-letter.mp3?url';
 import { seeded } from './game/behaviour';
 import { Tutorial, type TutorialData } from './game/tutorial';
 import { Telekinesis, chooseLift, type LiftRule } from './telekinesis';
@@ -239,6 +240,17 @@ const mort = new Quips(mortimerData as MortimerData, seeded(v('seed') * 7919));
 const quip = (event: string, name = first): void => { mort.happen(event, state.t, name); };
 /** Who has already crossed into the Flight danger zone (Mortimer warns once each time). */
 const bolting = new Set<Occupant>();
+/** HR reading the recall notice aloud (Jonny's ElevenLabs recording), over the intro. */
+const letter = new Audio(letterVoice);
+letter.preload = 'auto';
+/** Starts the reading if it isn't playing (browsers allow sound only after a tap or key). */
+function readLetter(): void {
+  if (scene !== 'intro' || !letter.paused || letter.ended) return;
+  letter.volume = store.getItem(MUTE) === '1' ? 0 : settings.volume;
+  letter.play().catch(() => { /* blocked until the player taps */ });
+}
+/** Stops the reading (leaving the intro). */
+function endLetter(): void { letter.pause(); }
 /** His note on the results memo or performance review, picked once. */
 let memoNote: string | null = null;
 /** How far the ghost has drifted (tutorial: has the player tried moving yet?). */
@@ -334,7 +346,8 @@ memo.addEventListener('click', e => {
   if (goTo === 'replay') go(contract.id);
   if (goTo === 'shop' || goTo === 'back') { shopOpen = !shopOpen; }
   if (goTo === 'map') toMenu('map');
-  if (goTo === 'intro') scene = 'play';
+  if (goTo === 'intro') { scene = 'play'; endLetter(); }
+  if (goTo === 'listen') readLetter();
   const id = (e.target as HTMLElement).closest('[data-buy]:not([disabled])')?.getAttribute('data-buy');
   if (id) shopBuy(id);
 });
@@ -712,7 +725,8 @@ function memoHtml(): string {
     const m = (mortimerData as MortimerData).intro, br = (s: string): string => s.replaceAll('\n', '<br>');
     return paper(`<div style="margin:14px 0;white-space:normal;line-height:1.45">${br(m.letter.split('\n\n').slice(1).join('\n\n'))}</div>
       <div style="margin:16px 0 18px;padding:10px 14px;background:rgba(80,120,160,.12);border-left:3px solid #4a7aa0;font:italic 17px Georgia,serif;color:#1e3a52">${br(m.reply)}<div style="text-align:right;font-size:14px;margin-top:4px">— Mortimer</div></div>
-      <button data-go="intro" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">To work (Enter)</button>`);
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button data-go="intro" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">To work (Enter)</button>
+      <button data-go="listen" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">🔊 Hear it from HR</button></div>`);
   }
   const outcome = scene === 'results' ? 'won' : state.lostWhy;
   const mm = (mortimerData as MortimerData).memo;
@@ -1383,7 +1397,7 @@ function step(): void {
     if (settingsBack === 'title' || scene === 'map') state.orbit = { ...state.orbit, yaw: state.orbit.yaw + 4 * STEP };
     if (pressed('Escape')) { scene = scene === 'settings' ? settingsBack : 'title'; confirmReset = false; }
   }
-  else if (scene === 'intro') { if (pressed('Enter') || pressed('Space')) scene = 'play'; }
+  else if (scene === 'intro') { if (pressed('Enter') || pressed('Space')) { scene = 'play'; endLetter(); } }
   else if (scene === 'review') { if (pressed('KeyU')) shopOpen = !shopOpen; if (pressed('Enter') || pressed('KeyR')) go(contract.id); }
   else if (scene === 'trap' && state.capture) {
     state.capture.elapsed += STEP;
@@ -1452,6 +1466,8 @@ Object.assign(window, { debug: {
   held() { return { kinds: tk.props.map(p => p.piece.furn.kind), aim: tk.holding ? aimTarget() : null }; },
   energy(current: number, earned = state.energy.earned) { state.energy.current = current; state.energy.earned = earned; },
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
+  /** Seconds into HR's reading of the recall notice, and whether it is playing. */
+  letter() { return { at: letter.currentTime, playing: !letter.paused }; },
 } });
 
 const who = (o: Occupant): Record<string, unknown> => ({ name: o.data.name, script: o.v.script, outlook: o.v.outlook, flight: o.v.mind.flight, fear: o.v.mind.fear, state: fearState(o.v.mind.fear), mode: o.v.mode, limp: o.v.limp, fallen: o.v.fallen, balancing: o.v.balancing, ragdoll: o.v.ragdollInfo, clips: o.v.clips, y: o.v.pos.y, room: o.v.room, floor: o.v.floor, asleep: o.v.mind.asleep, doing: o.v.doing, pet: o.pet ? { x: o.pet.pos.x, z: o.pet.pos.z, floor: o.pet.floor } : null });
@@ -1470,7 +1486,12 @@ if (menuParam === 'map' || menuParam === 'title') scene = menuParam;
 else if (params.get('title') === '1' || (!manual && !params.has('contract') && !params.has('victim'))) scene = 'title';
 if (!settings.help) hud.style.display = 'none';
 // Contract 1 opens on Death Inc.'s recall notice to Mortimer (with the tutorial; tests ask with ?intro=1).
-if (scene === 'play' && contract.tutorial && (params.get('intro') === '1' || (!manual && settings.tutorial))) scene = 'intro';
+if (scene === 'play' && contract.tutorial && (params.get('intro') === '1' || (!manual && settings.tutorial))) {
+  scene = 'intro';
+  // Read it at once where the browser allows, else on the first tap or key press.
+  readLetter();
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => readLetter(), { once: true });
+}
 if (contract.brief && scene === 'play') { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
 addEventListener('resize', fit); fit();
 // Settle everyone into what they are doing (sat at the table, say) before the night is shown,
