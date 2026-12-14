@@ -84,9 +84,16 @@ const fearTuning = (): FearTuning => ({
 
 // ---- Settings and campaign progress, kept between visits -------------------------------------
 const SETTINGS = 'scared-to-death.settings', STARS = 'scared-to-death.stars';
-const readJson = (key: string): unknown => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
+/** Saved progress and settings: the browser's storage, or memory where a sandboxed page has none. */
+const store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = (() => {
+  try { localStorage.getItem('scared-to-death.probe'); return localStorage; } catch {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k) };
+  }
+})();
+const readJson = (key: string): unknown => { try { return JSON.parse(store.getItem(key) ?? 'null'); } catch { return null; } };
 let settings: Settings = readSettings(settingsData.defaults as Settings, readJson(SETTINGS));
-const saveSettings = (): void => localStorage.setItem(SETTINGS, JSON.stringify(settings));
+const saveSettings = (): void => store.setItem(SETTINGS, JSON.stringify(settings));
 const qualityOf = (q: Quality): { pixelRatio: number; shadows: boolean } => settingsData.quality[q];
 const stars = (): Stars => (readJson(STARS) ?? {}) as Stars;
 
@@ -94,11 +101,11 @@ const stars = (): Stars => (readJson(STARS) ?? {}) as Stars;
 const shop = upgradesData as Upgrades;
 const WALLET = 'scared-to-death.wallet';
 function loadWallet(): Wallet {
-  try { const w = JSON.parse(localStorage.getItem(WALLET) ?? 'null') as Wallet | null; if (w) return w; } catch { /* fresh wallet */ }
-  return newWallet(Number(localStorage.getItem('scared-to-death.credits') ?? 0)); // credits banked before the shop existed
+  try { const w = JSON.parse(store.getItem(WALLET) ?? 'null') as Wallet | null; if (w) return w; } catch { /* fresh wallet */ }
+  return newWallet(Number(store.getItem('scared-to-death.credits') ?? 0)); // credits banked before the shop existed
 }
 let wallet = loadWallet();
-const saveWallet = (): void => localStorage.setItem(WALLET, JSON.stringify(wallet));
+const saveWallet = (): void => store.setItem(WALLET, JSON.stringify(wallet));
 const perks = effectsOf(shop, wallet);
 
 // ---- State --------------------------------------------------------------------------------
@@ -573,9 +580,9 @@ function finishContract(): void {
   // Soul credits keep between contracts (upgrades to spend them on come later).
   wallet = { ...wallet, credits: wallet.credits + state.score.total };
   saveWallet();
-  const best = JSON.parse(localStorage.getItem('scared-to-death.stars') ?? '{}') as Record<string, number>;
+  const best = JSON.parse(store.getItem('scared-to-death.stars') ?? '{}') as Record<string, number>;
   best[contract.id] = Math.max(best[contract.id] ?? 0, state.score.stars);
-  localStorage.setItem(STARS, JSON.stringify(best));
+  store.setItem(STARS, JSON.stringify(best));
   scene = 'results';
 }
 const go = (id: string): void => goTo(`contract=${id}`);
@@ -697,7 +704,7 @@ menu.addEventListener('click', e => {
   else if (act === 'restart') go(contract.id);
   else if (act === 'quit') toMenu('map');
   else if (act === 'reset') {
-    if (el!.getAttribute('data-armed')) { localStorage.removeItem(STARS); localStorage.removeItem(WALLET); wallet = newWallet(); confirmReset = false; note('Campaign progress wiped.'); }
+    if (el!.getAttribute('data-armed')) { store.removeItem(STARS); store.removeItem(WALLET); wallet = newWallet(); confirmReset = false; note('Campaign progress wiped.'); }
     else confirmReset = true;
   }
   menuShown = '';
@@ -930,7 +937,7 @@ const MUTE = 'scared-to-death.muted';
 function wakeAudio(): void {
   audio ??= audioContext();
   void audio.resume();
-  if (!sound) { sound = new Sound(audio, settings.volume); sound.setMuted(localStorage.getItem(MUTE) === '1'); sound.setAmbient(settings.ambient, state.witching); }
+  if (!sound) { sound = new Sound(audio, settings.volume); sound.setMuted(store.getItem(MUTE) === '1'); sound.setAmbient(settings.ambient, state.witching); }
 }
 addEventListener('pointerdown', wakeAudio);
 addEventListener('keydown', wakeAudio);
@@ -973,7 +980,7 @@ const axis = (plus: string, minus: string): number => (down.has(plus) ? 1 : 0) -
 function play(dt: number): void {
   if (pressed('Escape')) { scene = 'pause'; return; }
   if (pressed('KeyC')) { scene = 'file'; return; }
-  if (pressed('KeyM') && sound) { sound.setMuted(!sound.muted); localStorage.setItem(MUTE, sound.muted ? '1' : '0'); note(sound.muted ? 'Sound off (M)' : 'Sound on (M)'); }
+  if (pressed('KeyM') && sound) { sound.setMuted(!sound.muted); store.setItem(MUTE, sound.muted ? '1' : '0'); note(sound.muted ? 'Sound off (M)' : 'Sound on (M)'); }
   // Floors: the camera and the ghost change floor together. [GUESS] the brief does not say
   // whether changing floor moves the poltergeist or only the view. ] goes up, [ down (Jonny's
   // keyboard has no Page Up/Down); Page Up/Down still work.
