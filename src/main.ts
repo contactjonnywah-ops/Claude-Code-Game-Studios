@@ -1325,7 +1325,7 @@ function householdSenses(o: Occupant): void {
       sound?.bark();
       effects.words('WOOF!', o.pet.pos.clone().setY(o.pet.pos.y + 1), '#ffd27a', 1.2, { rise: 0.5, size: 0.9 });
       const petRoom = roomAt(house.floors[o.pet.floor]?.rooms ?? [], o.pet.pos.x, o.pet.pos.z)?.name;
-      for (const q of household) if (isAlive(q.v) && q.v.room === petRoom && q.v.floor === o.pet.floor) { q.v.mind.fear = Math.min(99, q.v.mind.fear + pt.barkFear!); q.v.mind.lastScareAt = state.t; }
+      for (const q of household) if (isAlive(q.v) && q.v.room === petRoom && q.v.floor === o.pet.floor) { q.v.mind.fear = Math.min(99, q.v.mind.fear + pt.barkFear!); }
       raiseSuspicion(pt.barkSuspicion!);
       if (!state.known.includes('trait:has_pets')) reveal('trait:has_pets', `${o.pet.data.name} growls at thin air. ${o.first}'s ${o.pet.data.kind} can sense you!`);
       else note(`${o.pet.data.name} barks at you! Suspicion +${pt.barkSuspicion}`);

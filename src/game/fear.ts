@@ -106,12 +106,13 @@ export interface ScareResult {
  *
  * - pacing (Jonny, 2026-12-14: timing and finesse, not spamming): rush = 1 − gap / settle (0 once
  *   settle seconds have passed since the last scare). A rushed scare's fright × (1 − rushDamp ×
- *   rush); a patient one (gap ≥ settle) × (1 + timingBonus).
+ *   rush); a patient one (gap ≥ settle) × (1 + timingBonus). With rushDamp 1, rushing never
+ *   earns more fright per second than waiting, and costs more energy.
  *
  * Flight: [GUESS] "more than 30 points above what the current state can handle" is read as a
  * gain above (the state's lowest fear + flightMargin); the excess × flightScale is added to
- * Flight, plus gain × rushFlight × rush for crowding scares together (so Flight outpaces Fright
- * when too much happens too quickly); both × trait flightMult.
+ * Flight, plus the scare's undamped fright × rushFlight × rush for crowding scares together (so
+ * Flight outpaces Fright when too much happens too quickly); both × trait flightMult.
  */
 export function resolveScare(mind: Mind, ability: Ability, scareKey: string, t: number, v: Target, tun: FearTuning): ScareResult {
   const traits = v.traits ?? [];
@@ -135,10 +136,11 @@ export function resolveScare(mind: Mind, ability: Ability, scareKey: string, t: 
   const gap = t - mind.lastScareAt;
   const rush = v.chained ? 0 : Math.max(0, Math.min(1, 1 - gap / tun.settle));
   const timing = !v.chained && gap >= tun.settle ? 1 + tun.timingBonus : 1;
-  const gain = (ability.baseFear * typeMod * match * freshness * combo * stateMod * traitMult * timing * (1 - tun.rushDamp * rush)) / v.resolve;
+  const raw = (ability.baseFear * typeMod * match * freshness * combo * stateMod * traitMult) / v.resolve;
+  const gain = raw * timing * (1 - tun.rushDamp * rush);
   const floor = FEAR_STATES.filter(([, from]) => mind.fear >= from).pop()![1];
   const excess = Math.max(0, gain - (floor + tun.flightMargin));
-  const flight = (excess * tun.flightScale + gain * tun.rushFlight * rush) * traits.reduce((m, tr) => m * (tr.flightMult ?? 1), 1);
+  const flight = (excess * tun.flightScale + raw * tun.rushFlight * rush) * traits.reduce((m, tr) => m * (tr.flightMult ?? 1), 1);
   return { gain, typeMod, freshness, combo, stateMod, woke, matched: hits, traitMult, flight, slept, rush, timing };
 }
 

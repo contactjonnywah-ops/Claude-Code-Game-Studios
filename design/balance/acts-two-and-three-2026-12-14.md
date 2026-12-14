@@ -75,3 +75,20 @@ except 07 (lost at dawn with one of two dead, as before). Doris's resolve 1.19 -
 spam loses). Spam still wins contracts 8-11, 13-15 and 17: a pass on that is a possible follow-up.
 The sim now floats the ghost beside a victim inside the same room and hides from the priest on any
 floor plan.
+
+## Anti-spam pass (2026-12-14, Jonny's pick)
+
+Before: spamming (a scare every 4 s when affordable) won 8 of the 14 new-house contracts, because a
+rushed scare still landed half its fright and the Flight it added was based on that damped fright.
+
+- `rushDamp` 0.5 -> 1: a rushed scare lands gap / settle of its fright, so rushing never earns more
+  fright per second than waiting (and costs more energy).
+- Rush Flight now uses the scare's undamped fright (src/game/fear.ts `raw`), and `rushFlight` 3 -> 4:
+  crowding scares makes victims run.
+- A dog's bark no longer resets the victim's settle timer (it made every scare near Biscuit "rushed").
+- Kayden (contract 5) resolve 0.9 -> 0.7: patient play could not kill him before he slept.
+
+Sim after (patient 13 s / spammy 4 s): patient wins every contract except 07 (exorcised at 688 s with
+one of two dead). Spam loses every contract except 15 (won at 561 s, against 326 s patient; the sim
+waits for the box room there, so it is not pure spam). Spam usually loses by Flight: 24-31 s on
+contracts 1 and 2.
