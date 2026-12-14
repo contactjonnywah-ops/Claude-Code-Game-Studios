@@ -1,6 +1,22 @@
 {
-  "_comment": "3D models (assets/models/, made in Seedream + Meshy, textures shrunk to WebP). furniture: kind -> file, stretched to the furniture's box in the house file. people: victim id -> file and standing height in metres; walk and run name the clips. ghost: the poltergeist, its height in metres. A missing model falls back to the shapes drawn in code.",
+  "_comment": "3D models (assets/models/, made in Seedream + Meshy, textures shrunk to WebP). furniture: kind -> file, stretched to the furniture's box in the house file. people: victim id -> file and standing height in metres; clips names the model's own walk, run and death clips (the rest are written in src/anims.ts). ghost: the poltergeist, its height in metres. A missing model falls back to the shapes drawn in code.",
   "furniture": { "armchair": "armchair.glb" },
-  "people": { "gerald_finch": { "file": "gerald_finch.glb", "height": 1.76, "walk": "Walking", "run": "Running" } },
-  "ghost": { "file": "poltergeist.glb", "height": 1.15 }
+  "people": { "gerald_finch": { "file": "gerald_finch.glb", "height": 1.76, "clips": { "Walk": "Walking", "Run": "Running", "Death": "Fearful_death" } } },
+  "ghost": { "file": "poltergeist.glb", "height": 1.15 },
+  "_activities": "What a person does at a routine spot, matched in order against the activity text (case ignored). clip: the animation; seat: furniture kinds to sit or lie on, the nearest within seat_reach metres; face: furniture kinds to turn towards; stand_in: the clip to use when no seat is near.",
+  "activities": [
+    { "match": "asleep", "clip": "Sleep", "seat": ["bed"], "stand_in": "Idle" },
+    { "match": "in bed", "clip": "BedRead", "seat": ["bed"], "stand_in": "Idle" },
+    { "match": "bath", "clip": "SitIdle", "seat": ["bath"], "stand_in": "Idle" },
+    { "match": "eating|crisps", "clip": "SitEat", "seat": ["chair", "sofa", "armchair"], "stand_in": "Busy" },
+    { "match": "watching", "clip": "SitIdle", "seat": ["sofa", "armchair", "chair"], "stand_in": "Idle" },
+    { "match": "video games|beat|knitting|revising|tarot|crossword|ship in a bottle|editing|séance", "clip": "SitBusy", "seat": ["chair", "sofa", "armchair", "bed"], "stand_in": "Busy" },
+    { "match": "pray", "clip": "Pray" },
+    { "match": "making|washing|brushing|polishing|filming", "clip": "Busy", "face": ["counter", "desk", "table", "fridge", "bath", "telescope"] }
+  ],
+  "_seats": "Where the hips sit on each kind, in metres above the floor; seat_reach: how far from the routine spot a seat can be. sit_height and lie_height: the seat heights the Sit and lying clips were posed for.",
+  "seats": { "chair": 0.47, "sofa": 0.47, "armchair": 0.47, "bed": 0.55, "bath": 0.25 },
+  "seat_reach": 1.6,
+  "sit_height": 0.46,
+  "lie_height": 0.52
 }

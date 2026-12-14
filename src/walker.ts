@@ -23,6 +23,9 @@ export class Walker {
   /** A rigged 3D model in place of the code-drawn body, when there is one. */
   protected model: PersonModel | null = null;
   private clip: THREE.AnimationAction | undefined;
+  private flail: THREE.AnimationAction | undefined;
+  /** A one-off reaction (a startle) and the seconds it has left. */
+  private shot = { name: '', left: 0 };
 
   constructor(protected house: HouseData, protected doors: Door[], room: string, spot: number[], look: Look) {
     this.room = room;
@@ -85,32 +88,49 @@ export class Walker {
 
   stop(): void { this.path = []; }
 
-  /** Moves along the path at speed; true once there is nothing left to walk. */
-  /** Swaps the code-drawn body for a rigged model (its walk and run clips drive it). */
+  /** Swaps the code-drawn body for a rigged model (its clips drive it). */
   protected useModel(m: PersonModel): void {
     for (const c of this.body.children) c.visible = false;
     this.body.add(m.root);
     this.model = m;
-    this.restArms();
   }
 
-  /** The model's arms down by its sides (Meshy rigs come in an A-pose). */
-  private restArms(): void {
-    const b = this.model?.bones;
-    if (!b) return;
-    for (const [name, z] of [['LeftArm', 0.55], ['RightArm', -0.55]] as const) { const bone = b.get(name); if (bone) bone.rotation.z += z; }
+  /** The clip to hold while standing still: subclasses choose by mood and activity. */
+  protected pose(): string { return 'Idle'; }
+
+  /** True when a run should throw the arms in the air. */
+  protected flailing(): boolean { return false; }
+
+  /** Plays a one-off reaction (from anims.ts) over whatever they are doing while still. */
+  protected reactWith(name: string): void {
+    const a = this.model?.actions.get(name);
+    if (a) this.shot = { name, left: a.getClip().duration };
   }
 
-  /** Plays the model's walk or run clip while moving, stands still otherwise. */
+  /** Keeps the model's clip playing while they do not move (frozen, dead, or a cutscene). */
+  hold(dt: number): void { this.animate(dt, 0, 0); }
+
+  /** Fades to a clip, leaving it alone if it is already playing. */
+  private playClip(a: THREE.AnimationAction | undefined): void {
+    if (!a || a === this.clip) return;
+    this.clip?.fadeOut(0.25);
+    a.reset().fadeIn(0.25).play();
+    this.clip = a;
+  }
+
+  /** Walk or run while moving (arms flung up in a panic), a reaction, or the pose for now. */
   private animate(dt: number, moved: number, speed: number): void {
     const m = this.model;
     if (!m) return;
-    const want = moved > 0 ? (speed > 2 && m.run ? m.run : m.walk) : undefined;
-    if (want !== this.clip) {
-      this.clip?.fadeOut(0.2);
-      if (want) want.reset().fadeIn(0.2).play();
-      else { m.mixer.stopAllAction(); this.restArms(); }
-      this.clip = want;
+    this.shot.left -= dt;
+    const running = moved > 0 && speed > 2, panic = running && this.flailing() && m.actions.has('RunLegs');
+    const name = moved > 0 ? (panic ? 'RunLegs' : running ? 'Run' : 'Walk') : this.shot.left > 0 ? this.shot.name : this.pose();
+    this.playClip(m.actions.get(name) ?? m.actions.get('Idle'));
+    const flail = panic ? m.actions.get('Flail') : undefined;
+    if (flail !== this.flail) {
+      this.flail?.fadeOut(0.2);
+      flail?.reset().fadeIn(0.2).play();
+      this.flail = flail;
     }
     m.mixer.update(dt);
   }
@@ -126,14 +146,17 @@ export class Walker {
 
   /** Arms up in terror (a frozen or fleeing victim). */
   protected panic(t: number): void {
-    if (this.model) { this.model.root.rotation.y = Math.sin(t * 30) * 0.05; return; }
+    if (this.model) return; // the model's own clips show the terror
     const [, , la, ra] = this.limbs;
     la.rotation.x = ra.rotation.x = Math.PI * 0.85 + Math.sin(t * 20) * 0.1;
     la.rotation.z = -0.3; ra.rotation.z = 0.3;
   }
 
+  /** Moves along the path at speed; true once there is nothing left to walk. */
   protected walk(dt: number, speed: number): boolean {
     if (!this.path.length) { this.swing(0); this.animate(dt, 0, speed); return true; }
+    // A model finishes its startle before it sets off.
+    if (this.model && this.shot.left > 0) { this.animate(dt, 0, speed); return false; }
     const from = this.pos.clone();
     let budget = speed * dt;
     while (this.path.length && budget > 0) {

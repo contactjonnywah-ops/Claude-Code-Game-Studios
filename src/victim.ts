@@ -6,6 +6,8 @@ import { fearState, type ScareType } from './game/fear';
 import { currentStep, type Door, type RoutineStep } from './game/routine';
 import { Walker } from './walker';
 import { personModel } from './models';
+import models from '../data/models.json';
+import { activityRule, facingToward, nearest, seatSpot, type ActivityRule, type Furn } from './game/seat';
 import type { HouseData } from './world';
 
 /** A victim file from data/victims/. */
@@ -35,6 +37,9 @@ export class Victim extends Walker {
   /** Set while the victim runs for the front door: 'door' on the way to it, 'out' once through. */
   private leg: 'door' | 'out' | null = null;
 
+  /** How they settle at the routine spot: the activity's rule, the seat taken, the way they face. */
+  private settle: { rule?: ActivityRule; seat?: { kind: string; facing: number; lying: boolean }; face?: number; done: boolean } = { done: false };
+
   constructor(readonly data: VictimData, house: HouseData, doors: Door[], private tun: () => VictimTuning,
     private doorLocked: () => boolean) {
     super(house, doors, data.start.room, data.start.spot, { shirt: data.shirtColor, hair: data.hairColor });
@@ -46,11 +51,12 @@ export class Victim extends Walker {
 
   /** One step of behaviour at game hour `hour`. */
   update(dt: number, hour: number): void {
-    if (this.mode === 'dead' || this.mode === 'gone') return;
+    if (this.mode === 'dead') { this.hold(dt); return; }
+    if (this.mode === 'gone') return;
     if (this.mode === 'escape') { this.runForTheDoor(dt); return; }
     if (this.mind.flight >= 100) { this.escape(); return; }
     const state = fearState(this.mind.fear);
-    if (state === 'Petrified') { this.mode = 'frozen'; this.path = []; this.doing = 'Frozen with terror'; return; }
+    if (state === 'Petrified') { this.mode = 'frozen'; this.path = []; this.doing = 'Frozen with terror'; this.hold(dt); return; }
     if (this.mode === 'frozen') this.backToRoutine();
 
     const step = currentStep(this.data.routine, hour);
@@ -60,9 +66,11 @@ export class Victim extends Walker {
       this.doing = step.activity;
       this.mind.asleep = false;
       this.still = 0;
+      this.settle = { done: false };
     }
     const arrived = this.move(dt);
     if (!arrived) return;
+    if (this.mode === 'routine' && !this.settle.done && this.settleIn()) return;
     if (this.mode === 'investigate' || this.mode === 'flee') {
       this.wait -= dt;
       if (this.wait <= 0) this.backToRoutine();
@@ -81,8 +89,10 @@ export class Victim extends Walker {
     if (this.mode === 'dead' || this.mode === 'gone' || this.mode === 'escape') return;
     this.mind.asleep = false;
     this.still = 0;
+    this.settle = { done: false };
     const state = fearState(this.mind.fear);
     if (state === 'Dead') { this.die(); return; }
+    this.reactWith('Startled');
     if (state === 'Terrified') {
       const away = this.doors.find(d => d.a === this.room || d.b === this.room);
       const room = away ? (away.a === this.room ? away.b : away.a) : this.room;
@@ -141,18 +151,75 @@ export class Victim extends Walker {
   private backToRoutine(): void {
     this.mode = 'routine';
     this.planned = null;
+    this.settle = { done: false };
   }
+
+  /**
+   * At the routine spot, finds what the activity needs: a seat or bed to walk onto (true while
+   * still walking there) or something to face. Only a body with a model sits; the code-drawn
+   * one keeps standing, as before.
+   */
+  private settleIn(): boolean {
+    const rule = activityRule(models.activities as ActivityRule[], this.planned?.activity ?? '');
+    this.settle = { rule, done: true };
+    if (!rule || !this.model) return false;
+    const furniture = (this.house.floors[this.floor]?.furniture ?? []) as Furn[];
+    if (rule.seat) {
+      const f = nearest(furniture, rule.seat, this.pos.x, this.pos.z, models.seat_reach);
+      if (!f) return false;
+      const lying = ['Sleep', 'BedRead'].includes(rule.clip);
+      const spot = seatSpot(f, this.pos.x, this.pos.z, lying);
+      this.settle.seat = { kind: f.kind, facing: spot.facing, lying };
+      this.path = [{ x: spot.x, z: spot.z, floor: this.floor }];
+      return true;
+    }
+    const f = rule.face && nearest(furniture, rule.face, this.pos.x, this.pos.z, models.seat_reach);
+    if (f) this.settle.face = facingToward(f, this.pos.x, this.pos.z);
+    return false;
+  }
+
+  /** The clip for standing still, by what they are doing and how scared they are. */
+  protected override pose(): string {
+    const state = fearState(this.mind.fear);
+    const scared = state !== 'Calm' && state !== 'Uneasy';
+    if (this.mode === 'dead') return 'Death';
+    if (this.mode === 'frozen') return 'Cower';
+    if (this.mind.asleep) return 'Sleep';
+    if (this.mode === 'investigate' || this.mode === 'flee') return state === 'Calm' ? 'Suspicious' : 'Nervous';
+    const { rule, seat, done } = this.settle;
+    if (this.mode === 'routine' && done && rule) {
+      const clip = rule.seat && !seat ? rule.stand_in ?? 'Idle' : rule.clip;
+      return scared && !seat ? 'Nervous' : clip;
+    }
+    return scared ? 'Nervous' : 'Idle';
+  }
+
+  /** Arms in the air when running off in a fright. */
+  protected override flailing(): boolean { return this.mode === 'flee' || this.mode === 'escape'; }
 
   private move(dt: number): boolean {
     return this.walk(dt, this.mode === 'flee' || this.mode === 'escape' ? this.tun().run : this.tun().walk);
   }
 
-  /** Places the body: standing, lying in bed asleep, or flat on the floor when dead. */
+  /** Places the body: standing, sitting or lying on a seat (a model), lying in bed asleep or flat on the floor when dead. */
   draw(t: number): void {
     this.body.position.copy(this.pos);
+    this.body.rotation.z = 0;
+    if (this.model) {
+      this.body.rotation.x = 0;
+      const { seat, face, done } = this.settle;
+      if (done && !this.walking && this.mode === 'routine') {
+        if (seat) {
+          this.body.rotation.y = seat.facing;
+          const seats = models.seats as Record<string, number>;
+          this.body.position.y += (seats[seat.kind] ?? models.sit_height) - (seat.lying ? models.lie_height : models.sit_height);
+        } else if (face !== undefined) this.body.rotation.y = face;
+      }
+      if (this.mode === 'frozen') this.body.position.x += Math.sin(t * 60) * 0.008; // trembling
+      return;
+    }
     const lying = this.mind.asleep || this.mode === 'dead';
     this.body.rotation.x = lying ? -Math.PI / 2 : 0;
-    this.body.rotation.z = 0;
     if (this.mind.asleep) this.body.position.y += 0.6;
     if (this.mode === 'dead') this.body.position.y += 0.2;
     if (this.mode === 'frozen') this.body.position.x += Math.sin(t * 60) * 0.015; // trembling

@@ -6,9 +6,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import defs from '../data/models.json';
+import { CLIPS, UPPER, boneKey, buildClips, inPlace, withoutBones } from './anims';
 
 const files = import.meta.glob<string>('../assets/models/*.glb', { eager: true, query: '?url', import: 'default' });
-type Loaded = { scene: THREE.Group; clips: THREE.AnimationClip[] };
+type Loaded = { scene: THREE.Group; clips: THREE.AnimationClip[]; made?: THREE.AnimationClip[] };
 const loaded = new Map<string, Loaded>();
 
 /** Loads every model the data names; a file that fails to load is skipped (the code shapes stay). */
@@ -51,22 +52,36 @@ export function furnitureModel(kind: string, w: number, d: number, h: number): T
   return g;
 }
 
-/** A person: the model, its mixer and its walk and run actions. */
-export interface PersonModel { root: THREE.Group; mixer: THREE.AnimationMixer; walk?: THREE.AnimationAction; run?: THREE.AnimationAction; bones: Map<string, THREE.Bone> }
+/** A person: the model, its mixer, its clips by name (Walk, Run, RunLegs, Death and those of anims.ts), and whether each loops. */
+export interface PersonModel { root: THREE.Group; mixer: THREE.AnimationMixer; actions: Map<string, THREE.AnimationAction>; bones: Map<string, THREE.Bone> }
+
+type PersonDef = { file: string; height: number; clips?: Record<string, string> };
 
 export function personModel(id: string): PersonModel | null {
-  const def = (defs.people as Record<string, { file: string; height: number; walk?: string; run?: string }>)[id];
+  const def = (defs.people as Record<string, PersonDef>)[id];
   const m = def && loaded.get(def.file);
   if (!m) return null;
+  // The code-written clips are built once per rig, against the untouched source in its bind pose.
+  m.made ??= buildClips(m.scene);
   const root = placed(m.scene, def.height);
   const mixer = new THREE.AnimationMixer(root);
-  const clip = (name?: string): THREE.AnimationAction | undefined => {
-    const c = name ? m.clips.find(x => x.name === name) : undefined;
-    return c ? mixer.clipAction(c) : undefined;
+  const actions = new Map<string, THREE.AnimationAction>();
+  const add = (name: string, clip: THREE.AnimationClip, loop: boolean): void => {
+    const a = mixer.clipAction(clip);
+    if (!loop) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    actions.set(name, a);
   };
+  for (const c of m.made) add(c.name, c, CLIPS[c.name].loop);
+  for (const [name, src] of Object.entries(def.clips ?? {})) {
+    const c = m.clips.find(x => x.name === src);
+    if (!c) continue;
+    if (name === 'Death') add(name, inPlace(c), false);
+    else add(name, c, true);
+    if (name === 'Run') add('RunLegs', withoutBones(c, UPPER), true);
+  }
   const bones = new Map<string, THREE.Bone>();
-  root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name.replace('mixamorig:', ''), o as THREE.Bone); });
-  return { root, mixer, walk: clip(def.walk), run: clip(def.run), bones };
+  root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(boneKey(o.name), o as THREE.Bone); });
+  return { root, mixer, actions, bones };
 }
 
 /** The poltergeist model, or null. */

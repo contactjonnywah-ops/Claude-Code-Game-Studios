@@ -1165,6 +1165,7 @@ function step(): void {
   if (scene === 'play') for (let i = 0; i < runs; i++) { play(STEP); t += STEP; if (i === 0) hit.clear(); }
   else if (scene === 'death' && deathScene) {
     deathScene.update(STEP);
+    for (const o of household) o.v.hold(STEP); // the body's death clip plays on
     if (deathScene.done) finishContract();
   }
   else if (scene === 'results') {
