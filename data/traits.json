@@ -59,7 +59,7 @@
   },
   "medium": {
     "name": "Medium",
-    "fearMult": 0.6,
+    "fearMult": 0.8,
     "typeModifiers": {
       "illusion": 2
     },

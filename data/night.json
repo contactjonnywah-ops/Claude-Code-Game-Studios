@@ -14,13 +14,13 @@
   "clockPulse": 29.75,
   "energyStart": 20,
   "trickleAmount": 1,
-  "trickleEvery": 10,
+  "trickleEvery": 6,
   "tiers": [
     { "name": "Flicker", "at": 0 },
-    { "name": "Rattle", "at": 100 },
-    { "name": "Poltergeist", "at": 250 },
-    { "name": "Manifestation", "at": 500 },
-    { "name": "Haunted house", "at": 900 }
+    { "name": "Rattle", "at": 80 },
+    { "name": "Poltergeist", "at": 200 },
+    { "name": "Manifestation", "at": 400 },
+    { "name": "Haunted house", "at": 700 }
   ],
   "rangeBase": 4,
   "rangePerTier": 2

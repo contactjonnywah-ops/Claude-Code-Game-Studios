@@ -42,13 +42,13 @@ describe('energy', () => {
     expect(spend(e, 1000)).toBe(false);
     expect(e.current).toBe(10);
   });
-  it('unlocks tiers at 100, 250, 500 and 900 earned', () => {
-    expect([0, 99, 100, 250, 499, 500, 900].map(x => tierFor(n, x))).toEqual([1, 1, 2, 3, 3, 4, 5]);
+  it('unlocks tiers at 80, 200, 400 and 700 earned (balance pass, 2026-12-14)', () => {
+    expect([0, 79, 80, 200, 399, 400, 700].map(x => tierFor(n, x))).toEqual([1, 1, 2, 3, 3, 4, 5]);
   });
-  it('trickles 1 energy every 10 seconds', () => {
+  it('trickles 1 energy every 6 seconds', () => {
     const e = newEnergy(n);
     for (let i = 0; i < 25 * 60; i++) trickle(n, e, 1 / 60);
-    expect(e.current).toBe(22);
+    expect(e.current).toBe(24);
   });
   it('range is 4 m at tier 1, +2 m a tier', () => {
     expect([1, 2, 3].map(t => rangeFor(n, t))).toEqual([4, 6, 8]);
