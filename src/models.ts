@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadable } from './game/inline';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import defs from '../data/models.json';
 import { CLIPS, UPPER, boneKey, buildClips, inPlace, withoutBones } from './anims';
@@ -20,7 +21,7 @@ export async function loadModels(): Promise<void> {
     const url = files[`../assets/models/${name}`];
     if (!url) return;
     try {
-      const g = await loader.loadAsync(url);
+      const g = await loader.loadAsync(loadable(url));
       g.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       loaded.set(name, { scene: g.scene, clips: g.animations });
     } catch (e) { console.warn(`Model ${name} did not load`, e); }

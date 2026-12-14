@@ -40,6 +40,7 @@ import tutorialData from '../data/tutorial.json';
 import mortimerData from '../data/mortimer.json';
 import { Quips, type MortimerData } from './game/quips';
 import letterVoice from '../assets/audio/hr-recall-letter.mp3?url';
+import { loadable } from './game/inline';
 import { seeded } from './game/behaviour';
 import { Tutorial, type TutorialData } from './game/tutorial';
 import { Telekinesis, chooseLift, type LiftRule } from './telekinesis';
@@ -241,7 +242,7 @@ const quip = (event: string, name = first): void => { mort.happen(event, state.t
 /** Who has already crossed into the Flight danger zone (Mortimer warns once each time). */
 const bolting = new Set<Occupant>();
 /** HR reading the recall notice aloud (Jonny's ElevenLabs recording), over the intro. */
-const letter = new Audio(letterVoice);
+const letter = new Audio(loadable(letterVoice));
 letter.preload = 'auto';
 /** Starts the reading if it isn't playing (browsers allow sound only after a tap or key). */
 function readLetter(): void {
