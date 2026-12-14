@@ -83,9 +83,15 @@ export class Telekinesis {
     this.until = until;
   }
 
+  /** Removes a bubble and frees its spheres (the materials are shared and kept). */
+  private pop(bubble: THREE.Group): void {
+    this.scene.remove(bubble);
+    bubble.traverse(o => (o as THREE.Mesh).geometry?.dispose());
+  }
+
   /** Lets go of everything: it falls where it floats. */
   drop(): void {
-    for (const h of this.held) { this.physics.letGo(h.prop); this.scene.remove(h.bubble); }
+    for (const h of this.held) { this.physics.letGo(h.prop); this.pop(h.bubble); }
     this.held = [];
     this.line.visible = this.ring.visible = false;
   }
@@ -96,7 +102,7 @@ export class Telekinesis {
     this.held.forEach((h, i) => {
       const spread = i === 0 ? new THREE.Vector3() : new THREE.Vector3(Math.cos(i * 2.1), 0, Math.sin(i * 2.1)).multiplyScalar(0.35);
       this.physics.hurl(h.prop, to.clone().add(spread));
-      this.scene.remove(h.bubble);
+      this.pop(h.bubble);
     });
     this.held = [];
     this.line.visible = this.ring.visible = false;

@@ -200,6 +200,16 @@ let touch = settings.touch === 'on' || (settings.touch === 'auto' && coarse);
 let maxRatio = Math.min(devicePixelRatio || 1, touch ? v('maxPixelRatioTouch') : v('maxPixelRatio'), qualityOf(settings.quality).pixelRatio);
 let pixelRatio = maxRatio;
 renderer.setPixelRatio(pixelRatio);
+// If the phone's graphics chip drops the game's drawing (memory, a driver reset), the canvas goes
+// blank white. Ask for it back instead of giving up, and say what is happening meanwhile.
+let glLost = 0;
+const glNote = document.createElement('div');
+glNote.style.cssText = 'position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#1b2236;color:#f3ead2;font:16px sans-serif;text-align:center;z-index:50;padding:20px';
+glNote.innerHTML = '<div>The spirits are restoring the picture…<br><br><button style="font:15px sans-serif;padding:8px 16px">Reload</button></div>';
+glNote.querySelector('button')!.onclick = () => location.reload();
+document.body.append(glNote);
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost++; glNote.style.display = 'flex'; });
+canvas.addEventListener('webglcontextrestored', () => { glNote.style.display = 'none'; });
 const view = new THREE.Scene();
 view.background = new THREE.Color('#1b2236');
 view.fog = new THREE.Fog('#1b2236', 40, 90);
@@ -1451,7 +1461,11 @@ function draw(): void {
   const o = state.orbit, off = cameraOffset(o), y = camY;
   camera.position.set(o.focus.x + off.x, y + off.y, o.focus.z + off.z);
   camera.lookAt(o.focus.x, y, o.focus.z);
-  levels.forEach((lvl, f) => { lvl.group.visible = f <= state.floor; });
+  levels.forEach((lvl, f) => {
+    lvl.group.visible = f <= state.floor;
+    // Only the floor in view is lamp-lit: fewer lights keeps phone GPUs inside their limits.
+    for (const lamp of lvl.lamps.values()) lamp.visible = f === state.floor;
+  });
   ghost.position.set(state.ghost.x, ghostFloorY() + v('ghostHover') + Math.sin(t * 2) * 0.08, state.ghost.z);
   // Mortimer turns to face where he is drifting (Jonny, 2026-12-14), easing round, and sways a little.
   if (Number.isNaN(ghostFacing)) { ghostFacing = ghostHeading = state.orbit.yaw * Math.PI / 180; ghostWas = { ...state.ghost }; } // first look: towards the camera
@@ -1576,6 +1590,16 @@ Object.assign(window, { debug: {
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
   /** Seconds into HR's reading of the recall notice, and whether it is playing. */
   letter() { return { at: letter.currentTime, playing: !letter.paused }; },
+  /** GPU bookkeeping for soak tests: memory held, shader programs, lights lit, context losses, and anything at a NaN position. */
+  gl() {
+    let lights = 0; const nan: string[] = [];
+    view.traverseVisible(o => {
+      if ((o as THREE.Light).isLight) lights++;
+      const p = o.getWorldPosition(new THREE.Vector3());
+      if (!Number.isFinite(p.x + p.y + p.z) && nan.length < 5) nan.push(o.name || o.type);
+    });
+    return { ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0, lights, lost: glLost, nan, camera: camera.position.toArray() };
+  },
 } });
 
 const who = (o: Occupant): Record<string, unknown> => ({ name: o.data.name, script: o.v.script, outlook: o.v.outlook, flight: o.v.mind.flight, fear: o.v.mind.fear, state: fearState(o.v.mind.fear), mode: o.v.mode, limp: o.v.limp, fallen: o.v.fallen, balancing: o.v.balancing, ragdoll: o.v.ragdollInfo, clips: o.v.clips, y: o.v.pos.y, room: o.v.room, floor: o.v.floor, asleep: o.v.mind.asleep, doing: o.v.doing, pet: o.pet ? { x: o.pet.pos.x, z: o.pet.pos.z, floor: o.pet.floor } : null });

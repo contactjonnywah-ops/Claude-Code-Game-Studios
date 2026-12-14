@@ -15,6 +15,41 @@ export class Effects {
   camera?: THREE.Camera;
   constructor(private view: THREE.Scene, private now: () => number) {}
 
+  /** Takes a finished effect out of view and frees its GPU memory (geometry, material, texture).
+   *  Effects used to leave these behind; over a long night phones ran out and the screen went white. */
+  private drop(...objs: THREE.Object3D[]): void {
+    for (const obj of objs) {
+      obj.removeFromParent();
+      obj.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (!(o instanceof THREE.Sprite)) m.geometry?.dispose(); // sprites share one geometry
+        for (const mat of ([] as THREE.Material[]).concat(m.material ?? [])) {
+          if (mat === Effects.glowMat) continue;
+          (mat as THREE.MeshBasicMaterial).map?.dispose();
+          mat.dispose();
+        }
+      });
+    }
+  }
+
+  /** A soft additive glow, shared by every effect: stands in for a light, so the scene's light count never changes. */
+  private static glowMat?: THREE.SpriteMaterial;
+  private glow(color: string, size: number): THREE.Sprite {
+    if (!Effects.glowMat) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d')!, grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+      Effects.glowMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    }
+    const mat = Effects.glowMat.clone(); // own colour and opacity; the texture stays shared
+    mat.color.set(color);
+    const sp = new THREE.Sprite(mat);
+    sp.scale.setScalar(size);
+    return sp;
+  }
+
   private add(dur: number, tick: Effect['tick'], end: () => void): void {
     this.list.push({ until: this.now() + dur, dur, tick, end });
   }
@@ -37,7 +72,7 @@ export class Effects {
     ring.rotation.x = -Math.PI / 2;
     ring.position.copy(at).setY(at.y + 0.05);
     this.view.add(ring);
-    this.add(dur, (_, k) => { ring.scale.setScalar(0.2 + k * size); (ring.material as THREE.MeshBasicMaterial).opacity = 1 - k; }, () => this.view.remove(ring));
+    this.add(dur, (_, k) => { ring.scale.setScalar(0.2 + k * size); (ring.material as THREE.MeshBasicMaterial).opacity = 1 - k; }, () => this.drop(ring));
   }
 
   /** A drifting haze of soft spheres: a cold spot (blue), a foul smell (green). */
@@ -56,7 +91,7 @@ export class Effects {
         const a = p.userData.a + k * 2, r = p.userData.r;
         p.position.set(at.x + Math.cos(a) * r, at.y + 0.5 + k * 1.2 + (p.userData.r % 0.5), at.z + Math.sin(a) * r);
       }
-    }, () => puffs.forEach(p => this.view.remove(p)));
+    }, () => this.drop(...puffs));
   }
 
   /** Words in the air or on a wall: writing (stays), a whisper (floats up and fades). */
@@ -82,7 +117,7 @@ export class Effects {
       mat.opacity = Math.min(1, k * 20, (1 - k) * 4);
       m.position.y = at.y + (opts.rise ?? 0) * k;
       if (m.userData.billboard) m.quaternion.copy((this.camera ?? this.view.userData.camera as THREE.Camera).quaternion);
-    }, () => this.view.remove(m));
+    }, () => this.drop(m));
   }
 
   /** Tips an object over, or stands it back up. */
@@ -102,14 +137,14 @@ export class Effects {
   /** An appliance switching itself on: it buzzes and glows. */
   possess(o: Interactable, dur: number): void {
     const base = o.group.position.clone();
-    const light = new THREE.PointLight('#7fd4ff', 3, 4, 2);
+    const light = this.glow('#7fd4ff', 1.6);
     light.position.set(0, 0.8, 0.4);
     o.group.add(light);
     o.busy = true;
     this.add(dur, (left) => {
       o.group.position.y = base.y + Math.abs(Math.sin(left * 30)) * 0.03;
-      light.intensity = 2 + Math.sin(left * 23) * 1.5;
-    }, () => { o.group.position.copy(base); o.group.remove(light); o.busy = false; });
+      light.material.opacity = 0.55 + Math.sin(left * 23) * 0.35;
+    }, () => { o.group.position.copy(base); this.drop(light); o.busy = false; });
   }
 
   /** Hurls an object in an arc to `to`, where it lands tipped over. */
@@ -150,7 +185,7 @@ export class Effects {
         const a = b.userData.a + k * 7, r = 1.6 - k * 0.9;
         b.position.set(at.x + Math.cos(a) * r, at.y + 0.8 + Math.sin(a * 2) * 0.3 + k * 0.6, at.z + Math.sin(a) * r);
       }
-    }, () => bits.forEach(b => this.view.remove(b)));
+    }, () => this.drop(...bits));
   }
 
   /** Apparition: the poltergeist rears up, huge and glowing, then fades. */
@@ -163,18 +198,18 @@ export class Effects {
     head.position.y = 2.7;
     const eyeMat = new THREE.MeshBasicMaterial({ color: '#05050a' });
     for (const x of [-0.2, 0.2]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), eyeMat); e.position.set(x, 2.78, 0.48); fig.add(e); }
-    const light = new THREE.PointLight(glow, 0, 8, 2);
-    light.position.y = 2;
+    const light = this.glow(glow, 4);
+    light.position.y = 1.8;
     fig.add(body, head, light);
     fig.position.copy(at);
     this.view.add(fig);
     this.add(dur, (left, k) => {
       const show = Math.min(1, k * 5, (1 - k) * 4);
-      mat.opacity = 0.75 * show; light.intensity = 6 * show;
+      mat.opacity = 0.75 * show; light.material.opacity = 0.6 * show;
       fig.scale.setScalar(0.6 + show * 0.6);
       fig.rotation.y = Math.sin(left * 3) * 0.3;
       fig.position.y = at.y + Math.sin(left * 4) * 0.1;
-    }, () => this.view.remove(fig));
+    }, () => this.drop(fig));
   }
 
   /** Possess object: it shuffles around in a little circle on its own, rocking as it goes. */
