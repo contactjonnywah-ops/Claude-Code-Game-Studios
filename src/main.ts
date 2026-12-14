@@ -688,7 +688,7 @@ const toMenu = (which: 'title' | 'map'): void => goTo(`menu=${which}`);
 /** A Death Inc. memo: the results of a contract, or a performance review after a loss. */
 function memoHtml(): string {
   const paper = (body: string): string => `<div style="position:relative;width:540px;max-width:92vw;background:#f3ead2;color:#2e2410;font:15px 'Courier New',monospace;padding:30px 36px 24px;box-shadow:0 18px 50px rgba(0,0,0,.6);text-shadow:none">
-    <div style="font-size:12px;letter-spacing:2px;opacity:.7">DEATH INCORPORATED · INTERNAL MEMO</div>${body}</div>`;
+    <div style="font-size:12px;letter-spacing:2px;opacity:.7">DEATH INCORPORATED · INTERNAL MEMO</div><div style="font-size:12px;opacity:.7;margin-top:2px">To: Mortimer, Contract Poltergeist (reinstated)</div>${body}</div>`;
   if (scene === 'results' && state.score) {
     const s = state.score, v = deathScene?.verdict ?? 'heaven';
     const row = (k: string, n: number): string => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span>${k}</span><b>${n}</b></div>`;
@@ -733,7 +733,7 @@ function menuHtml(): string {
     const next = nextContract(list, st), tot = starTotal(list, st);
     return card(`<div style="font:italic 15px Georgia,serif;letter-spacing:3px;opacity:.75">DEATH INCORPORATED PRESENTS</div>
       <div style="font:bold 64px Georgia,serif;line-height:1;margin:10px 0 4px;color:#e8f4ff;text-shadow:0 0 24px #6fa8ff">Scared to Death</div>
-      <div style="font:italic 16px Georgia,serif;opacity:.8;margin-bottom:26px">A poltergeist sim. Your job: frighten the living, to death.</div>
+      <div style="font:italic 16px Georgia,serif;opacity:.8;margin-bottom:26px">You are Mortimer: four hundred years dead, retired, and back on the clock.<br>Your job: frighten the living, to death.</div>
       <div style="display:flex;flex-direction:column;align-items:center">
       ${btn('continue', tot.got ? `Continue: Contract ${next.number}` : 'Start the first contract', true)}
       ${btn('map', 'Campaign map')}${btn('settings', 'Settings')}</div>

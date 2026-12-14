@@ -39,7 +39,7 @@ describe('Tutorial', () => {
     for (const f of ['near', 'moved', 'scare']) t.happen(f, 0);
     t.happen('rushed', 1); t.happen('flight', 1);
     expect(t.text(2, false)).toMatch(/Too soon/);
-    expect(t.text(1 + data.tipSeconds + 0.1, false)).toMatch(/Flight is rising/);
+    expect(t.text(1 + data.tipSeconds + 0.1, false)).toMatch(/Flight's climbing/);
   });
 
   it('finishes when every step is done', () => {
