@@ -18,8 +18,8 @@
   "start": {
     "room": "Hall",
     "spot": [
-      3,
-      8
+      2.0,
+      8.0
     ]
   },
   "routine": [
@@ -28,8 +28,8 @@
       "activity": "Filming a pitch video",
       "room": "Hall",
       "spot": [
-        3,
-        8
+        2.0,
+        8.0
       ]
     },
     {
@@ -37,35 +37,35 @@
       "activity": "Eating a protein bar",
       "room": "Kitchen",
       "spot": [
-        10,
-        8.0
+        10.25,
+        3.72
       ]
     },
     {
       "time": "22:30",
       "activity": "Editing a pitch deck",
-      "room": "Guest room",
+      "room": "Studio",
       "spot": [
-        14,
-        4
+        7.5,
+        7.25
       ]
     },
     {
       "time": "01:00",
       "activity": "Reading in the library",
-      "room": "Library",
+      "room": "Reading room",
       "spot": [
-        4,
-        3.5
+        11.9,
+        4.65
       ]
     },
     {
       "time": "03:30",
       "activity": "Asleep",
-      "room": "Guest room",
+      "room": "Bedroom",
       "spot": [
-        12,
-        1.6
+        3.5,
+        1.45
       ]
     }
   ],
@@ -73,14 +73,14 @@
     {
       "kind": "smart speaker",
       "at": [
-        13.8,
-        4.6,
+        3.85,
+        2.88,
         0.4,
         0.4,
         0.4
       ],
-      "floor": 1,
-      "y": 0.75,
+      "floor": 0,
+      "y": 0.45,
       "color": "#303040",
       "affords": [
         "nudge",
@@ -93,8 +93,8 @@
     {
       "kind": "costume",
       "at": [
-        7.6,
-        4.5,
+        5.2,
+        9.4,
         0.4,
         0.3,
         0.3

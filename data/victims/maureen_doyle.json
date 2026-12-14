@@ -16,20 +16,20 @@
   "shirtColor": "#5a8a9a",
   "hairColor": "#8a5a3a",
   "start": {
-    "room": "Parlour",
+    "room": "Sitting room",
     "spot": [
-      3,
-      2.0
+      3.0,
+      1.1
     ]
   },
   "routine": [
     {
       "time": "21:00",
       "activity": "Watching a box set",
-      "room": "Parlour",
+      "room": "Sitting room",
       "spot": [
-        3,
-        2.0
+        3.0,
+        1.1
       ]
     },
     {
@@ -37,26 +37,26 @@
       "activity": "Making tea",
       "room": "Kitchen",
       "spot": [
-        8,
-        2.5
+        7.3,
+        1.03
       ]
     },
     {
       "time": "00:30",
       "activity": "Doing a jigsaw",
-      "room": "Box room",
+      "room": "Back room",
       "spot": [
-        7.2,
-        1.3
+        7.0,
+        8.75
       ]
     },
     {
       "time": "02:30",
       "activity": "Watching a box set",
-      "room": "Parlour",
+      "room": "Sitting room",
       "spot": [
-        3,
-        2.0
+        3.0,
+        1.1
       ]
     },
     {
@@ -64,8 +64,8 @@
       "activity": "Making toast",
       "room": "Kitchen",
       "spot": [
-        8,
-        2.5
+        7.3,
+        1.03
       ]
     }
   ],
@@ -73,14 +73,14 @@
     {
       "kind": "hot water bottle",
       "at": [
-        8.5,
-        0.5,
+        2.85,
+        1.15,
         0.15,
         0.15,
         0.3
       ],
       "floor": 1,
-      "y": 0.78,
+      "y": 0.55,
       "color": "#d04040",
       "affords": [
         "nudge",
@@ -92,14 +92,14 @@
     {
       "kind": "leak",
       "at": [
-        9.6,
-        4.5,
+        6.48,
+        4.25,
         0.3,
         0.3,
         0.05
       ],
-      "floor": 0,
-      "y": 1.5,
+      "floor": 1,
+      "y": 0.01,
       "color": "#6a9ac0",
       "affords": [
         "nudge"

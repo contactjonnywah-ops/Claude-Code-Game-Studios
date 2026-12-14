@@ -16,8 +16,8 @@
   "start": {
     "room": "Living room",
     "spot": [
-      3.5,
-      1.2
+      3.0,
+      1.1
     ]
   },
   "routine": [
@@ -26,8 +26,8 @@
       "activity": "Watching TV",
       "room": "Living room",
       "spot": [
-        3.5,
-        1.2
+        3.0,
+        1.1
       ]
     },
     {
@@ -35,17 +35,17 @@
       "activity": "Making a sandwich",
       "room": "Kitchen",
       "spot": [
-        10.2,
-        1.0
+        8.3,
+        1.03
       ]
     },
     {
       "time": "23:30",
       "activity": "Reading in bed",
-      "room": "Main bedroom",
+      "room": "Bedroom",
       "spot": [
-        3,
-        3
+        3.0,
+        1.45
       ]
     },
     {
@@ -53,17 +53,17 @@
       "activity": "Making cocoa",
       "room": "Kitchen",
       "spot": [
-        8.9,
-        3.3
+        8.3,
+        1.03
       ]
     },
     {
       "time": "01:15",
       "activity": "Asleep",
-      "room": "Main bedroom",
+      "room": "Bedroom",
       "spot": [
-        3,
-        2.0
+        3.0,
+        1.45
       ]
     },
     {
@@ -71,17 +71,17 @@
       "activity": "Making toast",
       "room": "Kitchen",
       "spot": [
-        10.2,
-        1.0
+        8.3,
+        1.03
       ]
     },
     {
       "time": "03:45",
       "activity": "Asleep",
-      "room": "Main bedroom",
+      "room": "Bedroom",
       "spot": [
-        3,
-        2.0
+        3.0,
+        1.45
       ]
     }
   ],
@@ -89,14 +89,14 @@
     {
       "kind": "doll",
       "at": [
-        11.6,
-        4.0,
+        0.72,
+        5.1,
         0.22,
         0.18,
         0.4
       ],
-      "floor": 1,
-      "y": 0.75,
+      "floor": 0,
+      "y": 0.01,
       "color": "#f2d6cc",
       "affords": [
         "nudge",
@@ -110,8 +110,8 @@
     {
       "kind": "torches",
       "at": [
-        8.2,
-        0.35,
+        8.3,
+        0.38,
         0.4,
         0.25,
         0.15
@@ -129,14 +129,14 @@
     {
       "kind": "form",
       "at": [
-        1.6,
-        0.2,
+        8.15,
+        9.6,
         0.25,
         0.18,
         0.06
       ],
-      "floor": 1,
-      "y": 0.55,
+      "floor": 0,
+      "y": 0.75,
       "color": "#f0f0f0",
       "affords": [
         "nudge",

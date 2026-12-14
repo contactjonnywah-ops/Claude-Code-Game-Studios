@@ -2,7 +2,7 @@
   "id": "12_the_audit",
   "number": 12,
   "act": 2,
-  "house": "manor",
+  "house": "show_home",
   "title": "The Audit",
   "victims": [
     "prudence_vale"

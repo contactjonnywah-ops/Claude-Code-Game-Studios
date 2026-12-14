@@ -46,3 +46,11 @@ unused after tuning).
 
 Tuning: Maureen resolve 0.85 (stubborn), Zane 1.2 (stubborn, awake till 3:30: asleep victims ignore silent scares),
 Rupert 1.9 (in the library 22:45 to 2:00).
+
+# A house per contract (2026-12-14)
+
+Jonny: "Every contract should have a new house fitted to the victim." Contracts 1, 4 and 5 keep the hand-made houses
+already built for Gerald, Agnes and Kayden; the other 14 get their own from tools/houses/plans.py (build with
+`python3 tools/houses/build.py`, which also rewrites the victims' routine spots, clue positions and each contract's
+`house`). Patient sim after the move: every contract won except 07 (lost at dawn, as before). Retuned: Doris resolve
+0.85 to 1.19 (her bungalow is small: won in 144 s, now 339 s; spam loses), Rupert 1.9 to 1.8 (417 s).

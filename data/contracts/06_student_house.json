@@ -15,5 +15,6 @@
     1600
   ],
   "brief": "Four students. Any two will do. Company calms them down, so catch them alone.",
-  "next": "07_medium_and_husband"
+  "next": "07_medium_and_husband",
+  "house": "student_house"
 }

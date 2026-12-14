@@ -3,7 +3,7 @@
   "name": "Doris Pemberton",
   "age": 78,
   "bio": "Retired church organist. Has never missed a Sunday. Secretly cheats at bingo.",
-  "resolve": 0.85,
+  "resolve": 1.19,
   "phobias": [
     "dolls",
     "the_dark"
@@ -17,38 +17,47 @@
   "shirtColor": "#8a5a8c",
   "hairColor": "#d8d8d8",
   "start": {
-    "room": "Living room",
+    "room": "Parlour",
     "spot": [
-      3.5,
-      1.2
+      4.6,
+      2.1
     ]
   },
   "routine": [
     {
       "time": "21:00",
       "activity": "Knitting",
-      "room": "Living room",
+      "room": "Parlour",
       "spot": [
-        3.5,
-        1.2
+        4.6,
+        2.1
+      ]
+    },
+    {
+      "time": "22:15",
+      "activity": "Practising hymns",
+      "room": "Organ room",
+      "spot": [
+        8.5,
+        2.16
       ]
     },
     {
       "time": "23:30",
       "activity": "Praying",
-      "room": "Main bedroom",
+      "room": "Bedroom",
       "spot": [
-        3,
-        3
+        3.0,
+        2.75
       ]
     },
     {
       "time": "00:30",
       "activity": "Asleep",
-      "room": "Main bedroom",
+      "room": "Bedroom",
       "spot": [
-        3,
-        2.0
+        3.0,
+        1.45
       ]
     }
   ],
@@ -56,14 +65,14 @@
     {
       "kind": "hearing_aid",
       "at": [
-        6.0,
-        9.6,
+        1.55,
+        0.28,
         0.12,
         0.1,
         0.06
       ],
-      "floor": 0,
-      "y": 0.85,
+      "floor": 1,
+      "y": 0.55,
       "color": "#e0c4a8",
       "affords": [
         "nudge",
@@ -75,14 +84,14 @@
     {
       "kind": "bible",
       "at": [
-        1.6,
-        0.2,
+        8.5,
+        0.4,
         0.25,
         0.18,
         0.08
       ],
-      "floor": 1,
-      "y": 0.55,
+      "floor": 0,
+      "y": 1.4,
       "color": "#3a2a1a",
       "affords": [
         "nudge",
@@ -94,14 +103,14 @@
     {
       "kind": "doll",
       "at": [
-        11.6,
-        4.0,
+        3.15,
+        2.88,
         0.22,
         0.18,
         0.4
       ],
-      "floor": 1,
-      "y": 0.75,
+      "floor": 0,
+      "y": 0.45,
       "color": "#f2d6cc",
       "affords": [
         "nudge",

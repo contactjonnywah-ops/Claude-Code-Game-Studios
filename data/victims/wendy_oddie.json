@@ -16,20 +16,20 @@
   "shirtColor": "#c07aa8",
   "hairColor": "#c9a46a",
   "start": {
-    "room": "Living room",
+    "room": "Conservatory",
     "spot": [
-      4.2,
-      1.2
+      7.5,
+      8.0
     ]
   },
   "routine": [
     {
       "time": "21:00",
       "activity": "Doing the crossword",
-      "room": "Living room",
+      "room": "Conservatory",
       "spot": [
-        4.2,
-        1.2
+        7.5,
+        8.0
       ]
     },
     {
@@ -37,8 +37,8 @@
       "activity": "Making cocoa",
       "room": "Kitchen",
       "spot": [
-        8.9,
-        3.3
+        7.75,
+        3.72
       ]
     },
     {
@@ -46,8 +46,8 @@
       "activity": "Reading in bed",
       "room": "Main bedroom",
       "spot": [
-        3.6,
-        3.0
+        3.45,
+        1.45
       ]
     },
     {
@@ -55,8 +55,8 @@
       "activity": "Asleep",
       "room": "Main bedroom",
       "spot": [
-        3.6,
-        2.0
+        3.45,
+        1.45
       ]
     }
   ],
@@ -64,14 +64,14 @@
     {
       "kind": "torch",
       "at": [
-        1.6,
-        0.35,
+        1.55,
+        0.28,
         0.3,
         0.12,
         0.12
       ],
       "floor": 1,
-      "y": 0.56,
+      "y": 0.55,
       "color": "#e8b84a",
       "affords": [
         "nudge"
@@ -82,14 +82,14 @@
     {
       "kind": "trap",
       "at": [
-        11.4,
-        5.6,
+        6.6,
+        5.1,
         0.3,
         0.15,
         0.08
       ],
       "floor": 0,
-      "y": 0.02,
+      "y": 0.01,
       "color": "#8a6a3a",
       "affords": [
         "nudge",

@@ -16,20 +16,20 @@
   "shirtColor": "#3a5f8a",
   "hairColor": "#5a3a22",
   "start": {
-    "room": "Parlour",
+    "room": "Front room",
     "spot": [
-      1.4,
-      1.4
+      2.5,
+      1.1
     ]
   },
   "routine": [
     {
       "time": "21:00",
       "activity": "Watching the darts",
-      "room": "Parlour",
+      "room": "Front room",
       "spot": [
-        1.4,
-        1.4
+        2.5,
+        1.1
       ]
     },
     {
@@ -37,26 +37,26 @@
       "activity": "Making a fry-up",
       "room": "Kitchen",
       "spot": [
-        8,
-        2.5
+        6.8,
+        1.03
       ]
     },
     {
       "time": "00:15",
       "activity": "Fixing the boiler",
-      "room": "Prayer room",
+      "room": "Boiler room",
       "spot": [
-        6.5,
-        6.6
+        5.5,
+        7.6
       ]
     },
     {
       "time": "01:30",
       "activity": "Asleep",
-      "room": "Attic bedroom",
+      "room": "Bedroom",
       "spot": [
-        3,
-        1.3
+        3.0,
+        1.45
       ]
     }
   ],
@@ -64,14 +64,14 @@
     {
       "kind": "manual",
       "at": [
-        6.2,
-        8.5,
+        2.35,
+        2.88,
         0.25,
         0.18,
         0.06
       ],
       "floor": 0,
-      "y": 0.92,
+      "y": 0.45,
       "color": "#d0a030",
       "affords": [
         "nudge",
@@ -84,13 +84,13 @@
       "kind": "torch",
       "at": [
         1.7,
-        0.4,
+        0.28,
         0.1,
         0.06,
         0.04
       ],
       "floor": 1,
-      "y": 0.58,
+      "y": 0.55,
       "color": "#e8b84a",
       "affords": [
         "nudge"
@@ -101,14 +101,14 @@
     {
       "kind": "web",
       "at": [
-        9.6,
-        4.5,
-        0.3,
-        0.3,
-        0.05
+        7.6,
+        6.05,
+        0.8,
+        0.05,
+        0.6
       ],
       "floor": 0,
-      "y": 1.5,
+      "y": 1.4,
       "color": "#dddddd",
       "affords": [
         "nudge"

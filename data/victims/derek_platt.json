@@ -16,8 +16,8 @@
   "start": {
     "room": "Kitchen",
     "spot": [
-      8.9,
-      3.3
+      8.75,
+      3.72
     ]
   },
   "routine": [
@@ -26,8 +26,8 @@
       "activity": "Eating dinner",
       "room": "Kitchen",
       "spot": [
-        8.9,
-        3.3
+        8.75,
+        3.72
       ]
     },
     {
@@ -36,7 +36,7 @@
       "room": "Living room",
       "spot": [
         3.5,
-        1.2
+        1.1
       ]
     },
     {
@@ -44,26 +44,26 @@
       "activity": "Having a bath",
       "room": "Bathroom",
       "spot": [
-        10.4,
-        8.6
+        10.8,
+        9.52
       ]
     },
     {
       "time": "23:30",
       "activity": "Reading in bed",
-      "room": "Main bedroom",
+      "room": "Derek's room",
       "spot": [
-        3,
-        3
+        3.5,
+        1.45
       ]
     },
     {
       "time": "23:50",
       "activity": "Asleep",
-      "room": "Main bedroom",
+      "room": "Derek's room",
       "spot": [
-        3,
-        2.0
+        3.5,
+        1.45
       ]
     }
   ],
@@ -71,14 +71,14 @@
     {
       "kind": "doll",
       "at": [
-        11.6,
-        4.0,
+        2.05,
+        0.28,
         0.22,
         0.18,
         0.4
       ],
       "floor": 1,
-      "y": 0.75,
+      "y": 0.55,
       "color": "#f2d6cc",
       "affords": [
         "nudge",

@@ -16,20 +16,20 @@
   "shirtColor": "#3a7a4a",
   "hairColor": "#2a1a10",
   "start": {
-    "room": "Spare bedroom",
+    "room": "Box room",
     "spot": [
-      9.5,
-      4.5
+      8.75,
+      4.95
     ]
   },
   "routine": [
     {
       "time": "21:00",
       "activity": "Playing video games",
-      "room": "Spare bedroom",
+      "room": "Box room",
       "spot": [
-        9.5,
-        4.5
+        8.75,
+        4.95
       ]
     },
     {
@@ -37,26 +37,26 @@
       "activity": "Making a sandwich",
       "room": "Kitchen",
       "spot": [
-        10.2,
-        1.0
+        8.8,
+        1.03
       ]
     },
     {
       "time": "23:00",
       "activity": "Watching TV",
-      "room": "Spare bedroom",
+      "room": "Box room",
       "spot": [
-        9.5,
-        4.5
+        8.75,
+        4.95
       ]
     },
     {
       "time": "00:30",
       "activity": "Asleep",
-      "room": "Spare bedroom",
+      "room": "Box room",
       "spot": [
         8.5,
-        2.0
+        1.4
       ]
     }
   ],
@@ -64,14 +64,14 @@
     {
       "kind": "jar",
       "at": [
-        11.5,
-        8.0,
+        7.7,
+        5.65,
         0.2,
         0.2,
         0.25
       ],
-      "floor": 0,
-      "y": 0.9,
+      "floor": 1,
+      "y": 0.75,
       "color": "#a8d0e0",
       "affords": [
         "nudge",

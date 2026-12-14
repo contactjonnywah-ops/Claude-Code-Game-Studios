@@ -15,29 +15,29 @@
   "shirtColor": "#3a6a3a",
   "hairColor": "#5a3a1a",
   "start": {
-    "room": "Living room",
+    "room": "Lounge",
     "spot": [
-      3.5,
-      1.2
+      3.0,
+      1.1
     ]
   },
   "routine": [
     {
       "time": "21:00",
       "activity": "Playing video games",
-      "room": "Living room",
+      "room": "Lounge",
       "spot": [
-        3.5,
-        1.2
+        3.0,
+        1.1
       ]
     },
     {
       "time": "23:30",
       "activity": "Asleep",
-      "room": "Spare bedroom",
+      "room": "Tom's room",
       "spot": [
-        8.5,
-        2.0
+        1.2,
+        1.4
       ]
     }
   ],
@@ -45,14 +45,14 @@
     {
       "kind": "essay",
       "at": [
-        2.5,
-        4.5,
+        1.25,
+        4.75,
         0.3,
         0.2,
         0.04
       ],
-      "floor": 0,
-      "y": 0.46,
+      "floor": 1,
+      "y": 0.75,
       "color": "#f0f0e0",
       "affords": [
         "nudge",

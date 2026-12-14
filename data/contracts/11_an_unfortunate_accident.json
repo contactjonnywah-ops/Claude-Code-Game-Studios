@@ -18,5 +18,6 @@
     "deathRoom": "Kitchen",
     "roomBonus": 2
   },
-  "next": "12_the_audit"
+  "next": "12_the_audit",
+  "house": "adjusters_house"
 }

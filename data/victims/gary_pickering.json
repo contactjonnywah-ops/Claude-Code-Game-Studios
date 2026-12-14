@@ -18,8 +18,8 @@
   "start": {
     "room": "Kitchen",
     "spot": [
-      10.2,
-      1.0
+      8.8,
+      1.03
     ]
   },
   "routine": [
@@ -28,17 +28,17 @@
       "activity": "Washing up",
       "room": "Kitchen",
       "spot": [
-        10.2,
-        1.0
+        8.8,
+        1.03
       ]
     },
     {
       "time": "21:30",
       "activity": "Watching the football",
-      "room": "Living room",
+      "room": "Lounge",
       "spot": [
-        3.0,
-        1.2
+        3.5,
+        1.1
       ]
     },
     {
@@ -47,16 +47,16 @@
       "room": "Bathroom",
       "spot": [
         9.5,
-        8.6
+        1.0
       ]
     },
     {
       "time": "23:30",
       "activity": "Asleep",
-      "room": "Main bedroom",
+      "room": "Bedroom",
       "spot": [
-        2.4,
-        2.0
+        3.05,
+        1.45
       ]
     }
   ],
@@ -64,10 +64,10 @@
     {
       "kind": "poster",
       "at": [
-        6.85,
-        1.5,
+        3.5,
         0.05,
         0.8,
+        0.05,
         0.6
       ],
       "floor": 0,
@@ -84,8 +84,8 @@
     {
       "kind": "jar",
       "at": [
-        11.5,
         8.0,
+        9.6,
         0.2,
         0.2,
         0.25

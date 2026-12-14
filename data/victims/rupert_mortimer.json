@@ -3,7 +3,7 @@
   "name": "Rupert Mortimer-Smythe",
   "age": 42,
   "bio": "Your great-great-great-great-great-great-great-great-great-great-great-grandson. Selling the family manor to Eternal Holdings as a 'premium haunted experience'. Has your nose.",
-  "resolve": 1.9,
+  "resolve": 1.8,
   "phobias": [
     "the_dark",
     "dolls"
@@ -18,8 +18,8 @@
   "start": {
     "room": "Library",
     "spot": [
-      4,
-      3.5
+      2.45,
+      1.25
     ]
   },
   "routine": [
@@ -28,8 +28,8 @@
       "activity": "Writing a sales brochure",
       "room": "Library",
       "spot": [
-        4,
-        3.5
+        2.45,
+        1.25
       ]
     },
     {
@@ -37,8 +37,8 @@
       "activity": "Eating a cold supper",
       "room": "Kitchen",
       "spot": [
-        10,
-        8.0
+        8.75,
+        10.1
       ]
     },
     {
@@ -46,17 +46,17 @@
       "activity": "Reading in the library",
       "room": "Library",
       "spot": [
-        4,
-        3.5
+        4.9,
+        5.65
       ]
     },
     {
       "time": "02:00",
       "activity": "Asleep",
-      "room": "Guest room",
+      "room": "Bedroom",
       "spot": [
-        12,
-        1.6
+        3.5,
+        1.45
       ]
     }
   ],
@@ -64,14 +64,14 @@
     {
       "kind": "portrait",
       "at": [
-        13.8,
-        4.6,
-        0.4,
-        0.4,
-        0.4
+        3.5,
+        0.05,
+        0.8,
+        0.05,
+        0.6
       ],
-      "floor": 1,
-      "y": 0.75,
+      "floor": 0,
+      "y": 1.4,
       "color": "#8a6a3a",
       "affords": [
         "nudge",
@@ -84,13 +84,13 @@
     {
       "kind": "doll",
       "at": [
-        7.6,
-        4.5,
+        0.84,
+        5.95,
         0.4,
         0.3,
         0.3
       ],
-      "floor": 0,
+      "floor": 1,
       "y": 0.01,
       "color": "#f2d6cc",
       "affords": [

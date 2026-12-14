@@ -16,8 +16,8 @@
   "start": {
     "room": "Library",
     "spot": [
-      4,
-      3.5
+      2.45,
+      1.25
     ]
   },
   "routine": [
@@ -26,8 +26,8 @@
       "activity": "Writing letters of complaint",
       "room": "Library",
       "spot": [
-        4,
-        3.5
+        2.45,
+        1.25
       ]
     },
     {
@@ -35,26 +35,26 @@
       "activity": "Eating a light supper",
       "room": "Kitchen",
       "spot": [
-        10,
-        8.0
+        8.75,
+        10.1
       ]
     },
     {
       "time": "22:30",
       "activity": "Doing the crossword",
-      "room": "Guest room",
+      "room": "Drawing room",
       "spot": [
-        14,
-        4
+        12.6,
+        2.45
       ]
     },
     {
       "time": "23:30",
       "activity": "Asleep",
-      "room": "Guest room",
+      "room": "Bedroom",
       "spot": [
-        12,
-        1.6
+        4.0,
+        1.45
       ]
     }
   ],
@@ -62,14 +62,14 @@
     {
       "kind": "ear trumpet",
       "at": [
-        13.8,
-        4.6,
+        10.35,
+        3.36,
         0.4,
         0.4,
         0.4
       ],
-      "floor": 1,
-      "y": 0.75,
+      "floor": 0,
+      "y": 0.45,
       "color": "#c9a04a",
       "affords": [
         "nudge",
@@ -82,13 +82,13 @@
     {
       "kind": "jester",
       "at": [
-        7.6,
-        4.5,
+        0.96,
+        5.95,
         0.4,
         0.3,
         0.3
       ],
-      "floor": 0,
+      "floor": 1,
       "y": 0.01,
       "color": "#e03030",
       "affords": [

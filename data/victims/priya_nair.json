@@ -14,20 +14,20 @@
   "shirtColor": "#3a5a9a",
   "hairColor": "#1a1a1a",
   "start": {
-    "room": "Spare bedroom",
+    "room": "Priya's room",
     "spot": [
-      9.5,
-      3.2
+      5.4,
+      4.95
     ]
   },
   "routine": [
     {
       "time": "21:00",
       "activity": "Revising",
-      "room": "Spare bedroom",
+      "room": "Priya's room",
       "spot": [
-        9.5,
-        3.2
+        5.4,
+        4.95
       ]
     },
     {
@@ -35,17 +35,17 @@
       "activity": "Making toast",
       "room": "Kitchen",
       "spot": [
-        8.9,
-        3.3
+        8.3,
+        1.03
       ]
     },
     {
       "time": "23:45",
       "activity": "Asleep",
-      "room": "Spare bedroom",
+      "room": "Priya's room",
       "spot": [
-        8.5,
-        2.6
+        5.2,
+        1.4
       ]
     }
   ],

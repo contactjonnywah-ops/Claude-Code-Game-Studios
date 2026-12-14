@@ -217,7 +217,7 @@ const household: Occupant[] = householdData.map(data => {
   const pet = data.pet ? new Pet(data.pet, vic.pos.clone().add(new THREE.Vector3(0.6, 0, 0.4))) : undefined;
   if (pet) view.add(pet.body);
   const label = panel('transform:translate(-50%,-100%);text-align:center;font-size:12px;white-space:nowrap');
-  return { v: vic, data, traits: data.traits.map(id => traitDefs[id]).filter(t => t && !t.later), first: data.name.split(' ')[0], label, pet, seenAt: 0 };
+  return { v: vic, data, traits: data.traits.map(id => traitDefs[id]).filter(t => t && !t.later), first: data.first ?? data.name.split(' ')[0], label, pet, seenAt: 0 };
 });
 // The occupant in focus: the case file, the death scene and messages about "the victim" use them.
 let victim: Victim, victimData: HouseholdData, victimTraits: TraitDef[], first: string, focusIx = 0;

@@ -18,8 +18,8 @@
   "start": {
     "room": "Kitchen",
     "spot": [
-      10.2,
-      1.0
+      8.3,
+      1.03
     ]
   },
   "routine": [
@@ -28,26 +28,26 @@
       "activity": "Making a protein shake",
       "room": "Kitchen",
       "spot": [
-        10.2,
-        1.0
+        8.3,
+        1.03
       ]
     },
     {
       "time": "21:30",
       "activity": "Playing video games",
-      "room": "Living room",
+      "room": "Lounge",
       "spot": [
         4.6,
-        1.2
+        2.1
       ]
     },
     {
       "time": "23:00",
       "activity": "Asleep",
-      "room": "Main bedroom",
+      "room": "Jake's room",
       "spot": [
-        3,
-        2.0
+        5.2,
+        7.4
       ]
     }
   ],
@@ -55,14 +55,14 @@
     {
       "kind": "nightlight",
       "at": [
-        3.4,
-        0.3,
+        5.95,
+        6.27,
         0.2,
         0.2,
         0.2
       ],
-      "floor": 1,
-      "y": 0.6,
+      "floor": 0,
+      "y": 0.55,
       "color": "#e0c060",
       "affords": [
         "nudge",

@@ -7,7 +7,8 @@
     "chair": 6, "plant": 4, "vase": 1.5, "toy": 0.5, "cup": 0.3, "book": 0.6, "kettle": 1.2, "trap": 2,
     "doll": 0.8, "bible": 0.6, "bottle": 0.5, "jar": 0.6, "nightlight": 0.3, "torch": 0.4, "torches": 0.8, "crystal": 0.4, "hearing_aid": 0.05, "earplugs": 0.02,
     "table": 18, "nightstand": 10, "tv": 14, "armchair": 25, "desk": 35,
-    "sofa": 0, "bed": 0, "wardrobe": 0, "counter": 0, "fridge": 0, "bath": 0
+    "sofa": 0, "bed": 0, "wardrobe": 0, "counter": 0, "fridge": 0, "bath": 0,
+    "organ": 0, "bookcase": 0, "sideboard": 0, "cabinet": 0, "lens": 0, "clock": 0, "speaker": 6, "lamp": 3, "radio": 1, "telescope": 15, "computer": 3, "frame": 1, "box": 2
   },
   "_solid": "solid_mass: furniture this heavy (kg) or fixed (0) cannot be shoved by a runner; they bump, trip or fall over it instead.",
   "solid_mass": 10,

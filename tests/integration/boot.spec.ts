@@ -177,8 +177,8 @@ test('Milestone 4: slamming the front door in time keeps a fleeing victim in', a
 });
 
 test('Milestone 4: a deaf victim (from her own file) ignores Sound, and that gives her away', async ({ page }) => {
-  await open(page, 'manual=1&victim=doris_pemberton');
-  await dbg(page, 'game.step(60); debug.ghost(3.5, 2.5); game.step(1)');
+  await open(page, 'manual=1&contract=02_deaf_organist');
+  await dbg(page, 'game.step(60); const a = debug.victimAt(); debug.ghost(a.x - 1, a.z, a.floor); game.step(1)');
   expect(await dbg(page, "debug.use('knock')")).toBe('immune');
   expect((await k(page)).known).toContain('trait:deaf');
   expect(await dbg(page, "debug.use('flicker')")).toBe('scared');

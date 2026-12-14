@@ -1,0 +1,943 @@
+{
+ "_comment": "Contract 16: Zane Holloway's glass-and-concrete smart home, a speaker in every room. Built by tools/houses/build.py from tools/houses/plans.py: edit the plan, not this file.",
+ "wallHeight": 2.6,
+ "wallThickness": 0.15,
+ "floorHeight": 3,
+ "exteriorColor": "#d8dadc",
+ "wallCapColor": "#2a2a2a",
+ "lampColor": "#e0f0ff",
+ "lampIntensity": 6,
+ "garden": {
+  "path": [
+   2.0,
+   13,
+   1.4,
+   6
+  ],
+  "trees": [
+   [
+    -3,
+    1,
+    1.3
+   ],
+   [
+    16.5,
+    2,
+    1.4
+   ],
+   [
+    17,
+    8,
+    1.1
+   ],
+   [
+    -2.5,
+    9,
+    1.2
+   ],
+   [
+    9.799999999999999,
+    12.5,
+    1.0
+   ]
+  ],
+  "hedges": [
+   [
+    7.0,
+    11.2,
+    7,
+    0.6,
+    0.8
+   ]
+  ]
+ },
+ "floors": [
+  {
+   "name": "Ground floor",
+   "rooms": [
+    {
+     "name": "Lounge",
+     "rect": [
+      0,
+      0,
+      8,
+      6
+     ],
+     "floor": "wood",
+     "floorColor": "#b8a890",
+     "wallColor": "#e8eaec"
+    },
+    {
+     "name": "Kitchen",
+     "rect": [
+      8,
+      0,
+      6,
+      6
+     ],
+     "floor": "tile",
+     "floorColor": "#e0e0e0",
+     "wallColor": "#f4f4f4"
+    },
+    {
+     "name": "Hall",
+     "rect": [
+      0,
+      6,
+      4,
+      4
+     ],
+     "floor": "tile",
+     "floorColor": "#d0d0d0",
+     "wallColor": "#e8e8e8"
+    },
+    {
+     "name": "Studio",
+     "rect": [
+      4,
+      6,
+      10,
+      4
+     ],
+     "floor": "wood",
+     "floorColor": "#b8a890",
+     "wallColor": "#e0e4e8"
+    }
+   ],
+   "walls": [
+    [
+     0,
+     0,
+     14,
+     0
+    ],
+    [
+     14,
+     0,
+     14,
+     10
+    ],
+    [
+     0,
+     10,
+     1.5,
+     10
+    ],
+    [
+     2.5,
+     10,
+     14,
+     10
+    ],
+    [
+     0,
+     0,
+     0,
+     10
+    ],
+    [
+     8,
+     0,
+     8,
+     2.5
+    ],
+    [
+     8,
+     3.5,
+     8,
+     6
+    ],
+    [
+     0,
+     6,
+     1.5,
+     6
+    ],
+    [
+     2.5,
+     6,
+     4,
+     6
+    ],
+    [
+     4,
+     6,
+     8,
+     6
+    ],
+    [
+     8,
+     6,
+     11.1,
+     6
+    ],
+    [
+     12.1,
+     6,
+     14,
+     6
+    ],
+    [
+     4,
+     6,
+     4,
+     7.5
+    ],
+    [
+     4,
+     8.5,
+     4,
+     10
+    ]
+   ],
+   "furniture": [
+    {
+     "kind": "sofa",
+     "at": [
+      4.0,
+      0.5,
+      3.0,
+      0.9,
+      0.85
+     ],
+     "color": "#2a2a2a"
+    },
+    {
+     "kind": "rug",
+     "at": [
+      4.0,
+      2.88,
+      3.2,
+      2.2,
+      0.02
+     ],
+     "color": "#c8c8c8"
+    },
+    {
+     "kind": "table",
+     "at": [
+      4.0,
+      2.88,
+      1.2,
+      0.6,
+      0.45
+     ],
+     "color": "#6b4426",
+     "affords": [
+      "levitate"
+     ]
+    },
+    {
+     "kind": "vase",
+     "at": [
+      3.76,
+      2.88,
+      0.18,
+      0.18,
+      0.35
+     ],
+     "color": "#3f8f8a",
+     "y": 0.45,
+     "affords": [
+      "nudge",
+      "throw"
+     ]
+    },
+    {
+     "kind": "tv",
+     "at": [
+      4.0,
+      5.73,
+      1.5,
+      0.45,
+      1.1
+     ],
+     "color": "#3d2b1f",
+     "rot": 180,
+     "affords": [
+      "appliance"
+     ]
+    },
+    {
+     "kind": "armchair",
+     "at": [
+      6.6,
+      2.1,
+      0.9,
+      0.9,
+      0.85
+     ],
+     "color": "#5a5a5a",
+     "rot": 270,
+     "affords": [
+      "levitate"
+     ]
+    },
+    {
+     "kind": "plant",
+     "at": [
+      0.48,
+      0.48,
+      0.5,
+      0.5,
+      1.2
+     ],
+     "color": "#3f7a3a",
+     "affords": [
+      "nudge",
+      "throw"
+     ]
+    },
+    {
+     "kind": "speaker",
+     "at": [
+      7.2,
+      0.2,
+      0.3,
+      0.3,
+      1.1
+     ],
+     "color": "#1a1a1a",
+     "affords": [
+      "appliance"
+     ]
+    },
+    {
+     "kind": "counter",
+     "at": [
+      10.3,
+      0.38,
+      4.4,
+      0.65,
+      0.92
+     ],
+     "color": "#2a2a2a",
+     "affords": [
+      "slam"
+     ]
+    },
+    {
+     "kind": "fridge",
+     "at": [
+      13.55,
+      0.4,
+      0.75,
+      0.7,
+      1.9
+     ],
+     "color": "#dfe3e6",
+     "affords": [
+      "slam"
+     ]
+    },
+    {
+     "kind": "table",
+     "at": [
+      11.0,
+      3.72,
+      1.4,
+      0.9,
+      0.76
+     ],
+     "color": "#c8b8a0",
+     "affords": [
+      "levitate"
+     ]
+    },
+    {
+     "kind": "chair",
+     "at": [
+      9.95,
+      3.72,
+      0.45,
+      0.45,
+      0.9
+     ],
+     "color": "#c8b8a0",
+     "rot": 90,
+     "affords": [
+      "nudge",
+      "levitate"
+     ]
+    },
+    {
+     "kind": "chair",
+     "at": [
+      12.05,
+      3.72,
+      0.45,
+      0.45,
+      0.9
+     ],
+     "color": "#c8b8a0",
+     "rot": 270,
+     "affords": [
+      "nudge",
+      "levitate"
+     ]
+    },
+    {
+     "kind": "kettle",
+     "at": [
+      11.3,
+      0.29,
+      0.22,
+      0.18,
+      0.25
+     ],
+     "color": "#c0392b",
+     "y": 0.92,
+     "affords": [
+      "nudge",
+      "throw",
+      "appliance"
+     ]
+    },
+    {
+     "kind": "rug",
+     "at": [
+      2.4,
+      8.0,
+      1.6,
+      2.4,
+      0.02
+     ],
+     "color": "#6b3b3b"
+    },
+    {
+     "kind": "plant",
+     "at": [
+      3.7,
+      6.6,
+      0.5,
+      0.5,
+      1.2
+     ],
+     "color": "#3f7a3a",
+     "rot": 270,
+     "affords": [
+      "nudge",
+      "throw"
+     ]
+    },
+    {
+     "kind": "clock",
+     "at": [
+      3.2,
+      6.22,
+      0.5,
+      0.35,
+      1.9
+     ],
+     "color": "#6b4426",
+     "affords": [
+      "appliance"
+     ]
+    },
+    {
+     "kind": "desk",
+     "at": [
+      7.5,
+      6.4,
+      1.4,
+      0.7,
+      0.75
+     ],
+     "color": "#d8d0c0",
+     "affords": [
+      "levitate"
+     ]
+    },
+    {
+     "kind": "chair",
+     "at": [
+      7.5,
+      7.02,
+      0.45,
+      0.45,
+      0.9
+     ],
+     "color": "#4a3a2a",
+     "rot": 180,
+     "affords": [
+      "nudge",
+      "levitate"
+     ]
+    },
+    {
+     "kind": "bookcase",
+     "at": [
+      5.15,
+      8.0,
+      1.8,
+      0.4,
+      2.0
+     ],
+     "color": "#d8d0c0",
+     "rot": 90,
+     "affords": [
+      "slam"
+     ]
+    },
+    {
+     "kind": "armchair",
+     "at": [
+      11.0,
+      9.25,
+      0.9,
+      0.9,
+      0.85
+     ],
+     "color": "#1a1a1a",
+     "rot": 180,
+     "affords": [
+      "levitate"
+     ]
+    },
+    {
+     "kind": "lamp",
+     "at": [
+      12.8,
+      9.77,
+      0.35,
+      0.35,
+      1.5
+     ],
+     "color": "#d8c08a",
+     "rot": 180,
+     "affords": [
+      "nudge",
+      "appliance"
+     ]
+    },
+    {
+     "kind": "book",
+     "at": [
+      7.5,
+      6.34,
+      0.25,
+      0.18,
+      0.06
+     ],
+     "color": "#7a2a2a",
+     "y": 0.75,
+     "affords": [
+      "nudge",
+      "throw"
+     ]
+    },
+    {
+     "kind": "computer",
+     "at": [
+      7.5,
+      6.4,
+      0.6,
+      0.3,
+      0.45
+     ],
+     "color": "#1a1a1a",
+     "y": 0.75,
+     "affords": [
+      "appliance"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Upstairs",
+   "rooms": [
+    {
+     "name": "Bedroom",
+     "rect": [
+      0,
+      0,
+      7,
+      6
+     ],
+     "floor": "carpet",
+     "floorColor": "#9a9a9a",
+     "wallColor": "#eeeeee"
+    },
+    {
+     "name": "Reading room",
+     "rect": [
+      7,
+      0,
+      7,
+      6
+     ],
+     "floor": "wood",
+     "floorColor": "#b8a890",
+     "wallColor": "#e8e8e8"
+    },
+    {
+     "name": "Landing",
+     "rect": [
+      0,
+      6,
+      14,
+      4
+     ],
+     "floor": "wood",
+     "floorColor": "#b8a890",
+     "wallColor": "#e8eaec"
+    }
+   ],
+   "walls": [
+    [
+     0,
+     0,
+     14,
+     0
+    ],
+    [
+     14,
+     0,
+     14,
+     10
+    ],
+    [
+     0,
+     10,
+     14,
+     10
+    ],
+    [
+     0,
+     0,
+     0,
+     10
+    ],
+    [
+     7,
+     0,
+     7,
+     6
+    ],
+    [
+     0,
+     6,
+     3.7,
+     6
+    ],
+    [
+     4.7,
+     6,
+     7,
+     6
+    ],
+    [
+     7,
+     6,
+     10.0,
+     6
+    ],
+    [
+     11.0,
+     6,
+     14,
+     6
+    ]
+   ],
+   "furniture": [
+    {
+     "kind": "bed",
+     "at": [
+      3.5,
+      1.15,
+      1.8,
+      2.2,
+      0.55
+     ],
+     "color": "#2a2a2a",
+     "affords": [
+      "levitate"
+     ]
+    },
+    {
+     "kind": "nightstand",
+     "at": [
+      2.2,
+      0.28,
+      0.5,
+      0.45,
+      0.55
+     ],
+     "color": "#c8b8a0",
+     "affords": [
+      "slam"
+     ]
+    },
+    {
+     "kind": "nightstand",
+     "at": [
+      4.8,
+      0.28,
+      0.5,
+      0.45,
+      0.55
+     ],
+     "color": "#c8b8a0",
+     "affords": [
+      "slam"
+     ]
+    },
+    {
+     "kind": "rug",
+     "at": [
+      3.5,
+      3.72,
+      2.4,
+      1.4,
+      0.02
+     ],
+     "color": "#5a6f8f"
+    },
+    {
+     "kind": "wardrobe",
+     "at": [
+      6.65,
+      4.2,
+      1.4,
+      0.6,
+      2.0
+     ],
+     "color": "#c8b8a0",
+     "rot": 270,
+     "affords": [
+      "slam"
+     ]
+    },
+    {
+     "kind": "book",
+     "at": [
+      2.2,
+      0.24,
+      0.25,
+      0.18,
+      0.06
+     ],
+     "color": "#2e5e8c",
+     "y": 0.55,
+     "affords": [
+      "nudge",
+      "throw"
+     ]
+    },
+    {
+     "kind": "desk",
+     "at": [
+      9.45,
+      0.4,
+      1.4,
+      0.7,
+      0.75
+     ],
+     "color": "#c8b8a0",
+     "affords": [
+      "levitate"
+     ]
+    },
+    {
+     "kind": "chair",
+     "at": [
+      9.45,
+      1.03,
+      0.45,
+      0.45,
+      0.9
+     ],
+     "color": "#4a3a2a",
+     "rot": 180,
+     "affords": [
+      "nudge",
+      "levitate"
+     ]
+    },
+    {
+     "kind": "bookcase",
+     "at": [
+      7.25,
+      3.0,
+      1.8,
+      0.4,
+      2.0
+     ],
+     "color": "#c8b8a0",
+     "rot": 90,
+     "affords": [
+      "slam"
+     ]
+    },
+    {
+     "kind": "armchair",
+     "at": [
+      11.9,
+      5.25,
+      0.9,
+      0.9,
+      0.85
+     ],
+     "color": "#3a3a3a",
+     "rot": 180,
+     "affords": [
+      "levitate"
+     ]
+    },
+    {
+     "kind": "lamp",
+     "at": [
+      13.16,
+      5.78,
+      0.35,
+      0.35,
+      1.5
+     ],
+     "color": "#d8c08a",
+     "rot": 180,
+     "affords": [
+      "nudge",
+      "appliance"
+     ]
+    },
+    {
+     "kind": "book",
+     "at": [
+      9.45,
+      0.34,
+      0.25,
+      0.18,
+      0.06
+     ],
+     "color": "#7a2a2a",
+     "y": 0.75,
+     "affords": [
+      "nudge",
+      "throw"
+     ]
+    },
+    {
+     "kind": "rug",
+     "at": [
+      7.7,
+      8.0,
+      2.4,
+      1.6,
+      0.02
+     ],
+     "color": "#5a4a6a"
+    },
+    {
+     "kind": "plant",
+     "at": [
+      13.72,
+      8.0,
+      0.45,
+      0.45,
+      1.1
+     ],
+     "color": "#3f7a3a",
+     "rot": 270,
+     "affords": [
+      "nudge",
+      "throw"
+     ]
+    }
+   ]
+  }
+ ],
+ "doors": [
+  {
+   "a": "Lounge",
+   "b": "Hall",
+   "at": [
+    2.0,
+    6
+   ]
+  },
+  {
+   "a": "Lounge",
+   "b": "Kitchen",
+   "at": [
+    8,
+    3.0
+   ]
+  },
+  {
+   "a": "Hall",
+   "b": "Studio",
+   "at": [
+    4,
+    8.0
+   ]
+  },
+  {
+   "a": "Kitchen",
+   "b": "Studio",
+   "at": [
+    11.6,
+    6
+   ]
+  },
+  {
+   "a": "Bedroom",
+   "b": "Landing",
+   "at": [
+    4.2,
+    6
+   ]
+  },
+  {
+   "a": "Reading room",
+   "b": "Landing",
+   "at": [
+    10.5,
+    6
+   ]
+  },
+  {
+   "a": "Hall",
+   "b": "Landing",
+   "at": [
+    0.55,
+    9.4
+   ],
+   "to": [
+    0.55,
+    6.6
+   ]
+  }
+ ],
+ "stairs": {
+  "from": [
+   0.55,
+   9.6
+  ],
+  "to": [
+   0.55,
+   6.4
+  ],
+  "width": 0.9,
+  "steps": 12
+ },
+ "frontDoor": {
+  "at": [
+   2.0,
+   10
+  ],
+  "width": 1,
+  "height": 2.1,
+  "color": "#111111"
+ },
+ "exit": {
+  "room": "Hall",
+  "door": [
+   2.0,
+   9.5
+  ],
+  "outside": [
+   2.0,
+   13
+  ]
+ }
+}

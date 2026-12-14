@@ -20,6 +20,8 @@ type Play = Exclude<Step, { call: string } | { pick: string[] }>;
 /** A victim file from data/victims/. */
 export interface VictimData {
   id: string; name: string; age: number; bio: string; resolve: number;
+  /** What the HUD calls them, when it isn't the first word of their name ("Madame Edna Crump" is Edna). */
+  first?: string;
   type_modifiers: Partial<Record<ScareType, number>>;
   shirtColor: string; hairColor: string;
   start: { room: string; spot: number[] };

@@ -16,38 +16,38 @@
   "shirtColor": "#7a2a8a",
   "hairColor": "#a03030",
   "start": {
-    "room": "Prayer room",
+    "room": "Parlour",
     "spot": [
-      6.5,
-      8.0
+      4.6,
+      1.75
     ]
   },
   "routine": [
     {
       "time": "21:00",
       "activity": "Reading tarot",
-      "room": "Prayer room",
+      "room": "Parlour",
       "spot": [
-        6.5,
-        8.0
+        4.6,
+        1.75
       ]
     },
     {
       "time": "22:30",
-      "activity": "Holding a s\u00e9ance",
-      "room": "Parlour",
+      "activity": "Holding a séance",
+      "room": "Seance room",
       "spot": [
-        3,
-        2.0
+        7.0,
+        6.25
       ]
     },
     {
       "time": "23:30",
       "activity": "Asleep",
-      "room": "Attic bedroom",
+      "room": "Bedroom",
       "spot": [
-        2.6,
-        1.2
+        2.55,
+        1.45
       ]
     }
   ],
@@ -55,14 +55,14 @@
     {
       "kind": "crystal",
       "at": [
-        5.9,
-        8.5,
+        6.85,
+        7.5,
         0.25,
         0.25,
         0.25
       ],
       "floor": 0,
-      "y": 0.92,
+      "y": 0.75,
       "color": "#c0a0ff",
       "affords": [
         "nudge",
@@ -72,5 +72,6 @@
       "text": "A crystal ball, polished to a shine. Edna is a medium: she can see you, and talking is her first instinct. Illusions hit her twice as hard."
     }
   ],
-  "reaperLine": "Read every palm in Little Snoring. Up you go, Madame. They're expecting you."
+  "reaperLine": "Read every palm in Little Snoring. Up you go, Madame. They're expecting you.",
+  "first": "Edna"
 }

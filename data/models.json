@@ -10,7 +10,7 @@
     { "match": "bath", "clip": "SitIdle", "seat": ["bath"], "stand_in": "Idle" },
     { "match": "eating|crisps", "clip": "SitEat", "seat": ["chair", "sofa", "armchair"], "stand_in": "Busy" },
     { "match": "watching", "clip": "SitIdle", "seat": ["sofa", "armchair", "chair"], "stand_in": "Idle" },
-    { "match": "video games|beat|knitting|revising|tarot|crossword|ship in a bottle|editing|séance|jigsaw|letters|brochure|reading in the", "clip": "SitBusy", "seat": ["chair", "sofa", "armchair", "bed"], "stand_in": "Busy" },
+    { "match": "video games|beat|knitting|revising|tarot|crossword|ship in a bottle|editing|séance|hymns|jigsaw|letters|brochure|reading in the", "clip": "SitBusy", "seat": ["chair", "sofa", "armchair", "bed"], "stand_in": "Busy" },
     { "match": "pray", "clip": "Pray" },
     { "match": "making|washing|brushing|polishing|filming|fixing", "clip": "Busy", "face": ["counter", "desk", "table", "fridge", "bath", "telescope"] }
   ],

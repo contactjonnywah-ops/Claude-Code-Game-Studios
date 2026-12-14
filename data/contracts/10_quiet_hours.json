@@ -2,7 +2,7 @@
   "id": "10_quiet_hours",
   "number": 10,
   "act": 2,
-  "house": "manor",
+  "house": "ashgrove_hall",
   "title": "Quiet Hours",
   "victims": [
     "philippa_ashgrove"

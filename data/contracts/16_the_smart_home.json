@@ -2,7 +2,7 @@
   "id": "16_the_smart_home",
   "number": 16,
   "act": 3,
-  "house": "manor",
+  "house": "smart_home",
   "title": "The Smart Home",
   "victims": [
     "zane_holloway"

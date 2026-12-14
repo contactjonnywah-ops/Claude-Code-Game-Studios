@@ -20,5 +20,6 @@
     "rule": "Scare both Pickerings to death before 4:00 am, not dawn.",
     "deadline": 28
   },
-  "next": "14_the_night_shift"
+  "next": "14_the_night_shift",
+  "house": "pickering_house"
 }

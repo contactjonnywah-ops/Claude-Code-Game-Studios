@@ -2,7 +2,7 @@
   "id": "14_the_night_shift",
   "number": 14,
   "act": 3,
-  "house": "cottage",
+  "house": "nurses_cottage",
   "title": "The Night Shift",
   "victims": [
     "maureen_doyle"
