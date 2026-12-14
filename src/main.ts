@@ -826,7 +826,7 @@ function menuHtml(): string {
     const acts = [...new Set(list.map(c => c.act ?? 1))].sort();
     const actNames: Record<number, string> = { 1: 'Act One: Back from Retirement', 2: 'Act Two: Under New Management', 3: 'Act Three: Performance Improvement Plan' };
     const cardsOf = (act: number): string => [...list].filter(c => (c.act ?? 1) === act).sort((a, b) => a.number - b.number).map(c => {
-      const open = unlocked(list, st, c.id), got = st[c.id] ?? 0;
+      const open = settings.unlockAll || unlocked(list, st, c.id), got = st[c.id] ?? 0;
       return `<div ${open ? `data-act="play" data-id="${c.id}"` : ''} style="width:190px;min-height:104px;padding:10px 12px;box-sizing:border-box;text-align:left;background:${open ? '#e3c98f' : '#6b5a3a'};color:#2e2410;border-radius:3px 10px 10px 10px;cursor:${open ? 'pointer' : 'default'};opacity:${open ? 1 : 0.55};box-shadow:0 8px 20px rgba(0,0,0,.45);font:13px 'Courier New',monospace">
         <div style="font-weight:bold;opacity:.7">CONTRACT ${String(c.number).padStart(2, '0')}</div>
         <div style="font:bold 17px Georgia,serif;margin:6px 0">${c.title}</div>
@@ -836,7 +836,7 @@ function menuHtml(): string {
     const sections = acts.map(act => `<div style="font:bold 20px Georgia,serif;margin:4px 0 8px;text-align:left;opacity:.9">${actNames[act] ?? `Act ${act}`}</div>
       <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:12px">${cardsOf(act)}</div>`).join('');
     return card(`<div style="font:bold 34px Georgia,serif;margin-bottom:6px">Campaign</div>
-      <div style="opacity:.75;margin-bottom:10px">Pick a contract. Finish one to open the next.</div>
+      <div style="opacity:.75;margin-bottom:10px">${settings.unlockAll ? 'Playtest mode: every contract is open (Settings).' : 'Pick a contract. Finish one to open the next.'}</div>
       <div style="max-height:calc(100vh - 190px);overflow-y:auto">${sections}</div>${btn('back', 'Back (Esc)')}`, 860);
   }
   if (scene === 'settings') {
@@ -849,6 +849,7 @@ function menuHtml(): string {
       ${row('Touch controls', sel('touch', [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Off']], settings.touch))}
       ${row('Show control hints', `<input data-set="help" type="checkbox" ${settings.help ? 'checked' : ''}>`)}
       ${row('First-night tutorial', `<input data-set="tutorial" type="checkbox" ${settings.tutorial ? 'checked' : ''}>`)}
+      ${row('Playtest: open every contract', `<input data-set="unlockAll" type="checkbox" ${settings.unlockAll ? 'checked' : ''}>`)}
       <div style="text-align:left;font-size:12px;opacity:.7;margin:14px 0;line-height:1.6">Keys: WASD or click to move · Q/E or right-drag to turn · wheel to zoom · arrows to pan · [ ] floors · 1–0, -, =, Z X V B N powers · F inspect · C case file · Tab fast-forward · M mute · Esc pause</div>
       <div style="display:flex;flex-direction:column;align-items:center">${btn('back', 'Back (Esc)', true)}
       ${btn('reset', confirmReset ? 'Really wipe all progress? Click again' : 'Reset campaign progress', false, confirmReset ? 'data-armed="1"' : '')}</div>`);

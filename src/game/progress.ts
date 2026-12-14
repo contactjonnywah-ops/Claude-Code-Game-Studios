@@ -26,7 +26,7 @@ export function starTotal(contracts: ContractInfo[], stars: Stars): { got: numbe
 }
 
 export type Quality = 'low' | 'medium' | 'high';
-export interface Settings { volume: number; ambient: boolean; quality: Quality; touch: 'auto' | 'on' | 'off'; help: boolean; tutorial: boolean }
+export interface Settings { volume: number; ambient: boolean; quality: Quality; touch: 'auto' | 'on' | 'off'; help: boolean; tutorial: boolean; unlockAll: boolean }
 
 /** Saved settings over the defaults; anything missing or of the wrong type falls back. */
 export function readSettings(defaults: Settings, saved: unknown): Settings {
@@ -39,5 +39,6 @@ export function readSettings(defaults: Settings, saved: unknown): Settings {
     touch: pick('touch', x => x === 'auto' || x === 'on' || x === 'off'),
     help: pick('help', x => typeof x === 'boolean'),
     tutorial: pick('tutorial', x => typeof x === 'boolean'),
+    unlockAll: pick('unlockAll', x => typeof x === 'boolean'),
   };
 }

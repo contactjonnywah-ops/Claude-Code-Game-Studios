@@ -718,6 +718,19 @@ test('Act three: the performance improvement plan letter, mixed requirements and
   expect(errors).toEqual([]);
 });
 
+test('Playtest mode opens every contract on the map', async ({ page }) => {
+  const errors = await open(page, 'menu=map');
+  await page.evaluate(() => window.game!.step(2));
+  await expect(page.locator('[data-act="play"][data-id="17_the_exit_interview"]')).toHaveCount(0);
+  await page.evaluate(() => { localStorage.setItem('scared-to-death.settings', JSON.stringify({ unlockAll: true })); });
+  await open(page, 'menu=map');
+  await page.evaluate(() => window.game!.step(2));
+  await expect(page.locator('[data-act="play"][data-id="17_the_exit_interview"]')).toHaveCount(1);
+  await expect(page.locator('text=Playtest mode')).toBeVisible();
+  await page.screenshot({ path: 'production/qa/evidence/playtest-map.png' });
+  expect(errors).toEqual([]);
+});
+
 test.describe('Mobile', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   type T = S & { target: { x: number; z: number } | null; orbit: { yaw: number; dist: number; focus: { x: number; z: number } }; ready: Record<string, number> };
