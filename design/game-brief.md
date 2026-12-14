@@ -6,7 +6,7 @@
 
 Scared to Death is a quirky, darkly comic scaring simulator. You play a contract poltergeist for Death Incorporated, sent into homes to frighten the occupants to death before sunrise.
 
-**The player character (Jonny, 2026-12-14):** Mortimer, a 400-year-old ghost brought out of retirement and put back to work. He is jaded and quirky: he has seen every scare there is, grumbles about the paperwork, and does the job anyway. The tutorial lines are his voice, and Death Inc.'s memos are addressed to him.
+**The player character (Jonny, 2026-12-14):** Mortimer, a 400-year-old ghost brought out of retirement and put back to work. He is jaded and quirky: he has seen every scare there is, grumbles about the paperwork, and does the job anyway. The tutorial lines are his voice, Death Inc.'s memos are addressed to him, a recall notice opens contract 1, and he makes wry asides during play (all his lines: data/mortimer.json).
 
 Each round is one house, one night and one or more victims. You use the house itself, a growing set of supernatural abilities and each victim's personal fears to push their fear to the limit. Every victim and house brings its own complication: a deaf victim ignores sounds, a devout one calls a priest, a ghost hunter sets traps. When a victim dies of fright, the Grim Reaper arrives and sends them up to heaven or down a trapdoor to hell, and you move on to the next contract.
 

@@ -1,0 +1,93 @@
+{
+  "_comment": "Mortimer, the player's ghost (Jonny, 2026-12-14): a jaded, quirky 400-year-old poltergeist brought out of retirement by Death Inc. His asides during play (src/game/quips.ts): one event's lines are used in a shuffled order before any repeats; gap: seconds he keeps quiet after speaking (urgent events speak anyway); show: seconds a line stays up; chance: how often an ordinary event gets a line. {name} is the victim's first name. intro: the recall notice and his reply before contract 1. memo: his scrawled note on results and reviews, by outcome.",
+  "gap": 25,
+  "show": 5,
+  "chance": 0.6,
+  "urgent": ["start", "dead", "priest", "hunter", "flight_high", "escaped_trap", "witching", "dawn"],
+  "lines": {
+    "start": [
+      "Right. Another house, another {name}. Let's get this over with before my ectoplasm sets.",
+      "Ah, the smell of fresh carpet and unpaid bills. Evening, {name}.",
+      "Four hundred years and they still don't knock. Well. Neither do I."
+    ],
+    "phobia": [
+      "Oh, now that's a nerve. Noted.",
+      "There it is. Everybody has one.",
+      "Ha! Didn't even need the chains for that one."
+    ],
+    "timed": [
+      "Timing. You can't teach it. Well, you can. It takes about three centuries.",
+      "And... now. Lovely.",
+      "Wait for it, then give it to them. Old school."
+    ],
+    "rushed": [
+      "Too much, too soon. I'm out of practice.",
+      "Steady, Mortimer. You're not a fire alarm.",
+      "That was clumsy. My old tutor would have rattled my bones for that."
+    ],
+    "stale": [
+      "Did that one already. So did everyone, in 1712.",
+      "Repeating yourself is the first sign of being dead. Second, really."
+    ],
+    "petrified": [
+      "Frozen stiff. Here's where it gets tasteful.",
+      "Look at that face. Like a Dutch portrait.",
+      "One more, and gently. No need to be vulgar."
+    ],
+    "flight_high": [
+      "{name}'s eyeing the front door. Ease off.",
+      "If {name} bolts, I'm on the morning shift. Let them calm down.",
+      "Careful. A runner means forms. So many forms."
+    ],
+    "dead": [
+      "And that's {name}. Rest well, or don't. Not my department.",
+      "Another one for the ledger. Death Inc. thanks you for your custom, {name}.",
+      "Gone. I'd say a few words, but I've used them all before."
+    ],
+    "tier": [
+      "Oh, that's coming back to me now. Like riding a bicycle. A haunted one.",
+      "More power. My knees would be thrilled, if I still had knees.",
+      "Look at that. Still got it, apparently."
+    ],
+    "priest": [
+      "A priest. Wonderful. Last one sprinkled me for a week.",
+      "Here comes the holy water. Keep your distance, Mortimer."
+    ],
+    "hunter": [
+      "A ghost hunter. In my day they at least wore a decent cape.",
+      "Oh good, a man with a gadget. Stay clear of that trap."
+    ],
+    "escaped_trap": [
+      "A jar. He tried to put me in a jar. I'm four hundred years old.",
+      "Free! Tell no one at the office."
+    ],
+    "witching": [
+      "The witching hour. Everything's cheaper. Even me.",
+      "Three o'clock. My favourite. The plumbing's at its most dramatic."
+    ],
+    "dawn": [
+      "Sun's up in an hour. Chop chop.",
+      "Dawn's coming, and I'm not a morning ghost."
+    ],
+    "idle": [
+      "Lovely evening for a haunting. If anyone were haunting.",
+      "Don't mind me. Just floating. Contemplating the void. The usual.",
+      "I could be in the retirement home, rattling the bingo. But no."
+    ]
+  },
+  "intro": {
+    "letter": "DEATH INCORPORATED · RECALL NOTICE\n\nDear Mr Mortimer (Contract Poltergeist, retired),\n\nOwing to unprecedented demand and a staffing review, your retirement is hereby suspended with immediate effect. You will report to 14 Larch Close tonight at 9 pm, where Mr Gerald Finch, accountant, is overdue.\n\nYour old powers are restored on a probationary basis. Please do not rattle anything you cannot afford to replace.\n\nYours eternally,\nHuman Resources (Deceased)",
+    "reply": "Four hundred years of service. One century off. ONE. And they send me an accountant.\n\nFine. Where did I leave my chains?"
+  },
+  "memo": {
+    "won": [
+      "Job done. Kettle on. Do ghosts drink tea? We do now.",
+      "Clean work. I'd like that on my headstone, if they'd given me one.",
+      "Another night, another soul. I'll file it under 'tasteful'."
+    ],
+    "daybreak": ["Sunrise. Again. I used to be good at this.", "Ran out of night. Happens to the best of us. Mostly to me."],
+    "fled": ["They ran. I'd have run too, frankly.", "Too much, too fast. I'm a poltergeist, not a fire drill."],
+    "exorcised": ["Smelling of incense for a week. Thanks, Father.", "Exorcised. Embarrassing. My mother would have been mortified, and she was a banshee."],
+    "trapped": ["I spent the night in a jar. A JAR.", "Note to self: the beeping man is not to be trusted."]
+  }
+}

@@ -282,6 +282,7 @@ test('Milestone 6: the Reaper judges Gerald (good Karma: heaven), then the resul
   const s = await rs(page);
   expect(s.score!.total).toBeGreaterThan(300);
   expect(s.score!.stars).toBeGreaterThanOrEqual(1);
+  await expect(page.locator('text=— M.')).toBeVisible(); // Mortimer's scrawl on the memo
   await page.screenshot({ path: 'production/qa/evidence/m6-results.png' });
   expect(errors).toEqual([]);
 });
@@ -616,6 +617,26 @@ test('Tutorial: the first night teaches one step at a time, tips on a rushed sca
   await page.evaluate(() => window.game!.step(2));
   await expect(box).toBeHidden();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('scared-to-death.settings') ?? '{}').tutorial)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('Mortimer: the recall notice opens contract 1, then he speaks up at the start and when a phobia lands', async ({ page }) => {
+  const errors = await open(page, 'manual=1&intro=1');
+  await page.evaluate(() => window.game!.step(2));
+  expect(await dbg(page, 'game.scene')).toBe('intro');
+  await expect(page.locator('text=Dear Mr Mortimer')).toBeVisible();
+  await page.screenshot({ path: 'production/qa/evidence/mortimer-intro.png' });
+  await page.locator('[data-go="intro"]').click();
+  await page.evaluate(() => window.game!.step(2));
+  expect(await dbg(page, 'game.scene')).toBe('play');
+  const box = page.locator('#mortimer');
+  await expect(box).toContainText('MORTIMER');
+  await page.evaluate(() => window.game!.step(60 * 30));
+  await expect(box).toBeHidden();
+  // A phobia (Gerald fears the dark) always earns a remark once he has been quiet a while.
+  await page.evaluate(() => { const a = window.debug!.victimAt(); window.debug!.ghost(a.x - 1, a.z, a.floor); window.game!.step(1); window.debug!.use('flicker'); window.game!.step(2); });
+  expect(await dbg(page, 'game.state.known.includes("phobia:the_dark")')).toBe(true);
+  await page.screenshot({ path: 'production/qa/evidence/mortimer-aside.png' });
   expect(errors).toEqual([]);
 });
 

@@ -37,6 +37,9 @@ import { ghostModel, loadModels } from './models';
 import { Physics } from './physics';
 import { Pathfinder } from './navigation';
 import tutorialData from '../data/tutorial.json';
+import mortimerData from '../data/mortimer.json';
+import { Quips, type MortimerData } from './game/quips';
+import { seeded } from './game/behaviour';
 import { Tutorial, type TutorialData } from './game/tutorial';
 import { Telekinesis, chooseLift, type LiftRule } from './telekinesis';
 import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
@@ -231,6 +234,13 @@ for (const v of visitors) v.nav = nav;
 /** First-night guidance, on a tutorial contract until skipped (Settings brings it back). */
 let tutorial: Tutorial | null = contract.tutorial && (params.get('tutorial') === '1' || (!manual && settings.tutorial)) ? new Tutorial(tutorialData as TutorialData) : null;
 const tutor = (flag: string): void => tutorial?.happen(flag, state.t);
+/** Mortimer, the player's ghost: his asides, seeded so a night plays the same way twice. */
+const mort = new Quips(mortimerData as MortimerData, seeded(v('seed') * 7919));
+const quip = (event: string, name = first): void => { mort.happen(event, state.t, name); };
+/** Who has already crossed into the Flight danger zone (Mortimer warns once each time). */
+const bolting = new Set<Occupant>();
+/** His note on the results memo or performance review, picked once. */
+let memoNote: string | null = null;
 /** How far the ghost has drifted (tutorial: has the player tried moving yet?). */
 let drifted = 0, driftFrom = { x: 0, z: 0 };
 effects.loose = o => physics.loose(o);
@@ -315,7 +325,7 @@ function panel(css: string): HTMLDivElement {
 }
 const top = panel('left:0;right:0;top:0;height:42px;display:flex;align-items:center;gap:16px;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));font-size:13px;overflow:hidden;background:rgba(14,12,22,0.85);pointer-events:auto;white-space:nowrap');
 top.id = 'topbar';
-const memo = panel('inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto');
+const memo = panel('inset:0;display:none;align-items:safe center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto;overflow-y:auto;padding:12px 0;box-sizing:border-box;z-index:5');
 const menu = panel('inset:0;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at center, rgba(10,8,20,0.35), rgba(6,4,14,0.85));pointer-events:auto;z-index:10;text-shadow:none;overflow:auto');
 menu.id = 'menu';
 memo.addEventListener('click', e => {
@@ -324,6 +334,7 @@ memo.addEventListener('click', e => {
   if (goTo === 'replay') go(contract.id);
   if (goTo === 'shop' || goTo === 'back') { shopOpen = !shopOpen; }
   if (goTo === 'map') toMenu('map');
+  if (goTo === 'intro') scene = 'play';
   const id = (e.target as HTMLElement).closest('[data-buy]:not([disabled])')?.getAttribute('data-buy');
   if (id) shopBuy(id);
 });
@@ -346,6 +357,9 @@ const toast = panel('left:50%;bottom:calc(92px + env(safe-area-inset-bottom));tr
 const tutorBox = panel('left:50%;transform:translateX(-50%);width:min(620px, 92vw);box-sizing:border-box;font-size:15px;line-height:1.4;background:rgba(32,26,52,0.92);border:1px solid #8fb8ff;padding:8px 12px;border-radius:8px;display:flex;gap:10px;align-items:center;pointer-events:auto');
 tutorBox.id = 'tutorial';
 tutorBox.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-tut="skip"]')) { tutorial = null; settings = { ...settings, tutorial: false }; saveSettings(); } });
+// Mortimer's asides (data/mortimer.json), bottom left above the powers.
+const mortBox = panel('left:calc(12px + env(safe-area-inset-left));max-width:min(360px, 44vw);font:italic 15px Georgia,serif;line-height:1.35;background:rgba(18,30,40,0.88);border-left:3px solid #9fe0ff;padding:7px 12px;border-radius:6px;display:none');
+mortBox.id = 'mortimer';
 const banner = panel('inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:34px;text-align:center');
 const shown = new Map<HTMLElement, string>();
 function say(el: HTMLElement, html: string): void { if (shown.get(el) !== html) { el.innerHTML = html; shown.set(el, html); } }
@@ -621,6 +635,7 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   applyScare(victim.mind, a, key, state.t, r);
   victim.react(at);
   const nowState = fearState(victim.mind.fear);
+  if (nowState !== stateBefore && nowState === 'Petrified') quip('petrified', first);
   if (nowState !== stateBefore && (nowState === 'Terrified' || nowState === 'Petrified' || nowState === 'Dead')) sound?.scream(0.15, victimData.age > 60 ? 0.8 : 1.1);
   else sound?.gasp();
   raiseSuspicion(a.suspicion);
@@ -635,6 +650,10 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   if (!chained) {
     // The night's first scare is always "well timed": waiting only counts from the second.
     if (r.timing > 1 && tutorial?.flags.has('scare')) tutor('timed');
+    if (r.matched) quip('phobia', o.first);
+    else if (r.rush > 0.3) quip('rushed', o.first);
+    else if (r.freshness < 1) quip('stale', o.first);
+    else if (r.timing > 1 && state.stats.abilities.length) quip('timed', o.first);
     tutor('scare');
     if (r.rush > 0.05) tutor('rushed');
     if (r.freshness < 1) tutor('stale');
@@ -656,7 +675,7 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
       state.stats.finalFright = r.gain;
       state.stats.finishHour = hour();
       startDeathScene();
-    } else note(`${first} was scared to death! ${needed - deadCount()} more to go.`);
+    } else { note(`${first} was scared to death! ${needed - deadCount()} more to go.`); quip('dead', first); }
   }
   return 'scared';
 }
@@ -689,6 +708,16 @@ const toMenu = (which: 'title' | 'map'): void => goTo(`menu=${which}`);
 function memoHtml(): string {
   const paper = (body: string): string => `<div style="position:relative;width:540px;max-width:92vw;background:#f3ead2;color:#2e2410;font:15px 'Courier New',monospace;padding:30px 36px 24px;box-shadow:0 18px 50px rgba(0,0,0,.6);text-shadow:none">
     <div style="font-size:12px;letter-spacing:2px;opacity:.7">DEATH INCORPORATED · INTERNAL MEMO</div><div style="font-size:12px;opacity:.7;margin-top:2px">To: Mortimer, Contract Poltergeist (reinstated)</div>${body}</div>`;
+  if (scene === 'intro') {
+    const m = (mortimerData as MortimerData).intro, br = (s: string): string => s.replaceAll('\n', '<br>');
+    return paper(`<div style="margin:14px 0;white-space:normal;line-height:1.45">${br(m.letter.split('\n\n').slice(1).join('\n\n'))}</div>
+      <div style="margin:16px 0 18px;padding:10px 14px;background:rgba(80,120,160,.12);border-left:3px solid #4a7aa0;font:italic 17px Georgia,serif;color:#1e3a52">${br(m.reply)}<div style="text-align:right;font-size:14px;margin-top:4px">— Mortimer</div></div>
+      <button data-go="intro" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">To work (Enter)</button>`);
+  }
+  const outcome = scene === 'results' ? 'won' : state.lostWhy;
+  const mm = (mortimerData as MortimerData).memo;
+  if (!memoNote && mm[outcome]) memoNote = mort.pick(`memo:${outcome}`, mm[outcome]);
+  const scrawl = memoNote ? `<div style="margin:12px 0 4px;font:italic 16px Georgia,serif;color:#1e3a52;transform:rotate(-1deg)">"${memoNote}"<span style="font-size:13px"> — M.</span></div>` : '';
   if (scene === 'results' && state.score) {
     const s = state.score, v = deathScene?.verdict ?? 'heaven';
     const row = (k: string, n: number): string => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span>${k}</span><b>${n}</b></div>`;
@@ -699,7 +728,7 @@ function memoHtml(): string {
       ${row('Speed bonus', s.speed)}${row(`Subtlety bonus (Suspicion ${Math.floor(state.suspicion)})`, s.subtlety)}
       <hr style="border:0;border-top:1px dashed #8a7240">${row('Soul credits earned', s.total)}
       <div style="font-size:30px;color:#b8860b;margin:8px 0">${'★'.repeat(s.stars)}${'☆'.repeat(3 - s.stars)}</div>
-      <div style="opacity:.7">Soul credits banked: ${wallet.credits}.</div>
+      <div style="opacity:.7">Soul credits banked: ${wallet.credits}.</div>${scrawl}
       <div style="margin-top:16px;display:flex;gap:10px">${contract.next ? '<button data-go="next" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Next contract (Enter)</button>' : '<span style="opacity:.7">That\'s every contract so far.</span>'}
       <button data-go="map" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Campaign map</button>
       <button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Replay (R)</button>
@@ -716,7 +745,7 @@ function memoHtml(): string {
   return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Performance review</div>
     <div style="margin:10px 0"><span style="opacity:.7">Contract:</span> ${contract.number}, ${contract.title}</div>
     <div style="margin:10px 0"><span style="opacity:.7">What went wrong:</span> <b>${why}</b></div>
-    <div style="margin:14px 0;font-style:italic">"${quip}"<br>— Management</div>
+    <div style="margin:14px 0;font-style:italic">"${quip}"<br>— Management</div>${scrawl}
     <div style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">FAILED</div>
     <div style="display:flex;gap:10px"><button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Retry contract (Enter)</button>
     <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
@@ -1070,6 +1099,7 @@ function setWitching(on: boolean): void {
   (view.background as THREE.Color).set(on ? '#2a1838' : '#1b2236');
   view.fog!.color.set(on ? '#2a1838' : '#1b2236');
   sound?.ambient(on);
+  if (on) quip('witching');
   if (on) { chime(); note('The clock strikes three. The witching hour begins: abilities cost 25% less.'); }
 }
 
@@ -1161,15 +1191,23 @@ function play(dt: number): void {
   }
   trickle(night, state.energy, dt);
   const tier = tierFor(night, state.energy.earned);
-  if (tier > state.tier) { state.tier = tier; tutor(`tier${tier}`); note(`Tier ${tier} unlocked: ${night.tiers[tier - 1].name}. Range ${range()} m.`); }
+  if (tier > state.tier) { state.tier = tier; tutor(`tier${tier}`); quip('tier'); note(`Tier ${tier} unlocked: ${night.tiers[tier - 1].name}. Range ${range()} m.`); }
   if (isWitching(night, h) !== state.witching) setWitching(!state.witching);
-  if (before < night.dawnWarning && h >= night.dawnWarning) note('5:00 am. The sun rises in an hour.');
+  if (before < night.dawnWarning && h >= night.dawnWarning) { note('5:00 am. The sun rises in an hour.'); quip('dawn'); }
+  if (state.t < 0.5 && !tutorial && !mort.line) quip('start');
+  for (const o of household) {
+    if (!isAlive(o.v)) continue;
+    if (o.v.mind.flight >= 60 && !bolting.has(o)) { bolting.add(o); quip('flight_high', o.first); }
+    else if (o.v.mind.flight < 40) bolting.delete(o);
+  }
+  // A long quiet spell: he grumbles (only once nothing has happened for a while).
+  if (mort.quietFor(state.t) > 60 && household.every(o => state.t - o.v.mind.lastScareAt > 45)) quip('idle');
   for (const vis of visitors) decayFear(vis.mind, state.t, dt, fearTuning());
   const arriving = visitors.filter(vis => vis.mode === 'away' && state.t >= vis.arriveAt);
   priest.update(dt, state.t, () => priest.work(dt, ghostRoom()));
   hunter.update(dt, state.t, () => hunter.work(dt, state.t));
   physicsStep(dt);
-  for (const vis of arriving) if (vis.present) note(`${vis.data.name} has arrived.`);
+  for (const vis of arriving) if (vis.present) { note(`${vis.data.name} has arrived.`); quip(vis === priest ? 'priest' : 'hunter'); }
   showBlessed();
   if (hunter.trap && !trapObj) placeTrap(hunter.trap);
   if (!hunter.trap && trapObj) removeTrap();
@@ -1236,6 +1274,16 @@ function drawVictimHud(): void {
     <span style="flex:1"></span>
     <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File${touch ? '' : ' (C)'}</button>`);
   hud.style.top = `${top.offsetHeight + 8}px`;
+  const aside = scene === 'play' ? mort.now(state.t) : null;
+  mortBox.style.display = aside ? 'block' : 'none';
+  if (aside) {
+    say(mortBox, `<span style="font:bold 12px sans-serif;font-style:normal;color:#9fe0ff;letter-spacing:1px">MORTIMER</span><br>${aside}`);
+    // Wide screens: bottom left, beside the toast. Narrow ones: a full-width line above the toast.
+    const narrow = innerWidth < 760;
+    mortBox.style.maxWidth = narrow ? 'none' : 'min(360px, 30vw)';
+    mortBox.style.right = narrow ? 'calc(12px + env(safe-area-inset-right))' : '';
+    mortBox.style.bottom = `calc(${bar.offsetHeight + (narrow ? 70 : 24)}px + env(safe-area-inset-bottom))`;
+  }
   const lesson = scene === 'play' && tutorial ? tutorial.text(state.t, touch) : null;
   tutorBox.style.display = lesson ? 'flex' : 'none';
   if (lesson && tutorial) {
@@ -1266,7 +1314,7 @@ function drawVictimHud(): void {
   }
   if (state.t > toastUntil) say(toast, '');
   toast.style.display = shown.get(toast) && (scene === 'play' || scene === 'trap') ? 'block' : 'none';
-  memo.style.display = scene === 'results' || scene === 'review' ? 'flex' : 'none';
+  memo.style.display = scene === 'results' || scene === 'review' || scene === 'intro' ? 'flex' : 'none';
   if (memo.style.display === 'flex') say(memo, memoHtml());
   say(banner, scene === 'death' ? `<div style="font-size:26px;margin-top:-40vh"><b>${victimData.name} was scared to death!</b></div>`
     : scene === 'trap' && state.capture ? `<div style="color:#ff6a6a"><b>Caught in a spirit trap!</b></div><div style="font-size:22px;margin-top:8px">Mash SPACE to escape: ${state.capture.presses} / ${threats.hunter.mashNeeded} · ${Math.max(0, threats.hunter.mashSeconds - state.capture.elapsed).toFixed(1)} s</div>`
@@ -1314,7 +1362,7 @@ function draw(): void {
 }
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------------
-let scene: 'play' | 'pause' | 'file' | 'trap' | 'death' | 'results' | 'review' | 'title' | 'map' | 'settings' = 'play';
+let scene: 'play' | 'pause' | 'file' | 'trap' | 'death' | 'results' | 'review' | 'title' | 'map' | 'settings' | 'intro' = 'play';
 function step(): void {
   // Tab speeds up time between scares, but not in the witching hour (brief).
   const runs = scene === 'play' && down.has('Tab') && !state.witching && !over() ? v('timeSpeedUp') : 1;
@@ -1335,12 +1383,14 @@ function step(): void {
     if (settingsBack === 'title' || scene === 'map') state.orbit = { ...state.orbit, yaw: state.orbit.yaw + 4 * STEP };
     if (pressed('Escape')) { scene = scene === 'settings' ? settingsBack : 'title'; confirmReset = false; }
   }
+  else if (scene === 'intro') { if (pressed('Enter') || pressed('Space')) scene = 'play'; }
   else if (scene === 'review') { if (pressed('KeyU')) shopOpen = !shopOpen; if (pressed('Enter') || pressed('KeyR')) go(contract.id); }
   else if (scene === 'trap' && state.capture) {
     state.capture.elapsed += STEP;
     if (pressed('Space')) state.capture.presses++;
     const result = mash(threats, state.capture.presses, state.capture.elapsed);
     if (result === 'escaped') {
+      quip('escaped_trap');
       // Burst out of the trap: it breaks, and the ghost is thrown clear of it.
       const tr = hunter.trap!, dx = state.ghost.x - tr.x, dz = state.ghost.z - tr.z, d = Math.hypot(dx, dz) || 1;
       state.ghost = clampToHouse({ x: tr.x + (dx / d) * (threats.hunter.trapRadius + 1), z: tr.z + (dz / d) * (threats.hunter.trapRadius + 1) });
@@ -1419,6 +1469,8 @@ const menuParam = params.get('menu');
 if (menuParam === 'map' || menuParam === 'title') scene = menuParam;
 else if (params.get('title') === '1' || (!manual && !params.has('contract') && !params.has('victim'))) scene = 'title';
 if (!settings.help) hud.style.display = 'none';
+// Contract 1 opens on Death Inc.'s recall notice to Mortimer (with the tutorial; tests ask with ?intro=1).
+if (scene === 'play' && contract.tutorial && (params.get('intro') === '1' || (!manual && settings.tutorial))) scene = 'intro';
 if (contract.brief && scene === 'play') { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
 addEventListener('resize', fit); fit();
 // Settle everyone into what they are doing (sat at the table, say) before the night is shown,
