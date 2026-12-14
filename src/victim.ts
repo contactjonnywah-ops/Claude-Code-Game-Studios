@@ -7,7 +7,7 @@ import { currentStep, type Door, type RoutineStep } from './game/routine';
 import { Walker } from './walker';
 import { personModel } from './models';
 import models from '../data/models.json';
-import { stairProgress } from './game/stairs';
+import { flightsOf, onStairs } from './game/stairs';
 import { activityRule, facingToward, nearest, seatSpot, standSpots, closestPoint, type ActivityRule, type Furn } from './game/seat';
 import { roomAt, type HouseData } from './world';
 import behaviours from '../data/behaviours.json';
@@ -342,8 +342,8 @@ export class Victim extends Walker {
 
   private die(): void {
     // Dead on the stairs: they tumble down them.
-    const s = this.house.stairs;
-    if (this.physics && stairProgress(s, this.pos.x, this.pos.z) !== null) {
+    const s = onStairs(flightsOf(this.house.stairs), this.pos.x, this.pos.z, this.floor)?.flight;
+    if (this.physics && s) {
       const down = new THREE.Vector3(s.from[0] - s.to[0], 0, s.from[1] - s.to[1]).normalize();
       this.fall(down.multiplyScalar(this.physics.d.ragdoll.stairs_push));
     }

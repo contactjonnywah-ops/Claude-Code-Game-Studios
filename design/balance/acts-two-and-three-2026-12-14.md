@@ -54,3 +54,24 @@ already built for Gerald, Agnes and Kayden; the other 14 get their own from tool
 `python3 tools/houses/build.py`, which also rewrites the victims' routine spots, clue positions and each contract's
 `house`). Patient sim after the move: every contract won except 07 (lost at dawn, as before). Retuned: Doris resolve
 0.85 to 1.19 (her bungalow is small: won in 144 s, now 339 s; spam loses), Rupert 1.9 to 1.8 (417 s).
+
+## Houses v2: every home a different size and shape (2026-12-14)
+
+Jonny: "Every house is the same size. This breeds repetition." Each contract's home now fits its
+victim (tools/houses/plans.py): an L-shaped bungalow (Doris), a wide detached house with a garage
+(Hargreaves), a three-floor terrace six metres wide (students), a lighthouse with a four-storey
+tower (Crumps), a semi with a conservatory (Oddies), a two-up two-down (Barry), a U-shaped country
+hall round a courtyard (Philippa), a rambling bungalow round a huge kitchen (Terry), a penthouse
+(Prudence), a house with a candle-workshop wing (Pickerings), a narrowboat on the canal (Maureen),
+a three-floor townhouse with the box room in the attic (Simon), a smart home with a mezzanine
+(Zane) and Castle Mortimer with a gatehouse, chapel, great hall and tower bedroom (Rupert).
+
+Engine: any number of floors and flights (stairs.ts flightsOf/onStairs), floors that cover only part
+of the house (the ghost moves to the nearest room on [ / ]), ground types, front door on any side,
+kits that face any wall (look.back). The ghost starts away from the victims' starting room.
+
+Sim (patient 13 s / spammy 4 s), after the move: every new-house contract won with patient play
+except 07 (lost at dawn with one of two dead, as before). Doris's resolve 1.19 -> 1.05 (won 274 s;
+spam loses). Spam still wins contracts 8-11, 13-15 and 17: a pass on that is a possible follow-up.
+The sim now floats the ghost beside a victim inside the same room and hides from the priest on any
+floor plan.

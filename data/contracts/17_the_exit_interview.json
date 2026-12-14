@@ -2,7 +2,7 @@
   "id": "17_the_exit_interview",
   "number": 17,
   "act": 3,
-  "house": "mortimer_manor",
+  "house": "mortimer_castle",
   "title": "The Exit Interview",
   "victims": [
     "rupert_mortimer"

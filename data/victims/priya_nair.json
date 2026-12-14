@@ -16,8 +16,8 @@
   "start": {
     "room": "Priya's room",
     "spot": [
-      5.4,
-      4.95
+      2.1,
+      10.95
     ]
   },
   "routine": [
@@ -26,8 +26,8 @@
       "activity": "Revising",
       "room": "Priya's room",
       "spot": [
-        5.4,
-        4.95
+        2.1,
+        10.95
       ]
     },
     {
@@ -35,8 +35,8 @@
       "activity": "Making toast",
       "room": "Kitchen",
       "spot": [
-        8.3,
-        1.03
+        3.9,
+        5.53
       ]
     },
     {
@@ -44,8 +44,8 @@
       "activity": "Asleep",
       "room": "Priya's room",
       "spot": [
-        5.2,
-        1.4
+        1.8,
+        10.8
       ]
     }
   ],

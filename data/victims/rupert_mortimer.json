@@ -18,8 +18,8 @@
   "start": {
     "room": "Library",
     "spot": [
-      2.45,
-      1.25
+      1.75,
+      6.15
     ]
   },
   "routine": [
@@ -28,17 +28,17 @@
       "activity": "Writing a sales brochure",
       "room": "Library",
       "spot": [
-        2.45,
-        1.25
+        1.75,
+        6.15
       ]
     },
     {
       "time": "22:00",
       "activity": "Eating a cold supper",
-      "room": "Kitchen",
+      "room": "Great hall",
       "spot": [
-        8.75,
-        10.1
+        9.5,
+        7.25
       ]
     },
     {
@@ -46,8 +46,8 @@
       "activity": "Reading in the library",
       "room": "Library",
       "spot": [
-        4.9,
-        5.65
+        3.5,
+        10.65
       ]
     },
     {
@@ -55,7 +55,7 @@
       "activity": "Asleep",
       "room": "Bedroom",
       "spot": [
-        3.5,
+        2.5,
         1.45
       ]
     }
@@ -64,8 +64,8 @@
     {
       "kind": "portrait",
       "at": [
-        3.5,
-        0.05,
+        2.5,
+        4.05,
         0.8,
         0.05,
         0.6
@@ -84,13 +84,13 @@
     {
       "kind": "doll",
       "at": [
-        0.84,
-        5.95,
+        4.4,
+        3.4,
         0.4,
         0.3,
         0.3
       ],
-      "floor": 1,
+      "floor": 2,
       "y": 0.01,
       "color": "#f2d6cc",
       "affords": [

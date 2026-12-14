@@ -18,8 +18,8 @@
   "start": {
     "room": "Lounge",
     "spot": [
-      5.6,
-      2.1
+      4.0,
+      1.75
     ]
   },
   "routine": [
@@ -28,8 +28,8 @@
       "activity": "Doing the crossword",
       "room": "Lounge",
       "spot": [
-        5.6,
-        2.1
+        4.0,
+        1.75
       ]
     },
     {
@@ -37,8 +37,8 @@
       "activity": "Making cocoa",
       "room": "Kitchen",
       "spot": [
-        8.75,
-        3.72
+        7.75,
+        3.1
       ]
     },
     {
@@ -82,8 +82,8 @@
     {
       "kind": "trap",
       "at": [
-        4.96,
-        9.4,
+        11.6,
+        6.1,
         0.3,
         0.15,
         0.08

@@ -17,7 +17,7 @@
   "start": {
     "room": "Lounge",
     "spot": [
-      3.0,
+      3.6,
       1.1
     ]
   },
@@ -27,7 +27,7 @@
       "activity": "Playing video games",
       "room": "Lounge",
       "spot": [
-        3.0,
+        3.6,
         1.1
       ]
     },
@@ -36,7 +36,7 @@
       "activity": "Asleep",
       "room": "Tom's room",
       "spot": [
-        1.2,
+        1.8,
         1.4
       ]
     }
@@ -45,8 +45,8 @@
     {
       "kind": "essay",
       "at": [
-        1.25,
-        4.75,
+        1.95,
+        3.25,
         0.3,
         0.2,
         0.04

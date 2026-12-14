@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import house from '../../data/house.json';
-import cottage from '../../data/houses/cottage.json';
-import manor from '../../data/houses/manor.json';
 import physics from '../../data/physics.json';
 import { Pathfinder } from '../../src/navigation';
 import type { HouseData } from '../../src/world';
 
 interface DoorLike { a: string; b: string; at: number[]; to?: number[] }
-const houses = { house, cottage, manor } as unknown as Record<string, HouseData & { doors: DoorLike[] }>;
+const files = import.meta.glob('../../data/houses/*.json', { eager: true, import: 'default' });
+const houses = { house, ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k.split('/').pop()!.replace('.json', ''), v])) } as unknown as Record<string, HouseData & { doors: DoorLike[] }>;
 
 describe('Pathfinder: every doorway can be walked to', () => {
   for (const [name, h] of Object.entries(houses)) {

@@ -3,7 +3,7 @@
 // built once; furniture is added afresh for every route because physics can shove it about.
 
 import { copyGrid, findPath, grid, blockBox, blockSegment, isBlocked, nearestFree, type Grid, type Pt } from './game/nav';
-import { stairwell } from './game/stairs';
+import { baseOf, flightsOf, stairwell } from './game/stairs';
 import type { HouseData } from './world';
 
 /** Grid size and elbow room, from data/physics.json `nav`. */
@@ -14,19 +14,22 @@ export class Pathfinder {
 
   /** boxes(y): solid furniture on floor height y as [minX, minZ, maxX, maxZ] (Physics.solidBoxes). */
   constructor(private house: HouseData, private t: NavTuning, private boxes: (y: number) => number[][] = () => []) {
-    const s = house.stairs, [sx, sz, sw, sd] = stairwell(s);
+    const flights = flightsOf(house.stairs);
     house.floors.forEach((f, i) => {
       const r = f.rooms.map(x => x.rect);
       const g = grid(Math.min(...r.map(q => q[0])), Math.min(...r.map(q => q[1])),
         Math.max(...r.map(q => q[0] + q[2])), Math.max(...r.map(q => q[1] + q[3])), t.cell);
       for (const w of f.walls) blockSegment(g, { x: w[0], z: w[1] }, { x: w[2], z: w[3] }, t.wall_pad);
-      if (i === 1) blockBox(g, sx, sz, sx + sw, sz + sd, 0); // the hole the stairs come up through
-      if (i === 0) {
-        // Under and beside the flight, leaving its foot open to step onto.
-        const upZ = s.to[1] < s.from[1], upX = Math.abs(s.to[0] - s.from[0]) > Math.abs(s.to[1] - s.from[1]);
-        const foot = t.stair_foot;
-        if (upX) blockBox(g, sx + (s.to[0] > s.from[0] ? foot : 0), sz, sx + sw - (s.to[0] > s.from[0] ? 0 : foot), sz + sd, 0);
-        else blockBox(g, sx, sz + (upZ ? 0 : foot), sx + sw, sz + sd - (upZ ? foot : 0), 0);
+      for (const s of flights) {
+        const [sx, sz, sw, sd] = stairwell(s);
+        if (baseOf(s) === i - 1) blockBox(g, sx, sz, sx + sw, sz + sd, 0); // the hole the stairs come up through
+        if (baseOf(s) === i) {
+          // Under and beside the flight, leaving its foot open to step onto.
+          const upZ = s.to[1] < s.from[1], upX = Math.abs(s.to[0] - s.from[0]) > Math.abs(s.to[1] - s.from[1]);
+          const foot = t.stair_foot;
+          if (upX) blockBox(g, sx + (s.to[0] > s.from[0] ? foot : 0), sz, sx + sw - (s.to[0] > s.from[0] ? 0 : foot), sz + sd, 0);
+          else blockBox(g, sx, sz + (upZ ? 0 : foot), sx + sw, sz + sd - (upZ ? foot : 0), 0);
+        }
       }
       this.floors[i] = g;
     });

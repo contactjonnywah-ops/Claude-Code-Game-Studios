@@ -18,7 +18,7 @@
   "start": {
     "room": "Kitchen",
     "spot": [
-      8.3,
+      7.8,
       1.03
     ]
   },
@@ -28,7 +28,7 @@
       "activity": "Washing up",
       "room": "Kitchen",
       "spot": [
-        8.3,
+        7.8,
         1.03
       ]
     },
@@ -46,8 +46,8 @@
       "activity": "Brushing his teeth",
       "room": "Bathroom",
       "spot": [
-        9.5,
-        1.0
+        8.0,
+        1.05
       ]
     },
     {
@@ -55,7 +55,7 @@
       "activity": "Asleep",
       "room": "Main bedroom",
       "spot": [
-        3.05,
+        2.55,
         1.45
       ]
     }
@@ -84,8 +84,8 @@
     {
       "kind": "jar",
       "at": [
-        8.4,
-        9.65,
+        14.15,
+        2.0,
         0.2,
         0.2,
         0.25

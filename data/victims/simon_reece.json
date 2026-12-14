@@ -18,8 +18,8 @@
   "start": {
     "room": "Box room",
     "spot": [
-      8.75,
-      4.95
+      1.4,
+      2.55
     ]
   },
   "routine": [
@@ -28,8 +28,8 @@
       "activity": "Playing video games",
       "room": "Box room",
       "spot": [
-        8.75,
-        4.95
+        1.4,
+        2.55
       ]
     },
     {
@@ -37,8 +37,8 @@
       "activity": "Making a sandwich",
       "room": "Kitchen",
       "spot": [
-        8.8,
-        1.03
+        4.4,
+        8.83
       ]
     },
     {
@@ -46,8 +46,8 @@
       "activity": "Watching TV",
       "room": "Box room",
       "spot": [
-        8.75,
-        4.95
+        1.4,
+        2.55
       ]
     },
     {
@@ -55,7 +55,7 @@
       "activity": "Asleep",
       "room": "Box room",
       "spot": [
-        8.5,
+        1.2,
         1.4
       ]
     }
@@ -64,13 +64,13 @@
     {
       "kind": "jar",
       "at": [
-        7.7,
-        5.65,
+        1.25,
+        3.25,
         0.2,
         0.2,
         0.25
       ],
-      "floor": 1,
+      "floor": 2,
       "y": 0.75,
       "color": "#a8d0e0",
       "affords": [

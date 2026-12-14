@@ -11,6 +11,9 @@ const ids = c.victims ?? [c.victim];
 const spare = (c.twist && c.twist.spare) || [], DR = (c.twist && c.twist.deathRoom) || '';
 // With a death room, a patient player builds fright to 70 anywhere, then saves scares for that room.
 const phobias = ids.map(id => JSON.parse(fs.readFileSync(root + 'victims/' + id + '.json')).phobias);
+// The rooms of each floor, so the ghost floats beside a victim in the same room, not through a wall.
+const house = JSON.parse(fs.readFileSync(root + (c.house ? 'houses/' + c.house : 'house') + '.json'));
+const rooms = house.floors.map(f => f.rooms.map(r => r.rect));
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage();
@@ -19,7 +22,7 @@ const phobias = ids.map(id => JSON.parse(fs.readFileSync(root + 'victims/' + id 
   await p.waitForFunction(() => window.game && window.game.step, null, { timeout: 60000 });
   const E = +every; let lastLog = -999, used = {}, captures = 0, recent = [];
   for (let s = 0; s < 4000; s++) {
-    const r = await p.evaluate(([s, E, recent, phobias, spare, ids, DR]) => {
+    const r = await p.evaluate(([s, E, recent, phobias, spare, ids, DR, rooms]) => {
       const st = game.state;
       if (st.lost || st.won || game.scene === 'death' || game.scene === 'results') return { end: true, lost: st.lost, why: st.lostWhy, won: st.won, dead: st.dead, needed: st.needed, s, vs: st.victims.map(v => `${v.name.split(' ').slice(-2).join(' ')}:${v.mode} f${v.fear.toFixed(0)} fl${v.flight.toFixed(0)}`).join(' '), E: st.energy.earned };
       if (game.scene === 'trap') return { capture: true };
@@ -32,6 +35,13 @@ const phobias = ids.map(id => JSON.parse(fs.readFileSync(root + 'victims/' + id 
         const a = debug.victimAt(i);
         let dx = 1, dz = 0.4;
         if (trap && trap.floor === a.floor) { dx = a.x - trap.x; dz = a.z - trap.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d; }
+        const room = (rooms[a.floor] || []).find(([x, z, w, d]) => a.x > x && a.x < x + w && a.z > z && a.z < z + d);
+        const inside = (x, z) => !room || (x > room[0] + 0.3 && x < room[0] + room[2] - 0.3 && z > room[1] + 0.3 && z < room[1] + room[3] - 0.3);
+        const base = Math.atan2(dz, dx);
+        for (const r of [1.6, 1.2, 0.8]) for (let k = 0; k < 8; k++) {
+          const ang = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 4, x = a.x + Math.cos(ang) * r, z = a.z + Math.sin(ang) * r;
+          if (inside(x, z)) { debug.ghost(x, z, a.floor); return; }
+        }
         debug.ghost(a.x + dx * 1.6, a.z + dz * 1.6, a.floor);
       };
       const pr = st.priest, rite = pr && pr.rite && pr.mode === 'working';
@@ -44,7 +54,11 @@ const phobias = ids.map(id => JSON.parse(fs.readFileSync(root + 'victims/' + id 
           if (s % E === 0) { debug.ghost(a.x + ux * d, a.z + uz * d, a.floor); game.step(1, false); const order = ['nightmare', 'illusion', 'apparition', 'touch', 'writing', 'whisper', 'smell', 'coldspot', 'flicker']; let did = ''; for (const id of order) { const r = debug.use(id); if (r && !/locked|banned|energy|range|cool|nothing|no |can't|cannot|blessed|tier|need/i.test(r)) { did = id; break; } } game.step(60, false); return { did, t: s, E: st.energy.current, earned: st.energy.earned, vs: 'dodging priest', sus: st.suspicion, hour: st.hour }; }
           debug.ghost(a.x + ux * d, a.z + uz * d, a.floor); game.step(60, false); return { t: s, E: st.energy.current, earned: st.energy.earned, vs: 'dodging priest', sus: st.suspicion, hour: st.hour };
         }
-        if (pr.floor === a.floor && dp < 6.5) { debug.ghost(a.x < 6 ? 11.5 : 0.5, a.z < 5 ? 9.5 : 0.5, 1 - a.floor); game.step(60, false); return { hide: true, t: s, E: st.energy.current, earned: st.energy.earned, vs: '', sus: st.suspicion, hour: st.hour }; }
+        if (pr.floor === a.floor && dp < 6.5) {
+          // Hide: on another floor if there is one, else in the room furthest from the priest.
+          const fl = rooms.length > 1 ? (a.floor ? a.floor - 1 : 1) : a.floor;
+          const mid = rooms[fl].map(([x, z, w, d]) => [x + w / 2, z + d / 2]).sort((m, n) => fl !== a.floor ? 0 : Math.hypot(n[0] - pr.x, n[1] - pr.z) - Math.hypot(m[0] - pr.x, m[1] - pr.z))[0];
+          debug.ghost(mid[0], mid[1], fl); game.step(60, false); return { hide: true, t: s, E: st.energy.current, earned: st.energy.earned, vs: '', sus: st.suspicion, hour: st.hour }; }
       }
       if (i >= 0) {
         const near = trap && Math.hypot(st.ghost.x - trap.x, st.ghost.z - trap.z) < 2.6;
@@ -62,7 +76,7 @@ const phobias = ids.map(id => JSON.parse(fs.readFileSync(root + 'victims/' + id 
       }
       game.step(60, false);
       return { did, i, t: s, E: st.energy.current, earned: st.energy.earned, vs: vs.map(v => `${v.name.split(' ').pop()}@${v.room}[${v.doing}]:${v.mode[0]} f${v.fear.toFixed(0)} fl${v.flight.toFixed(0)}`).join(' '), sus: st.suspicion, hour: st.hour };
-    }, [s, E, recent, phobias, spare, ids, DR]);
+    }, [s, E, recent, phobias, spare, ids, DR, rooms]);
     if (r.capture) { captures++; for (let k = 0; k < 40; k++) { await p.keyboard.press('Space'); await p.evaluate(() => game.scene === 'trap' && game.step(2, false)); } continue; }
     if (r.end) { console.log(`${contract} every ${E}s: END t=${r.s}s won=${r.won} why=${r.why} dead=${r.dead}/${r.needed} earned=${r.E.toFixed(0)} captures=${captures} | ${r.vs} | ${JSON.stringify(used)}`); break; }
     if (r.did) { recent.push(r.did); used[r.did] = (used[r.did] || 0) + 1; }

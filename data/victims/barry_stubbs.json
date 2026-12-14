@@ -18,8 +18,8 @@
   "start": {
     "room": "Front room",
     "spot": [
-      2.5,
-      1.1
+      2.75,
+      2.0
     ]
   },
   "routine": [
@@ -28,8 +28,8 @@
       "activity": "Watching the darts",
       "room": "Front room",
       "spot": [
-        2.5,
-        1.1
+        2.75,
+        2.0
       ]
     },
     {
@@ -37,8 +37,8 @@
       "activity": "Making a fry-up",
       "room": "Kitchen",
       "spot": [
-        6.8,
-        1.03
+        3.45,
+        5.03
       ]
     },
     {
@@ -46,8 +46,8 @@
       "activity": "Fixing the boiler",
       "room": "Boiler room",
       "spot": [
-        5.5,
-        7.6
+        1.4,
+        9.8
       ]
     },
     {
@@ -55,7 +55,7 @@
       "activity": "Asleep",
       "room": "Bedroom",
       "spot": [
-        3.0,
+        2.75,
         1.45
       ]
     }
@@ -64,8 +64,8 @@
     {
       "kind": "manual",
       "at": [
-        2.35,
-        2.88,
+        2.6,
+        1.92,
         0.25,
         0.18,
         0.06
@@ -83,7 +83,7 @@
     {
       "kind": "torch",
       "at": [
-        1.7,
+        1.45,
         0.28,
         0.1,
         0.06,
@@ -101,8 +101,8 @@
     {
       "kind": "web",
       "at": [
-        7.6,
-        6.05,
+        2.35,
+        8.05,
         0.8,
         0.05,
         0.6

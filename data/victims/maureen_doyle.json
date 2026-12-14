@@ -18,7 +18,7 @@
   "start": {
     "room": "Sitting room",
     "spot": [
-      3.0,
+      2.25,
       1.1
     ]
   },
@@ -28,7 +28,7 @@
       "activity": "Watching a box set",
       "room": "Sitting room",
       "spot": [
-        3.0,
+        2.25,
         1.1
       ]
     },
@@ -37,7 +37,7 @@
       "activity": "Making tea",
       "room": "Kitchen",
       "spot": [
-        7.3,
+        5.8,
         1.03
       ]
     },
@@ -46,8 +46,8 @@
       "activity": "Doing a jigsaw",
       "room": "Back room",
       "spot": [
-        7.0,
-        8.75
+        10.25,
+        2.79
       ]
     },
     {
@@ -55,7 +55,7 @@
       "activity": "Watching a box set",
       "room": "Sitting room",
       "spot": [
-        3.0,
+        2.25,
         1.1
       ]
     },
@@ -64,7 +64,7 @@
       "activity": "Making toast",
       "room": "Kitchen",
       "spot": [
-        7.3,
+        5.8,
         1.03
       ]
     }
@@ -73,13 +73,13 @@
     {
       "kind": "hot water bottle",
       "at": [
-        2.85,
+        16.85,
         1.15,
         0.15,
         0.15,
         0.3
       ],
-      "floor": 1,
+      "floor": 0,
       "y": 0.55,
       "color": "#d04040",
       "affords": [
@@ -92,13 +92,13 @@
     {
       "kind": "leak",
       "at": [
-        6.48,
-        4.25,
+        12.36,
+        2.89,
         0.3,
         0.3,
         0.05
       ],
-      "floor": 1,
+      "floor": 0,
       "y": 0.01,
       "color": "#6a9ac0",
       "affords": [

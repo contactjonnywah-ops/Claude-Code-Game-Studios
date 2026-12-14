@@ -16,8 +16,8 @@
   "start": {
     "room": "Kitchen",
     "spot": [
-      8.75,
-      3.72
+      4.35,
+      7.29
     ]
   },
   "routine": [
@@ -26,8 +26,8 @@
       "activity": "Eating dinner",
       "room": "Kitchen",
       "spot": [
-        8.75,
-        3.72
+        4.35,
+        7.29
       ]
     },
     {
@@ -44,8 +44,8 @@
       "activity": "Having a bath",
       "room": "Bathroom",
       "spot": [
-        10.8,
-        9.52
+        5.8,
+        8.52
       ]
     },
     {

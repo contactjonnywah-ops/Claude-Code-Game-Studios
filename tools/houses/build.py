@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """House builder: turns the short plans in tools/houses/plans.py into data/houses/<id>.json.
 
-Each plan lists rooms per floor (rects that tile a rectangle), the doors between them and the
-furniture kit for each room. This script works out the walls (with door gaps), the stairs (from
-the hall up to the landing), the front door, the garden and where furniture goes, keeping
+Each plan lists rooms per floor (any footprint: rects that do not overlap), the doors between
+them, its flights of stairs, its front door and the furniture kit for each room. This script works
+out the walls (with door gaps), the front door, the garden and where furniture goes, keeping
 doorways and stairs clear. It also places each victim's routine spots and clues by room
 (tools/houses/plans.py VICTIMS) and rewrites data/victims/<id>.json.
 
@@ -19,8 +19,6 @@ from plans import CONTRACT_HOUSES, HOUSES, VICTIMS  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
 GAP = 1.0          # doorway width, m
-STAIR_X = 0.55     # stairs run up the hall's west wall
-STAIR_RUN = 3.2
 CLEAR = 0.85       # furniture keeps this far from a doorway's centre, along and into the room
 
 AFFORDS = {
@@ -96,10 +94,42 @@ def kit(kind, r, c):
     wood, fab = c.get('wood', '#6b4426'), c.get('fabric', '#5b6e8c')
     P = []
     spots = {'centre': [round(cx, 2), round(cz, 2)]}
+    # look['back']: the wall the kit is laid out against (N by default). The kit is written for N;
+    # for another wall every piece, nudge and spot is turned to match.
+    back = c.get('back', 'N')
+    th = {'N': 0, 'W': 90, 'S': 180, 'E': 270}[back]
+    cs, sn = round(math.cos(math.radians(th))), round(math.sin(math.radians(th)))
+    turn = lambda dx, dz: (dx * cs + dz * sn, -dx * sn + dz * cs)  # noqa: E731
+    if back in 'WE':
+        w, d = d, w  # sizes below are along the back wall (w) and into the room (d)
+    walls = ['N', 'W', 'S', 'E']
+    dirs = {'N': (1, 0), 'S': (1, 0), 'W': (0, 1), 'E': (0, 1)}
 
-    def add(*a, **k):
-        P.append(place(r, *a, **k))
+    def add(kind_, wall, along, size, color, **k):
+        if th:
+            if wall == 'C':
+                du, dv = turn(along[0] - 0.5, along[1] - 0.5)
+                along = (0.5 + du, 0.5 + dv)
+                k['rot'] = (k.get('rot', 0) + th) % 360
+            else:
+                nw = walls[(walls.index(wall) + th // 90) % 4]
+                a0 = turn(*dirs[wall])
+                if a0[0] * dirs[nw][0] + a0[1] * dirs[nw][1] < 0:
+                    along = 1 - along
+                if 'turn' in k:
+                    k['turn'] = (k['turn'] + th) % 360
+                wall = nw
+            if 'at_dx' in k or 'at_dz' in k:
+                k['at_dx'], k['at_dz'] = turn(k.pop('at_dx', 0), k.pop('at_dz', 0))
+        P.append(place(r, kind_, wall, along, size, color, **k))
         return P[-1]
+
+    def off(p, dx, dz):
+        """A spot beside piece p, (dx, dz) in the kit's own frame (z = into the room)."""
+        ex, ez = turn(dx, dz)
+        spot = [round(p['at'][0] + ex, 2), round(p['at'][1] + ez, 2)]
+        p.setdefault('_spots', []).append((spot, ex, ez))  # follows the piece if build() moves it
+        return spot
 
     if kind == 'living':
         sw = min(3.0, w - 2.0)
@@ -110,8 +140,8 @@ def kit(kind, r, c):
         add('tv', 'S', 0.5, (1.5, 0.45, 1.1), '#3d2b1f')
         arm = add('armchair', 'E', 0.35, (0.9, 0.9, 0.85), c.get('accent', '#8a6b3d'), inset=0.35)
         add('plant', 'C', (0.06, 0.08), (0.5, 0.5, 1.2), '#3f7a3a')
-        spots['sofa'] = [sofa['at'][0], round(sofa['at'][1] + 0.6, 2)]
-        spots['armchair'] = [round(arm['at'][0] - 0.6, 2), arm['at'][1]]
+        spots['sofa'] = off(sofa, 0, 0.6)
+        spots['armchair'] = off(arm, -0.6, 0)
     elif kind == 'kitchen':
         cw = max(1.6, w - 1.6)
         cnt = add('counter', 'N', (cw / 2 + 0.1) / w, (cw, 0.65, 0.92), c.get('counter', '#f2efe8'))
@@ -120,8 +150,8 @@ def kit(kind, r, c):
         add('chair', 'C', (0.5, 0.62), (0.45, 0.45, 0.9), wood, rot=90, at_dx=-1.05)
         add('chair', 'C', (0.5, 0.62), (0.45, 0.45, 0.9), wood, rot=270, at_dx=1.05)
         add('kettle', 'N', (cw * 0.75) / w, (0.22, 0.18, 0.25), '#c0392b', y=0.92, inset=0.2)
-        spots['counter'] = [cnt['at'][0], round(cnt['at'][1] + 0.65, 2)]
-        spots['table'] = [round(tab['at'][0] - 0.75, 2), tab['at'][1]]
+        spots['counter'] = off(cnt, 0, 0.65)
+        spots['table'] = off(tab, -0.75, 0)
     elif kind == 'dining':
         tab = add('table', 'C', (0.5, 0.5), (min(2.6, w - 2.4), 1.0, 0.76), wood)
         n = 2 if w < 6 else 3
@@ -131,7 +161,7 @@ def kit(kind, r, c):
             add('chair', 'C', (fx, 0.5), (0.45, 0.45, 0.9), wood, rot=180, at_dz=0.75)
         add('sideboard', 'N', 0.5, (1.8, 0.5, 0.9), wood)
         add('vase', 'C', (0.5, 0.5), (0.2, 0.2, 0.4), '#c9a04a', y=0.76)
-        spots['table'] = [tab['at'][0], round(tab['at'][1] - 0.75, 2)]
+        spots['table'] = off(tab, 0, -0.75)
     elif kind == 'hall':
         add('rug', 'C', (0.6, 0.5), (min(1.6, w - 1.6), min(2.4, d - 1.2), 0.02), c.get('rug', '#6b3b3b'))
         add('plant', 'E', 0.15, (0.5, 0.5, 1.2), '#3f7a3a')
@@ -141,10 +171,10 @@ def kit(kind, r, c):
         add('plant', 'E', 0.5, (0.45, 0.45, 1.1), '#3f7a3a')
     elif kind == 'bathroom':
         b = add('bath', 'S', 1 - 1.2 / w, (2.0, 0.85, 0.6), '#f7f7f5')
-        add('counter', 'N', 0.5, (1.1, 0.5, 0.85), '#f7f7f5', affords=['slam'])
+        sink = add('counter', 'N', 0.5, (1.1, 0.5, 0.85), '#f7f7f5', affords=['slam'])
         add('cup', 'N', 0.5, (0.1, 0.1, 0.14), '#e8c547', y=0.85, inset=0.2)
-        spots['bath'] = [b['at'][0], b['at'][1]]
-        spots['sink'] = [round(r[0] + w / 2, 2), round(r[1] + 1.0, 2)]
+        spots['bath'] = off(b, 0, 0)
+        spots['sink'] = off(sink, 0, 0.75)
     elif kind in ('bedroom', 'single'):
         double = kind == 'bedroom'
         bed = add('bed', 'N', 0.5 if double else 0.3, (1.8, 2.2, 0.55) if double else (1.1, 2.1, 0.5), c.get('bed', '#e8e0d0'))
@@ -156,12 +186,12 @@ def kit(kind, r, c):
         if not double:
             dk = add('desk', 'S', 0.35, (1.2, 0.6, 0.75), wood)
             add('chair', 'S', 0.35, (0.45, 0.45, 0.9), '#4a4a52', inset=0.75, turn=0)
-            spots['desk'] = [dk['at'][0], round(dk['at'][1] - 0.7, 2)]
+            spots['desk'] = off(dk, 0, -0.7)
         add('book', 'N', 0.5 - 1.3 / w if double else 0.3 + 0.9 / w, (0.25, 0.18, 0.06), '#2e5e8c', y=0.55, inset=0.15)
-        spots['bed'] = [bed['at'][0], round(bed['at'][1] + 0.3, 2)]
-        spots['bedL'] = [round(bed['at'][0] - 0.45, 2), round(bed['at'][1] + 0.3, 2)]
-        spots['bedR'] = [round(bed['at'][0] + 0.45, 2), round(bed['at'][1] + 0.3, 2)]
-        spots['bedside'] = [bed['at'][0], round(bed['at'][1] + 1.6, 2)]
+        spots['bed'] = off(bed, 0, 0.3)
+        spots['bedL'] = off(bed, -0.45, 0.3)
+        spots['bedR'] = off(bed, 0.45, 0.3)
+        spots['bedside'] = off(bed, 0, 1.6)
     elif kind == 'study':
         dk = add('desk', 'N', 0.35, (1.4, 0.7, 0.75), wood)
         add('chair', 'N', 0.35, (0.45, 0.45, 0.9), '#4a3a2a', inset=0.8, turn=180)
@@ -169,8 +199,9 @@ def kit(kind, r, c):
         arm = add('armchair', 'S', 0.7, (0.9, 0.9, 0.85), c.get('accent', '#6b2a2a'), inset=0.3)
         add('lamp', 'S', 0.88, (0.35, 0.35, 1.5), '#d8c08a')
         add('book', 'N', 0.35, (0.25, 0.18, 0.06), '#7a2a2a', y=0.75, inset=0.25)
-        spots['desk'] = [dk['at'][0], round(dk['at'][1] + 0.85, 2)]
-        spots['armchair'] = [arm['at'][0], round(arm['at'][1] - 0.6, 2)]
+        spots['desk'] = off(dk, 0, 0.85)
+        spots['armchair'] = off(arm, 0, -0.6)
+    w, d = r[2], r[3]
     for extra in c.get('extras', []):
         P.append(place(r, *extra[:5], **(extra[5] if len(extra) > 5 else {})))
     for sname, (fx, fz) in c.get('spots', {}).items():
@@ -212,20 +243,38 @@ def segs(axis, c, s, e, gaps):
     return [[c, a, c, b] if axis == 'x' else [a, c, b, c] for a, b in out]
 
 
+def edges(r):
+    """A rect's four edges as (axis, c, s, e, outward side)."""
+    x0, z0, w, d = r
+    return [('z', z0, x0, x0 + w, 'N'), ('z', z0 + d, x0, x0 + w, 'S'), ('x', x0, z0, z0 + d, 'W'), ('x', x0 + w, z0, z0 + d, 'E')]
+
+
+def minus(s, e, cuts):
+    out, cur = [], s
+    for a, b in sorted(cuts):
+        if b <= cur or a >= e:
+            continue
+        if a > cur + 0.01:
+            out.append((cur, a))
+        cur = max(cur, b)
+    if e > cur + 0.01:
+        out.append((cur, e))
+    return out
+
+
 def build(plan):
     floors = plan['floors']
     rooms = {r[0]: (fi, r) for fi, fl in enumerate(floors) for r in fl['rooms']}
-    W = max(r[2][0] + r[2][2] for fl in floors for r in fl['rooms'])
-    D = max(r[2][1] + r[2][3] for fl in floors for r in fl['rooms'])
     for fi, fl in enumerate(floors):
-        area = sum(r[2][2] * r[2][3] for r in fl['rooms'])
-        assert abs(area - W * D) < 0.01, f"{plan['id']} floor {fi}: rooms cover {area} of {W * D}"
-    hall = rooms[plan['hall']][1][2]
-    landing = rooms[plan['landing']][1][2]
-    assert hall[0] == 0 and hall[1] + hall[3] == D, f"{plan['id']}: the hall must sit in the south-west corner"
-    bottom, top = D - 0.4, D - 0.4 - STAIR_RUN
-    assert landing[0] == 0 and landing[1] <= top - 0.2 and landing[1] + landing[3] >= bottom + 0.2, f"{plan['id']}: landing must cover the stairs"
-    front_x = plan.get('front_x', min(hall[2] - 1.0, 2.0))
+        rs = [r[2] for r in fl['rooms']]
+        for i in range(len(rs)):
+            for j in range(i + 1, len(rs)):
+                a, b = rs[i], rs[j]
+                assert not (a[0] < b[0] + b[2] - 0.01 and b[0] < a[0] + a[2] - 0.01 and a[1] < b[1] + b[3] - 0.01 and b[1] < a[1] + a[3] - 0.01), f"{plan['id']}: rooms overlap on floor {fi}"
+    ground = [r[2] for r in floors[0]['rooms']]
+    X0, Z0 = min(r[0] for r in ground), min(r[1] for r in ground)
+    X1, Z1 = max(r[0] + r[2] for r in ground), max(r[1] + r[3] for r in ground)
+    # doors between rooms
     doors, gaps = [], {}
     for spec in plan['doors']:
         a, b = spec[0], spec[1]
@@ -234,38 +283,73 @@ def build(plan):
         assert fa == fb, f'{a}/{b} on different floors'
         sh = shared(ra[2], rb[2])
         assert sh, f"{plan['id']}: {a} and {b} share no wall"
-        axis, c, s, e = sh
+        axis, c, s_, e = sh
         frac = spec[2] if len(spec) > 2 else 0.5
-        m = min(max(s + frac * (e - s), s + 0.7), e - 0.7)
-        gaps.setdefault((fa, axis, c), []).append((m - GAP / 2, m + GAP / 2))
+        m = min(max(s_ + frac * (e - s_), s_ + 0.65), e - 0.65)
+        gaps.setdefault((fa, axis, round(c, 3)), []).append((m - GAP / 2, m + GAP / 2))
         doors.append({'a': a, 'b': b, 'at': [round(c, 2), round(m, 2)] if axis == 'x' else [round(m, 2), round(c, 2)], 'floor': fa})
+    # the front door, in an outside wall of its room
+    froom, fside, ffrac = plan['front']
+    fr = rooms[froom][1][2]
+    axis, c, s_, e, _ = next(ed for ed in edges(fr) if ed[4] == fside)
+    fm = round(s_ + ffrac * (e - s_), 2)
+    gaps.setdefault((0, axis, round(c, 3)), []).append((fm - GAP / 2, fm + GAP / 2))
+    out_n = {'N': (0, -1), 'S': (0, 1), 'W': (-1, 0), 'E': (1, 0)}[fside]
+    fx, fz = (c, fm) if axis == 'x' else (fm, c)
+    front = {'at': [fx, fz], 'rot': {'N': 180, 'S': 0, 'W': 270, 'E': 90}[fside], 'normal': out_n}
+    # stairs: (lower room, upper room, from, to)
+    flights, keep_by_floor = [], {}
+    for lower, upper, frm, to in plan.get('stairs', []):
+        fl_, rl = rooms[lower]
+        fu, ru = rooms[upper]
+        assert fu == fl_ + 1, f'{lower} -> {upper} is not one storey up'
+        inside = lambda p, r: r[0] < p[0] < r[0] + r[2] and r[1] < p[1] < r[1] + r[3]  # noqa: E731
+        assert inside(frm, rl[2]) and inside(to, ru[2]), f"{plan['id']}: stairs {lower}->{upper} must start in {lower} and end in {upper}"
+        flight = {'from': frm, 'to': to, 'width': 0.9, 'steps': 12}
+        if fl_:
+            flight['floor'] = fl_
+        flights.append(flight)
+        L = math.hypot(to[0] - frm[0], to[1] - frm[1])
+        ux, uz = (to[0] - frm[0]) / L, (to[1] - frm[1]) / L
+        doors.append({'a': lower, 'b': upper, 'at': [round(frm[0] + ux * 0.2, 2), round(frm[1] + uz * 0.2, 2)], 'to': [round(to[0] - ux * 0.2, 2), round(to[1] - uz * 0.2, 2)], 'floor': -1})
+        xs, zs = [frm[0], to[0]], [frm[1], to[1]]
+        box = (min(xs) - 0.75, min(zs) - 0.75, max(xs) + 0.75, max(zs) + 0.75)
+        foot = (frm[0] - ux * 1.2 - 0.6, frm[1] - uz * 1.2 - 0.6, frm[0] - ux * 1.2 + 0.6, frm[1] - uz * 1.2 + 0.6)
+        top = (to[0] + ux * 1.0 - 0.6, to[1] + uz * 1.0 - 0.6, to[0] + ux * 1.0 + 0.6, to[1] + uz * 1.0 + 0.6)
+        clip = lambda b, r: (max(b[0], r[0]), max(b[1], r[1]), min(b[2], r[0] + r[2]), min(b[3], r[1] + r[3]))  # noqa: E731
+        keep_by_floor.setdefault(fl_, []).extend([box, clip(foot, rl[2])])
+        keep_by_floor.setdefault(fu, []).extend([box, clip(top, ru[2])])
     out_floors = []
     for fi, fl in enumerate(floors):
-        walls = []
-        # outside walls, with the front door on the ground floor
-        south_gaps = [(front_x - GAP / 2, front_x + GAP / 2)] if fi == 0 else []
-        walls += segs('z', 0, 0, W, [])
-        walls += segs('x', W, 0, D, [])
-        walls += segs('z', D, 0, W, south_gaps)
-        walls += segs('x', 0, 0, D, [])
         rs = fl['rooms']
+        walls = []
+        # walls between rooms, with their doorways
         for i in range(len(rs)):
             for j in range(i + 1, len(rs)):
                 sh = shared(rs[i][2], rs[j][2])
                 if not sh:
                     continue
-                axis, c, s, e = sh
-                walls += segs(axis, c, s, e, [g for g in gaps.get((fi, axis, c), []) if g[1] > s and g[0] < e])
+                axis, c, s_, e = sh
+                walls += segs(axis, c, s_, e, [g for g in gaps.get((fi, axis, round(c, 3)), []) if g[1] > s_ and g[0] < e])
+        # outside walls: every room edge not shared with a neighbour (any footprint shape)
+        for name, _, r, _ in rs:
+            for axis, c, s_, e, _side in edges(r):
+                cuts = []
+                for n2, _, r2, _ in rs:
+                    if n2 == name:
+                        continue
+                    sh = shared(r, r2)
+                    if sh and sh[0] == axis and abs(sh[1] - c) < 0.001:
+                        cuts.append((sh[2], sh[3]))
+                for a_, b_ in minus(s_, e, cuts):
+                    walls += segs(axis, c, a_, b_, [g for g in gaps.get((fi, axis, round(c, 3)), []) if g[1] > a_ and g[0] < b_])
         furniture, spots = [], {}
-        clear = [(d_['at'], d_) for d_ in doors if d_['floor'] == fi]
-        keep = []
-        for (x, z), _ in clear:
-            keep.append((x - CLEAR, z - CLEAR, x + CLEAR, z + CLEAR))
-        keep.append((0, top - 0.5, 1.3, D))  # stairs and their foot (ground) / stairwell and top (upstairs)
+        keep = [(x - CLEAR, z - CLEAR, x + CLEAR, z + CLEAR) for (x, z) in (d_['at'] for d_ in doors if d_['floor'] == fi)]
+        keep += keep_by_floor.get(fi, [])
         if fi == 0:
-            keep.append((front_x - CLEAR, D - 1.3, front_x + CLEAR, D))
-        for name, kind, rect, look in rs:
-            pieces, sp = kit(kind, rect, look)
+            keep.append((fx - CLEAR, fz - CLEAR, fx + CLEAR, fz + CLEAR))
+        for name, kind, rect, lk in rs:
+            pieces, sp = kit(kind, rect, lk)
             spots[name] = sp
             for f in pieces:
                 if f['at'][4] < 0.05:
@@ -274,7 +358,7 @@ def build(plan):
                 box = footprint(f)
                 if any(overlap(box, k) for k in keep):
                     moved = False
-                    for step in [0.3 * k for k in range(1, 12)]:
+                    for step in [0.3 * k for k in range(1, 14)]:
                         for dx, dz in ((step, 0), (-step, 0), (0, step), (0, -step)):
                             nb = (box[0] + dx, box[1] + dz, box[2] + dx, box[3] + dz)
                             inside = nb[0] >= rect[0] + 0.04 and nb[2] <= rect[0] + rect[2] - 0.04 and nb[1] >= rect[1] + 0.04 and nb[3] <= rect[1] + rect[3] - 0.04
@@ -286,26 +370,32 @@ def build(plan):
                         if moved:
                             break
                     if not moved:
-                        if f['kind'] in look.get('must', ['bed', 'sofa', 'counter', 'bath']):
-                            raise SystemExit(f"{plan['id']}: can't fit {f['kind']} in {name} clear of the doors")
+                        if f['kind'] in lk.get('must', ['bed', 'sofa', 'counter', 'bath']):
+                            raise SystemExit(f"{plan['id']}: can't fit {f['kind']} in {name} clear of the doors and stairs")
                         continue
                 furniture.append(f)
+            # spots beside a piece follow it to wherever it was moved
+            for f in pieces:
+                for spot, ex, ez in f.pop('_spots', []):
+                    spot[0], spot[1] = round(f['at'][0] + ex, 2), round(f['at'][1] + ez, 2)
         out_floors.append({'name': fl['name'], 'rooms': [{'name': n, 'rect': list(r), 'floor': l.get('floor', 'wood'), 'floorColor': l.get('floorColor', '#8a6238'), 'wallColor': l.get('wallColor', '#e6dcc0')} for n, _, r, l in rs], 'walls': [[round(v, 2) for v in w_] for w_ in walls], 'furniture': furniture, '_spots': spots})
     door_list = [{k: v for k, v in d_.items() if k != 'floor'} for d_ in doors]
-    door_list.append({'a': plan['hall'], 'b': plan['landing'], 'at': [STAIR_X, round(bottom - 0.2, 2)], 'to': [STAIR_X, round(top + 0.2, 2)]})
+    nx, nz = front['normal']
+    W, D = X1 - X0, Z1 - Z0
+    path = [round(fx + nx * 3, 2), round(fz + nz * 3, 2), 1.4 if nx == 0 else 6, 6 if nx == 0 else 1.4]
     house = {
         '_comment': plan['comment'] + ' Built by tools/houses/build.py from tools/houses/plans.py: edit the plan, not this file.',
-        'wallHeight': 2.6, 'wallThickness': 0.15, 'floorHeight': 3,
+        'wallHeight': plan.get('wallHeight', 2.6), 'wallThickness': 0.15, 'floorHeight': 3,
         'exteriorColor': plan.get('exterior', '#d8cdb4'), 'wallCapColor': plan.get('cap', '#3a3430'),
         'lampColor': plan.get('lamp', '#ffd9a0'), 'lampIntensity': plan.get('lampIntensity', 6),
-        'garden': {'path': [front_x, D + 3, 1.4, 6],
-                   'trees': plan.get('trees', [[-3, 1, 1.3], [W + 2.5, 2, 1.4], [W + 3, D - 2, 1.1], [-2.5, D - 1, 1.2], [W * 0.7, D + 2.5, 1.0]]),
-                   'hedges': plan.get('hedges', [[front_x + 5, D + 1.2, min(7, W - front_x - 3), 0.6, 0.8]])},
+        'garden': {'path': path,
+                   'trees': plan.get('trees', [[X0 - 3, Z0 + 1, 1.3], [X1 + 2.5, Z0 + 2, 1.4], [X1 + 3, Z1 - 2, 1.1], [X0 - 2.5, Z1 - 1, 1.2], [X0 + W * 0.7, Z1 + 2.5, 1.0]]),
+                   'hedges': plan.get('hedges', []), **({'ground': plan['ground']} if 'ground' in plan else {})},
         'floors': out_floors,
         'doors': door_list,
-        'stairs': {'from': [STAIR_X, round(bottom, 2)], 'to': [STAIR_X, round(top, 2)], 'width': 0.9, 'steps': 12},
-        'frontDoor': {'at': [front_x, D], 'width': 1, 'height': 2.1, 'color': plan.get('door', '#5a3a24')},
-        'exit': {'room': plan['hall'], 'door': [front_x, round(D - 0.5, 2)], 'outside': [front_x, D + 3]},
+        **({'stairs': flights if len(flights) != 1 else flights[0]} if flights else {}),
+        'frontDoor': {'at': [round(fx, 2), round(fz, 2)], 'width': 1, 'height': 2.1, 'color': plan.get('door', '#5a3a24'), **({'rot': front['rot']} if front['rot'] else {})},
+        'exit': {'room': froom, 'door': [round(fx - nx * 0.5, 2), round(fz - nz * 0.5, 2)], 'outside': [round(fx + nx * 3, 2), round(fz + nz * 3, 2)]},
     }
     return house
 

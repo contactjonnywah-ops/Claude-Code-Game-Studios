@@ -11,7 +11,7 @@ import defaultHouse from '../data/house.json';
 import traitsData from '../data/traits.json';
 import { applyScare, decayFear, fearState, resolveScare, type Ability, type FearTuning, type Trait } from './game/fear';
 import { formatTime, type Door } from './game/routine';
-import { stairFloor, stairHeight, stairProgress } from './game/stairs';
+import { flightsOf, onStairs, stairFloor, stairHeight } from './game/stairs';
 import nightData from '../data/night.json';
 import { capFright, cappedTier, endHour, forbidden, isTarget, roomMult, type Twist } from './game/twists';
 import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, rangeFor, spend, tierFor, trickle, type Night } from './game/energy';
@@ -70,14 +70,16 @@ const houseFiles = import.meta.glob<typeof defaultHouse>('../data/houses/*.json'
 const house = (contract.house ? houseFiles[`../data/houses/${contract.house}.json`] : undefined) ?? defaultHouse;
 const limits = { pitchMin: v('cameraPitchMin'), pitchMax: v('cameraPitchMax'), distMin: v('cameraDistMin'), distMax: v('cameraDistMax') };
 
-// ---- House bounds, from the rooms of the ground floor -----------------------------------
-const rects = house.floors[0].rooms.map(r => r.rect);
+// ---- House bounds, from the rooms of every floor (a tower can stand beside a low wing) ---
+const rects = house.floors.flatMap(f => f.rooms.map(r => r.rect));
 const bounds = {
   x0: Math.min(...rects.map(r => r[0])), z0: Math.min(...rects.map(r => r[1])),
   x1: Math.max(...rects.map(r => r[0] + r[2])), z1: Math.max(...rects.map(r => r[1] + r[3])),
 };
 const centre: Vec2 = { x: (bounds.x0 + bounds.x1) / 2, z: (bounds.z0 + bounds.z1) / 2 };
 const floorY = (f: number): number => f * house.floorHeight;
+/** The house's flights of stairs (none in a bungalow, one per storey in a tower). */
+const flights = flightsOf(house.stairs);
 type AbilityDef = Ability & {
   tier: number; text?: string;
   /** What it works on: a room, an object, a victim, the house; lift (telekinesis) or held (throw what telekinesis holds). */
@@ -136,10 +138,21 @@ let wallet = loadWallet();
 const saveWallet = (): void => store.setItem(WALLET, JSON.stringify(wallet));
 const perks = effectsOf(shop, wallet);
 
+// The poltergeist starts in the middle of the house, unless someone starts the night in that
+// room: then in the nearest room on the ground floor with nobody in it (a dog would bark at once).
+const spawn = ((): Vec2 => {
+  const taken = new Set(householdData.map(d => d.start.room));
+  if (!taken.has(roomAt(house.floors[0].rooms, centre.x, centre.z)?.name ?? '')) return { ...centre };
+  const mid = ([x, z, w, d]: number[]): Vec2 => ({ x: x + w / 2, z: z + d / 2 });
+  const free = house.floors[0].rooms.filter(r => !taken.has(r.name)).map(r => mid(r.rect))
+    .sort((a, b) => Math.hypot(a.x - centre.x, a.z - centre.z) - Math.hypot(b.x - centre.x, b.z - centre.z));
+  return free[0] ?? { ...centre };
+})();
+
 // ---- State --------------------------------------------------------------------------------
 const state = {
   floor: 0,
-  ghost: { x: centre.x, z: centre.z } as Vec2,
+  ghost: spawn,
   target: null as Vec2 | null, // a clicked point the ghost floats to
   orbit: limitOrbit({ focus: { ...centre }, yaw: v('cameraYawStart'), pitch: v('cameraPitchStart'), dist: v('cameraDistStart') }, limits) as Orbit,
   fadedWalls: 0,
@@ -1175,7 +1188,16 @@ function play(dt: number): void {
   // keyboard has no Page Up/Down); Page Up/Down still work.
   const up = pressed('BracketRight') || pressed('PageUp'), downKey = pressed('BracketLeft') || pressed('PageDown');
   const nf = clamp(state.floor + (up ? 1 : 0) - (downKey ? 1 : 0), 0, house.floors.length - 1);
-  if (nf !== state.floor) { state.floor = nf; state.target = null; }
+  if (nf !== state.floor) {
+    state.floor = nf; state.target = null;
+    // A floor that covers only part of the house (a tower, a mezzanine): the poltergeist goes to
+    // the middle of the nearest room on it (clear of the stairs), and the camera with him.
+    if (!roomAt(house.floors[nf].rooms, state.ghost.x, state.ghost.z)) {
+      const near = house.floors[nf].rooms.map(r => r.rect).map(([x, z, w, d]) => ({ x: x + w / 2, z: z + d / 2 }))
+        .sort((a, b) => Math.hypot(a.x - state.ghost.x, a.z - state.ghost.z) - Math.hypot(b.x - state.ghost.x, b.z - state.ghost.z))[0];
+      if (near) { state.ghost = near; state.orbit = { ...state.orbit, focus: { ...near } }; }
+    }
+  }
 
   rotate(axis('KeyQ', 'KeyE') * v('cameraRotateSpeed') * dt, 0);
   const pan = cameraRelative(axis('ArrowUp', 'ArrowDown'), axis('ArrowRight', 'ArrowLeft'), state.orbit.yaw);
@@ -1204,8 +1226,8 @@ function play(dt: number): void {
   state.ghost = next;
   // The stairs are a slope: on them the ghost rises and sinks with the treads, and past halfway
   // it is on the floor above (seamless floors; [ and ] still jump).
-  const k = stairProgress(house.stairs, next.x, next.z);
-  if (k !== null) state.floor = stairFloor(k);
+  const st = onStairs(flights, next.x, next.z, state.floor);
+  if (st) state.floor = stairFloor(st.k, st.flight);
   if (state.target && next.x === state.target.x && next.z === state.target.z) state.target = null;
 
   // Cutaway: walls on the viewed floor between the camera and its focus fade out.
@@ -1388,8 +1410,8 @@ function drawVictimHud(): void {
 let t = 0;
 /** Height of the ghost's floor where it is: on the stairs, the tread under it. */
 function ghostFloorY(): number {
-  const k = stairProgress(house.stairs, state.ghost.x, state.ghost.z);
-  return k === null ? floorY(state.floor) : stairHeight(house.stairs, k, house.floorHeight);
+  const st = onStairs(flights, state.ghost.x, state.ghost.z, state.floor);
+  return st ? stairHeight(st.flight, st.k, house.floorHeight) : floorY(state.floor);
 }
 let camY = 0, lastDraw = 0;
 function draw(): void {
@@ -1397,7 +1419,7 @@ function draw(): void {
   const dt = Math.min(0.1, Math.max(0, t - lastDraw)); lastDraw = t;
   camY += (ghostFloorY() - camY) * Math.min(1, dt * v('cameraFloorGlide'));
   // Off the stairs ([ or ], or a jump) the view moves straight to the floor.
-  if (stairProgress(house.stairs, state.ghost.x, state.ghost.z) === null) camY = ghostFloorY();
+  if (!onStairs(flights, state.ghost.x, state.ghost.z, state.floor)) camY = ghostFloorY();
   const o = state.orbit, off = cameraOffset(o), y = camY;
   camera.position.set(o.focus.x + off.x, y + off.y, o.focus.z + off.z);
   camera.lookAt(o.focus.x, y, o.focus.z);
@@ -1463,9 +1485,10 @@ function step(): void {
     if (result === 'escaped') {
       quip('escaped_trap');
       // Burst out of the trap: it breaks, and the ghost is thrown clear of it.
-      const tr = hunter.trap!, dx = state.ghost.x - tr.x, dz = state.ghost.z - tr.z, d = Math.hypot(dx, dz) || 1;
+      // (The trap can already be gone, if the hunter packed up while the ghost was in it.)
+      const tr = hunter.trap ?? state.ghost, dx = state.ghost.x - tr.x, dz = state.ghost.z - tr.z, d = Math.hypot(dx, dz) || 1;
       state.ghost = clampToHouse({ x: tr.x + (dx / d) * (threats.hunter.trapRadius + 1), z: tr.z + (dz / d) * (threats.hunter.trapRadius + 1) });
-      hunter.breakTrap(state.t);
+      if (hunter.trap) hunter.breakTrap(state.t);
       removeTrap();
       state.capture = null; scene = 'play';
       note('You burst free and the trap shatters!');

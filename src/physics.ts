@@ -5,7 +5,7 @@
 import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import physicsData from '../data/physics.json';
-import { rectMinus, stairwell } from './game/stairs';
+import { baseOf, flightsOf, rectMinusAll, wellsOn } from './game/stairs';
 import type { HouseData, Interactable, Level, Piece } from './world';
 
 /** The tuning in data/physics.json. */
@@ -70,7 +70,7 @@ export class Physics {
       if (f === 0) return;
       const y = f * house.floorHeight;
       for (const room of fl.rooms) {
-        for (const [x, z, w, dd] of f === 1 ? rectMinus(room.rect, stairwell(house.stairs)) : [room.rect]) {
+        for (const [x, z, w, dd] of rectMinusAll(room.rect, wellsOn(flightsOf(house.stairs), f))) {
           fixed(new CANNON.Box(new CANNON.Vec3(w / 2, 0.05, dd / 2)), new CANNON.Vec3(x + w / 2, y - 0.05, z + dd / 2));
         }
       }
@@ -82,13 +82,15 @@ export class Physics {
         new CANNON.Quaternion(mesh.quaternion.x, mesh.quaternion.y, mesh.quaternion.z, mesh.quaternion.w));
     }
     // The stairs: one solid block per tread, as world.ts draws them.
-    const { from: [x0, z0], to: [x1, z1], width, steps } = house.stairs;
-    const rise = house.floorHeight / steps, run = Math.hypot(x1 - x0, z1 - z0) / steps;
-    const turn = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.atan2(x1 - x0, z1 - z0));
-    for (let i = 0; i < steps; i++) {
-      const k = (i + 0.5) / steps;
-      fixed(new CANNON.Box(new CANNON.Vec3(width / 2, (rise * (i + 1)) / 2, run / 2)),
-        new CANNON.Vec3(x0 + (x1 - x0) * k, (rise * (i + 1)) / 2, z0 + (z1 - z0) * k), turn);
+    for (const s of flightsOf(house.stairs)) {
+      const { from: [x0, z0], to: [x1, z1], width, steps } = s, y0 = baseOf(s) * house.floorHeight;
+      const rise = house.floorHeight / steps, run = Math.hypot(x1 - x0, z1 - z0) / steps;
+      const turn = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.atan2(x1 - x0, z1 - z0));
+      for (let i = 0; i < steps; i++) {
+        const k = (i + 0.5) / steps;
+        fixed(new CANNON.Box(new CANNON.Vec3(width / 2, (rise * (i + 1)) / 2, run / 2)),
+          new CANNON.Vec3(x0 + (x1 - x0) * k, y0 + (rise * (i + 1)) / 2, z0 + (z1 - z0) * k), turn);
+      }
     }
     // Furniture: heavy kinds are fixed, the rest are loose; kinds with no mass entry (rugs) have no body.
     const mass = d.mass_by_kind as Record<string, number>;

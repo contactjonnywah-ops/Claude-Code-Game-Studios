@@ -18,8 +18,8 @@
   "start": {
     "room": "Kitchen",
     "spot": [
-      8.3,
-      1.03
+      3.9,
+      5.53
     ]
   },
   "routine": [
@@ -28,8 +28,8 @@
       "activity": "Making a protein shake",
       "room": "Kitchen",
       "spot": [
-        8.3,
-        1.03
+        3.9,
+        5.53
       ]
     },
     {
@@ -38,7 +38,7 @@
       "room": "Lounge",
       "spot": [
         4.6,
-        2.1
+        1.57
       ]
     },
     {
@@ -46,8 +46,8 @@
       "activity": "Asleep",
       "room": "Jake's room",
       "spot": [
-        5.2,
-        7.4
+        0.96,
+        10.8
       ]
     }
   ],
@@ -55,8 +55,8 @@
     {
       "kind": "nightlight",
       "at": [
-        5.95,
-        6.27,
+        2.31,
+        8.78,
         0.2,
         0.2,
         0.2

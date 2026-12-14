@@ -3,7 +3,7 @@
   "name": "Doris Pemberton",
   "age": 78,
   "bio": "Retired church organist. Has never missed a Sunday. Secretly cheats at bingo.",
-  "resolve": 1.19,
+  "resolve": 1.05,
   "phobias": [
     "dolls",
     "the_dark"
@@ -19,8 +19,8 @@
   "start": {
     "room": "Parlour",
     "spot": [
-      4.6,
-      2.1
+      4.0,
+      1.75
     ]
   },
   "routine": [
@@ -29,8 +29,8 @@
       "activity": "Knitting",
       "room": "Parlour",
       "spot": [
-        4.6,
-        2.1
+        4.0,
+        1.75
       ]
     },
     {
@@ -39,7 +39,7 @@
       "room": "Organ room",
       "spot": [
         8.5,
-        2.16
+        1.8
       ]
     },
     {
@@ -47,8 +47,8 @@
       "activity": "Praying",
       "room": "Bedroom",
       "spot": [
-        3.0,
-        2.75
+        2.25,
+        12.65
       ]
     },
     {
@@ -56,8 +56,8 @@
       "activity": "Asleep",
       "room": "Bedroom",
       "spot": [
-        3.0,
-        1.45
+        2.25,
+        11.35
       ]
     }
   ],
@@ -65,13 +65,13 @@
     {
       "kind": "hearing_aid",
       "at": [
-        1.55,
-        0.28,
+        0.2,
+        9.28,
         0.12,
         0.1,
         0.06
       ],
-      "floor": 1,
+      "floor": 0,
       "y": 0.55,
       "color": "#e0c4a8",
       "affords": [
@@ -104,7 +104,7 @@
       "kind": "doll",
       "at": [
         3.15,
-        2.88,
+        2.4,
         0.22,
         0.18,
         0.4

@@ -9,7 +9,7 @@ import type { PersonModel } from './models';
 import type { Physics } from './physics';
 import type { Pathfinder } from './navigation';
 import { Ragdoll, type RagdollState } from './ragdoll';
-import { stairHeight, stairProgress } from './game/stairs';
+import { flightsOf, onStairs, stairHeight } from './game/stairs';
 
 /** How a walker looks: shirt, hair and trouser colours, plus any extra kit (a collar, a backpack). */
 export interface Look { shirt: string; hair: string; legs?: string; extra?: (body: THREE.Group) => void }
@@ -243,11 +243,11 @@ export class Walker {
     const r = this.ragdoll;
     if (!r) return;
     const at = r.hips;
-    const k = stairProgress(this.house.stairs, at.x, at.z);
+    const st = onStairs(flightsOf(this.house.stairs), at.x, at.z, this.floor);
     // Their own floor, or the one below if they fell down the stairwell: never up onto the next
     // floor because the body came to rest on top of the furniture.
     const fh = this.house.floorHeight, below = at.y < this.floor * fh - fh / 2;
-    const y = k !== null ? stairHeight(this.house.stairs, k, fh) : Math.max(0, this.floor - (below ? 1 : 0)) * fh;
+    const y = st ? stairHeight(st.flight, st.k, fh) : Math.max(0, this.floor - (below ? 1 : 0)) * fh;
     const spot = this.physics ? this.physics.clear(at.x, at.z, y) : at; // never up inside the furniture
     this.pos.set(spot.x, y, spot.z);
     const pose = new Map<THREE.Object3D, THREE.Quaternion>();

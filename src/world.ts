@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Wall } from './game/rules';
 import { furnitureModel } from './models';
-import { rectMinus, stairwell } from './game/stairs';
+import { flightsOf, rectMinusAll, wellsOn, baseOf, type Flight } from './game/stairs';
 
 export interface RoomData { name: string; rect: number[]; floor: string; floorColor: string; wallColor: string }
 export interface FurnitureData {
@@ -17,9 +17,14 @@ export interface FloorData { name: string; rooms: RoomData[]; walls: number[][];
 export interface HouseData {
   wallHeight: number; wallThickness: number; floorHeight: number;
   exteriorColor: string; wallCapColor: string; lampColor: string; lampIntensity: number;
-  garden: { path: number[]; trees: number[][]; hedges: number[][] };
-  stairs: { from: number[]; to: number[]; width: number; steps: number };
-  frontDoor: { at: number[]; width: number; height: number; color: string };
+  /**
+   * Outside: the front path, trees [x, z, size] and hedges [x, z, w, d, h, colour?] (a hedge with a
+   * colour is a wall, a rock or a jetty). ground: 'grass' (the default), 'paving', 'rock' or 'water'.
+   */
+  garden: { path: number[]; trees: number[][]; hedges: (number | string)[][]; ground?: 'grass' | 'paving' | 'rock' | 'water' };
+  /** None (one storey), a flight, or a flight per storey (game/stairs.ts). */
+  stairs?: Flight | Flight[];
+  frontDoor: { at: number[]; width: number; height: number; color: string; rot?: number };
   exit: { room: string; door: number[]; outside: number[] };
   floors: FloorData[];
 }
@@ -150,7 +155,7 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
     for (const room of fl.rooms) {
       const [x, z, w, d] = room.rect;
       // The floor above the stairs leaves the stairwell open, so you can see and walk up through it.
-      for (const [px, pz, pw, pd] of f === 1 ? rectMinus(room.rect, stairwell(house.stairs)) : [room.rect]) {
+      for (const [px, pz, pw, pd] of rectMinusAll(room.rect, wellsOn(flightsOf(house.stairs), f))) {
         const tex = (textures[room.floor] ?? textures.carpet)(room.floorColor);
         tex.repeat.set(pw / 2, pd / 2);
         const slab = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.1, pd), new THREE.MeshStandardMaterial({ map: tex, roughness: room.floor === 'tile' ? 0.35 : 0.8 }));
@@ -165,7 +170,8 @@ export function buildHouse(view: THREE.Scene, house: HouseData): Level[] {
     }
     const level: Level = { group, walls: [], lamps, objects: [], pieces: [] };
     fl.furniture.forEach(furn => addObject(level, house, f, furn));
-    if (f === 0) { group.add(stairs(house)); frontDoor(level, house); }
+    for (const s of flightsOf(house.stairs)) if (baseOf(s) === f) group.add(stairs(house, s));
+    if (f === 0) frontDoor(level, house);
     const walls = (fl.walls as Wall[]).map(wall => {
       const [x1, z1, x2, z2] = wall;
       const len = Math.hypot(x2 - x1, z2 - z1) + house.wallThickness; // overlap at the corners
@@ -218,20 +224,21 @@ function frontDoor(level: Level, house: HouseData): void {
   knob.position.set(width / 2 - 0.12, 1, 0.05);
   g.add(panel, knob);
   g.position.set(x, 0, z);
+  g.rotation.y = ((house.frontDoor.rot ?? 0) * Math.PI) / 180; // a door in a side wall turns with it
   level.group.add(g);
   level.objects.push({ group: g, floor: 0, room: house.exit.room, tipped: false, id: 'front-door', kind: 'door', affords: ['slam', 'knock'], busy: false });
 }
 
-/** A straight flight of steps from the ground floor up to the next. */
-function stairs(house: HouseData): THREE.Group {
-  const { from: [x0, z0], to: [x1, z1], width, steps } = house.stairs;
+/** A straight flight of steps from its storey up to the next. */
+function stairs(house: HouseData, s: Flight): THREE.Group {
+  const { from: [x0, z0], to: [x1, z1], width, steps } = s;
   const g = new THREE.Group();
   const rise = house.floorHeight / steps, run = Math.hypot(x1 - x0, z1 - z0) / steps;
   const angle = Math.atan2(x1 - x0, z1 - z0);
   for (let i = 0; i < steps; i++) {
     const k = (i + 0.5) / steps;
     const step = new THREE.Mesh(new THREE.BoxGeometry(width, rise * (i + 1), run), mat('#6b4a2c'));
-    step.position.set(x0 + (x1 - x0) * k, (rise * (i + 1)) / 2, z0 + (z1 - z0) * k);
+    step.position.set(x0 + (x1 - x0) * k, baseOf(s) * house.floorHeight + (rise * (i + 1)) / 2, z0 + (z1 - z0) * k);
     step.rotation.y = angle;
     step.castShadow = step.receiveShadow = true;
     g.add(step);
@@ -241,11 +248,15 @@ function stairs(house: HouseData): THREE.Group {
 
 /** Lawn, a front path, hedges and a few trees around the house. */
 export function buildGarden(view: THREE.Scene, house: HouseData): void {
-  const grass = textures.grass('#4d6b38');
+  const ground = house.garden.ground ?? 'grass';
+  const look: Record<string, [string, string, number]> = { grass: ['grass', '#4d6b38', 1], paving: ['tile', '#7a7872', 0.9], rock: ['grass', '#6a6a5a', 1], water: ['tile', '#2a5a7a', 0.25] };
+  const [kind, colour, rough] = look[ground] ?? look.grass;
+  const grass = textures[kind](colour);
   grass.repeat.set(40, 40);
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: grass, roughness: 1 }));
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: grass, roughness: rough }));
   lawn.rotation.x = -Math.PI / 2;
-  lawn.position.set(6, -0.11, 5);
+  const rs = house.floors[0].rooms.map(r => r.rect);
+  lawn.position.set((Math.min(...rs.map(r => r[0])) + Math.max(...rs.map(r => r[0] + r[2]))) / 2, -0.11, (Math.min(...rs.map(r => r[1])) + Math.max(...rs.map(r => r[1] + r[3]))) / 2);
   lawn.receiveShadow = true;
   view.add(lawn);
   const [px, pz, pw, pd] = house.garden.path;
@@ -253,8 +264,8 @@ export function buildGarden(view: THREE.Scene, house: HouseData): void {
   path.position.set(px, -0.09, pz);
   path.receiveShadow = true;
   view.add(path);
-  for (const [x, z, w, d, h] of house.garden.hedges) {
-    const hedge = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat('#36592c', 1));
+  for (const [x, z, w, d, h, c] of house.garden.hedges as [number, number, number, number, number, string?][]) {
+    const hedge = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c ?? '#36592c', 1));
     hedge.position.set(x, h / 2 - 0.1, z);
     hedge.castShadow = hedge.receiveShadow = true;
     view.add(hedge);

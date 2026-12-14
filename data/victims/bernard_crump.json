@@ -18,8 +18,8 @@
   "start": {
     "room": "Kitchen",
     "spot": [
-      7.25,
-      3.1
+      6.75,
+      7.98
     ]
   },
   "routine": [
@@ -28,8 +28,8 @@
       "activity": "Building a ship in a bottle",
       "room": "Kitchen",
       "spot": [
-        7.25,
-        3.1
+        6.75,
+        7.98
       ]
     },
     {
@@ -37,8 +37,8 @@
       "activity": "Polishing his telescope",
       "room": "Lamp room",
       "spot": [
-        8.2,
-        4.25
+        2.75,
+        1.38
       ]
     },
     {
@@ -46,7 +46,7 @@
       "activity": "Asleep",
       "room": "Bedroom",
       "spot": [
-        3.45,
+        3.2,
         1.45
       ]
     }
@@ -55,14 +55,14 @@
     {
       "kind": "bottle",
       "at": [
-        7.85,
-        3.1,
+        2.6,
+        1.65,
         0.15,
         0.15,
         0.3
       ],
-      "floor": 0,
-      "y": 0.76,
+      "floor": 2,
+      "y": 0.75,
       "color": "#7ab8a0",
       "affords": [
         "nudge",

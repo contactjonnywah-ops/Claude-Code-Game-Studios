@@ -16,8 +16,8 @@
   "start": {
     "room": "Mo's room",
     "spot": [
-      9.4,
-      4.95
+      2.1,
+      2.55
     ]
   },
   "routine": [
@@ -26,8 +26,8 @@
       "activity": "Making a beat",
       "room": "Mo's room",
       "spot": [
-        9.4,
-        4.95
+        2.1,
+        2.55
       ]
     },
     {
@@ -35,8 +35,8 @@
       "activity": "Having a bath",
       "room": "Bathroom",
       "spot": [
-        10.8,
-        9.52
+        4.8,
+        11.52
       ]
     },
     {
@@ -44,8 +44,8 @@
       "activity": "Making a beat",
       "room": "Mo's room",
       "spot": [
-        9.4,
-        4.95
+        2.1,
+        2.55
       ]
     },
     {
@@ -53,7 +53,7 @@
       "activity": "Asleep",
       "room": "Mo's room",
       "spot": [
-        9.2,
+        1.8,
         1.4
       ]
     }

@@ -16,8 +16,8 @@
   "start": {
     "room": "Living room",
     "spot": [
-      4.6,
-      2.1
+      4.0,
+      1.75
     ]
   },
   "routine": [
@@ -26,8 +26,8 @@
       "activity": "Doing the crossword",
       "room": "Living room",
       "spot": [
-        4.6,
-        2.1
+        4.0,
+        1.75
       ]
     },
     {
@@ -35,7 +35,7 @@
       "activity": "Making cocoa",
       "room": "Kitchen",
       "spot": [
-        8.3,
+        7.8,
         1.03
       ]
     },
@@ -44,7 +44,7 @@
       "activity": "Reading in bed",
       "room": "Main bedroom",
       "spot": [
-        3.95,
+        3.45,
         1.45
       ]
     },
@@ -53,7 +53,7 @@
       "activity": "Asleep",
       "room": "Main bedroom",
       "spot": [
-        3.95,
+        3.45,
         1.45
       ]
     }
@@ -62,7 +62,7 @@
     {
       "kind": "torch",
       "at": [
-        2.05,
+        1.55,
         0.28,
         0.3,
         0.12,
@@ -80,8 +80,8 @@
     {
       "kind": "trap",
       "at": [
-        6.72,
-        5.1,
+        4.84,
+        8.4,
         0.3,
         0.15,
         0.08

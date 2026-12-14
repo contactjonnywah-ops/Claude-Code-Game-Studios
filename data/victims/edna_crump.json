@@ -18,8 +18,8 @@
   "start": {
     "room": "Parlour",
     "spot": [
-      4.6,
-      1.75
+      10.1,
+      2.58
     ]
   },
   "routine": [
@@ -28,8 +28,8 @@
       "activity": "Reading tarot",
       "room": "Parlour",
       "spot": [
-        4.6,
-        1.75
+        10.1,
+        2.58
       ]
     },
     {
@@ -37,8 +37,8 @@
       "activity": "Holding a séance",
       "room": "Seance room",
       "spot": [
-        7.0,
-        6.25
+        11.75,
+        6.38
       ]
     },
     {
@@ -46,7 +46,7 @@
       "activity": "Asleep",
       "room": "Bedroom",
       "spot": [
-        2.55,
+        2.3,
         1.45
       ]
     }
@@ -55,7 +55,7 @@
     {
       "kind": "crystal",
       "at": [
-        6.85,
+        11.6,
         7.5,
         0.25,
         0.25,

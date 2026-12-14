@@ -1,9 +1,42 @@
-// The flight of stairs as a slope between the ground floor and the next: how far up it a point
-// is, the height there, and the stairwell to leave open in the floor above. Pure, tested in
-// tests/unit/stairs.test.ts. The house file gives the flight: from (bottom) to (top), width, steps.
+// Flights of stairs as slopes between one floor and the next: how far up one a point is, the
+// height there, and the stairwell to leave open in the floor above. Pure, tested in
+// tests/unit/stairs.test.ts. The house file gives a flight, or a list of them (a tower has one per
+// storey): from (bottom) to (top), width, steps, and floor, the storey it starts on (0 by default).
 
 /** A flight of stairs from the house file. */
-export interface Flight { from: number[]; to: number[]; width: number; steps: number }
+export interface Flight { from: number[]; to: number[]; width: number; steps: number; floor?: number }
+
+/** The house file's stairs as a list: none (a bungalow), one flight, or several. */
+export function flightsOf(s: Flight | Flight[] | undefined): Flight[] {
+  return !s ? [] : Array.isArray(s) ? s : [s];
+}
+
+/** The storey a flight starts on. */
+export const baseOf = (s: Flight): number => s.floor ?? 0;
+
+/**
+ * The flight under (x, z) for someone on `floor`, and how far up it they are: a flight going up from
+ * their floor, or one coming down from it to the floor below. Null off the stairs.
+ */
+export function onStairs(list: Flight[], x: number, z: number, floor: number): { flight: Flight; k: number } | null {
+  for (const flight of list) {
+    const b = baseOf(flight);
+    if (b !== floor && b !== floor - 1) continue;
+    const k = stairProgress(flight, x, z);
+    if (k !== null) return { flight, k };
+  }
+  return null;
+}
+
+/** The stairwells to cut from a floor: the flights that come up through it. */
+export function wellsOn(list: Flight[], floor: number): number[][] {
+  return list.filter(s => baseOf(s) === floor - 1).map(stairwell);
+}
+
+/** A rectangle with several holes cut out (each cut in turn). */
+export function rectMinusAll(r: number[], holes: number[][]): number[][] {
+  return holes.reduce((parts, h) => parts.flatMap(p => rectMinus(p, h)), [r]);
+}
 
 /**
  * How far up the flight (x, z) is, 0 at the bottom edge to 1 at the top, or null when the point
@@ -18,13 +51,13 @@ export function stairProgress(s: Flight, x: number, z: number): number | null {
   return along / len;
 }
 
-/** Height above the ground floor at progress k: the treads rise in whole steps. */
+/** Height above the ground at progress k: the flight's own storey, then treads in whole steps. */
 export function stairHeight(s: Flight, k: number, floorHeight: number): number {
-  return (Math.min(s.steps, Math.ceil(k * s.steps)) / s.steps) * floorHeight;
+  return (baseOf(s) + Math.min(s.steps, Math.ceil(k * s.steps)) / s.steps) * floorHeight;
 }
 
-/** The floor someone on the stairs counts as being on: the upper floor past halfway. */
-export const stairFloor = (k: number): number => (k >= 0.5 ? 1 : 0);
+/** The floor someone on a flight counts as being on: the upper floor past halfway. */
+export const stairFloor = (k: number, s?: Flight): number => (s ? baseOf(s) : 0) + (k >= 0.5 ? 1 : 0);
 
 /**
  * The stairwell to cut from the floor above, as [x, z, width, depth]: the flight's footprint
