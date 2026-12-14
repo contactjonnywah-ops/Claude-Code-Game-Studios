@@ -3,7 +3,7 @@
   "name": "Doris Pemberton",
   "age": 78,
   "bio": "Retired church organist. Has never missed a Sunday. Secretly cheats at bingo.",
-  "resolve": 1.1,
+  "resolve": 0.85,
   "phobias": [
     "dolls",
     "the_dark"
@@ -34,7 +34,7 @@
       ]
     },
     {
-      "time": "22:30",
+      "time": "23:30",
       "activity": "Praying",
       "room": "Main bedroom",
       "spot": [
@@ -43,7 +43,7 @@
       ]
     },
     {
-      "time": "23:00",
+      "time": "00:30",
       "activity": "Asleep",
       "room": "Main bedroom",
       "spot": [
