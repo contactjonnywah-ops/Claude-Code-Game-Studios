@@ -33,7 +33,7 @@ import { audioContext, clock, goTo, install, manual, params } from './hook';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
 import { Sound } from './audio';
-import { ghostModel, loadModels } from './models';
+import { ghostModel, loadModels, personModel } from './models';
 import { Physics } from './physics';
 import { Pathfinder } from './navigation';
 import tutorialData from '../data/tutorial.json';
@@ -698,10 +698,25 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
 
 // ---- Death, judgement and the results ------------------------------------------------------------
 let deathScene: DeathScene | null = null;
+/** Where the Reaper appears: beside the body, on clear floor (not inside the dining table). */
+function reaperSpot(): THREE.Vector3 {
+  const p = victim.pos, f = victim.floor;
+  for (let i = 0; i < 8; i++) {
+    const a = 0.2 + (i * Math.PI) / 4, x = p.x + Math.cos(a) * 1.3, z = p.z + Math.sin(a) * 1.3;
+    if (nav.free(f, { x, z })) return new THREE.Vector3(x, p.y, z);
+  }
+  return p.clone().add(new THREE.Vector3(1.3, 0, 0.3));
+}
 function startDeathScene(): void {
   const v = verdict(scoringData, victimData.karma);
+  // Their soul is them, made ethereal: a fresh copy of their model standing idle, or of the
+  // code-drawn body when they have no model yet.
+  const pm = personModel(victimData.id);
+  let form: THREE.Object3D | null = null;
+  if (pm) { pm.actions.get('Idle')?.play(); form = pm.root; }
+  else { form = victim.body.clone(true); form.position.set(0, 0, 0); form.rotation.set(0, 0, 0); }
   deathScene = new DeathScene(view, victim.pos.clone(), v, victimData.reaperLine ?? 'Next!',
-    which => (which === 'heaven' ? harp() : trombone()));
+    which => (which === 'heaven' ? harp() : trombone()), form, victim.body.rotation.y, pm?.mixer ?? null, reaperSpot());
   // Frame the scene: the camera turns to the body.
   state.floor = victim.floor;
   state.orbit = limitOrbit({ ...state.orbit, focus: { x: victim.pos.x, z: victim.pos.z }, dist: 9, pitch: 35 }, limits);

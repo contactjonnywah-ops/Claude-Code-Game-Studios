@@ -15,20 +15,55 @@ export class DeathScene {
   private verdictFx = new THREE.Group();
   private flames: THREE.Mesh[] = [];
   private said = { hmm: false, line: false, smoke: false, verdict: false };
+  /** The soul starts lying in the body and sits up out of it (radians about its own x). */
+  private soulLie = 0;
 
+  /** The soul's see-through materials, faded in together. */
+  private soulMats: THREE.Material[] = [];
+
+  /**
+   * form: the victim's own body to rise as their soul (a fresh copy of their model, or of their
+   * code-drawn body), made ethereal here; mixer: its animation, if a model (Jonny, 2026-12-14:
+   * the soul is an ethereal version of them, not a generic shape).
+   */
   constructor(private view: THREE.Scene, private at: THREE.Vector3, readonly verdict: 'heaven' | 'hell',
-    private line: string, private onVerdict: (v: 'heaven' | 'hell') => void) {
+    private line: string, private onVerdict: (v: 'heaven' | 'hell') => void,
+    form: THREE.Object3D | null = null, facing = 0, private mixer: THREE.AnimationMixer | null = null,
+    reaperAt: THREE.Vector3 | null = null) {
     this.fx = new Effects(view, () => this.time);
     this.fx.camera = view.userData.camera;
-    // The victim's ghost: a pale see-through copy of a person.
-    const ghostMat = new THREE.MeshStandardMaterial({ color: '#dff0ff', emissive: '#7fb0ff', emissiveIntensity: 0.5, transparent: true, opacity: 0, depthWrite: false });
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.55, 4, 12), ghostMat);
-    torso.position.y = 0.95;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), ghostMat);
-    head.position.y = 1.52;
-    this.soul.add(torso, head);
+    if (!form) {
+      // No body to copy: a pale person-shaped wisp.
+      form = new THREE.Group();
+      const m = new THREE.MeshStandardMaterial({ color: '#dff0ff' });
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.55, 4, 12), m);
+      torso.position.y = 0.95;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), m);
+      head.position.y = 1.52;
+      form.add(torso, head);
+    }
+    // Ethereal: their own colours washed pale blue, glowing, see-through, no shadow.
+    const pale = new THREE.Color('#cfe6ff');
+    form.traverse(o => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = mesh.receiveShadow = false;
+      const ghostly = (m: THREE.Material): THREE.Material => {
+        const g = new THREE.MeshStandardMaterial({
+          map: (m as THREE.MeshStandardMaterial).map ?? null,
+          color: ((m as THREE.MeshStandardMaterial).color?.clone() ?? new THREE.Color('#ffffff')).lerp(pale, 0.55),
+          emissive: '#6fa8ff', emissiveIntensity: 0.55, roughness: 1, transparent: true, opacity: 0, depthWrite: false,
+        });
+        this.soulMats.push(g);
+        return g;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(ghostly) : ghostly(mesh.material);
+    });
+    form.visible = true;
+    this.soul.add(form);
     this.soul.position.copy(at);
-    this.soul.rotation.x = -Math.PI / 2;
+    this.soul.rotation.y = facing;
+    this.soulLie = -Math.PI / 2;
     // The Reaper: robe, hood, skull, scythe and clipboard.
     const robe = new THREE.MeshStandardMaterial({ color: '#141418', roughness: 0.9 });
     const body = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.7, 16), robe);
@@ -49,7 +84,7 @@ export class DeathScene {
     paper.position.set(-0.28, 1.21, 0.32);
     paper.rotation.x = -0.5;
     this.reaper.add(body, hood, skull, pole, blade, board, paper);
-    this.reaper.position.copy(at).add(new THREE.Vector3(1.3, 0, 0.3));
+    this.reaper.position.copy(reaperAt ?? at.clone().add(new THREE.Vector3(1.3, 0, 0.3)));
     this.reaper.lookAt(at.x, this.reaper.position.y, at.z);
     this.reaper.visible = false;
     view.add(this.soul, this.reaper, this.verdictFx);
@@ -66,11 +101,13 @@ export class DeathScene {
     this.time += dt;
     const t = this.time;
     // The ghost sits up out of the body, confused.
-    const mat = (this.soul.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    this.mixer?.update(dt);
+    const form = this.soul.children[0];
+    form.rotation.x = this.soulLie;
     if (t > 1.3) {
       const k = Math.min(1, (t - 1.3) / 1.2);
-      mat.opacity = 0.7 * k;
-      this.soul.rotation.x = -Math.PI / 2 * (1 - k);
+      for (const m of this.soulMats) m.opacity = 0.55 * k;
+      form.rotation.x = this.soulLie * (1 - k);
       this.soul.position.y = this.at.y + 0.2 + k * 0.1 + Math.sin(t * 3) * 0.04;
     }
     if (t > 2.6 && !this.said.smoke) { this.said.smoke = true; this.fx.cloud(this.reaper.position.clone(), '#7a7a80', 1.4); }
@@ -92,22 +129,37 @@ export class DeathScene {
     this.fx.update();
   }
 
+  /**
+   * A soft pool of light on the floor, drawn (additive) rather than lit. The scene used to add a
+   * strong point light here, which recompiles every material mid-scene and can blow out to a white
+   * screen on a phone's GPU (Jonny, 2026-12-14).
+   */
+  private pool(at: THREE.Vector3, color: string, r: number): THREE.Mesh {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!, grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(255,255,255,0.9)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(c), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(at.x, at.y + 0.04, at.z);
+    return disc;
+  }
+
   private startVerdict(): void {
     const at = this.at;
     if (this.verdict === 'heaven') {
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 14, 24, 1, true),
         new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
       beam.position.set(at.x, at.y + 7, at.z);
-      const glow = new THREE.PointLight('#fff1b0', 8, 8, 2);
-      glow.position.set(at.x, at.y + 2.5, at.z);
-      this.verdictFx.add(beam, glow);
+      this.verdictFx.add(beam, this.pool(at, '#fff1b0', 1.6));
     } else {
       const hole = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ color: '#120404' }));
       hole.rotation.x = -Math.PI / 2;
       hole.position.set(at.x, at.y + 0.03, at.z);
-      const glow = new THREE.PointLight('#ff4a10', 8, 6, 2);
-      glow.position.set(at.x, at.y + 0.5, at.z);
-      this.verdictFx.add(hole, glow);
+      this.verdictFx.add(hole, this.pool(at, '#ff4a10', 1.5));
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2;
         const flame = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.6, 8), new THREE.MeshBasicMaterial({ color: i % 2 ? '#ff7a1a' : '#ffcf3a' }));
