@@ -3,7 +3,16 @@
   "gap": 25,
   "show": 5,
   "chance": 0.6,
-  "urgent": ["start", "dead", "priest", "hunter", "flight_high", "escaped_trap", "witching", "dawn"],
+  "urgent": [
+    "start",
+    "dead",
+    "priest",
+    "hunter",
+    "flight_high",
+    "escaped_trap",
+    "witching",
+    "dawn"
+  ],
   "lines": {
     "start": [
       "Right. Another house, another {name}. Let's get this over with before my ectoplasm sets.",
@@ -85,9 +94,35 @@
       "Clean work. I'd like that on my headstone, if they'd given me one.",
       "Another night, another soul. I'll file it under 'tasteful'."
     ],
-    "daybreak": ["Sunrise. Again. I used to be good at this.", "Ran out of night. Happens to the best of us. Mostly to me."],
-    "fled": ["They ran. I'd have run too, frankly.", "Too much, too fast. I'm a poltergeist, not a fire drill."],
-    "exorcised": ["Smelling of incense for a week. Thanks, Father.", "Exorcised. Embarrassing. My mother would have been mortified, and she was a banshee."],
-    "trapped": ["I spent the night in a jar. A JAR.", "Note to self: the beeping man is not to be trusted."]
+    "daybreak": [
+      "Sunrise. Again. I used to be good at this.",
+      "Ran out of night. Happens to the best of us. Mostly to me."
+    ],
+    "fled": [
+      "They ran. I'd have run too, frankly.",
+      "Too much, too fast. I'm a poltergeist, not a fire drill."
+    ],
+    "exorcised": [
+      "Smelling of incense for a week. Thanks, Father.",
+      "Exorcised. Embarrassing. My mother would have been mortified, and she was a banshee."
+    ],
+    "trapped": [
+      "I spent the night in a jar. A JAR.",
+      "Note to self: the beeping man is not to be trusted."
+    ],
+    "deadline": [
+      "Three in the morning, they said. Who dies by appointment? Apparently nobody.",
+      "I was early to my own funeral. I've been late ever since."
+    ],
+    "spared": [
+      "In my defence, she was very easy to frighten. That's not a defence, is it.",
+      "Wrong one. Wrong one! Do I get a refund on the Latin?"
+    ]
+  },
+  "letters": {
+    "act2": {
+      "letter": "DEATH INCORPORATED · NOTICE OF ACQUISITION\n\nDear Mr Mortimer (Contract Poltergeist, reinstated),\n\nWe are delighted to announce that Death Incorporated has been acquired by Eternal Holdings. Nothing will change, except everything.\n\nFrom tonight, every contract comes with a Client Requirement. Clients may now specify who, where, when and how. Please read the case file (C) before you rattle anything.\n\nYour work will be reviewed by our Head of Continuous Improvement, Ms Prudence Vale (living, on secondment), who has described your methods as 'medieval'.\n\nYours eternally,\nHuman Resources (Deceased), now People & Culture (Deceased)",
+      "reply": "Medieval. I'll have her know I'm Jacobean.\n\nClient requirements. In my day the requirement was 'make it scream'. Fine. Show me the husband."
+    }
   }
 }

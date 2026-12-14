@@ -1,0 +1,22 @@
+{
+  "id": "11_an_unfortunate_accident",
+  "number": 11,
+  "act": 2,
+  "title": "An Unfortunate Accident",
+  "victims": [
+    "terry_mudge"
+  ],
+  "basePay": 1100,
+  "stars": [
+    1450,
+    2300
+  ],
+  "brief": "A loss adjuster. The client wants it to look like a kitchen accident, and is paying extra for the irony.",
+  "twist": {
+    "label": "It happens in the kitchen",
+    "rule": "Terry can only be scared to death in the Kitchen: anywhere else he holds on at 99. Scares in the Kitchen count double.",
+    "deathRoom": "Kitchen",
+    "roomBonus": 2
+  },
+  "next": "12_the_audit"
+}

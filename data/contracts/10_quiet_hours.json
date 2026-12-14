@@ -1,0 +1,24 @@
+{
+  "id": "10_quiet_hours",
+  "number": 10,
+  "act": 2,
+  "house": "manor",
+  "title": "Quiet Hours",
+  "victims": [
+    "philippa_ashgrove"
+  ],
+  "basePay": 1000,
+  "stars": [
+    1350,
+    2200
+  ],
+  "brief": "The neighbours' solicitor has served notice. Not a squeak.",
+  "twist": {
+    "label": "Quiet hours: no sound",
+    "rule": "No scare that makes a sound: knocks, whispers, slams, appliances, possession or a full haunting.",
+    "bannedTypes": [
+      "sound"
+    ]
+  },
+  "next": "11_an_unfortunate_accident"
+}

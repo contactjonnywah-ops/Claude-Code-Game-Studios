@@ -279,6 +279,8 @@ Each contract pairs a house with a set of victims. Houses are built from reusabl
 
 Later acts remix traits and houses, and introduce contracts with twists, such as "scare only the husband" or "no abilities above tier 3".
 
+**Act two, "Under New Management" (built 2026-12-14):** Eternal Holdings buys Death Inc., and every contract carries a client requirement. Contracts 8 to 12: Just the Husband (spare the wife), Budget Cuts (tier 3 at most), Quiet Hours (no sound scares), An Unfortunate Accident (death only in the kitchen), The Audit (each power twice at most). The auditor, Prudence Vale, is the last victim: she booked it herself and becomes Mortimer's line manager. Details and balance: design/balance/act-two-2026-12-14.md.
+
 ## Technical plan for Claude Code
 
 Build in Three.js for web play. Keep all tuning numbers in data files, and grow the game milestone by milestone, with a playable build at the end of each one.

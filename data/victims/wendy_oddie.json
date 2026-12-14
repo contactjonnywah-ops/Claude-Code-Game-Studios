@@ -1,0 +1,103 @@
+{
+  "id": "wendy_oddie",
+  "name": "Wendy Oddie",
+  "age": 56,
+  "bio": "Bakes for the church fête, feeds the neighbour's cat, and once returned a tenner she found in the street. Wendy is not on the list. Wendy is lovely.",
+  "resolve": 0.9,
+  "phobias": [
+    "the_dark",
+    "rats"
+  ],
+  "type_modifiers": {},
+  "traits": [
+    "scaredy_cat"
+  ],
+  "karma": 9,
+  "shirtColor": "#c07aa8",
+  "hairColor": "#c9a46a",
+  "start": {
+    "room": "Living room",
+    "spot": [
+      4.2,
+      1.2
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Doing the crossword",
+      "room": "Living room",
+      "spot": [
+        4.2,
+        1.2
+      ]
+    },
+    {
+      "time": "22:00",
+      "activity": "Making cocoa",
+      "room": "Kitchen",
+      "spot": [
+        8.9,
+        3.3
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Reading in bed",
+      "room": "Main bedroom",
+      "spot": [
+        3.6,
+        3.0
+      ]
+    },
+    {
+      "time": "23:20",
+      "activity": "Asleep",
+      "room": "Main bedroom",
+      "spot": [
+        3.6,
+        2.0
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "torch",
+      "at": [
+        1.6,
+        0.35,
+        0.3,
+        0.12,
+        0.12
+      ],
+      "floor": 1,
+      "y": 0.56,
+      "color": "#e8b84a",
+      "affords": [
+        "nudge"
+      ],
+      "reveals": "phobia:the_dark",
+      "text": "A torch on the bedside table, and another under the pillow. Wendy can't sleep without a light on."
+    },
+    {
+      "kind": "trap",
+      "at": [
+        11.4,
+        5.6,
+        0.3,
+        0.15,
+        0.08
+      ],
+      "floor": 0,
+      "y": 0.02,
+      "color": "#8a6a3a",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "trait:scaredy_cat",
+      "text": "A humane mousetrap, unbaited and wrapped in a tea towel. Wendy screams at rats. Anything that scares her will scare her a lot: she's a scaredy-cat."
+    }
+  ],
+  "reaperLine": "Not today, Mrs Oddie. Not for years. Off you go back to bed."
+}

@@ -14,5 +14,6 @@
     1800
   ],
   "brief": "A lighthouse keeper's cottage. Edna can see you. Bernard can't hear you. End of act one.",
-  "next": null
+  "next": "08_just_the_husband",
+  "epilogue": "Act One complete. Management has noticed you. Management would like a meeting."
 }

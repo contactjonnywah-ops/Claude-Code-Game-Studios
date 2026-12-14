@@ -1,0 +1,22 @@
+{
+  "id": "09_budget_cuts",
+  "number": 9,
+  "act": 2,
+  "house": "cottage",
+  "title": "Budget Cuts",
+  "victims": [
+    "barry_stubbs"
+  ],
+  "basePay": 950,
+  "stars": [
+    1300,
+    2100
+  ],
+  "brief": "A plumber who has an explanation for everything. Finance has frozen spending above tier 3.",
+  "twist": {
+    "label": "Budget cuts: tier 3 at most",
+    "rule": "Powers stop at tier 3 tonight, however much energy you earn.",
+    "maxTier": 3
+  },
+  "next": "10_quiet_hours"
+}

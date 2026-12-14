@@ -1,0 +1,26 @@
+{
+  "id": "08_just_the_husband",
+  "number": 8,
+  "act": 2,
+  "letter": "act2",
+  "title": "Just the Husband",
+  "victims": [
+    "nigel_oddie",
+    "wendy_oddie"
+  ],
+  "needed": 1,
+  "basePay": 900,
+  "stars": [
+    1250,
+    2000
+  ],
+  "brief": "The Oddies. The order is for Nigel only. Wendy is to be left alive: frighten her out of the house if she's in the way.",
+  "twist": {
+    "label": "Just the husband",
+    "rule": "Scare Nigel to death. If Wendy dies, the contract fails. She may leave the house.",
+    "spare": [
+      "wendy_oddie"
+    ]
+  },
+  "next": "09_budget_cuts"
+}

@@ -644,6 +644,51 @@ test('Mortimer: the recall notice opens contract 1, then he speaks up at the sta
   expect(errors).toEqual([]);
 });
 
+test('Act two: the acquisition letter, then killing the spared wife fails the contract', async ({ page }) => {
+  const errors = await open(page, 'manual=1&intro=1&contract=08_just_the_husband');
+  await page.evaluate(() => window.game!.step(2));
+  expect(await dbg(page, 'game.scene')).toBe('intro');
+  await expect(page.locator('text=Eternal Holdings').first()).toBeVisible();
+  await expect(page.locator('[data-go="listen"]')).toHaveCount(0);
+  await page.screenshot({ path: 'production/qa/evidence/act2-letter.png' });
+  await page.locator('[data-go="intro"]').click();
+  await page.evaluate(() => window.game!.step(30));
+  await expect(page.locator('#topbar')).toContainText('Just the husband');
+  expect(await dbg(page, 'game.state.needed')).toBe(1);
+  await page.evaluate(() => { const g = window.game!; g.press('KeyC'); g.step(2); });
+  await page.evaluate(() => { const d = window.debug!; const a = d.victimAt(1); d.ghost(a.x - 1, a.z, a.floor); window.game!.step(1); });
+  await page.screenshot({ path: 'production/qa/evidence/act2-husband-hud.png' });
+  // Wendy is not on the list: frightening her to death fails the night.
+  await page.evaluate(() => { const g = window.game!; g.press('Escape'); g.step(2); const d = window.debug!; const a = d.victimAt(1); d.ghost(a.x - 1, a.z, a.floor); g.step(1); d.fear(99, 1); d.use('flicker'); g.step(30); });
+  expect(await dbg(page, 'game.state.lostWhy')).toBe('spared');
+  expect(await dbg(page, 'game.scene')).toBe('review');
+  await expect(page.locator('text=Scared the wrong person to death')).toBeVisible();
+  await page.screenshot({ path: 'production/qa/evidence/act2-spared-review.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Act two twists: sound is banned in quiet hours; Terry cannot die outside the kitchen; the map shows Act Two', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=10_quiet_hours');
+  await page.evaluate(() => { const d = window.debug!; const a = d.victimAt(); d.ghost(a.x - 1, a.z, a.floor); window.game!.step(30); });
+  expect(await dbg(page, 'debug.use("knock")')).toBe('banned');
+  expect(await dbg(page, 'debug.use("coldspot")')).not.toBe('banned');
+  await page.evaluate(() => window.game!.step(30));
+  await expect(page.locator('#abilities')).toContainText('banned');
+  await page.screenshot({ path: 'production/qa/evidence/act2-quiet-hours.png' });
+
+  await open(page, 'manual=1&contract=11_an_unfortunate_accident');
+  await page.evaluate(() => { const g = window.game!, d = window.debug!; g.step(30); const a = d.victimAt(); d.ghost(a.x - 1, a.z, a.floor); g.step(1); d.fear(98); d.use('flicker'); g.step(30); });
+  expect(await dbg(page, 'game.state.victim.room')).not.toBe('Kitchen');
+  expect(await dbg(page, 'game.state.victim.mode')).not.toBe('dead');
+  expect(await dbg(page, 'game.state.victim.fear')).toBeLessThan(100);
+
+  await open(page, 'menu=map');
+  await page.evaluate(() => window.game!.step(2));
+  await expect(page.locator('text=Act Two: Under New Management')).toBeVisible();
+  await page.screenshot({ path: 'production/qa/evidence/act2-map.png' });
+  expect(errors).toEqual([]);
+});
+
 test.describe('Mobile', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   type T = S & { target: { x: number; z: number } | null; orbit: { yaw: number; dist: number; focus: { x: number; z: number } }; ready: Record<string, number> };

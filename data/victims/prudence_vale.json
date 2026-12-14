@@ -1,0 +1,103 @@
+{
+  "id": "prudence_vale",
+  "name": "Prudence Vale",
+  "age": 38,
+  "bio": "Head of Continuous Improvement, Eternal Holdings (living, on secondment). Has a clipboard for her clipboards. Asked for 'a full, end-to-end experience of the product'.",
+  "resolve": 1.5,
+  "phobias": [
+    "clowns",
+    "the_dark"
+  ],
+  "type_modifiers": {},
+  "traits": [],
+  "karma": 8,
+  "shirtColor": "#2a3a5a",
+  "hairColor": "#1a1a1a",
+  "start": {
+    "room": "Hall",
+    "spot": [
+      3,
+      8
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Filming a training video",
+      "room": "Hall",
+      "spot": [
+        3,
+        8
+      ]
+    },
+    {
+      "time": "21:40",
+      "activity": "Eating a salad",
+      "room": "Kitchen",
+      "spot": [
+        10,
+        8.0
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Editing a report",
+      "room": "Guest room",
+      "spot": [
+        14,
+        4
+      ]
+    },
+    {
+      "time": "00:30",
+      "activity": "Asleep",
+      "room": "Guest room",
+      "spot": [
+        12,
+        1.6
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "clipboard",
+      "at": [
+        13.8,
+        4.6,
+        0.4,
+        0.4,
+        0.4
+      ],
+      "floor": 1,
+      "y": 0.75,
+      "color": "#c0c0c0",
+      "affords": [
+        "nudge",
+        "throw",
+        "appliance"
+      ],
+      "reveals": "note:clipboard",
+      "text": "A clipboard: 'Audit of Contract Poltergeist M. Item 1: no repeats. Item 2: variety. Item 3: see Item 1.' She has ticked nothing yet."
+    },
+    {
+      "kind": "clown",
+      "at": [
+        7.6,
+        4.5,
+        0.4,
+        0.3,
+        0.3
+      ],
+      "floor": 0,
+      "y": 0.01,
+      "color": "#e03030",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "phobia:clowns",
+      "text": "A clown nose in an evidence bag, labelled 'Team-building, 2019. Never again.'"
+    }
+  ],
+  "reaperLine": "Ms Vale. You booked this yourself, I see. Very thorough. Upstairs: your new office is ready."
+}

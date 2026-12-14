@@ -1,0 +1,23 @@
+{
+  "id": "12_the_audit",
+  "number": 12,
+  "act": 2,
+  "house": "manor",
+  "title": "The Audit",
+  "victims": [
+    "prudence_vale"
+  ],
+  "basePay": 1300,
+  "stars": [
+    1700,
+    2700
+  ],
+  "brief": "Your auditor, in person. She marks repetition. End of act two.",
+  "twist": {
+    "label": "Audit: each power twice at most",
+    "rule": "Every power may be used twice tonight, and no more.",
+    "maxUses": 2
+  },
+  "epilogue": "MEMO: Following her sudden passing, Ms Prudence Vale has accepted the post of Head of Continuous Improvement (Deceased). She will be your line manager, Mortimer. For eternity.\nHer first note on your file: 'Showed initiative.'\nAct Two complete.",
+  "next": null
+}

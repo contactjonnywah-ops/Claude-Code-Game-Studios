@@ -6,6 +6,8 @@ export interface MortimerData {
   gap: number; show: number; chance: number; urgent: string[];
   lines: Record<string, string[]>;
   intro: { letter: string; reply: string };
+  /** Letters before later acts, by the key a contract names (contract.letter). */
+  letters?: Record<string, { letter: string; reply: string }>;
   memo: Record<string, string[]>;
 }
 

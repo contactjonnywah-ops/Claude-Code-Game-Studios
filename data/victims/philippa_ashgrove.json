@@ -1,0 +1,103 @@
+{
+  "id": "philippa_ashgrove",
+  "name": "Philippa Ashgrove",
+  "age": 71,
+  "bio": "Lady Philippa owns the manor, the village, and opinions on both. Her neighbours, the Fothergills, have a solicitor on retainer for noise complaints, and for her.",
+  "resolve": 1.7,
+  "phobias": [
+    "clowns",
+    "the_dark"
+  ],
+  "type_modifiers": {},
+  "traits": [],
+  "karma": 6,
+  "shirtColor": "#5a2a4a",
+  "hairColor": "#e0e0e0",
+  "start": {
+    "room": "Library",
+    "spot": [
+      3,
+      8
+    ]
+  },
+  "routine": [
+    {
+      "time": "21:00",
+      "activity": "Writing letters of complaint",
+      "room": "Library",
+      "spot": [
+        3,
+        8
+      ]
+    },
+    {
+      "time": "21:40",
+      "activity": "Eating a light supper",
+      "room": "Kitchen",
+      "spot": [
+        10,
+        8.0
+      ]
+    },
+    {
+      "time": "22:30",
+      "activity": "Doing the crossword",
+      "room": "Guest room",
+      "spot": [
+        14,
+        4
+      ]
+    },
+    {
+      "time": "23:30",
+      "activity": "Asleep",
+      "room": "Guest room",
+      "spot": [
+        12,
+        1.6
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "kind": "ear trumpet",
+      "at": [
+        13.8,
+        4.6,
+        0.4,
+        0.4,
+        0.4
+      ],
+      "floor": 1,
+      "y": 0.75,
+      "color": "#c9a04a",
+      "affords": [
+        "nudge",
+        "throw",
+        "appliance"
+      ],
+      "text": "A brass ear trumpet, polished, pointed at the Fothergills' wall. She hears everything, and so do they.",
+      "reveals": "note:trumpet"
+    },
+    {
+      "kind": "jester",
+      "at": [
+        7.6,
+        4.5,
+        0.4,
+        0.3,
+        0.3
+      ],
+      "floor": 0,
+      "y": 0.01,
+      "color": "#e03030",
+      "affords": [
+        "nudge",
+        "throw"
+      ],
+      "reveals": "phobia:clowns",
+      "text": "A jester doll from a childhood Christmas, locked in a hatbox. Lady Philippa cannot abide clowns."
+    }
+  ],
+  "reaperLine": "Seventy-one years of strongly worded letters. Upstairs, m'lady. They have a complaints department."
+}

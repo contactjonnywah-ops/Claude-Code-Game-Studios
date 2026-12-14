@@ -13,6 +13,7 @@ import { applyScare, decayFear, fearState, resolveScare, type Ability, type Fear
 import { formatTime, type Door } from './game/routine';
 import { stairFloor, stairHeight, stairProgress } from './game/stairs';
 import nightData from '../data/night.json';
+import { capFright, cappedTier, endHour, forbidden, isTarget, roomMult, type Twist } from './game/twists';
 import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, rangeFor, spend, tierFor, trickle, type Night } from './game/energy';
 import { Effects } from './effects';
 import threatsData from '../data/threats.json';
@@ -54,6 +55,14 @@ interface Contract {
   victim?: string; victims?: string[]; needed?: number; house?: string; brief?: string;
   /** First-night guidance (data/tutorial.json) on this contract. */
   tutorial?: boolean;
+  /** Act two's client requirement (src/game/twists.ts). */
+  twist?: Twist;
+  /** A letter (data/mortimer.json letters) read before the first try of this contract. */
+  letter?: string;
+  /** The campaign act, for the map's headings (1 when missing). */
+  act?: number;
+  /** Shown on the results memo once this contract is done (the end of an act). */
+  epilogue?: string;
 }
 const contracts = Object.values(import.meta.glob<Contract>('../data/contracts/*.json', { eager: true, import: 'default' })).sort((a, b) => a.number - b.number);
 const contract = contracts.find(c => c.id === params.get('contract')) ?? contracts[0];
@@ -87,8 +96,10 @@ type HouseholdData = VictimData & { karma: number; reaperLine?: string; pet?: Pe
 const victimFiles = import.meta.glob<HouseholdData>('../data/victims/*.json', { eager: true, import: 'default' });
 const householdData = (params.get('victim') ? [params.get('victim')!] : contract.victims ?? [contract.victim!])
   .map(id => victimFiles[`../data/victims/${id}.json`]).filter(Boolean);
-/** How many of the household must be scared to death (the contract says; all by default). */
-const needed = Math.min(contract.needed ?? householdData.length, householdData.length);
+const twist = contract.twist;
+/** How many of the household must be scared to death (the contract says; all the targets by default). */
+const targetCount = householdData.filter(d => isTarget(twist, d.id)).length;
+const needed = Math.min(contract.needed ?? targetCount, targetCount);
 type TraitDef = Trait & { callsHunter?: boolean; senseRange?: number; barkEvery?: number; barkSuspicion?: number; barkFear?: number; seeEvery?: number; seeSuspicion?: number };
 const traitDefs = traitsData as unknown as Record<string, TraitDef>;
 const fearTuning = (): FearTuning => ({
@@ -141,7 +152,9 @@ const state = {
   witching: false,
   won: false,
   lost: false,
-  lostWhy: '' as '' | 'daybreak' | 'fled' | 'exorcised' | 'trapped',
+  lostWhy: '' as '' | 'daybreak' | 'deadline' | 'spared' | 'fled' | 'exorcised' | 'trapped',
+  /** Tonight's uses of each ability (a twist may limit them). */
+  uses: {} as Record<string, number>,
   /** How sure the household is that the house is haunted, 0–100. */
   suspicion: 0,
   /** The priest's rite, 0–100: full is exorcism. */
@@ -211,7 +224,7 @@ let victim: Victim, victimData: HouseholdData, victimTraits: TraitDef[], first: 
 function setFocus(o: Occupant): void { focusIx = household.indexOf(o); victim = o.v; victimData = o.data; victimTraits = o.traits; first = o.first; }
 setFocus(household[0]);
 const isAlive = (w: Victim): boolean => w.mode !== 'dead' && w.mode !== 'gone';
-const deadCount = (): number => household.filter(o => o.v.mode === 'dead').length;
+const deadCount = (): number => household.filter(o => o.v.mode === 'dead' && isTarget(twist, o.data.id)).length;
 const effects = new Effects(view, () => state.t);
 const threats = threatsData as ThreatRules & typeof threatsData;
 const visitorSpeed = (): number => threats.visitorSpeed;
@@ -246,7 +259,7 @@ const letter = new Audio(loadable(letterVoice));
 letter.preload = 'auto';
 /** Starts the reading if it isn't playing (browsers allow sound only after a tap or key). */
 function readLetter(): void {
-  if (scene !== 'intro' || !letter.paused || letter.ended) return;
+  if (scene !== 'intro' || contract.letter || !letter.paused || letter.ended) return;
   letter.volume = store.getItem(MUTE) === '1' ? 0 : settings.volume;
   letter.play().catch(() => { /* blocked until the player taps */ });
 }
@@ -529,6 +542,8 @@ const keyLabel = (code: string): string => code.replace('Digit', '').replace('Ke
 /** Uses an ability where the poltergeist is; returns what happened, for the HUD and the checks. */
 function useAbility(a: AbilityDef): string {
   if (over()) return 'over';
+  const no = forbidden(twist, a, state.uses);
+  if (no) { note(no === 'used' ? `${a.name}: used ${twist!.maxUses} times already. ${twist!.label ?? ''}` : `${a.name} is not allowed tonight. ${twist!.rule ?? ''}`); return 'banned'; }
   if (a.tier > state.tier) { note(`${a.name} unlocks at tier ${a.tier}`); return 'locked'; }
   if ((state.ready[a.id] ?? 0) > state.t) { note(`${a.name} is recharging`); return 'cooldown'; }
   const cost = costOf(a);
@@ -592,6 +607,7 @@ function useAbility(a: AbilityDef): string {
     roomEffect(a, room, at);
   }
   spend(state.energy, cost);
+  state.uses[a.id] = (state.uses[a.id] ?? 0) + 1;
   state.ready[a.id] = state.t + a.cooldown;
   sound?.scare(a.id);
   // The ghost hunter's EMF meter picks up any ability used near him.
@@ -635,6 +651,7 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
     phobias: victimData.phobias, traits: victimTraits, phobia, chained,
   }, fearTuning());
   if (state.t < state.prayingUntil) { r.gain *= threats.devoutPrayMult; r.flight *= threats.devoutPrayMult; }
+  r.gain *= roomMult(twist, victim.room);
   // Watching reactions is how the player learns who they are dealing with.
   const immune = victimData.traits.find(id => a.types.every(ty => traitDefs[id]?.typeModifiers?.[ty] === 0));
   if (r.slept) {
@@ -649,6 +666,8 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   }
   const stateBefore = fearState(victim.mind.fear);
   applyScare(victim.mind, a, key, state.t, r);
+  const held = capFright(twist, victim.mind.fear, victim.room);
+  if (held < victim.mind.fear) { victim.mind.fear = held; note(`${first} is at breaking point, but not here: ${twist!.rule ?? ''}`); }
   victim.react(at);
   const nowState = fearState(victim.mind.fear);
   if (nowState !== stateBefore && nowState === 'Petrified') quip('petrified', first);
@@ -685,7 +704,8 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   if (r.combo > 1) state.stats.combos++;
   if (r.matched) state.stats.phobiaHits++;
   if (fearState(victim.mind.fear) === 'Dead') {
-    if (deadCount() >= needed) {
+    if (!isTarget(twist, victimData.id)) { setFocus(o); state.lost = true; state.lostWhy = 'spared'; }
+    else if (deadCount() >= needed) {
       setFocus(o);
       state.won = true;
       state.stats.finalFright = r.gain;
@@ -723,7 +743,7 @@ function startDeathScene(): void {
   scene = 'death';
 }
 function finishContract(): void {
-  state.score = scoreRound(scoringData, { ...state.stats, abilities: state.stats.abilities.length, nightEnd: night.end, suspicion: state.suspicion }, contract.basePay, contract.stars);
+  state.score = scoreRound(scoringData, { ...state.stats, abilities: state.stats.abilities.length, nightEnd: endHour(twist, night.end), suspicion: state.suspicion }, contract.basePay, contract.stars);
   // Soul credits keep between contracts (upgrades to spend them on come later).
   wallet = { ...wallet, credits: wallet.credits + state.score.total };
   saveWallet();
@@ -740,11 +760,11 @@ function memoHtml(): string {
   const paper = (body: string): string => `<div style="position:relative;width:540px;max-width:92vw;background:#f3ead2;color:#2e2410;font:15px 'Courier New',monospace;padding:30px 36px 24px;box-shadow:0 18px 50px rgba(0,0,0,.6);text-shadow:none">
     <div style="font-size:12px;letter-spacing:2px;opacity:.7">DEATH INCORPORATED · INTERNAL MEMO</div><div style="font-size:12px;opacity:.7;margin-top:2px">To: Mortimer, Contract Poltergeist (reinstated)</div>${body}</div>`;
   if (scene === 'intro') {
-    const m = (mortimerData as MortimerData).intro, br = (s: string): string => s.replaceAll('\n', '<br>');
+    const md = mortimerData as MortimerData, m = (contract.letter && md.letters?.[contract.letter]) || md.intro, br = (s: string): string => s.replaceAll('\n', '<br>');
     return paper(`<div style="margin:14px 0;white-space:normal;line-height:1.45">${br(m.letter.split('\n\n').slice(1).join('\n\n'))}</div>
       <div style="margin:16px 0 18px;padding:10px 14px;background:rgba(80,120,160,.12);border-left:3px solid #4a7aa0;font:italic 17px Georgia,serif;color:#1e3a52">${br(m.reply)}<div style="text-align:right;font-size:14px;margin-top:4px">— Mortimer</div></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap"><button data-go="intro" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">To work (Enter)</button>
-      <button data-go="listen" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">🔊 Hear it from HR</button></div>`);
+      ${contract.letter ? '' : '<button data-go="listen" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">🔊 Hear it from HR</button>'}</div>`);
   }
   const outcome = scene === 'results' ? 'won' : state.lostWhy;
   const mm = (mortimerData as MortimerData).memo;
@@ -755,7 +775,7 @@ function memoHtml(): string {
     const row = (k: string, n: number): string => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span>${k}</span><b>${n}</b></div>`;
     if (shopOpen) return paper(shopHtml());
     return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Contract ${contract.number} complete</div>
-      <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${household.filter(o => o.v.mode === 'dead').map(o => o.data.name).join(' and ')}, scared to death by ${formatTime(state.stats.finishHour)}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b></div>
+      <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${household.filter(o => o.v.mode === 'dead').map(o => o.data.name).join(' and ')}, scared to death by ${formatTime(state.stats.finishHour)}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b></div>${contract.epilogue ? `<div style="margin:0 0 12px;padding:8px 12px;border:1px dashed #8a7240;line-height:1.45">${contract.epilogue.replaceAll('\n', '<br>')}</div>` : ''}
       ${row('Base pay', s.base)}${row(`Style (${state.stats.abilities.length} abilities, ${state.stats.combos} combos, ${state.stats.phobiaHits} phobia hits)`, s.style)}
       ${row('Speed bonus', s.speed)}${row(`Subtlety bonus (Suspicion ${Math.floor(state.suspicion)})`, s.subtlety)}
       <hr style="border:0;border-top:1px dashed #8a7240">${row('Soul credits earned', s.total)}
@@ -768,6 +788,8 @@ function memoHtml(): string {
   }
   const notes: Record<string, [string, string]> = {
     daybreak: ['Missed deadline: sunrise', 'We pay by the night, not the morning. Clock-watching course booked for Tuesday.'],
+    deadline: [`Missed the client's deadline: ${formatTime(endHour(twist, night.end))}`, 'The client was very specific about the time. So were we. So is the invoice.'],
+    spared: [`Scared the wrong person to death: ${victimData.name}`, 'They were not on the list. Legal would like a word. Several words. Most of them Latin.'],
     fled: [`Client left the premises: ${victimData.name}`, 'You are meant to scare them TO death, not OUT of the house. Build up. Slowly.'],
     exorcised: [`Exorcised by ${threats.priest.name}`, 'Incense has been billed to your department. Please avoid clergy.'],
     trapped: [`Captured by ${threats.hunter.name}`, 'Legal spent the afternoon getting you out of a jar. He is now posting about it.'],
@@ -801,17 +823,21 @@ function menuHtml(): string {
       <div style="margin-top:22px;font-size:13px;opacity:.7">★ ${tot.got} / ${tot.of} · ✦ ${wallet.credits} soul credits</div>`, 520, false);
   }
   if (scene === 'map') {
-    const cards = [...list].sort((a, b) => a.number - b.number).map(c => {
+    const acts = [...new Set(list.map(c => c.act ?? 1))].sort();
+    const actNames: Record<number, string> = { 1: 'Act One: Back from Retirement', 2: 'Act Two: Under New Management' };
+    const cardsOf = (act: number): string => [...list].filter(c => (c.act ?? 1) === act).sort((a, b) => a.number - b.number).map(c => {
       const open = unlocked(list, st, c.id), got = st[c.id] ?? 0;
-      return `<div ${open ? `data-act="play" data-id="${c.id}"` : ''} style="width:190px;min-height:120px;padding:12px;box-sizing:border-box;text-align:left;background:${open ? '#e3c98f' : '#6b5a3a'};color:#2e2410;border-radius:3px 10px 10px 10px;cursor:${open ? 'pointer' : 'default'};opacity:${open ? 1 : 0.55};box-shadow:0 8px 20px rgba(0,0,0,.45);font:13px 'Courier New',monospace">
+      return `<div ${open ? `data-act="play" data-id="${c.id}"` : ''} style="width:190px;min-height:104px;padding:10px 12px;box-sizing:border-box;text-align:left;background:${open ? '#e3c98f' : '#6b5a3a'};color:#2e2410;border-radius:3px 10px 10px 10px;cursor:${open ? 'pointer' : 'default'};opacity:${open ? 1 : 0.55};box-shadow:0 8px 20px rgba(0,0,0,.45);font:13px 'Courier New',monospace">
         <div style="font-weight:bold;opacity:.7">CONTRACT ${String(c.number).padStart(2, '0')}</div>
         <div style="font:bold 17px Georgia,serif;margin:6px 0">${c.title}</div>
         <div style="font-size:20px;color:#8a5a00">${open ? '★'.repeat(got) + '☆'.repeat(3 - got) : '🔒'}</div>
         <div style="font-size:11px;opacity:.75">${open ? (got ? `Best: ${got} star${got > 1 ? 's' : ''}` : 'Not yet completed') : 'Finish the one before'}</div></div>`;
     }).join('');
-    return card(`<div style="font:bold 34px Georgia,serif;margin-bottom:6px">Campaign: Act One</div>
-      <div style="opacity:.75;margin-bottom:16px">Pick a contract. Finish one to open the next.</div>
-      <div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-bottom:18px">${cards}</div>${btn('back', 'Back (Esc)')}`, 860);
+    const sections = acts.map(act => `<div style="font:bold 20px Georgia,serif;margin:4px 0 8px;text-align:left;opacity:.9">${actNames[act] ?? `Act ${act}`}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:12px">${cardsOf(act)}</div>`).join('');
+    return card(`<div style="font:bold 34px Georgia,serif;margin-bottom:6px">Campaign</div>
+      <div style="opacity:.75;margin-bottom:10px">Pick a contract. Finish one to open the next.</div>
+      <div style="max-height:calc(100vh - 190px);overflow-y:auto">${sections}</div>${btn('back', 'Back (Esc)')}`, 860);
   }
   if (scene === 'settings') {
     const row = (label: string, input: string): string => `<label style="display:flex;justify-content:space-between;align-items:center;gap:14px;margin:12px 0;text-align:left"><span>${label}</span>${input}</label>`;
@@ -997,7 +1023,8 @@ function caseFileHtml(status: string): string {
       </div>
     </div>
     <hr style="border:0;border-top:1px dashed #8a7240;margin:16px 0">
-    ${row('Contract', household.length > 1 ? `Scare ${needed} of ${household.length} to death before 6:00 am` : 'Scare to death before 6:00 am')}${contract.brief ? row('Notes', contract.brief) : ''}
+    ${row('Contract', `${household.length > 1 ? `Scare ${needed === 1 && twist?.spare ? household.filter(o => isTarget(twist, o.data.id)).map(o => o.first).join(', ') : `${needed} of ${household.length}`}` : 'Scare'} to death before ${formatTime(endHour(twist, night.end))}`)}${twist?.label ? row('Client', `<b>${twist.label}.</b>${twist.rule ? ` ${twist.rule}` : ''}`) : ''}${contract.brief ? row('Notes', contract.brief) : ''}
+    ${household.length > 1 && !isTarget(twist, victimData.id) ? row('Status', '<b style="color:#a01818">NOT TO BE HARMED</b>') : ''}
     ${row('Phobias', victimData.phobias.map(p => known(`phobia:${p}`, nice(p))).join(', ') || 'none')}
     ${row('Traits', victimData.traits.map(id => known(`trait:${id}`, traitDefs[id]?.name ?? id) + (state.known.includes(`trait:${id}`) && traitDefs[id]?.counter ? ` <span style="opacity:.7">(${traitDefs[id].counter})</span>` : '')).join('<br><span style="display:inline-block;width:110px"></span>') || 'none')}
     ${row('Now', status)}
@@ -1222,10 +1249,11 @@ function play(dt: number): void {
     if (f >= 80) tutor('petrified');
   }
   trickle(night, state.energy, dt);
-  const tier = tierFor(night, state.energy.earned);
+  const tier = cappedTier(twist, tierFor(night, state.energy.earned));
   if (tier > state.tier) { state.tier = tier; tutor(`tier${tier}`); quip('tier'); note(`Tier ${tier} unlocked: ${night.tiers[tier - 1].name}. Range ${range()} m.`); }
   if (isWitching(night, h) !== state.witching) setWitching(!state.witching);
-  if (before < night.dawnWarning && h >= night.dawnWarning) { note('5:00 am. The sun rises in an hour.'); quip('dawn'); }
+  const ends = endHour(twist, night.end), warnAt = ends - (night.end - night.dawnWarning);
+  if (before < warnAt && h >= warnAt) { note(ends < night.end ? `${formatTime(warnAt)}. The client's deadline is in an hour.` : '5:00 am. The sun rises in an hour.'); quip('dawn'); }
   if (state.t < 0.5 && !tutorial && !mort.line) quip('start');
   for (const o of household) {
     if (!isAlive(o.v)) continue;
@@ -1253,9 +1281,11 @@ function play(dt: number): void {
     : exorcism(threats, state.exorcism, false, dt);
   if (state.exorcism >= 100) { state.lost = true; state.lostWhy = 'exorcised'; }
   if (isDaybreak(night, h)) { state.lost = true; state.lostWhy = 'daybreak'; }
+  else if (h >= ends) { state.lost = true; state.lostWhy = 'deadline'; }
   for (const o of household) if (o.v.mode === 'gone' && !o.fledNoted) {
     o.fledNoted = true;
-    if (household.filter(q => q.v.mode !== 'gone').length < needed) { setFocus(o); state.lost = true; state.lostWhy = 'fled'; }
+    if (!isTarget(twist, o.data.id)) note(`${o.first} has left the house, safe and sound. The client approves.`);
+    else if (household.filter(q => q.v.mode !== 'gone' && isTarget(twist, q.data.id)).length < needed) { setFocus(o); state.lost = true; state.lostWhy = 'fled'; }
     else note(`${o.first} fled the house! Never mind: ${needed - deadCount()} still to go.`);
   }
 }
@@ -1293,15 +1323,16 @@ function drawVictimHud(): void {
   const m = victim.mind, f = m.fear, st = fearState(f);
   const status = m.asleep ? 'Asleep' : victim.doing;
   const h = hour(), pulse = h >= night.clockPulse && Math.sin(t * 8) > 0;
-  const e = state.energy, next = night.tiers[state.tier];
+  const e = state.energy, next = state.tier < cappedTier(twist, night.tiers.length) ? night.tiers[state.tier] : undefined;
   const tierPct = next ? Math.min(100, (e.earned / next.at) * 100) : 100;
   say(top, `<span style="font-size:15px;color:${pulse ? '#ff5050' : state.witching ? '#d9a6ff' : '#eee'}"><b>${formatTime(h)}</b> · ${periodAt(night, h).name} <span style="opacity:.7">×${periodAt(night, h).energy}</span></span>
     <span>⚡ <b>${Math.floor(e.current)}</b> · Tier ${state.tier} ${night.tiers[state.tier - 1].name} ${meter(tierPct, '#8fb8ff', 60)}</span>
     ${household.length === 1
     ? `<span><b>${first}</b> &nbsp;Fright <b>${Math.floor(f)}</b> ${meter(f, fearColour(f))} &nbsp;Flight <b>${Math.floor(m.flight)}</b> ${meter(m.flight, '#ff7a5a')}${m.flight > 60 ? ' <span style="color:#ff7a5a">about to bolt!</span>' : ''}</span>`
-    : `<span>${deadCount()}/${needed} ✝</span>${household.map(o => `<span><b>${o.first}</b> ${o.v.mode === 'dead' ? '✝' : o.v.mode === 'gone' ? 'fled' : `${meter(o.v.mind.fear, fearColour(o.v.mind.fear), 40)} ${meter(o.v.mind.flight, '#ff7a5a', 26)}`}</span>`).join('')}`}
+    : `<span>${deadCount()}/${needed} ✝</span>${household.map(o => `<span><b>${o.first}</b>${isTarget(twist, o.data.id) ? '' : ' <span title="Not to be harmed">🛡</span>'} ${o.v.mode === 'dead' ? '✝' : o.v.mode === 'gone' ? 'fled' : `${meter(o.v.mind.fear, fearColour(o.v.mind.fear), 40)} ${meter(o.v.mind.flight, '#ff7a5a', 26)}`}</span>`).join('')}`}
     <span>Suspicion <b>${Math.floor(state.suspicion)}</b> ${meter(state.suspicion, '#c9a0ff', 60)}</span>
     ${visitors.filter(vis => vis.arriveAt !== Infinity && vis.mode !== 'gone').map(vis => `<span style="color:#ffd27a">${vis === priest ? '⛪' : '🔦'} ${vis.data.name.split(' ').pop()}: ${vis.mode === 'away' ? `arrives ${formatTime(night.start + vis.arriveAt / v('hourSeconds'))}` : vis === priest ? (priest.rite ? 'the rite!' : `blessed ${priest.blessed.length}`) : hunter.trap ? 'trap set' : 'hunting'}</span>`).join('')}
+    ${twist?.label ? `<span style="color:#ffd27a" title="${twist.rule ?? ''}">📋 ${twist.label}</span>` : ''}
     ${state.exorcism > 0 ? `<span style="color:#ff9a9a">Exorcism ${meter(state.exorcism, '#ff4040', 70)}</span>` : ''}
     <span style="flex:1"></span>
     <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File${touch ? '' : ' (C)'}</button>`);
@@ -1331,10 +1362,10 @@ function drawVictimHud(): void {
   caseFile.style.display = scene === 'file' ? 'flex' : 'none';
   if (scene === 'file') say(caseFile, caseFileHtml(status));
   say(bar, abilities.map(a => {
-    const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), locked = a.tier > state.tier;
-    const cost = costOf(a), poor = cost > e.current;
-    return `<div data-key="${a.key}" style="background:rgba(20,18,30,0.8);padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px">
-      ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${locked ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡`}</span></div>`;
+    const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), no = forbidden(twist, a, state.uses), locked = !!no || a.tier > state.tier;
+    const cost = costOf(a), poor = cost > e.current, left = twist?.maxUses !== undefined ? twist.maxUses - (state.uses[a.id] ?? 0) : null;
+    return `<div data-key="${a.key}" style="background:rgba(20,18,30,0.8);padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px${no === 'banned' ? ';text-decoration:line-through' : ''}">
+      ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${no === 'banned' ? 'banned' : no === 'used' ? 'used up' : no === 'tier' ? 'over budget' : a.tier > state.tier ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡${left !== null ? ` ·${left}` : ''}`}</span></div>`;
   }).join(''));
   for (const o of household) {
     const w = o.v, wm = w.mind, label = o.label;
@@ -1516,7 +1547,7 @@ if (scene === 'play' && contract.tutorial && (params.get('intro') === '1' || (!m
   // Read it at once where the browser allows, else on the first tap or key press.
   readLetter();
   for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => readLetter(), { once: true });
-}
+} else if (scene === 'play' && contract.letter && (params.get('intro') === '1' || (!manual && !(stars()[contract.id] > 0)))) scene = 'intro';
 if (contract.brief && scene === 'play') { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
 addEventListener('resize', fit); fit();
 // Settle everyone into what they are doing (sat at the table, say) before the night is shown,
