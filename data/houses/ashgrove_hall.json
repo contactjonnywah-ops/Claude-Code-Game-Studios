@@ -671,8 +671,19 @@
      "color": "#4a2e1a",
      "rot": 180,
      "affords": [
-      "appliance"
-     ]
+      "appliance",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The grandfather clock",
+      "text": "it stops dead, and every hand points at her",
+      "types": [
+       "sight",
+       "temperature"
+      ],
+      "look": "possess",
+      "emoji": "🕰️"
+     }
     }
    ]
   },

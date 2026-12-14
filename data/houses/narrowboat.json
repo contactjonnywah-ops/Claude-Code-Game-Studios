@@ -598,6 +598,37 @@
       "nudge",
       "throw"
      ]
+    },
+    {
+     "kind": "cabinet",
+     "at": [
+      18.4,
+      3.1,
+      0.6,
+      0.5,
+      0.8
+     ],
+     "color": "#4a4a3a",
+     "rot": 180,
+     "affords": [
+      "slam",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The bilge",
+      "text": "the boat lists, and the water comes in",
+      "types": [
+       "touch",
+       "temperature"
+      ],
+      "look": "jolt",
+      "emoji": "🌊",
+      "phobia": "water",
+      "sounds": [
+       "coldspot",
+       "nudge"
+      ]
+     }
     }
    ]
   }

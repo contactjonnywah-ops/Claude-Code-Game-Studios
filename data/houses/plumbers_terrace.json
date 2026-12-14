@@ -433,8 +433,24 @@
      "rot": 90,
      "affords": [
       "slam",
+      "setpiece",
       "appliance"
-     ]
+     ],
+     "setpiece": {
+      "name": "The boiler",
+      "text": "BANG, GURGLE, and out pour the spiders",
+      "types": [
+       "sound",
+       "sight"
+      ],
+      "look": "jolt",
+      "emoji": "🕷️",
+      "phobia": "spiders",
+      "sounds": [
+       "slam",
+       "appliance"
+      ]
+     }
     },
     {
      "kind": "counter",

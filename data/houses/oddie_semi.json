@@ -646,8 +646,22 @@
      "rot": 270,
      "affords": [
       "nudge",
-      "throw"
-     ]
+      "throw",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The conservatory plants",
+      "text": "the fronds creep and grab",
+      "types": [
+       "touch",
+       "sight"
+      ],
+      "look": "wander",
+      "emoji": "🌿",
+      "sounds": [
+       "nudge"
+      ]
+     }
     },
     {
      "kind": "table",

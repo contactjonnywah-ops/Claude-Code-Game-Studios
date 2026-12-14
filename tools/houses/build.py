@@ -75,6 +75,8 @@ def place(r, kind, wall, along, size, color, **extra):
     if 'y' in extra:
         f['y'] = extra.pop('y')
     aff = extra.pop('affords', AFFORDS.get(kind))
+    if 'setpiece' in extra:  # a set piece keeps the powers its kind always has
+        aff = list(dict.fromkeys([*AFFORDS.get(kind, []), *(aff or [])]))
     if aff:
         f['affords'] = aff
     f.update(extra)

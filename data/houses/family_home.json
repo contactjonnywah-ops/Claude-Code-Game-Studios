@@ -495,8 +495,22 @@
      "rot": 270,
      "affords": [
       "slam",
+      "setpiece",
       "appliance"
-     ]
+     ],
+     "setpiece": {
+      "name": "The washing machine",
+      "text": "THUD THUD THUD, it walks across the floor",
+      "types": [
+       "sound",
+       "sight"
+      ],
+      "look": "jolt",
+      "sounds": [
+       "slam",
+       "knock"
+      ]
+     }
     },
     {
      "kind": "rug",

@@ -7,11 +7,23 @@ import type { Wall } from './game/rules';
 import { furnitureModel } from './models';
 import { flightsOf, rectMinusAll, wellsOn, baseOf, type Flight } from './game/stairs';
 
+/**
+ * A house's set piece (Jonny, 2026-12-14: each house gets its own scareable feature): the one big
+ * scare the Set piece power plays on this object, once a night. types are its scare types (they
+ * count for fright and for a twist's banned types); look is how the object moves (an effects.ts
+ * move); emoji swarms round it, flicker flickers the room's lights, sounds are ability sounds.
+ */
+export interface SetPiece {
+  name: string; text: string; types: string[]; look: 'jolt' | 'possess' | 'wander' | 'lift';
+  emoji?: string; flicker?: boolean; sounds?: string[]; phobia?: string;
+}
 export interface RoomData { name: string; rect: number[]; floor: string; floorColor: string; wallColor: string }
 export interface FurnitureData {
   kind: string; at: number[]; color: string; rot?: number; y?: number; affords?: string[];
   /** A phobia this object touches (a doll), and what inspecting it reveals. */
   phobia?: string; reveals?: string; text?: string;
+  /** This house's set piece, if it is this object. */
+  setpiece?: SetPiece;
 }
 export interface FloorData { name: string; rooms: RoomData[]; walls: number[][]; furniture: FurnitureData[] }
 export interface HouseData {
@@ -34,7 +46,7 @@ export interface WallMesh { wall: Wall; mesh: THREE.Mesh; mats: THREE.MeshStanda
 /** An object some abilities work on (the brief's Interactable): affords names them. */
 export interface Interactable {
   group: THREE.Group; floor: number; room: string; tipped: boolean; id: string; kind: string; affords: string[]; busy: boolean;
-  phobia?: string; clue?: { reveals: string; text: string };
+  phobia?: string; clue?: { reveals: string; text: string }; setpiece?: SetPiece;
 }
 /** A piece of furniture as built: its group (base at the group's origin) and its house-file entry. */
 export interface Piece { group: THREE.Group; furn: FurnitureData; floor: number; obj?: Interactable }
@@ -205,7 +217,7 @@ export function addObject(level: Level, house: HouseData, floor: number, furn: F
   if (!room || !(furn.affords || furn.reveals)) return undefined;
   const o: Interactable = {
     group: g, floor, room, tipped: false, id: `${floor}:${level.objects.length}:${furn.kind}`, kind: furn.kind,
-    affords: furn.affords ?? [], busy: false, phobia: furn.phobia,
+    affords: furn.affords ?? [], busy: false, phobia: furn.phobia, setpiece: furn.setpiece,
     clue: furn.reveals ? { reveals: furn.reveals, text: furn.text ?? '' } : undefined,
   };
   level.objects.push(o);

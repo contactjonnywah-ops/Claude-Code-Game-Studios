@@ -33,6 +33,11 @@ def look(floor='wood', fc='#8a6238', wc='#e6dcc0', **k):
 
 STONE = '#8a8478'
 
+
+def SP(name, text, types, look='jolt', affords=(), **k):
+    """A house's set piece (Jonny, 2026-12-14): extra options making a piece the one big scare."""
+    return {'affords': ['setpiece', *affords], 'setpiece': {'name': name, 'text': text, 'types': types, 'look': look, **k}}
+
 HOUSES = [
     # ---- Act one ------------------------------------------------------------------------------
     {'id': 'organ_bungalow', 'comment': 'Contract 2: Doris Pemberton, deaf retired organist. An L-shaped bungalow, all on one floor, with an organ room.',
@@ -42,7 +47,7 @@ HOUSES = [
          {'name': 'Ground floor', 'rooms': [
              ('Parlour', 'living', [0, 0, 6, 5], look('carpet', '#6a4a5a', '#d8c8a8', fabric='#8a5a6a', accent='#6b4a6b', rug='#4a3a5a')),
              ('Organ room', 'bare', [6, 0, 5, 5], look('wood', '#5a3a22', '#c8b48a', extras=[
-                 ('organ', 'N', 0.5, (1.8, 0.7, 1.4), '#3a2416'),
+                 ('organ', 'N', 0.5, (1.8, 0.7, 1.4), '#3a2416', SP('The organ', 'BWAAAMMM, the floor shakes', ['touch', 'sight'], affords=['appliance'], sounds=['appliance', 'knock'])),
                  ('chair', 'N', 0.5, (0.9, 0.45, 0.5), '#3a2416', {'inset': 0.85, 'turn': 180}),
                  ('bookcase', 'E', 0.6, (1.6, 0.4, 1.9), '#4a2e1a'),
                  ('plant', 'C', (0.12, 0.88), (0.45, 0.45, 1.0), '#3f7a3a')], spots={'organ': (0.5, 0.36)})),
@@ -62,7 +67,7 @@ HOUSES = [
              ('Living room', 'living', [0, 0, 6, 5], look('carpet', '#7a8a6a', '#e8dcc0', fabric='#4a5a7a', rug='#9a5a3a')),
              ('Kitchen', 'kitchen', [6, 0, 5, 5], look('tile', '#e0d8c8', '#f0e0a0')),
              ('Utility room', 'bare', [11, 0, 3.5, 5], look('tile', '#c8c8c0', '#a8c0c8', extras=[
-                 ('counter', 'E', 0.4, (2.2, 0.6, 0.9), '#e8e8e8', {'affords': ['slam', 'appliance']}),
+                 ('counter', 'E', 0.4, (2.2, 0.6, 0.9), '#e8e8e8', SP('The washing machine', 'THUD THUD THUD, it walks across the floor', ['sound', 'sight'], affords=['slam', 'appliance'], sounds=['slam', 'knock'])),
                  ('rug', 'C', (0.4, 0.6), (1.1, 0.8, 0.02), '#b07a3a'),
                  ('toy', 'C', (0.4, 0.65), (0.3, 0.12, 0.12), '#e04040')])),
              ('Hall', 'hall', [0, 5, 4, 4], look('wood', '#7a5a3a', '#c8b8a0')),
@@ -102,7 +107,7 @@ HOUSES = [
          ]},
          {'name': 'Attic', 'rooms': [
              ("Mo's room", 'single', [0, 0, 6, 4.5], look('carpet', '#3a3a3a', '#a8a8b8', bed='#2a2a2a',
-                                                         extras=[('speaker', 'W', 0.2, (0.4, 0.4, 1.0), '#222222')])),
+                                                         extras=[('speaker', 'W', 0.2, (0.4, 0.4, 1.0), '#222222', SP('The speaker', 'DOOF DOOF DOOF at full volume', ['sound', 'touch'], affords=['appliance'], sounds=['appliance', 'knock', 'knock']))])),
              ('Attic landing', 'landing', [0, 4.5, 6, 4], look('wood', '#6a5a4a', '#b8b0a0')),
          ]}],
      'stairs': [('Hall', 'Landing', [0.55, 8.1], [0.55, 4.9]), ('Landing', 'Attic landing', [5.45, 8.1], [5.45, 4.9])],
@@ -138,7 +143,7 @@ HOUSES = [
          ]},
          {'name': 'Lamp room', 'rooms': [
              ('Lamp room', 'bare', [0, 0, 5.5, 5.5], look('wood', '#8a7a5a', '#f0e8c0', extras=[
-                 ('lens', 'C', (0.5, 0.5), (1.3, 1.3, 1.6), '#f6e8a0'),
+                 ('lens', 'C', (0.5, 0.5), (1.3, 1.3, 1.6), '#f6e8a0', SP('The great lamp', 'it blazes, and the tower sways', ['sight', 'temperature'], look='possess', emoji='💡', flicker=True, phobia='heights', sounds=['appliance'])),
                  ('telescope', 'C', (0.5, 0.15), (0.5, 0.5, 1.5), '#b08a3a')], spots={'telescope': (0.5, 0.25)})),
          ]}],
      'stairs': [('Tower', 'Bedroom', [0.55, 5.1], [0.55, 1.9]), ('Bedroom', 'Watch room', [4.95, 5.1], [4.95, 1.9]),
@@ -159,7 +164,7 @@ HOUSES = [
                  ('armchair', 'S', 0.3, (0.85, 0.85, 0.85), '#c8a87a', {'inset': 0.3}),
                  ('plant', 'S', 0.6, (0.6, 0.6, 1.4), '#3f7a3a'),
                  ('plant', 'S', 0.85, (0.5, 0.5, 1.1), '#4a8a3a'),
-                 ('plant', 'E', 0.5, (0.6, 0.6, 1.5), '#3a6a3a'),
+                 ('plant', 'E', 0.5, (0.6, 0.6, 1.5), '#3a6a3a', SP('The conservatory plants', 'the fronds creep and grab', ['touch', 'sight'], look='wander', emoji='🌿', sounds=['nudge'])),
                  ('table', 'C', (0.5, 0.55), (0.7, 0.7, 0.5), '#e8e0d0')])),
          ]},
          {'name': 'Upstairs', 'rooms': [
@@ -181,7 +186,7 @@ HOUSES = [
              ('Hall', 'hall', [0, 4, 2.2, 4], look('wood', '#5a4a3a', '#a89888')),
              ('Kitchen', 'kitchen', [2.2, 4, 3.3, 4], look('tile', '#c8c0b0', '#d8c8a0')),
              ('Boiler room', 'bare', [0, 8, 3.5, 3], look('tile', '#8a8a88', '#9aa0a0', extras=[
-                 ('cabinet', 'W', 0.6, (1.0, 0.6, 1.8), '#e0e0e0', {'affords': ['slam', 'appliance']}),
+                 ('cabinet', 'W', 0.6, (1.0, 0.6, 1.8), '#e0e0e0', SP('The boiler', 'BANG, GURGLE, and out pour the spiders', ['sound', 'sight'], affords=['slam', 'appliance'], emoji='🕷️', phobia='spiders', sounds=['slam', 'appliance'])),
                  ('counter', 'S', 0.6, (1.8, 0.6, 0.9), '#6a5a4a', {'affords': ['slam']}),
                  ('toy', 'S', 0.6, (0.4, 0.2, 0.15), '#c03030', {'y': 0.9, 'inset': 0.25, 'affords': ['nudge', 'throw']})],
                  spots={'boiler': (0.4, 0.6)})),
@@ -211,7 +216,7 @@ HOUSES = [
                  ('chair', 'C', (0.5, 0.5), (0.45, 0.45, 0.9), '#5a3a22', {'at_dz': -0.85}),
                  ('armchair', 'S', 0.3, (0.9, 0.9, 0.85), '#7a5a3a', {'inset': 0.3}),
                  ('plant', 'E', 0.85, (0.6, 0.6, 1.3), '#3f7a3a'),
-                 ('clock', 'S', 0.8, (0.5, 0.35, 1.9), '#4a2e1a')])),
+                 ('clock', 'S', 0.8, (0.5, 0.35, 1.9), '#4a2e1a', SP('The grandfather clock', 'it stops dead, and every hand points at her', ['sight', 'temperature'], look='possess', emoji='🕰️'))])),
          ]},
          {'name': 'Upstairs', 'rooms': [
              ('Bedroom', 'bedroom', [0, 0, 6, 6], look('carpet', '#6a3a5a', '#e8d8e0', bed='#f0e0f0')),
@@ -229,7 +234,7 @@ HOUSES = [
          {'name': 'Ground floor', 'rooms': [
              ('Kitchen', 'kitchen', [0, 0, 8, 6], look('tile', '#e8e8e0', '#e0d8a8', extras=[
                  ('counter', 'W', 0.45, (2.2, 0.65, 0.92), '#f2efe8', {'affords': ['slam']}),
-                 ('stove', 'W', 0.8, (0.7, 0.65, 0.92), '#3a3a3a'),
+                 ('stove', 'W', 0.8, (0.7, 0.65, 0.92), '#3a3a3a', SP('The hob', 'every ring lights at once', ['sight', 'temperature'], look='possess', emoji='🔥', phobia='fire', sounds=['appliance'])),
                  ('cup', 'W', 0.45, (0.1, 0.1, 0.14), '#3a8ac8', {'y': 0.92, 'inset': 0.2})])),
              ('Living room', 'living', [8, 0, 5, 6], look('carpet', '#6a6a6a', '#d8d8d0', fabric='#5a5a6a', rug='#4a4a5a')),
              ('Bedroom', 'bedroom', [0, 6, 5, 4.5], look('carpet', '#5a5a6a', '#d8d8e0')),
@@ -255,7 +260,8 @@ HOUSES = [
              ('Hall', 'hall', [13, 2, 3, 4], look('wood', '#c8b8a0', '#f0f0f0')),
              ('Bedroom', 'bedroom', [0, 6, 5, 5], look('carpet', '#d8d8d8', '#f0f0f0', bed='#ffffff', wood='#d8c8a8', back='W')),
              ('Guest room', 'single', [5, 6, 4, 5], look('carpet', '#c8c8d0', '#eef0f8', bed='#a8b8d8', wood='#d8c8a8')),
-             ('Home office', 'study', [9, 6, 4, 5], look('wood', '#c8b8a0', '#e8eef0', wood='#e8e0d0', accent='#2a3a5a')),
+             ('Home office', 'study', [9, 6, 4, 5], look('wood', '#c8b8a0', '#e8eef0', wood='#e8e0d0', accent='#2a3a5a', extras=[
+                 ('computer', 'E', 0.3, (0.6, 0.5, 0.5), '#e8e8e8', SP('The printer', 'four hundred copies of her own resignation', ['sight', 'sound'], emoji='📄', sounds=['appliance']))])),
              ('Bathroom', 'bathroom', [0, 11, 4, 3], look('tile', '#f8f8f8', '#e0e8f0')),
          ]}],
      'doors': [('Lounge', 'Kitchen'), ('Kitchen', 'Hall'), ('Lounge', 'Bedroom'), ('Lounge', 'Guest room', 0.6),
@@ -271,7 +277,7 @@ HOUSES = [
              ('Hall', 'hall', [0, 5, 4, 4], look('wood', '#6a4a2a', '#c8b8a8')),
              ('Dining room', 'dining', [4, 5, 7, 4], look('wood', '#6a4a2a', '#e8d8c0')),
              ('Candle workshop', 'bare', [11, 1, 5, 6], look('wood', '#6a5a3a', '#e8d0b0', extras=[
-                 ('counter', 'E', 0.5, (3.0, 0.7, 0.9), '#8a6a4a', {'affords': ['slam']}),
+                 ('counter', 'E', 0.5, (3.0, 0.7, 0.9), '#8a6a4a', SP('The candles', 'every wick lights itself', ['sight', 'smell'], look='possess', affords=['slam'], emoji='🕯️', flicker=True, phobia='fire', sounds=['flicker'])),
                  ('vase', 'E', 0.4, (0.15, 0.15, 0.25), '#f0e0a0', {'y': 0.9, 'inset': 0.3}),
                  ('vase', 'E', 0.55, (0.15, 0.15, 0.3), '#e0a0c0', {'y': 0.9, 'inset': 0.3}),
                  ('cabinet', 'N', 0.6, (1.2, 0.5, 1.6), '#8a6a4a')])),
@@ -298,7 +304,8 @@ HOUSES = [
                  ('chair', 'C', (0.5, 0.55), (0.45, 0.45, 0.9), '#6a4a2a', {'at_dz': 0.7, 'rot': 180}),
                  ('radio', 'C', (0.5, 0.55), (0.3, 0.18, 0.22), '#8a3a2a', {'y': 0.75, 'at_dx': 0.4})], spots={'table': (0.5, 0.82)})),
              ('Bathroom', 'bathroom', [12, 0, 3, 3.4], look('tile', '#e8e8e0', '#b8d8e8')),
-             ('Bedroom', 'bedroom', [15, 0, 4, 3.4], look('wood', '#7a5a3a', '#e8e8f0')),
+             ('Bedroom', 'bedroom', [15, 0, 4, 3.4], look('wood', '#7a5a3a', '#e8e8f0', extras=[
+                 ('cabinet', 'S', 0.85, (0.6, 0.5, 0.8), '#4a4a3a', SP('The bilge', 'the boat lists, and the water comes in', ['touch', 'temperature'], emoji='🌊', phobia='water', sounds=['coldspot', 'nudge']))])),
          ]}],
      'doors': [('Sitting room', 'Kitchen'), ('Kitchen', 'Back room'), ('Back room', 'Bathroom', 0.3), ('Bathroom', 'Bedroom', 0.3)]},
 
@@ -318,7 +325,7 @@ HOUSES = [
          ]},
          {'name': 'Attic', 'rooms': [
              ('Box room', 'single', [0, 0, 4, 4.5], look('carpet', '#3a5a4a', '#b8c8b0', bed='#3a7a4a',
-                                                         extras=[('tv', 'W', 0.75, (0.8, 0.35, 0.6), '#222222', {'y': 0.0})])),
+                                                         extras=[('tv', 'W', 0.75, (0.8, 0.35, 0.6), '#222222', {'y': 0.0, **SP('The telly', "static, then Simon's own face, watching him", ['sight', 'sound'], look='possess', affords=['appliance'], sounds=['appliance'])})])),
              ('Loft', 'bare', [4, 0, 3, 4.5], look('wood', '#6a5a4a', '#a89888', extras=[
                  ('box', 'C', (0.4, 0.3), (0.6, 0.5, 0.5), '#c8a878', {'affords': ['nudge', 'throw']}),
                  ('box', 'C', (0.6, 0.7), (0.5, 0.4, 0.4), '#b89868', {'affords': ['nudge', 'throw']}),
@@ -340,7 +347,7 @@ HOUSES = [
              ('Kitchen', 'kitchen', [9, 0, 5, 7], look('tile', '#e0e0e0', '#f4f4f4', counter='#2a2a2a', wood='#c8b8a0')),
              ('Hall', 'hall', [0, 7, 4, 4], look('tile', '#d0d0d0', '#e8e8e8')),
              ('Studio', 'study', [4, 7, 6, 4], look('wood', '#b8a890', '#e0e4e8', wood='#d8d0c0', accent='#1a1a1a',
-                                                    extras=[('computer', 'N', 0.35, (0.6, 0.3, 0.45), '#1a1a1a', {'y': 0.75, 'inset': 0.25})])),
+                                                    extras=[('computer', 'N', 0.35, (0.6, 0.3, 0.45), '#1a1a1a', {'y': 0.75, 'inset': 0.25, **SP('The smart screens', 'an eye opens on every screen', ['sight'], look='possess', affords=['appliance'], emoji='👁️', flicker=True)})])),
              ('Bedroom', 'bedroom', [10, 7, 5, 5], look('carpet', '#9a9a9a', '#eeeeee', bed='#2a2a2a', wood='#c8b8a0',
                                                         extras=[('speaker', 'S', 0.1, (0.3, 0.3, 1.1), '#1a1a1a')])),
          ]},
@@ -373,7 +380,8 @@ HOUSES = [
                  ('rug', 'C', (0.5, 0.5), (5.0, 3.0, 0.02), '#5a1a1a'),
                  ('frame', 'S', 0.2, (1.0, 0.06, 1.2), '#8a6a3a', {'y': 1.2, 'inset': 0.02}),
                  ('frame', 'S', 0.8, (1.0, 0.06, 1.2), '#8a6a3a', {'y': 1.2, 'inset': 0.02}),
-                 ('armchair', 'C', (0.15, 0.8), (0.9, 0.9, 1.0), '#4a1a1a', {'rot': 90})])),
+                 ('armchair', 'C', (0.15, 0.8), (0.9, 0.9, 1.0), '#4a1a1a', {'rot': 90}),
+                 ('armour', 'N', 0.85, (0.6, 0.5, 1.9), '#a8acb0', SP('The suit of armour', 'CLANK… CLANK… it follows him', ['sight', 'sound'], look='wander', sounds=['knock', 'slam']))])),
              ('Kitchen', 'kitchen', [14, 4, 5, 8], look('tile', '#8a8478', '#b8b0a0', wood='#5a3a22', back='E')),
              ('Gatehouse', 'bare', [7.5, 12, 4, 4], look('tile', '#7a746a', '#8a8478', extras=[
                  ('plant', 'E', 0.3, (0.5, 0.5, 1.2), '#3f7a3a'), ('lamp', 'W', 0.3, (0.3, 0.3, 1.6), '#f0c070')])),

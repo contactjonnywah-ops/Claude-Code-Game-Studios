@@ -71,11 +71,12 @@ export class Effects {
     g.fillStyle = color; g.fillText(text, c.width / 2, 64);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    // Billboarded words float over everything (walls would otherwise cut them off).
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, depthTest: opts.yaw !== undefined });
     const size = opts.size ?? 1.6;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(size, (size * 128) / c.width), mat);
     m.position.copy(at);
-    if (opts.yaw === undefined) m.userData.billboard = true; else m.rotation.y = opts.yaw;
+    if (opts.yaw === undefined) { m.userData.billboard = true; m.renderOrder = 10; } else m.rotation.y = opts.yaw;
     this.view.add(m);
     this.add(dur, (_, k) => {
       mat.opacity = Math.min(1, k * 20, (1 - k) * 4);

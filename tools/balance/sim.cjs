@@ -51,7 +51,7 @@ const rooms = house.floors.map(f => f.rooms.map(r => r.rect));
         const dp = Math.hypot(pr.x - a.x, pr.z - a.z), need = 5.6 - dp;
         if (pr.floor === a.floor && dp < 6.5 && need < range - 0.4 && dp > 0.1) {
           const ux = (a.x - pr.x) / dp, uz = (a.z - pr.z) / dp, d = Math.max(1.2, need + 0.3);
-          if (s % E === 0) { debug.ghost(a.x + ux * d, a.z + uz * d, a.floor); game.step(1, false); const order = ['nightmare', 'illusion', 'apparition', 'touch', 'writing', 'whisper', 'smell', 'coldspot', 'flicker']; let did = ''; for (const id of order) { const r = debug.use(id); if (r && !/locked|banned|energy|range|cool|nothing|no |can't|cannot|blessed|tier|need/i.test(r)) { did = id; break; } } game.step(60, false); return { did, t: s, E: st.energy.current, earned: st.energy.earned, vs: 'dodging priest', sus: st.suspicion, hour: st.hour }; }
+          if (s % E === 0) { debug.ghost(a.x + ux * d, a.z + uz * d, a.floor); game.step(1, false); const order = ['nightmare', 'illusion', 'apparition', 'touch', 'writing', 'whisper', 'smell', 'coldspot', 'flicker']; let did = ''; for (const id of order) { const r = debug.use(id); if (r && !/locked|banned|energy|range|cool|nothing|no |no-|can't|cannot|blessed|tier|need/i.test(r)) { did = id; break; } } game.step(60, false); return { did, t: s, E: st.energy.current, earned: st.energy.earned, vs: 'dodging priest', sus: st.suspicion, hour: st.hour }; }
           debug.ghost(a.x + ux * d, a.z + uz * d, a.floor); game.step(60, false); return { t: s, E: st.energy.current, earned: st.energy.earned, vs: 'dodging priest', sus: st.suspicion, hour: st.hour };
         }
         if (pr.floor === a.floor && dp < 6.5) {
@@ -67,11 +67,13 @@ const rooms = house.floors.map(f => f.rooms.map(r => r.rect));
         if (!wait && (s % E === 0 || debug.held().kinds.length)) {
           place(); game.step(1, false);
           const v = vs[i], ph = phobias[i];
-          const order = ['nightmare', 'haunted', 'illusion', 'apparition', 'possess', 'telekinesis_power', 'touch', 'writing', 'telekinesis', 'whisper', 'slam', 'appliance', 'smell', 'coldspot', 'nudge', 'flicker', 'knock']
-            .filter(id => !recent.slice(-2).includes(id));
+          const order = ['nightmare', 'haunted', 'setpiece', 'illusion', 'apparition', 'possess', 'telekinesis_power', 'touch', 'writing', 'telekinesis', 'whisper', 'slam', 'appliance', 'smell', 'coldspot', 'nudge', 'flicker', 'knock']
+            .filter(id => !recent.slice(-2).includes(id))
+            // A set piece frightens everyone near it: a careful player keeps it away from the spared.
+            .filter(id => id !== 'setpiece' || !spare.length);
           if (ph.includes('the_dark') && !recent.slice(-2).includes('flicker')) order.unshift('flicker');
           const tries = debug.held().kinds.length ? ['throw'] : order;
-          for (const id of tries) { if (v.asleep && !['nightmare', 'touch', 'coldspot', 'knock', 'haunted', 'slam', 'appliance', 'whisper'].includes(id)) continue; const r = debug.use(id); if (r && !/locked|banned|energy|range|cool|nothing|no |can't|cannot|blessed|tier|need/i.test(r)) { did = id; break; } }
+          for (const id of tries) { if (v.asleep && !['nightmare', 'touch', 'coldspot', 'knock', 'haunted', 'slam', 'appliance', 'whisper'].includes(id)) continue; const r = debug.use(id); if (r && !/locked|banned|energy|range|cool|nothing|no |no-|can't|cannot|blessed|tier|need/i.test(r)) { did = id; break; } }
         }
       }
       game.step(60, false);

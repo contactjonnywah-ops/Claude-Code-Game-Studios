@@ -412,8 +412,23 @@
      "rot": 90,
      "affords": [
       "appliance",
-      "slam"
-     ]
+      "slam",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The hob",
+      "text": "every ring lights at once",
+      "types": [
+       "sight",
+       "temperature"
+      ],
+      "look": "possess",
+      "emoji": "🔥",
+      "phobia": "fire",
+      "sounds": [
+       "appliance"
+      ]
+     }
     },
     {
      "kind": "cup",

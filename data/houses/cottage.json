@@ -243,9 +243,23 @@
           ],
           "color": "#222",
           "affords": [
-            "appliance"
+            "appliance",
+            "setpiece"
           ],
-          "rot": 180
+          "rot": 180,
+          "setpiece": {
+            "name": "The telly",
+            "text": "Songs of Praise, played backwards",
+            "types": [
+              "sound",
+              "sight"
+            ],
+            "look": "possess",
+            "sounds": [
+              "appliance",
+              "whisper"
+            ]
+          }
         },
         {
           "kind": "plant",

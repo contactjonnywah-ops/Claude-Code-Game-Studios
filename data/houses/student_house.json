@@ -1083,8 +1083,23 @@
      "color": "#222222",
      "rot": 90,
      "affords": [
-      "appliance"
-     ]
+      "appliance",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The speaker",
+      "text": "DOOF DOOF DOOF at full volume",
+      "types": [
+       "sound",
+       "touch"
+      ],
+      "look": "jolt",
+      "sounds": [
+       "appliance",
+       "knock",
+       "knock"
+      ]
+     }
     },
     {
      "kind": "rug",

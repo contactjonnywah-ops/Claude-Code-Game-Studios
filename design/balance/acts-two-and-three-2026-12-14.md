@@ -92,3 +92,18 @@ Sim after (patient 13 s / spammy 4 s): patient wins every contract except 07 (ex
 one of two dead). Spam loses every contract except 15 (won at 561 s, against 326 s patient; the sim
 waits for the box room there, so it is not pure spam). Spam usually loses by Flight: 24-31 s on
 contracts 1 and 2.
+
+## Set pieces (2026-12-14, Jonny's pick)
+
+Every house has one big scare, the Set piece power (H, tier 2, 30 energy, base fright 22), which
+works on that house's piece once a night: the organ, the washing machine, Mo's speaker, the great
+lamp, the conservatory plants, the boiler (spiders), the grandfather clock (silent, for Quiet
+Hours), the hob, the printer, the candles, the bilge (water), the telly, the smart screens, the suit
+of armour, and for the hand-made houses the wind-up doll, the backwards Songs of Praise and the
+livestream. The piece's own scare types count (a twist that bans them bans it: a unit test checks
+no contract bans its own). Anyone on that floor within `setpieceReach` (7 m) feels it, which makes
+it dangerous near a spared victim. Big gains over a calm victim's floor add Flight, so it lands best
+on someone already frightened. Pieces are `setpiece` options in tools/houses/plans.py (SP helper).
+
+Nigel's resolve 1.5 -> 1.3: contract 8 was a knife-edge the sim lost to collateral scares on Wendy.
+Sim after: patient wins all but 07; spam loses all but 15.

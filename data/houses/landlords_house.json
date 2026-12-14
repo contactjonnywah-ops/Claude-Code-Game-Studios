@@ -896,8 +896,21 @@
      "rot": 90,
      "y": 0.0,
      "affords": [
-      "appliance"
-     ]
+      "appliance",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The telly",
+      "text": "static, then Simon's own face, watching him",
+      "types": [
+       "sight",
+       "sound"
+      ],
+      "look": "possess",
+      "sounds": [
+       "appliance"
+      ]
+     }
     },
     {
      "kind": "box",

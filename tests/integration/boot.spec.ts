@@ -365,6 +365,22 @@ for (const [id, shot] of [['03_family_with_a_dog', 'm7-contract3'], ['04_devout_
   });
 }
 
+test('each house has a set piece: one big scare, once a night, listed in the case file', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=02_deaf_organist');
+  // Doris is in the parlour next door; float beside the organ with tier 2 and plenty of energy.
+  await dbg(page, 'debug.ghost(8.5, 1.6, 0); debug.energy(200, 250); game.step(2)');
+  const first = await dbg(page, "debug.use('setpiece')");
+  expect(first).toBe('scared'); // Doris is next door, within the set piece's reach
+  expect(await dbg(page, 'game.state.setpieces.length')).toBe(1);
+  await dbg(page, 'game.step(20)');
+  await page.screenshot({ path: 'production/qa/evidence/setpiece-organ.png' });
+  await dbg(page, 'game.step(60 * 35); debug.ghost(8.5, 1.6, 0); debug.energy(200, 250); game.step(1)'); // past the cooldown: still spent for the night
+  expect(await dbg(page, "debug.use('setpiece')")).toBe('no-target');
+  await dbg(page, "game.press('KeyC'); game.step(1)");
+  expect(await page.textContent('body')).toContain('The organ, organ room (used tonight)');
+  expect(errors).toEqual([]);
+});
+
 test('Milestone 7: a household needs every death the contract asks for; the dog barks at the ghost', async ({ page }) => {
   const errors = await open(page, 'manual=1&contract=03_family_with_a_dog');
   await dbg(page, 'game.step(120)');

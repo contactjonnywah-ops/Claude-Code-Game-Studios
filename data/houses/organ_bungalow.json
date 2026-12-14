@@ -396,8 +396,22 @@
      ],
      "color": "#3a2416",
      "affords": [
-      "appliance"
-     ]
+      "appliance",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The organ",
+      "text": "BWAAAMMM, the floor shakes",
+      "types": [
+       "touch",
+       "sight"
+      ],
+      "look": "jolt",
+      "sounds": [
+       "appliance",
+       "knock"
+      ]
+     }
     },
     {
      "kind": "chair",

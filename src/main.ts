@@ -168,6 +168,8 @@ const state = {
   lostWhy: '' as '' | 'daybreak' | 'deadline' | 'spared' | 'fled' | 'exorcised' | 'trapped',
   /** Tonight's uses of each ability (a twist may limit them). */
   uses: {} as Record<string, number>,
+  /** Set pieces (object ids) already played tonight: each works once a night. */
+  setpieces: [] as string[],
   /** How sure the household is that the house is haunted, 0–100. */
   suspicion: 0,
   /** The priest's rite, 0–100: full is exorcism. */
@@ -218,6 +220,8 @@ view.add(moon, moon.target);
 
 await loadModels(); // Meshy models (data/models.json), before anything that uses them
 const levels = buildHouse(view, house as HouseData);
+/** The house's set pieces (its one big scare each, Set piece power). */
+const pieces = levels.flatMap(l => l.objects).filter(o => o.setpiece);
 const lampBase = (house as HouseData).lampIntensity;
 /** One member of the household: their walker, file, traits, head label and pet. */
 interface Occupant { v: Victim; data: HouseholdData; traits: TraitDef[]; first: string; label: HTMLDivElement; pet?: Pet; fledNoted?: boolean; seenAt: number }
@@ -573,6 +577,16 @@ function useAbility(a: AbilityDef): string {
     const o = objs[0];
     room = o.room; at = o.group.position.clone(); key = `${a.id}:${o.id}`; phobia = o.phobia;
     if (priest.blessed.includes(o.room)) { note(`The ${o.room.toLowerCase()} is blessed. Your powers fail there.`); return 'blessed'; }
+    if (o.setpiece) {
+      // The set piece: once a night, with its own scare types (which a twist can ban).
+      const sp = o.setpiece;
+      if (state.setpieces.includes(o.id)) { note(`${sp.name} has had its moment tonight`); return 'no-target'; }
+      a = { ...a, name: sp.name, types: sp.types as AbilityDef['types'] };
+      if (forbidden(twist, a, state.uses)) { note(`${sp.name} is not allowed tonight. ${twist?.rule ?? ''}`); return 'banned'; }
+      state.setpieces.push(o.id);
+      phobia = sp.phobia ?? phobia;
+      note(`${sp.name}: ${sp.text}!`);
+    }
     objectEffect(a, o);
     if (o.kind === 'trap') { removeTrap(); hunter.breakTrap(state.t); note(`The spirit trap sparks and dies. ${threats.hunter.name.split(' ')[0]} is rattled.`); }
     if (o.kind === 'door' && a.id === 'slam') { state.doorLockedUntil = state.t + v('doorLockSeconds'); note(`The front door slams and locks for ${v('doorLockSeconds')} seconds`); }
@@ -633,7 +647,9 @@ function useAbility(a: AbilityDef): string {
   const company = visitors.filter(vis => vis.mode === 'working' && here(vis));
   for (const vis of company) scareVisitor(vis, a, key, phobia, at);
   // [GUESS] a victim notices a scare only in the same room as its effect.
-  const targets = a.target === 'victim' ? [household[focusIx]] : household.filter(o => isAlive(o.v) && (a.target === 'house' || here(o.v)));
+  // A set piece is loud and big: anyone on its floor within setpieceReach metres notices it too.
+  const reach = (w: Victim): boolean => a.id === 'setpiece' && w.floor === state.floor && Math.hypot(w.pos.x - at.x, w.pos.z - at.z) <= v('setpieceReach');
+  const targets = a.target === 'victim' ? [household[focusIx]] : household.filter(o => isAlive(o.v) && (a.target === 'house' || here(o.v) || reach(o.v)));
   if (!targets.length) {
     if (company.length) { raiseSuspicion(a.suspicion); return 'visitor'; }
     note('Nobody noticed'); return 'unseen';
@@ -1037,7 +1053,7 @@ function caseFileHtml(status: string): string {
       </div>
     </div>
     <hr style="border:0;border-top:1px dashed #8a7240;margin:16px 0">
-    ${row('Contract', `${household.length > 1 ? `Scare ${needed === 1 && twist?.spare ? household.filter(o => isTarget(twist, o.data.id)).map(o => o.first).join(', ') : `${needed} of ${household.length}`}` : 'Scare'} to death before ${formatTime(endHour(twist, night.end))}`)}${twist?.label ? row('Client', `<b>${twist.label}.</b>${twist.rule ? ` ${twist.rule}` : ''}`) : ''}${contract.brief ? row('Notes', contract.brief) : ''}
+    ${row('Contract', `${household.length > 1 ? `Scare ${needed === 1 && twist?.spare ? household.filter(o => isTarget(twist, o.data.id)).map(o => o.first).join(', ') : `${needed} of ${household.length}`}` : 'Scare'} to death before ${formatTime(endHour(twist, night.end))}`)}${twist?.label ? row('Client', `<b>${twist.label}.</b>${twist.rule ? ` ${twist.rule}` : ''}`) : ''}${pieces.length ? row('Set piece', pieces.map(o => `${o.setpiece!.name}, ${o.room.toLowerCase()}${state.setpieces.includes(o.id) ? ' (used tonight)' : ` (${keyLabel(abilities.find(b => b.id === 'setpiece')?.key ?? '')}, once a night)`}`).join('; ')) : ''}${contract.brief ? row('Notes', contract.brief) : ''}
     ${household.length > 1 && !isTarget(twist, victimData.id) ? row('Status', '<b style="color:#a01818">NOT TO BE HARMED</b>') : ''}
     ${row('Phobias', victimData.phobias.map(p => known(`phobia:${p}`, nice(p))).join(', ') || 'none')}
     ${row('Traits', victimData.traits.map(id => known(`trait:${id}`, traitDefs[id]?.name ?? id) + (state.known.includes(`trait:${id}`) && traitDefs[id]?.counter ? ` <span style="opacity:.7">(${traitDefs[id].counter})</span>` : '')).join('<br><span style="display:inline-block;width:110px"></span>') || 'none')}
@@ -1081,6 +1097,15 @@ function objectEffect(a: AbilityDef, o: Interactable): void {
   else if (a.id === 'appliance') effects.possess(o, a.duration);
   else if (a.id === 'levitate') effects.lift(o, a.duration);
   else if (a.id === 'possess') effects.wander(o, a.duration);
+  else if (a.id === 'setpiece' && o.setpiece) {
+    const sp = o.setpiece, top = o.group.position.clone();
+    effects[sp.look](o, a.duration);
+    effects.words(sp.text, top.clone().setY(top.y + 2.2), '#ffd27a', a.duration, { rise: 0.6, size: Math.max(2.4, sp.text.length * 0.22) });
+    if (sp.emoji) effects.swarm(sp.emoji, top, a.duration);
+    const lamp = levels[o.floor].lamps.get(o.room);
+    if (sp.flicker && lamp) effects.flicker(lamp, lampBase, a.duration);
+    for (const id of sp.sounds ?? []) sound?.scare(id);
+  }
   else if (a.id === 'throw') {
     // Across the room: mirror the object's spot through the room's centre.
     const [rx, rz, rw, rd] = house.floors[o.floor].rooms.find(r => r.name === o.room)!.rect;
@@ -1385,10 +1410,13 @@ function drawVictimHud(): void {
   caseFile.style.display = scene === 'file' ? 'flex' : 'none';
   if (scene === 'file') say(caseFile, caseFileHtml(status));
   say(bar, abilities.map(a => {
-    const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), no = forbidden(twist, a, state.uses), locked = !!no || a.tier > state.tier;
+    // The set piece: named after this house's piece, and spent once every piece has played tonight.
+    const spent = a.id === 'setpiece' && (!pieces.length || pieces.every(o => state.setpieces.includes(o.id)));
+    if (a.id === 'setpiece' && pieces.length === 1) a = { ...a, name: pieces[0].setpiece!.name.replace(/^The (.)/, (_, c: string) => c.toUpperCase()) };
+    const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), no = spent ? 'used' : forbidden(twist, a, state.uses), locked = !!no || a.tier > state.tier;
     const cost = costOf(a), poor = cost > e.current, left = twist?.maxUses !== undefined ? twist.maxUses - (state.uses[a.id] ?? 0) : null;
     return `<div data-key="${a.key}" style="background:rgba(20,18,30,0.8);padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px${no === 'banned' ? ';text-decoration:line-through' : ''}">
-      ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${no === 'banned' ? 'banned' : no === 'used' ? 'used up' : no === 'tier' ? 'over budget' : a.tier > state.tier ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡${left !== null ? ` ·${left}` : ''}`}</span></div>`;
+      ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${no === 'banned' ? 'banned' : spent ? (pieces.length ? 'used tonight' : 'none here') : no === 'used' ? 'used up' : no === 'tier' ? 'over budget' : a.tier > state.tier ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡${left !== null ? ` ·${left}` : ''}`}</span></div>`;
   }).join(''));
   for (const o of household) {
     const w = o.v, wm = w.mind, label = o.label;

@@ -808,8 +808,24 @@
      ],
      "color": "#f6e8a0",
      "affords": [
-      "appliance"
-     ]
+      "appliance",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The great lamp",
+      "text": "it blazes, and the tower sways",
+      "types": [
+       "sight",
+       "temperature"
+      ],
+      "look": "possess",
+      "emoji": "💡",
+      "flicker": true,
+      "phobia": "heights",
+      "sounds": [
+       "appliance"
+      ]
+     }
     },
     {
      "kind": "telescope",

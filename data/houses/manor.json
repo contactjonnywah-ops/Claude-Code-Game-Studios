@@ -487,9 +487,23 @@
           ],
           "color": "#222",
           "affords": [
-            "appliance"
+            "appliance",
+            "setpiece"
           ],
-          "rot": 270
+          "rot": 270,
+          "setpiece": {
+            "name": "The livestream",
+            "text": "the chat fills with BEHIND YOU",
+            "types": [
+              "sight"
+            ],
+            "look": "possess",
+            "emoji": "👻",
+            "flicker": true,
+            "sounds": [
+              "appliance"
+            ]
+          }
         }
       ]
     },

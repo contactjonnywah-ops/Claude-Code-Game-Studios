@@ -670,8 +670,23 @@
           "affords": [
             "nudge",
             "throw",
-            "appliance"
-          ]
+            "appliance",
+            "setpiece"
+          ],
+          "setpiece": {
+            "name": "The wind-up doll",
+            "text": "it sings, and walks towards him",
+            "types": [
+              "sight",
+              "sound"
+            ],
+            "look": "wander",
+            "emoji": "🪆",
+            "phobia": "dolls",
+            "sounds": [
+              "appliance"
+            ]
+          }
         }
       ]
     }

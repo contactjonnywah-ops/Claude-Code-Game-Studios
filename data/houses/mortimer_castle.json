@@ -763,6 +763,33 @@
      ]
     },
     {
+     "kind": "armour",
+     "at": [
+      12.65,
+      4.3,
+      0.6,
+      0.5,
+      1.9
+     ],
+     "color": "#a8acb0",
+     "affords": [
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The suit of armour",
+      "text": "CLANK… CLANK… it follows him",
+      "types": [
+       "sight",
+       "sound"
+      ],
+      "look": "wander",
+      "sounds": [
+       "knock",
+       "slam"
+      ]
+     }
+    },
+    {
      "kind": "counter",
      "at": [
       18.62,

@@ -852,6 +852,35 @@
      ]
     },
     {
+     "kind": "computer",
+     "at": [
+      12.7,
+      7.5,
+      0.6,
+      0.5,
+      0.5
+     ],
+     "color": "#e8e8e8",
+     "rot": 270,
+     "affords": [
+      "appliance",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "The printer",
+      "text": "four hundred copies of her own resignation",
+      "types": [
+       "sight",
+       "sound"
+      ],
+      "look": "jolt",
+      "emoji": "📄",
+      "sounds": [
+       "appliance"
+      ]
+     }
+    },
+    {
      "kind": "bath",
      "at": [
       2.8,
