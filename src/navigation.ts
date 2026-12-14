@@ -2,7 +2,7 @@
 // now (game/nav.ts does the searching). Walls and stairs are fixed, so each floor's grid of them is
 // built once; furniture is added afresh for every route because physics can shove it about.
 
-import { copyGrid, findPath, grid, blockBox, blockSegment, type Grid, type Pt } from './game/nav';
+import { copyGrid, findPath, grid, blockBox, blockSegment, isBlocked, nearestFree, type Grid, type Pt } from './game/nav';
 import { stairwell } from './game/stairs';
 import type { HouseData } from './world';
 
@@ -38,12 +38,27 @@ export class Pathfinder {
    */
   route(floor: number, from: Pt, to: Pt): Pt[] { return this.plan(floor, from, to) ?? [to]; }
 
+  /**
+   * Where to stop for a spot: the spot itself, or, when it lies inside furniture (a routine spot
+   * on the dinner table), the nearest place beside it. A spot in a wall (a doorway's edge) stays.
+   */
+  stopFor(floor: number, to: Pt): Pt {
+    const base = this.floors[floor];
+    if (!base || isBlocked(base, to)) return to;
+    const g = this.furnished(floor);
+    return isBlocked(g, to) ? nearestFree(g, to) ?? to : to;
+  }
+
+  private furnished(floor: number): Grid {
+    const g = copyGrid(this.floors[floor]);
+    for (const b of this.boxes(floor * this.house.floorHeight)) blockBox(g, b[0], b[1], b[2], b[3], this.t.furniture_pad);
+    return g;
+  }
+
   /** The planned path, or null when there is no way through. */
   plan(floor: number, from: Pt, to: Pt): Pt[] | null {
     const base = this.floors[floor];
     if (!base) return null;
-    const g = copyGrid(base);
-    for (const b of this.boxes(floor * this.house.floorHeight)) blockBox(g, b[0], b[1], b[2], b[3], this.t.furniture_pad);
-    return findPath(g, from, to);
+    return findPath(this.furnished(floor), from, to);
   }
 }

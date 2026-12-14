@@ -98,7 +98,8 @@ export class Walker {
   /** Plans a path to a spot in a room, through doorways and stairs. */
   goTo(room: string, spot: number[]): void {
     const via = roomPath(this.doors, r => this.floorOf(r), this.room, room) ?? [];
-    const stops: Waypoint[] = [...via, { x: spot[0], z: spot[1], floor: this.floorOf(room) }];
+    const floor = this.floorOf(room), end = this.nav ? this.nav.stopFor(floor, { x: spot[0], z: spot[1] }) : { x: spot[0], z: spot[1] };
+    const stops: Waypoint[] = [...via, { x: end.x, z: end.z, floor }];
     this.path = this.nav ? this.around(stops) : stops;
   }
 

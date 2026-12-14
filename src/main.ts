@@ -220,7 +220,13 @@ const tk = new Telekinesis(view, physics);
 let mouseAt: { x: number; y: number } | null = null;
 // Walking paths around walls, the stairwell and solid furniture where it stands now.
 const nav = new Pathfinder(house as HouseData, physics.d.nav, y => physics.solidBoxes(y));
-for (const o of household) { o.v.physics = physics; o.v.nav = nav; physics.addPerson(o.v); }
+for (const o of household) {
+  o.v.physics = physics; o.v.nav = nav;
+  // Nobody starts the night standing inside the furniture their routine spot is on.
+  const at = nav.stopFor(o.v.floor, { x: o.v.pos.x, z: o.v.pos.z });
+  o.v.pos.x = at.x; o.v.pos.z = at.z;
+  physics.addPerson(o.v);
+}
 for (const v of visitors) v.nav = nav;
 /** First-night guidance, on a tutorial contract until skipped (Settings brings it back). */
 let tutorial: Tutorial | null = contract.tutorial && (params.get('tutorial') === '1' || (!manual && settings.tutorial)) ? new Tutorial(tutorialData as TutorialData) : null;
@@ -1415,4 +1421,7 @@ else if (params.get('title') === '1' || (!manual && !params.has('contract') && !
 if (!settings.help) hud.style.display = 'none';
 if (contract.brief && scene === 'play') { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
 addEventListener('resize', fit); fit();
+// Settle everyone into what they are doing (sat at the table, say) before the night is shown,
+// so nobody is seen stepping out of the furniture their routine spot is on.
+for (let k = 0; k < 3 / STEP; k++) for (const o of household) o.v.update(STEP, hour());
 if (!manual) { timer.update(clock.now() * 1000); renderer.setAnimationLoop(tick); setInterval(fallback, 50); }

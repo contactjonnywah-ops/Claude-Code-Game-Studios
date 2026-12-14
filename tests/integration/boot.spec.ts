@@ -523,7 +523,8 @@ test('Ragdoll: a fleeing victim staggers into the knocked-over clutter, then car
 
 test('Active ragdoll: a bump is fought off (windmilling, then "Phew!"); a trip struggles, then falls', async ({ page }) => {
   const errors = await open(page, 'manual=1');
-  await dbg(page, 'debug.time(21.74); game.step(120, false)');
+  // Mid-way across the living room, clear of the walls (a bump into a door frame can floor him).
+  await dbg(page, 'debug.time(21.74); game.step(200, false)');
   await dbg(page, 'debug.trip(0, -1, 0, "bump"); game.step(12, false)');
   const bump = await vic(page);
   expect(bump.limp).toBe(true);
