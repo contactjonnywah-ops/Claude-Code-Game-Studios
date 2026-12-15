@@ -948,3 +948,23 @@ test('Mortimer expressions: squeezes through walls (with a wall effect), shrugs,
   expect(yawned).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('Voice: the game asks for each line by its file name (opening, clue, reaper, memo, review)', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=01_nervous_accountant');
+  await dbg(page, 'game.step(30)');
+  expect(await dbg(page, 'debug.voices()')).toContain('contracts/01_nervous_accountant-opening');
+  await dbg(page, 'debug.ghost(11.6, 4.0, 1); game.step(2)');
+  expect(await dbg(page, 'debug.voices()')).toContain('clues/gerald_finch-phobia-dolls');
+  // Scare Gerald to death: the Reaper's line, then Mortimer's note on the results memo.
+  await dbg(page, 'debug.ghost(9.5, 4.5, 0); game.step(300); debug.fear(99); debug.energy(50, 50); debug.use("flicker"); game.step(60 * 9); debug.finishDeath(); game.step(2)');
+  expect(await dbg(page, 'game.scene')).toBe('results');
+  const said = await dbg(page, 'debug.voices()') as string[];
+  expect(said).toContain('reaper/gerald_finch');
+  expect(said.some(k => k.startsWith('memo/won-'))).toBe(true);
+  // A lost night: Management's note.
+  await open(page, 'manual=1&contract=01_nervous_accountant');
+  await dbg(page, 'debug.time(29.99); game.step(60 * 3); game.step(1)');
+  expect(await dbg(page, 'game.scene')).toBe('review');
+  expect(await dbg(page, 'debug.voices()')).toContain('review/daybreak');
+  expect(errors).toEqual([]);
+});

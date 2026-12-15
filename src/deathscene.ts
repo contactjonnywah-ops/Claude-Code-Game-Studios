@@ -15,6 +15,8 @@ export class DeathScene {
   private verdictFx = new THREE.Group();
   private flames: THREE.Mesh[] = [];
   private said = { hmm: false, line: false, smoke: false, verdict: false };
+  /** Called as the Reaper says his line (main.ts plays its recording). */
+  onLine?: () => void;
   /** The soul starts lying in the body and sits up out of it (radians about its own x). */
   private soulLie = 0;
 
@@ -124,6 +126,7 @@ export class DeathScene {
     }
     if (t > 7.2 && !this.said.line) {
       this.said.line = true;
+      this.onLine?.();
       this.fx.words(this.line, this.reaper.position.clone().setY(this.at.y + 2.6), '#ffe9a8', 2.6, { size: 3.4 });
     }
     this.fx.update();

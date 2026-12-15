@@ -42,6 +42,8 @@ import { Pathfinder } from './navigation';
 import tutorialData from '../data/tutorial.json';
 import mortimerData from '../data/mortimer.json';
 import { Quips, type MortimerData } from './game/quips';
+import { asideKeyOf, epilogueKey, letterKey, memoKey, openingKey, reaperKey, replyKey, reviewKey, spokenOf, type VoiceSource } from './game/voice';
+import reviewsData from '../data/reviews.json';
 import letterVoice from '../assets/audio/hr-recall-letter.mp3?url';
 import { loadable } from './game/inline';
 import { seeded } from './game/behaviour';
@@ -369,14 +371,58 @@ const bolting = new Set<Occupant>();
 /** HR reading the recall notice aloud (Jonny's ElevenLabs recording), over the intro. */
 const letter = new Audio(loadable(letterVoice));
 letter.preload = 'auto';
+// ---- Voice: recorded lines (Jonny's ElevenLabs takes) in assets/audio/voice/, named by src/game/voice.ts.
+// One voice at a time; a missing recording is skipped, so text alone still works.
+const voiceFiles = import.meta.glob<string>('../assets/audio/voice/**/*.mp3', { eager: true, query: '?url', import: 'default' });
+const voiceUrl = (key: string): string | undefined => voiceFiles[`../assets/audio/voice/${key}.mp3`];
+let voiceNow: HTMLAudioElement | null = null, voiceQueue: string[] = [];
+const voiceBusy = (): boolean => !!voiceNow && !voiceNow.paused && !voiceNow.ended;
+/** Plays recordings (urls) one after another, stopping whatever is playing. Returns the first, or null. */
+function speakUrls(urls: string[]): HTMLAudioElement | null {
+  voiceNow?.pause();
+  voiceQueue = urls.slice();
+  return speakNext();
+}
+function speakNext(): HTMLAudioElement | null {
+  const url = voiceQueue.shift();
+  if (!url) { voiceNow = null; return null; }
+  const a = new Audio(loadable(url));
+  a.volume = store.getItem(MUTE) === '1' ? 0 : settings.volume;
+  a.addEventListener('ended', () => { if (voiceNow === a) speakNext(); });
+  voiceNow = a;
+  void a.play().catch(() => undefined);
+  return a;
+}
+/** Speaks the recorded lines among these keys, in order; null if none is recorded. */
+const speak = (keys: string[]): HTMLAudioElement | null => speakUrls(keys.map(voiceUrl).filter((u): u is string => !!u));
+/** Lines voiced so far (by key), for tests: the game asks for a key whether or not it is recorded. */
+const voiceAsked: string[] = [];
+const ask = (keys: string[]): HTMLAudioElement | null => { voiceAsked.push(...keys); return speak(keys); };
+const md = mortimerData as MortimerData & VoiceSource;
+let asideSeen: object | null = null, actLetterRead = false, memoSpoken = false;
+/** A new aside: play its recording (if one is not already speaking), keep it up while it plays. */
+function voiceAside(): void {
+  const line = mort.line;
+  if (!line || line === asideSeen) return;
+  asideSeen = line;
+  const key = line.event === 'opening' ? openingKey(contract.id) : asideKeyOf(md, line.event, line.raw);
+  if (!key || (voiceBusy() && line.event !== 'opening')) { if (key) voiceAsked.push(key); return; }
+  const a = ask([key]);
+  if (!a) return;
+  if (line.raw.includes('{name}')) line.text = spokenOf(md, line.raw); // the words in the recording
+  a.addEventListener('loadedmetadata', () => { if (isFinite(a.duration)) line.until = Math.max(line.until, state.t + a.duration + 0.4); });
+}
 /** Starts the reading if it isn't playing (browsers allow sound only after a tap or key). */
 function readLetter(): void {
+  if (scene === 'intro' && contract.letter && !actLetterRead) { actLetterRead = true; ask([letterKey(contract.letter), replyKey(contract.letter)]); return; }
   if (scene !== 'intro' || contract.letter || !letter.paused || letter.ended) return;
   letter.volume = store.getItem(MUTE) === '1' ? 0 : settings.volume;
   letter.play().catch(() => { /* blocked until the player taps */ });
 }
 /** Stops the reading (leaving the intro). */
-function endLetter(): void { letter.pause(); }
+function endLetter(): void { letter.pause(); if (voiceQueue.length || voiceBusy()) { voiceQueue = []; voiceNow?.pause(); } }
+// After HR's recall notice, Mortimer's reply.
+letter.addEventListener('ended', () => { if (scene === 'intro') ask([replyKey('intro')]); });
 /** His note on the results memo or performance review, picked once. */
 let memoNote: string | null = null;
 /** How far the ghost has drifted (tutorial: has the player tried moving yet?). */
@@ -921,6 +967,8 @@ function startDeathScene(): void {
   else { form = victim.body.clone(true); form.position.set(0, 0, 0); form.rotation.set(0, 0, 0); }
   deathScene = new DeathScene(view, victim.pos.clone(), v, victimData.reaperLine ?? 'Next!',
     which => (which === 'heaven' ? harp() : trombone()), form, victim.body.rotation.y, pm?.mixer ?? null, reaperSpot());
+  const reaperFor = victimData.id;
+  deathScene.onLine = () => { ask([reaperKey(reaperFor)]); };
   // Frame the scene: the camera turns to the body.
   state.floor = victim.floor;
   state.orbit = limitOrbit({ ...state.orbit, focus: { x: victim.pos.x, z: victim.pos.z }, dist: 9, pitch: 35 }, limits);
@@ -974,6 +1022,15 @@ function memoHtml(): string {
   const outcome = scene === 'results' ? 'won' : state.lostWhy;
   const mm = (mortimerData as MortimerData).memo;
   if (!memoNote && mm[outcome]) memoNote = mort.pick(`memo:${outcome}`, mm[outcome]);
+  if (!memoSpoken && (scene === 'results' || scene === 'review')) {
+    // Management's note (a loss) or the act's epilogue (a win), then Mortimer's scrawl.
+    memoSpoken = true;
+    ask([
+      ...(scene === 'review' && (reviewsData as Record<string, string>)[state.lostWhy] ? [reviewKey(state.lostWhy)] : []),
+      ...(scene === 'results' && contract.epilogue ? [epilogueKey(contract.id)] : []),
+      ...(memoNote && mm[outcome] ? [memoKey(outcome, mm[outcome].indexOf(memoNote))] : []),
+    ]);
+  }
   const scrawl = memoNote ? `<div style="margin:12px 0 4px;font:italic 16px Georgia,serif;color:#1e3a52;transform:rotate(-1deg)">"${memoNote}"<span style="font-size:13px"> — M.</span></div>` : '';
   if (scene === 'results' && state.score) {
     const s = state.score, v = deathScene?.verdict ?? 'heaven';
@@ -999,14 +1056,15 @@ function memoHtml(): string {
       <button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Replay (R)</button>
       <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
   }
+  const R = reviewsData as Record<string, string>;
   const notes: Record<string, [string, string]> = {
-    daybreak: ['Missed deadline: sunrise', 'We pay by the night, not the morning. Clock-watching course booked for Tuesday.'],
-    deadline: [`Missed the client's deadline: ${formatTime(endHour(twist, night.end))}`, 'The client was very specific about the time. So were we. So is the invoice.'],
-    spared: [`Scared the wrong person to death: ${victimData.name}`, 'They were not on the list. Legal would like a word. Several words. Most of them Latin.'],
-    fled: [`Client left the premises: ${victimData.name}`, 'You are meant to scare them TO death, not OUT of the house. Build up. Slowly.'],
-    exorcised: [`Exorcised by ${threats.priest.name}`, 'Incense has been billed to your department. Please avoid clergy.'],
-    trapped: [`Captured by ${threats.hunter.name}`, 'Legal spent the afternoon getting you out of a jar. He is now posting about it.'],
-    recalled: ['Recalled for reckless haunting', 'Eight rushed scares out of ten. A haunting is a slow burn, not a fire drill. Wait for the fright to settle.'],
+    daybreak: ['Missed deadline: sunrise', R.daybreak],
+    deadline: [`Missed the client's deadline: ${formatTime(endHour(twist, night.end))}`, R.deadline],
+    spared: [`Scared the wrong person to death: ${victimData.name}`, R.spared],
+    fled: [`Client left the premises: ${victimData.name}`, R.fled],
+    exorcised: [`Exorcised by ${threats.priest.name}`, R.exorcised],
+    trapped: [`Captured by ${threats.hunter.name}`, R.trapped],
+    recalled: ['Recalled for reckless haunting', R.recalled],
   };
   const [why, quip] = notes[state.lostWhy] ?? ['', ''];
   if (shopOpen) return paper(shopHtml());
@@ -1315,16 +1373,15 @@ subs.id = 'subtitle';
 let subsUntil = 0, subsVoice: HTMLAudioElement | null = null;
 function subtitle(text: string, voice?: string): void {
   say(subs, text);
-  subsVoice?.pause();
   subsVoice = null;
   const url = voice && clueVoices[`../assets/audio/clues/${voice}.mp3`];
+  if (voice) voiceAsked.push(`clues/${voice}`);
   const words = text.split(/\s+/).length;
   subsUntil = state.t + Math.max(v('subtitleMinSeconds'), words * v('subtitleSecondsPerWord'));
   if (url) {
-    subsVoice = new Audio(loadable(url));
-    subsVoice.volume = settings.volume;
+    subsVoice = speakUrls([url]);
+    if (!subsVoice) return;
     subsVoice.addEventListener('loadedmetadata', () => { if (subsVoice && isFinite(subsVoice.duration)) subsUntil = Math.max(subsUntil, state.t + subsVoice.duration + 0.5); });
-    void subsVoice.play().catch(() => undefined);
   }
 }
 
@@ -1683,6 +1740,7 @@ function drawVictimHud(): void {
   subs.style.right = padRight ? `calc(${padRight}px + env(safe-area-inset-right))` : '';
   subs.style.transform = padRight ? 'none' : 'translateX(-50%)';
   subs.style.width = padRight ? 'auto' : 'max-content';
+  voiceAside();
   const aside = scene === 'play' ? mort.now(state.t) : null;
   mortBox.style.display = aside ? 'block' : 'none';
   if (aside) {
@@ -1902,6 +1960,8 @@ Object.assign(window, { debug: {
   /** Tests and previews: hold Mortimer in a clip ('' lets the game choose), turned to face the camera. */
   ghostClip(name = '') { ghostForced = name; ghostHeading = ghostFacing = state.orbit.yaw * Math.PI / 180; return ghostRig ? [...ghostRig.actions.keys()] : []; },
   ghostNow() { return ghostClip; },
+  /** Voice keys the game has asked to play so far (recorded or not). */
+  voices() { return voiceAsked.slice(); },
   renderInfo() {
     let casters = 0, meshes = 0;
     view.traverseVisible(o => { if ((o as THREE.Mesh).isMesh) { meshes++; if (o.castShadow) casters++; } });
@@ -1939,7 +1999,11 @@ if (scene === 'play' && contract.tutorial && (params.get('intro') === '1' || (!m
   // Read it at once where the browser allows, else on the first tap or key press.
   readLetter();
   for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => readLetter(), { once: true });
-} else if (scene === 'play' && contract.letter && (params.get('intro') === '1' || (!manual && !(stars()[contract.id] > 0)))) scene = 'intro';
+} else if (scene === 'play' && contract.letter && (params.get('intro') === '1' || (!manual && !(stars()[contract.id] > 0)))) {
+  scene = 'intro';
+  readLetter();
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => readLetter(), { once: true });
+}
 if (run && scene === 'play') { note(`Endless ${contract.title}. ${contract.brief ?? ''} Run score so far: ${run.score}.${contract.twist?.label ? ` ${contract.twist.label}.` : ''}`); toastUntil = 8; }
 else if (contract.brief && scene === 'play') { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
 addEventListener('resize', fit); fit();

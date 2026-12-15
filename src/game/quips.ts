@@ -13,7 +13,7 @@ export interface MortimerData {
 
 export class Quips {
   /** What Mortimer is saying, until when; null when he is quiet. */
-  line: { text: string; until: number } | null = null;
+  line: { text: string; until: number; event: string; raw: string } | null = null;
   private lastAt = -Infinity;
   private decks = new Map<string, string[]>();
 
@@ -41,14 +41,14 @@ export class Quips {
     const text = this.pick(event);
     if (!text) return null;
     this.lastAt = t;
-    this.line = { text: text.replaceAll('{name}', name), until: t + this.data.show };
+    this.line = { text: text.replaceAll('{name}', name), until: t + this.data.show, event, raw: text };
     return this.line.text;
   }
 
   /** Says a given line now (a contract's own opening), whatever the gap. */
   say(text: string, t: number): void {
     this.lastAt = t;
-    this.line = { text, until: t + this.data.show * 1.6 };
+    this.line = { text, until: t + this.data.show * 1.6, event: 'opening', raw: text };
   }
 
   /** The line to show now, or null. */

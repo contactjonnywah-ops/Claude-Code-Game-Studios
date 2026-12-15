@@ -187,5 +187,22 @@
       "letter": "ETERNAL HOLDINGS · PERFORMANCE IMPROVEMENT PLAN\n\nDear Mortimer,\n\nFollowing my recent passing and promotion, I am now your line manager. I have reviewed your file. All four hundred years of it.\n\nYou are hereby placed on a Performance Improvement Plan of five contracts. Each has more than one client requirement. Pass, and your retirement request will be considered. Fail, and you will be replaced by Spectr-O-Matic, an AI haunting system which never complains.\n\nThe final contract is at your old manor. I think you'll find it very personal.\n\nKind regards,\nPrudence Vale, Head of Continuous Improvement (Deceased)",
       "reply": "Line manager. She's been dead a week and she's already got a lanyard.\n\nA plan to improve my performance. I've been improving since 1625. Slowly, admittedly. Fine. Hand me the first one."
     }
+  },
+  "_spoken": "Voice recordings cannot say every victim's name, so a line with {name} is recorded as written here; the subtitle shows these words while its recording plays (src/game/voice.ts).",
+  "spoken": {
+      "Right. Another house, another {name}. Let's get this over with before my ectoplasm sets.": "Right. Another house, another victim. Let's get this over with before my ectoplasm sets.",
+      "Ah, the smell of fresh carpet and unpaid bills. Evening, {name}.": "Ah, the smell of fresh carpet and unpaid bills. Evening, all.",
+      "{name}'s eyeing the front door. Ease off.": "That one's eyeing the front door. Ease off.",
+      "If {name} bolts, I'm on the morning shift. Let them calm down.": "If they bolt, I'm on the morning shift. Let them calm down.",
+      "{name}'s got one foot out of the door. Leave them be a moment.": "That one's got one foot out of the door. Leave them be a moment.",
+      "Too much and {name} runs. Let it simmer.": "Too much and they run. Let it simmer.",
+      "And that's {name}. Rest well, or don't. Not my department.": "And that's that. Rest well, or don't. Not my department.",
+      "Another one for the ledger. Death Inc. thanks you for your custom, {name}.": "Another one for the ledger. Death Inc. thanks you for your custom.",
+      "{name}, signed, sealed, delivered. Mind the step on the way down.": "Signed, sealed, delivered. Mind the step on the way down.",
+      "That's {name} done. The paperwork will take longer than the haunting.": "That's another one done. The paperwork will take longer than the haunting.",
+      "Peace at last, {name}. Well. Peace-adjacent.": "Peace at last. Well. Peace-adjacent.",
+      "{name}'s bored of my greatest hits. Everyone fears something. Have a look round.": "They're bored of my greatest hits. Everyone fears something. Have a look round.",
+      "Same old, same old. What's {name} afraid of? The house will tell you, if you look.": "Same old, same old. What are they afraid of? The house will tell you, if you look.",
+      "{name} has stopped flinching. Find the phobia. Rummage.": "They've stopped flinching. Find the phobia. Rummage."
   }
 }
