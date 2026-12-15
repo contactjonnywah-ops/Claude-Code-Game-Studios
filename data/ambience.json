@@ -1,0 +1,18 @@
+{
+  "_comment": "Night-time sound beds per house (sound pass, Jonny's pick 2026-12-15). A bed is looping filtered noise layers (filter, frequency Hz, Q, volume, and an optional slow swell: lfo Hz, depth) plus occasional events, each on average every `every` seconds (src/audio.ts Sound.event). Houses not listed use `default`. Footsteps: stride metres per step when walking/running, hearing range in metres, and volume at the ghost's side. Stings: a short chord when a victim's fright reaches each state.",
+  "beds": {
+    "suburb": { "layers": [{ "filter": "lowpass", "f": 260, "q": 0.7, "vol": 0.03, "lfo": 0.05, "depth": 0.012 }], "events": [{ "sound": "car", "every": 45 }, { "sound": "creak", "every": 30 }, { "sound": "dog", "every": 80 }] },
+    "country": { "layers": [{ "filter": "bandpass", "f": 500, "q": 1.2, "vol": 0.022, "lfo": 0.06, "depth": 0.014 }], "events": [{ "sound": "owl", "every": 35 }, { "sound": "creak", "every": 25 }, { "sound": "gust", "every": 40 }] },
+    "sea": { "layers": [{ "filter": "lowpass", "f": 520, "q": 0.6, "vol": 0.07, "lfo": 0.11, "depth": 0.055 }, { "filter": "bandpass", "f": 900, "q": 1.5, "vol": 0.02, "lfo": 0.07, "depth": 0.015 }], "events": [{ "sound": "gull", "every": 30 }, { "sound": "gust", "every": 18 }, { "sound": "creak", "every": 22 }] },
+    "river": { "layers": [{ "filter": "highpass", "f": 2600, "q": 0.7, "vol": 0.012, "lfo": 0.2, "depth": 0.006 }, { "filter": "lowpass", "f": 180, "q": 0.7, "vol": 0.03 }], "events": [{ "sound": "drip", "every": 6 }, { "sound": "lap", "every": 9 }, { "sound": "duck", "every": 70 }] },
+    "city": { "layers": [{ "filter": "lowpass", "f": 140, "q": 0.7, "vol": 0.05, "lfo": 0.03, "depth": 0.015 }, { "filter": "bandpass", "f": 1200, "q": 0.8, "vol": 0.006 }], "events": [{ "sound": "car", "every": 14 }, { "sound": "siren", "every": 75 }, { "sound": "hum", "every": 40 }] },
+    "castle": { "layers": [{ "filter": "bandpass", "f": 420, "q": 2.0, "vol": 0.035, "lfo": 0.05, "depth": 0.025 }], "events": [{ "sound": "creak", "every": 14 }, { "sound": "chain", "every": 45 }, { "sound": "owl", "every": 40 }, { "sound": "gust", "every": 20 }] }
+  },
+  "houses": {
+    "default": "suburb",
+    "cottage": "country", "manor": "country", "ashgrove_hall": "country", "organ_bungalow": "country",
+    "lighthouse": "sea", "narrowboat": "river", "penthouse": "city", "smart_home": "city", "mortimer_castle": "castle"
+  },
+  "footsteps": { "walkStride": 0.75, "runStride": 1.1, "runSpeed": 2.0, "range": 9, "vol": 0.16 },
+  "stings": { "Uneasy": [220, 262], "Scared": [208, 247, 311], "Terrified": [196, 233, 277, 370], "Petrified": [185, 220, 262, 349, 415] }
+}

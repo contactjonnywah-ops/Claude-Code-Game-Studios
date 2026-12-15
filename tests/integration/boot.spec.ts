@@ -827,3 +827,16 @@ test.describe('Mobile', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test('Sound pass: each house has its own night bed, people make footsteps, and fright stings as it climbs', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=07_medium_and_husband');
+  await page.keyboard.press('KeyW'); // the first key starts audio
+  // Stand by Edna for a while: she and Bernard move about their routine.
+  await dbg(page, 'const a = debug.victimAt(0); debug.ghost(a.x + 0.8, a.z, a.floor); game.step(60 * 40, false)');
+  await dbg(page, 'debug.energy(200, 250); const a = debug.victimAt(0); debug.ghost(a.x + 0.8, a.z, a.floor); game.step(1); debug.use("knock"); game.step(60 * 14, false); debug.use("coldspot"); game.step(60 * 14, false); debug.use("whisper"); game.step(60)');
+  const played = await dbg(page, 'debug.sounds()') as Record<string, number>;
+  expect(played['bed:2']).toBe(1); // the lighthouse: waves and wind
+  expect(Object.keys(played).some(k => k.startsWith('step:'))).toBe(true);
+  expect(Object.keys(played).some(k => k.startsWith('sting:'))).toBe(true);
+  expect(errors).toEqual([]);
+});

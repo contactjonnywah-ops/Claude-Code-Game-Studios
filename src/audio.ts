@@ -1,8 +1,15 @@
-// Sound, made in Web Audio with no sample files: a quiet ambient drone, a sound for every
-// scare, screams, barks and the witching-hour shift. Each recipe is a few oscillators and
-// filtered noise bursts.
+// Sound, made in Web Audio with no sample files: a quiet ambient drone, a sound bed for each
+// house (data/ambience.json), footsteps, a sting as fright climbs, a sound for every scare,
+// screams, barks and the witching-hour shift. Each recipe is a few oscillators and filtered
+// noise bursts.
 
 type Osc = OscillatorType;
+
+/** A house's night-time bed: looping filtered noise layers and occasional events. */
+export interface BedDef {
+  layers: { filter: BiquadFilterType; f: number; q: number; vol: number; lfo?: number; depth?: number }[];
+  events: { sound: string; every: number }[];
+}
 
 export class Sound {
   private master: GainNode;
@@ -10,6 +17,10 @@ export class Sound {
   private drone: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
   muted = false;
   private ambientOn = true;
+  private bed: { def: BedDef; gain: GainNode } | null = null;
+  /** How many of each kind have played (footsteps by surface, events, stings), for tests. */
+  readonly played: Record<string, number> = {};
+  private count(k: string): void { this.played[k] = (this.played[k] ?? 0) + 1; }
 
   constructor(private ctx: AudioContext, private volume = 0.8) {
     this.master = ctx.createGain();
@@ -30,10 +41,73 @@ export class Sound {
 
   setVolume(v: number): void { this.volume = v; this.setMuted(this.muted); }
 
-  /** Turns the ambient drone on or off (settings). */
+  /** Turns the ambient drone and the house's bed on or off (settings). */
   setAmbient(on: boolean, witching: boolean): void {
     this.ambientOn = on;
     this.ambient(witching);
+    this.bed?.gain.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.5);
+  }
+
+  /** Starts the house's sound bed (once): its layers loop under everything else. */
+  setBed(def: BedDef): void {
+    if (this.bed) return;
+    const gain = this.ctx.createGain();
+    gain.gain.value = this.ambientOn ? 1 : 0;
+    gain.connect(this.master);
+    for (const l of def.layers) {
+      const src = this.ctx.createBufferSource(), bq = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+      src.buffer = this.noiseBuf; src.loop = true;
+      bq.type = l.filter; bq.frequency.value = l.f; bq.Q.value = l.q;
+      g.gain.value = l.vol;
+      if (l.lfo) { // a slow swell: waves, gusts, traffic
+        const lfo = this.ctx.createOscillator(), depth = this.ctx.createGain();
+        lfo.frequency.value = l.lfo; depth.gain.value = l.depth ?? l.vol / 2;
+        lfo.connect(depth).connect(g.gain); lfo.start();
+      }
+      src.connect(bq).connect(g).connect(gain); src.start(0, Math.random() * 2);
+    }
+    this.bed = { def, gain };
+    this.count(`bed:${def.layers.length}`);
+  }
+
+  /** Each game step: now and then, one of the bed's events (a gull, a passing car, a creak). */
+  tick(dt: number): void {
+    if (!this.bed || !this.ambientOn || this.muted) return;
+    for (const e of this.bed.def.events) if (Math.random() < dt / e.every) this.event(e.sound);
+  }
+
+  /** A distant background event, quieter than any scare. */
+  event(id: string): void {
+    const r: Record<string, () => void> = {
+      car: () => this.noise(0, 3.5, 0.05, 'lowpass', 200, 900, 1),
+      creak: () => { const f = 90 + Math.random() * 60; this.tone(f, 'sawtooth', 0, 0.7, 0.012, f * 1.4); this.noise(0, 0.6, 0.02, 'bandpass', 700, 1100, 6); },
+      dog: () => { for (const at of [0, 0.3]) this.tone(380, 'sawtooth', at, 0.1, 0.015, 260); },
+      owl: () => { this.tone(392, 'sine', 0, 0.35, 0.03, 370); this.tone(370, 'sine', 0.55, 0.6, 0.03, 330); },
+      gust: () => this.noise(0, 3, 0.05, 'bandpass', 300, 1200, 2),
+      gull: () => { for (const at of [0, 0.25, 0.5]) this.tone(1400, 'triangle', at, 0.2, 0.02, 900); },
+      drip: () => this.tone(1800 + Math.random() * 600, 'sine', 0, 0.08, 0.03, 900),
+      lap: () => this.noise(0, 1.2, 0.04, 'lowpass', 400, 200, 1),
+      duck: () => { for (const at of [0, 0.18, 0.36]) this.noise(at, 0.12, 0.03, 'bandpass', 1100, 800, 8); },
+      siren: () => { for (let i = 0; i < 4; i++) this.tone(i % 2 ? 660 : 880, 'sine', i * 0.6, 0.6, 0.008); },
+      hum: () => this.tone(50, 'sawtooth', 0, 4, 0.01, 50),
+      chain: () => { for (let i = 0; i < 5; i++) this.noise(i * 0.12, 0.1, 0.03, 'bandpass', 3000 + i * 300, 2500, 12); },
+    };
+    if (r[id]) { r[id](); this.count(`event:${id}`); }
+  }
+
+  /** A footstep: wood thuds, tile clicks, carpet pads; running is harder. vol is already scaled by distance. */
+  step(surface: string, vol: number, running: boolean): void {
+    this.count(`step:${surface}${running ? ':run' : ''}`);
+    const v = vol * (running ? 1.5 : 1);
+    if (surface === 'tile') { this.noise(0, 0.07, v, 'bandpass', 2600, 1800, 3); this.tone(180, 'sine', 0, 0.05, v * 0.4, 120); }
+    else if (surface === 'carpet') this.noise(0, 0.12, v * 0.6, 'lowpass', 350, 150, 1);
+    else { this.noise(0, 0.1, v, 'lowpass', 700, 200, 1); this.tone(110, 'sine', 0, 0.09, v * 0.5, 70); }
+  }
+
+  /** A short chord as a victim's fright reaches a new state: darker and fuller the deeper it goes. */
+  sting(freqs: readonly number[]): void {
+    this.count(`sting:${freqs.length}`);
+    freqs.forEach((f, i) => { this.tone(f, 'triangle', i * 0.04, 1.6, 0.05, f * 0.98); this.tone(f / 2, 'sine', i * 0.04, 1.8, 0.03); });
   }
 
   /** A tone: frequency (and where it glides to), wave, start delay, length, volume. */

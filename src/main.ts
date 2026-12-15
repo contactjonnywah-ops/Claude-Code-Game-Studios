@@ -17,6 +17,7 @@ import { capFright, cappedTier, endHour, forbidden, isTarget, roomMult, type Twi
 import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, rangeFor, spend, tierFor, trickle, type Night } from './game/energy';
 import { Effects } from './effects';
 import threatsData from '../data/threats.json';
+import ambienceData from '../data/ambience.json';
 import { callsFor, exorcism, mash, within, type ThreatRules } from './game/threats';
 import { Hunter, Priest, type Visitor } from './threats';
 import scoringData from '../data/scoring.json';
@@ -33,7 +34,7 @@ import {
 import { audioContext, clock, goTo, install, manual, params } from './hook';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
-import { Sound } from './audio';
+import { Sound, type BedDef } from './audio';
 import { ghostModel, loadModels, personModel } from './models';
 import { Physics } from './physics';
 import { Pathfinder } from './navigation';
@@ -731,6 +732,8 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   victim.react(at);
   const nowState = fearState(victim.mind.fear);
   if (nowState !== stateBefore && nowState === 'Petrified') quip('petrified', first);
+  const stings = ambienceData.stings as Record<string, number[]>;
+  if (nowState !== stateBefore && stings[nowState]) sound?.sting(stings[nowState]);
   if (nowState !== stateBefore && (nowState === 'Terrified' || nowState === 'Petrified' || nowState === 'Dead')) sound?.scream(0.15, victimData.age > 60 ? 0.8 : 1.1);
   else sound?.gasp();
   raiseSuspicion(a.suspicion);
@@ -1216,7 +1219,12 @@ const MUTE = 'scared-to-death.muted';
 function wakeAudio(): void {
   audio ??= audioContext();
   void audio.resume();
-  if (!sound) { sound = new Sound(audio, settings.volume); sound.setMuted(store.getItem(MUTE) === '1'); sound.setAmbient(settings.ambient, state.witching); }
+  if (!sound) {
+    sound = new Sound(audio, settings.volume); sound.setMuted(store.getItem(MUTE) === '1'); sound.setAmbient(settings.ambient, state.witching);
+    // This house's own night sounds (data/ambience.json): the sea at the lighthouse, traffic at the penthouse.
+    const amb = ambienceData as unknown as { beds: Record<string, BedDef>; houses: Record<string, string> };
+    sound.setBed(amb.beds[amb.houses[contract.house ?? 'house'] ?? amb.houses.default] ?? amb.beds[amb.houses.default]);
+  }
 }
 addEventListener('pointerdown', wakeAudio);
 addEventListener('keydown', wakeAudio);
@@ -1257,7 +1265,33 @@ function setWitching(on: boolean): void {
 // ---- Update ----------------------------------------------------------------------------------
 const axis = (plus: string, minus: string): number => (down.has(plus) ? 1 : 0) - (down.has(minus) ? 1 : 0);
 
+/** Where each walker last stepped, and how far they have gone since (footsteps). */
+const strides = new Map<object, { x: number; z: number; floor: number; walked: number }>();
+/** Footsteps for everyone moving on the ghost's floor, louder the closer they are. */
+function footsteps(dt: number): void {
+  if (!sound) return;
+  const fs = ambienceData.footsteps;
+  const walkers: { pos: THREE.Vector3; floor: number; on: boolean }[] = [
+    ...household.filter(o => o.v.mode !== 'dead' && o.v.mode !== 'gone' && !o.v.limp).map(o => ({ pos: o.v.pos, floor: o.v.floor, on: true })),
+    ...visitors.map(vis => ({ pos: vis.pos, floor: vis.floor, on: vis.present })),
+  ];
+  for (const w of walkers) {
+    const last = strides.get(w.pos) ?? { x: w.pos.x, z: w.pos.z, floor: w.floor, walked: 0 };
+    const d = last.floor === w.floor ? Math.hypot(w.pos.x - last.x, w.pos.z - last.z) : 0;
+    const speed = d / Math.max(dt, 1e-3), running = speed > fs.runSpeed;
+    last.walked += d; last.x = w.pos.x; last.z = w.pos.z; last.floor = w.floor;
+    strides.set(w.pos, last);
+    if (last.walked < (running ? fs.runStride : fs.walkStride)) continue;
+    last.walked = 0;
+    const far = Math.hypot(w.pos.x - state.ghost.x, w.pos.z - state.ghost.z);
+    if (!w.on || w.floor !== state.floor || far > fs.range || d > 1) continue; // d > 1: a teleport, not a step
+    const surface = roomAt(house.floors[w.floor].rooms, w.pos.x, w.pos.z)?.floor ?? 'wood';
+    sound.step(surface, fs.vol * (1 - far / fs.range), running);
+  }
+}
 function play(dt: number): void {
+  sound?.tick(dt);
+  footsteps(dt);
   if (pressed('Escape')) { scene = 'pause'; return; }
   if (pressed('KeyC')) { scene = 'file'; tutor('file'); return; }
   if (pressed('KeyM') && sound) { sound.setMuted(!sound.muted); store.setItem(MUTE, sound.muted ? '1' : '0'); note(sound.muted ? 'Sound off (M)' : 'Sound on (M)'); }
@@ -1650,6 +1684,8 @@ Object.assign(window, { debug: {
   time(h: number) { state.t = (h - night.start) * v('hourSeconds'); },
   /** Seconds into HR's reading of the recall notice, and whether it is playing. */
   letter() { return { at: letter.currentTime, playing: !letter.paused }; },
+  /** Sounds played so far (footsteps by surface, background events, stings), and the bed's layer count. */
+  sounds() { return sound ? { ...sound.played } : null; },
   /** GPU bookkeeping for soak tests: memory held, shader programs, lights lit, context losses, and anything at a NaN position. */
   gl() {
     let lights = 0; const nan: string[] = [];
