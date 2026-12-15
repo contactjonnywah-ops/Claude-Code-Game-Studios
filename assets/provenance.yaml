@@ -466,3 +466,227 @@
   licence: {id: CC0-1.0}
   date: 2026-12-15
   ships: true
+- path: assets/audio/sfx/scare/knock.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "Islabonita (Freesound)", product: "Knocking_Wooden_Door.wav", url: "https://freesound.org/people/Islabonita/sounds/541492/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/slam.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "saha213131 (Freesound)", product: "Door slam2", url: "https://freesound.org/people/saha213131/sounds/724124/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/flicker.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "Qvantor (Freesound)", product: "Fluorescent Light Flicker On", url: "https://freesound.org/people/Qvantor/sounds/881763/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/coldspot.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "brktkrgll (Freesound)", product: "Spectral Ghost Whisper Breeze Whoosh", url: "https://freesound.org/people/brktkrgll/sounds/856169/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/nudge.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "SholeColtis (Freesound)", product: "Drag_Book_Wood_2N.wav", url: "https://freesound.org/people/SholeColtis/sounds/683412/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/whisper.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "rafaelzimrp (Freesound)", product: "Whisper2.wav", url: "https://freesound.org/people/rafaelzimrp/sounds/570849/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/appliance.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "NachtmahrTV (Freesound)", product: "Electricity Sound", url: "https://freesound.org/people/NachtmahrTV/sounds/556717/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/throw.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "chewiesmissus (Freesound)", product: "Glass Smash.wav", url: "https://freesound.org/people/chewiesmissus/sounds/244238/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/apparition.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "SnowFightStudios (Freesound)", product: "Ghostly Moan.mp3", url: "https://freesound.org/people/SnowFightStudios/sounds/643741/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/possess.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "RutgerMuller (Freesound)", product: "Metal Glass Objects Rattling 2.aif", url: "https://freesound.org/people/RutgerMuller/sounds/104357/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/scare/writing.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "LukeUPF (Freesound)", product: "Chalk.wav", url: "https://freesound.org/people/LukeUPF/sounds/233049/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-low.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "annatabernero (Freesound)", product: "Young Male Scream", url: "https://freesound.org/people/annatabernero/sounds/219654/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-high.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "missozzy (Freesound)", product: "Female scream 02", url: "https://freesound.org/people/missozzy/sounds/169811/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/gasp.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "jayfrosting (Freesound)", product: "Gasp 5.wav", url: "https://freesound.org/people/jayfrosting/sounds/333402/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/bark.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "kwahmah_02 (Freesound)", product: "Single Dog Bark", url: "https://freesound.org/people/kwahmah_02/sounds/277058/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/event/dog.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "SpaceJoe (Freesound)", product: "Dog Barking Distance - 2.wav", url: "https://freesound.org/people/SpaceJoe/sounds/485961/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/event/creak.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "SoundDesignForYou (Freesound)", product: "Creaking Wooden Floor [8]", url: "https://freesound.org/people/SoundDesignForYou/sounds/646696/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/event/creak-2.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "Rudmer_Rotteveel (Freesound)", product: "Wood Creak Single V10", url: "https://freesound.org/people/Rudmer_Rotteveel/sounds/506665/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/event/owl.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "Anthousai (Freesound)", product: "owl.wav", url: "https://freesound.org/people/Anthousai/sounds/398734/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/event/car.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "hinzebeat (Freesound)", product: "Car passing by.wav", url: "https://freesound.org/people/hinzebeat/sounds/171447/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/event/gust.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "phuonglamb (Freesound)", product: "WindGust", url: "https://freesound.org/people/phuonglamb/sounds/738085/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/event/gull.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "nigelcoop (Freesound)", product: "Seagull trill and whine.wav", url: "https://freesound.org/people/nigelcoop/sounds/75195/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/event/chain.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "mffm (Freesound)", product: "Chains Rattling.wav", url: "https://freesound.org/people/mffm/sounds/235960/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/event/drip.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "tran5ient (Freesound)", product: "drip.wav", url: "https://freesound.org/people/tran5ient/sounds/190078/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/death/poof.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "qubodup (Freesound)", product: "Puff of Smoke", url: "https://freesound.org/people/qubodup/sounds/714257/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/death/heaven.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "MarknKris1996 (Freesound)", product: "Angel Reveal.wav", url: "https://freesound.org/people/MarknKris1996/sounds/608892/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/death/hell.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "ecfike (Freesound)", product: "Monster Long Rumble 1.wav", url: "https://freesound.org/people/ecfike/sounds/132868/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/hazard/clock.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "benjaminpotter (Freesound)", product: "Wood Crash.mp3", url: "https://freesound.org/people/benjaminpotter/sounds/343164/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/hazard/toaster.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "birdswkaren (Freesound)", product: "taser.wav", url: "https://freesound.org/people/birdswkaren/sounds/540012/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/hazard/bookcase.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "deleted_user_3280201 (Freesound)", product: "Books Dropping", url: "https://freesound.org/people/deleted_user_3280201/sounds/178611/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/hazard/skate.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "elliott.klein (Freesound)", product: "Falling Down Stairs", url: "https://freesound.org/people/elliott.klein/sounds/194911/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/hazard/puddle.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "leonelmail (Freesound)", product: "BODY FALL - V HVY - DIRT", url: "https://freesound.org/people/leonelmail/sounds/504626/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true

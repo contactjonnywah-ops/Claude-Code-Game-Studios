@@ -29,6 +29,8 @@ export class DeathScene {
    * one, then calls speaking() with its length once known. The verdict waits for it.
    */
   onLine?: () => boolean;
+  /** Called as the Reaper appears in his puff of smoke (main.ts plays its sound). */
+  onArrive?: () => void;
   /** The soul starts lying in the body and sits up out of it (radians about its own x). */
   private soulLie = 0;
 
@@ -144,6 +146,7 @@ export class DeathScene {
     }
     if (t > 2.6 && !this.said.smoke) {
       this.said.smoke = true;
+      this.onArrive?.();
       // He arrives in a billow of grey smoke (an animated puff where the sheet loaded).
       const at = this.reaper.position.clone().setY(this.at.y + 1.1);
       if (!this.fx.flipbook('puff', at, 3.2, 1.6, { color: '#8a8a94', opacity: 0.95 })) this.fx.cloud(this.reaper.position.clone(), '#7a7a80', 1.4);

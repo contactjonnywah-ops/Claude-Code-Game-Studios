@@ -1,6 +1,7 @@
-// Sound, made in Web Audio with no sample files: a quiet ambient drone, a sound bed for each
-// house (data/ambience.json), footsteps, a sting as fright climbs, a sound for every scare,
-// screams, barks and the witching-hour shift. Each recipe is a few oscillators and filtered
+// Sound in Web Audio: a quiet ambient drone, a sound bed for each house (data/ambience.json),
+// footsteps, a sting as fright climbs, a sound for every scare, screams, barks and the
+// witching-hour shift. Recorded effects (data/sfx.json, CC0 from Freesound) play where one is
+// loaded; everything else, and anything not decoded yet, is a recipe of oscillators and filtered
 // noise bursts.
 
 type Osc = OscillatorType;
@@ -26,6 +27,38 @@ export class Sound {
   /** How many of each kind have played (footsteps by surface, events, stings), for tests. */
   readonly played: Record<string, number> = {};
   private count(k: string): void { this.played[k] = (this.played[k] ?? 0) + 1; }
+  /** Decoded recordings by key (data/sfx.json), and each key's volume. */
+  private samples = new Map<string, AudioBuffer>();
+  private gains: Record<string, number> = {};
+
+  /** Decodes the recordings (key -> url) in the background; until each is ready, its recipe plays. */
+  loadSamples(urls: Record<string, string>, gains: Record<string, number>): void {
+    this.gains = gains;
+    for (const [key, url] of Object.entries(urls)) {
+      void fetch(url).then(r => r.arrayBuffer()).then(b => this.ctx.decodeAudioData(b))
+        .then(buf => { this.samples.set(key, buf); }).catch(() => { /* the recipe instead */ });
+    }
+  }
+  /** How many recordings are ready (tests). */
+  get samplesReady(): number { return this.samples.size; }
+
+  /**
+   * Plays the recording for key (or its -2 take, at random) if one is decoded: after at seconds,
+   * at vol (times its data gain), pitched by rate, on the effects or ambience bus. False if none.
+   */
+  sample(key: string, o: { at?: number; vol?: number; rate?: number; bus?: 'fx' | 'amb' } = {}): boolean {
+    const takes = [key, `${key}-2`].filter(k => this.samples.has(k));
+    if (!takes.length) return false;
+    const pick = takes[Math.floor(Math.random() * takes.length)];
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = this.samples.get(pick)!;
+    src.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08); // a little variety each time
+    g.gain.value = (o.vol ?? 1) * (this.gains[pick] ?? this.gains[key] ?? 1);
+    src.connect(g).connect(o.bus === 'amb' ? this.amb : this.fx);
+    src.start(this.ctx.currentTime + (o.at ?? 0));
+    this.count(`sample:${key}`);
+    return true;
+  }
 
   constructor(private ctx: AudioContext, private volume = 0.8) {
     this.master = ctx.createGain();
@@ -99,6 +132,7 @@ export class Sound {
 
   /** A distant background event, quieter than any scare. */
   event(id: string): void {
+    if (this.sample(`event/${id}`, { bus: 'amb' })) { this.count(`event:${id}`); return; }
     const r: Record<string, () => void> = {
       car: () => this.noise(0, 3.5, 0.05, 'lowpass', 200, 900, 1),
       creak: () => { const f = 90 + Math.random() * 60; this.tone(f, 'sawtooth', 0, 0.7, 0.012, f * 1.4); this.noise(0, 0.6, 0.02, 'bandpass', 700, 1100, 6); },
@@ -150,6 +184,7 @@ export class Sound {
 
   /** The sound of an ability, by id (data/abilities.json). */
   scare(id: string): void {
+    if (this.sample(`scare/${id}`)) return;
     const r: Record<string, () => void> = {
       flicker: () => { for (let i = 0; i < 6; i++) this.tone(120, 'square', i * 0.11, 0.06, 0.05); this.noise(0, 0.6, 0.04, 'bandpass', 3000); },
       knock: () => { for (const at of [0, 0.32, 0.64]) { this.noise(at, 0.14, 0.6, 'lowpass', 400, 120); this.tone(90, 'sine', at, 0.15, 0.4, 60); } },
@@ -174,16 +209,18 @@ export class Sound {
   }
 
   /** A scream: high and falling, with a breathy edge. */
-  scream(at = 0, high = 1): void {
+  scream(at = 0, high = 1, voice?: 'low' | 'high'): void {
+    // A recorded scream in the victim's register (their scream field), pitched a little by age.
+    if (this.sample(`voice/scream-${voice ?? (high > 1 ? 'high' : 'low')}`, { at, rate: high < 1 ? 0.9 : 1 })) return;
     this.tone(900 * high, 'sawtooth', at, 0.9, 0.08, 500 * high);
     this.tone(1300 * high, 'sine', at, 0.9, 0.06, 700 * high);
     this.noise(at, 0.9, 0.1, 'bandpass', 2000, 1200, 2);
   }
 
   /** A gasp: a short intake of breath. */
-  gasp(): void { this.noise(0, 0.35, 0.15, 'bandpass', 1200, 2600, 3); }
+  gasp(): void { if (!this.sample('voice/gasp')) this.noise(0, 0.35, 0.15, 'bandpass', 1200, 2600, 3); }
 
-  bark(): void { for (const at of [0, 0.22]) { this.tone(420, 'sawtooth', at, 0.12, 0.12, 250); this.noise(at, 0.12, 0.2, 'bandpass', 900, 500, 2); } }
+  bark(): void { if (this.sample('voice/bark')) return; for (const at of [0, 0.22]) { this.tone(420, 'sawtooth', at, 0.12, 0.12, 250); this.noise(at, 0.12, 0.2, 'bandpass', 900, 500, 2); } }
 
   /** The house at night: two detuned low tones that breathe; in the witching hour, lower and sourer. */
   ambient(witching: boolean): void {

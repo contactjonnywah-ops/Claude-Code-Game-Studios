@@ -1,0 +1,12 @@
+{
+  "_comment": "Recorded sound effects (assets/audio/sfx/<key>.mp3, CC0 from Freesound; credits in assets/provenance.yaml). The key names what plays it: scare/<ability id>, voice/scream-<low|high> (victims' scream field), voice/gasp, voice/bark, event/<ambience event> (a second take as <key>-2 is picked at random), death/<poof|heaven|hell>, hazard/<hazard id>. gain: volume for each key (1 when missing); events sit low because they are far away. A key with no file keeps its synthesised recipe in src/audio.ts.",
+  "gain": {
+    "scare/knock": 0.9, "scare/slam": 0.9, "scare/flicker": 0.6, "scare/coldspot": 0.7, "scare/nudge": 0.7, "scare/whisper": 0.8,
+    "scare/appliance": 0.55, "scare/throw": 0.8, "scare/apparition": 0.8, "scare/possess": 0.7, "scare/writing": 0.6,
+    "voice/scream-low": 0.7, "voice/scream-high": 0.7, "voice/gasp": 0.6, "voice/bark": 0.6,
+    "event/dog": 0.18, "event/creak": 0.3, "event/creak-2": 0.3, "event/owl": 0.22, "event/car": 0.2, "event/gust": 0.25,
+    "event/gull": 0.2, "event/chain": 0.3, "event/drip": 0.25,
+    "death/poof": 0.8, "death/heaven": 0.7, "death/hell": 0.8,
+    "hazard/clock": 0.9, "hazard/toaster": 0.7, "hazard/bookcase": 0.8, "hazard/skate": 0.8, "hazard/puddle": 0.8
+  }
+}

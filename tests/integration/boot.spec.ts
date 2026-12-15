@@ -1081,3 +1081,13 @@ test('Death scene: the Reaper says his line before he judges the soul', async ({
   await expect.poll(async () => { await dbg(page, 'game.step(120)'); return dbg(page, 'debug.death()?.judged || game.scene !== "death"'); }, { timeout: 30000 }).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('Sound effects: recorded scares, screams and house noises play once decoded, recipes before', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=01_nervous_accountant');
+  await page.mouse.click(640, 400); // browsers start audio on a tap
+  await expect.poll(() => dbg(page, 'debug.samples()'), { timeout: 15000 }).toBeGreaterThan(25);
+  await dbg(page, 'game.step(30); debug.ghost(9.5, 4.5, 0); game.step(60); debug.energy(50, 50); debug.use("knock"); game.step(5)');
+  const played = await dbg(page, 'debug.sounds()') as Record<string, number>;
+  expect(played['sample:scare/knock']).toBe(1);
+  expect(errors).toEqual([]);
+});

@@ -18,6 +18,7 @@ import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, ran
 import { Effects, loadVfx } from './effects';
 import { GhostFx } from './ghostfx';
 import threatsData from '../data/threats.json';
+import sfxData from '../data/sfx.json';
 import ambienceData from '../data/ambience.json';
 import { callsFor, exorcism, mash, within, type ThreatRules } from './game/threats';
 import { Hunter, Priest, type Visitor } from './threats';
@@ -139,7 +140,7 @@ type AbilityDef = Ability & {
 const abilities = abilitiesData as AbilityDef[];
 const night = nightData as Night;
 // The household: ?victim=<file name in data/victims/> swaps in a single victim.
-type HouseholdData = VictimData & { karma: number; reaperLine?: string; pet?: PetData };
+type HouseholdData = VictimData & { karma: number; reaperLine?: string; pet?: PetData; scream?: 'low' | 'high' };
 const victimFiles = import.meta.glob<HouseholdData>('../data/victims/*.json', { eager: true, import: 'default' });
 const householdData = (params.get('victim') ? [params.get('victim')!] : contract.victims ?? [contract.victim!])
   .map(id => victimFiles[`../data/victims/${id}.json`]).filter(Boolean)
@@ -873,7 +874,8 @@ function hazardStep(): void {
 /** A hazard got them: the body falls, and the death goes on the paperwork. */
 function accident(o: Occupant, p: HazardProp): void {
   o.v.accident(p.def.death, new THREE.Vector3(p.def.push[0] * 3, 2, p.def.push[1] * 3));
-  sound?.scream(0.1, o.data.age > 60 ? 0.8 : 1.1);
+  sound?.scream(0.1, o.data.age > 60 ? 0.8 : 1.1, screamOf(o.data));
+  sound?.sample(`hazard/${p.def.id}`);
   if (!isTarget(twist, o.data.id)) { setFocus(o); state.lost = true; state.lostWhy = 'spared'; return; }
   const verdict = judgeDeath(sentence!, p.def.id, hour());
   const flair = creativity({
@@ -1048,7 +1050,7 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   if (nowState !== stateBefore && nowState === 'Petrified') quip('petrified', first);
   const stings = ambienceData.stings as Record<string, number[]>;
   if (nowState !== stateBefore && stings[nowState]) sound?.sting(stings[nowState]);
-  if (nowState !== stateBefore && (nowState === 'Terrified' || nowState === 'Petrified' || nowState === 'Dead')) sound?.scream(0.15, victimData.age > 60 ? 0.8 : 1.1);
+  if (nowState !== stateBefore && (nowState === 'Terrified' || nowState === 'Petrified' || nowState === 'Dead')) sound?.scream(0.15, victimData.age > 60 ? 0.8 : 1.1, screamOf(victimData));
   else sound?.gasp();
   raiseSuspicion(a.suspicion);
   const got = earnFromScare(night, state.energy, r.gain, hour());
@@ -1132,6 +1134,7 @@ function startDeathScene(): void {
   deathScene = new DeathScene(view, victim.pos.clone(), v, victimData.reaperLine ?? 'Next!',
     which => (which === 'heaven' ? harp() : trombone()), form, victim.body.rotation.y, pm?.mixer ?? null, reaperSpot(), reaperModel());
   deathScene.watcher = camera;
+  deathScene.onArrive = () => { sound?.sample('death/poof'); };
   const reaperFor = victimData.id;
   deathScene.onLine = () => {
     const a = ask([reaperKey(reaperFor)]), scene = deathScene;
@@ -1676,10 +1679,16 @@ function wakeAudio(): void {
     // This house's own night sounds (data/ambience.json): the sea at the lighthouse, traffic at the penthouse.
     const amb = ambienceData as unknown as { beds: Record<string, BedDef>; houses: Record<string, string> };
     sound.setBed(amb.beds[amb.houses[contract.house ?? 'house'] ?? amb.houses.default] ?? amb.beds[amb.houses.default]);
+    // Recorded effects (data/sfx.json), decoded in the background.
+    sound.loadSamples(Object.fromEntries(Object.entries(sfxFiles).map(([path, url]) => [path.replace(/^.*\/sfx\/|\.mp3$/g, ''), loadable(url)])), sfxData.gain);
   }
 }
 addEventListener('pointerdown', wakeAudio);
 addEventListener('keydown', wakeAudio);
+/** The recorded effects (CC0, Freesound), keyed by their path under assets/audio/sfx. */
+const sfxFiles = import.meta.glob<string>('../assets/audio/sfx/**/*.mp3', { eager: true, query: '?url', import: 'default' });
+/** Who screams in what register (victims' scream field; unset: by a hash of their id). */
+const screamOf = (d: HouseholdData): 'low' | 'high' => d.scream ?? ([...d.id].reduce((h, c) => h + c.charCodeAt(0), 0) % 2 ? 'high' : 'low');
 function chime(): void {
   if (!audio) return;
   [0, 0.9, 1.8].forEach(d => {
@@ -1700,8 +1709,10 @@ function tune(notes: [number, number, OscillatorType][], gap: number, len: numbe
   });
 }
 /** Heaven: a rising harp arpeggio. Hell: a sad trombone. */
-const harp = (): void => tune([523, 659, 784, 1047, 1319, 1568].map(f => [f, 0, 'triangle']), 0.12, 1.2);
-const trombone = (): void => tune([[294, 0, 'sawtooth'], [277, 0, 'sawtooth'], [262, 0, 'sawtooth'], [247, 0.15, 'sawtooth']], 0.45, 0.7);
+const harp = (): void => { if (!sound?.sample('death/heaven')) heavenTune(); };
+const trombone = (): void => { sound?.sample('death/hell'); hellTune(); };
+const heavenTune = (): void => tune([523, 659, 784, 1047, 1319, 1568].map(f => [f, 0, 'triangle']), 0.12, 1.2);
+const hellTune = (): void => tune([[294, 0, 'sawtooth'], [277, 0, 'sawtooth'], [262, 0, 'sawtooth'], [247, 0.15, 'sawtooth']], 0.45, 0.7);
 
 function setWitching(on: boolean): void {
   state.witching = on;
@@ -2198,6 +2209,8 @@ Object.assign(window, { debug: {
   letter() { return { at: letter.currentTime, playing: !letter.paused }; },
   /** Sounds played so far (footsteps by surface, background events, stings), and the bed's layer count. */
   sounds() { return sound ? { ...sound.played } : null; },
+  /** How many recorded effects have been decoded (data/sfx.json). */
+  samples() { return sound?.samplesReady ?? 0; },
   /** Final Destination prototype: the hazards, the sentence and how the death was judged. */
   hazards() { return hazardProps.map(h => ({ id: h.def.id, primed: h.primed, spent: h.spent, floor: h.def.floor, x: h.def.at[0], z: h.def.at[1], mark: h.mark.visible })); },
   fd() { return { on: fdMode, sentence: sentence?.id ?? null, result: fdResult, nerves: household.map(o => nerve(o)), residue: { ...residue } }; },
