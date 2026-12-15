@@ -42,8 +42,9 @@ import { Pathfinder } from './navigation';
 import tutorialData from '../data/tutorial.json';
 import mortimerData from '../data/mortimer.json';
 import { Quips, type MortimerData } from './game/quips';
-import { asideKeyOf, epilogueKey, letterKey, memoKey, openingKey, reaperKey, replyKey, reviewKey, spokenOf, type VoiceSource } from './game/voice';
+import { asideKeyOf, reviewerOf, epilogueKey, letterKey, memoKey, openingKey, reaperKey, replyKey, reviewKey, spokenOf, type VoiceSource } from './game/voice';
 import reviewsData from '../data/reviews.json';
+const reviews = reviewsData as unknown as Record<'hr' | 'prudence', Record<string, string>>;
 import letterVoice from '../assets/audio/hr-recall-letter.mp3?url';
 import { loadable } from './game/inline';
 import { seeded } from './game/behaviour';
@@ -99,6 +100,8 @@ if (endlessN) {
   store.setItem(ENDLESS, JSON.stringify(run));
 }
 const contract: Contract = run ? endlessNight(contracts, run.night, run.seed, endlessData as EndlessTuning) : contracts.find(c => c.id === params.get('contract')) ?? contracts[0];
+/** Who signs tonight's performance review (and voices its note). */
+const reviewer = reviewerOf(contract.act, !!run);
 const houseFiles = import.meta.glob<typeof defaultHouse>('../data/houses/*.json', { eager: true, import: 'default' });
 const house = (contract.house ? houseFiles[`../data/houses/${contract.house}.json`] : undefined) ?? defaultHouse;
 const limits = { pitchMin: v('cameraPitchMin'), pitchMax: v('cameraPitchMax'), distMin: v('cameraDistMin'), distMax: v('cameraDistMax') };
@@ -1023,10 +1026,10 @@ function memoHtml(): string {
   const mm = (mortimerData as MortimerData).memo;
   if (!memoNote && mm[outcome]) memoNote = mort.pick(`memo:${outcome}`, mm[outcome]);
   if (!memoSpoken && (scene === 'results' || scene === 'review')) {
-    // Management's note (a loss) or the act's epilogue (a win), then Mortimer's scrawl.
+    // The reviewer's note (a loss) or the act's epilogue (a win), then Mortimer's scrawl.
     memoSpoken = true;
     ask([
-      ...(scene === 'review' && (reviewsData as Record<string, string>)[state.lostWhy] ? [reviewKey(state.lostWhy)] : []),
+      ...(scene === 'review' && reviews[reviewer][state.lostWhy] ? [reviewKey(reviewer, state.lostWhy)] : []),
       ...(scene === 'results' && contract.epilogue ? [epilogueKey(contract.id)] : []),
       ...(memoNote && mm[outcome] ? [memoKey(outcome, mm[outcome].indexOf(memoNote))] : []),
     ]);
@@ -1056,7 +1059,7 @@ function memoHtml(): string {
       <button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Replay (R)</button>
       <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
   }
-  const R = reviewsData as Record<string, string>;
+  const R = reviews[reviewer];
   const notes: Record<string, [string, string]> = {
     daybreak: ['Missed deadline: sunrise', R.daybreak],
     deadline: [`Missed the client's deadline: ${formatTime(endHour(twist, night.end))}`, R.deadline],
@@ -1080,7 +1083,7 @@ function memoHtml(): string {
   return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Performance review</div>
     <div style="margin:10px 0"><span style="opacity:.7">Contract:</span> ${contract.number}, ${contract.title}</div>
     <div style="margin:10px 0"><span style="opacity:.7">What went wrong:</span> <b>${why}</b></div>
-    <div style="margin:14px 0;font-style:italic">"${quip}"<br>— Management</div>${scrawl}
+    <div style="margin:14px 0;font-style:italic">"${quip}"<br>— ${reviewer === 'hr' ? 'Human Resources (Deceased)' : `Prudence Vale, Head of Continuous Improvement${(contract.act ?? 1) >= 3 || run ? ' (Deceased)' : ''}`}</div>${scrawl}
     <div style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">FAILED</div>
     <div style="display:flex;gap:10px"><button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Retry contract (Enter)</button>
     <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);

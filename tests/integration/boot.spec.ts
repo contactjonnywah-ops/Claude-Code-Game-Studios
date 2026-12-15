@@ -961,10 +961,18 @@ test('Voice: the game asks for each line by its file name (opening, clue, reaper
   const said = await dbg(page, 'debug.voices()') as string[];
   expect(said).toContain('reaper/gerald_finch');
   expect(said.some(k => k.startsWith('memo/won-'))).toBe(true);
-  // A lost night: Management's note.
+  // A lost night in act one: HR's note, signed by HR.
   await open(page, 'manual=1&contract=01_nervous_accountant');
   await dbg(page, 'debug.time(29.99); game.step(60 * 3); game.step(1)');
   expect(await dbg(page, 'game.scene')).toBe('review');
-  expect(await dbg(page, 'debug.voices()')).toContain('review/daybreak');
+  expect(await dbg(page, 'debug.voices()')).toContain('review/hr-daybreak');
+  expect(await page.locator('body').innerText()).toContain('Human Resources (Deceased)');
+  // From act two Prudence Vale writes (and voices) the review.
+  await open(page, 'manual=1&contract=08_just_the_husband');
+  await dbg(page, 'debug.time(29.99); game.step(60 * 3); game.step(1)');
+  expect(await dbg(page, 'game.scene')).toBe('review');
+  expect((await dbg(page, 'debug.voices()') as string[]).some(k => k.startsWith('review/prudence-'))).toBe(true);
+  expect(await page.locator('body').innerText()).toContain('Prudence Vale');
+  await page.screenshot({ path: 'production/qa/evidence/review-prudence.png' });
   expect(errors).toEqual([]);
 });

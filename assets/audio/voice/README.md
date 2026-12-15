@@ -2,8 +2,25 @@
 
 Record each line and save it in `assets/audio/voice/` under exactly the file name given (folders included). The game plays a recording when its line shows and falls back to text when there is none. Clue lines have their own list in `assets/audio/clues/README.md`.
 
-159 lines. Speakers: Mortimer, Narrator, Letter (Eternal Holdings), Management, The Reaper.
+166 lines. Speakers: Mortimer, Narrator, Letter (Eternal Holdings), HR (the recall-notice voice), Prudence Vale, The Reaper.
 
+
+## HR (the recall-notice voice)
+
+- `review/hr-daybreak.mp3`. Performance review: daybreak (contracts 1-7).
+  > We pay by the night, not the morning. Clock-watching course booked for Tuesday.
+- `review/hr-deadline.mp3`. Performance review: deadline (contracts 1-7).
+  > The client was very specific about the time. So were we. So is the invoice.
+- `review/hr-spared.mp3`. Performance review: spared (contracts 1-7).
+  > They were not on the list. Legal would like a word. Several words. Most of them Latin.
+- `review/hr-fled.mp3`. Performance review: fled (contracts 1-7).
+  > You are meant to scare them TO death, not OUT of the house. Build up. Slowly.
+- `review/hr-exorcised.mp3`. Performance review: exorcised (contracts 1-7).
+  > Incense has been billed to your department. Please avoid clergy.
+- `review/hr-trapped.mp3`. Performance review: trapped (contracts 1-7).
+  > Legal spent the afternoon getting you out of a jar. He is now posting about it.
+- `review/hr-recalled.mp3`. Performance review: recalled (contracts 1-7).
+  > Eight rushed scares out of ten. A haunting is a slow burn, not a fire drill. Wait for the fright to settle.
 
 ## Letter (Eternal Holdings)
 
@@ -29,23 +46,6 @@ Record each line and save it in `assets/audio/voice/` under exactly the file nam
   >
   > Kind regards,
   > Prudence Vale, Head of Continuous Improvement (Deceased)
-
-## Management
-
-- `review/daybreak.mp3`. Performance review: daybreak.
-  > We pay by the night, not the morning. Clock-watching course booked for Tuesday.
-- `review/deadline.mp3`. Performance review: deadline.
-  > The client was very specific about the time. So were we. So is the invoice.
-- `review/spared.mp3`. Performance review: spared.
-  > They were not on the list. Legal would like a word. Several words. Most of them Latin.
-- `review/fled.mp3`. Performance review: fled.
-  > You are meant to scare them TO death, not OUT of the house. Build up. Slowly.
-- `review/exorcised.mp3`. Performance review: exorcised.
-  > Incense has been billed to your department. Please avoid clergy.
-- `review/trapped.mp3`. Performance review: trapped.
-  > Legal spent the afternoon getting you out of a jar. He is now posting about it.
-- `review/recalled.mp3`. Performance review: recalled.
-  > Eight rushed scares out of ten. A haunting is a slow burn, not a fire drill. Wait for the fright to settle.
 
 ## Mortimer
 
@@ -313,6 +313,23 @@ Record each line and save it in `assets/audio/voice/` under exactly the file nam
   > Performance Improvement Plan: PASSED. Your retirement request has been received and filed.
   > In other news, Mr Rupert Mortimer-Smythe has joined us as a Contract Poltergeist (trainee). You are his mentor. He has your nose, and, I'm told, your attitude.
   > Act Three complete.
+
+## Prudence Vale
+
+- `review/prudence-daybreak.mp3`. Performance review: daybreak (contract 8 on, and endless).
+  > Sunrise is not a soft deadline. I have added it to your calendar. It recurs daily.
+- `review/prudence-deadline.mp3`. Performance review: deadline (contract 8 on, and endless).
+  > The client named a time. You did not meet it. I have booked a meeting about meeting times.
+- `review/prudence-spared.mp3`. Performance review: spared (contract 8 on, and endless).
+  > That person was not on the contract. We call that an unbudgeted soul. Please explain it in writing.
+- `review/prudence-fled.mp3`. Performance review: fled (contract 8 on, and endless).
+  > The aim was termination, not relocation. Ramp up gradually, as discussed. Twice.
+- `review/prudence-exorcised.mp3`. Performance review: exorcised (contract 8 on, and endless).
+  > Exorcism is a preventable outcome. Clergy are flagged in the case file. Please read the case file.
+- `review/prudence-trapped.mp3`. Performance review: trapped (contract 8 on, and endless).
+  > Retrieving you from a jar cost Legal four billable hours. Those hours are now yours.
+- `review/prudence-recalled.mp3`. Performance review: recalled (contract 8 on, and endless).
+  > Eight rushed scares in ten. Frequency is not a KPI. Let the fright settle, then act.
 
 ## The Reaper
 

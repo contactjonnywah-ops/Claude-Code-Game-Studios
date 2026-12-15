@@ -7,7 +7,7 @@ import { voiceLines } from '../../src/game/voice.ts';
 const root = new URL('../../', import.meta.url).pathname;
 const json = (p: string) => JSON.parse(readFileSync(root + p, 'utf8'));
 const dir = (p: string) => readdirSync(root + p).filter(f => f.endsWith('.json')).map(f => json(p + f));
-const reviews = Object.fromEntries(Object.entries(json('data/reviews.json')).filter(([k]) => !k.startsWith('_'))) as Record<string, string>;
+const reviews = Object.fromEntries(Object.entries(json('data/reviews.json')).filter(([k]) => !k.startsWith('_'))) as Record<string, Record<string, string>>;
 const lines = voiceLines(json('data/mortimer.json'), dir('data/contracts/'), dir('data/victims/'), reviews);
 const out = ['# Voice script', '',
   'Record each line and save it in `assets/audio/voice/` under exactly the file name given (folders included). The game plays a recording when its line shows and falls back to text when there is none. Clue lines have their own list in `assets/audio/clues/README.md`.', '',

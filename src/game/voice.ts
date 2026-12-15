@@ -33,13 +33,17 @@ export const replyKey = (letter: string): string => `letters/${letter}-reply`;
 export const letterKey = (letter: string): string => `letters/${letter}-letter`;
 export const memoKey = (outcome: string, index: number): string => `memo/${outcome}-${index + 1}`;
 export const reaperKey = (victimId: string): string => `reaper/${victimId}`;
-export const reviewKey = (why: string): string => `review/${why}`;
+export const reviewKey = (who: string, why: string): string => `review/${who}-${why}`;
+/** Who signs the performance review: HR in act one, Prudence Vale from act two and in endless runs. */
+export const reviewerOf = (act: number | undefined, endless: boolean): 'hr' | 'prudence' => endless || (act ?? 1) >= 2 ? 'prudence' : 'hr';
+/** Speaker names for the review notes, as the script lists them. */
+export const REVIEWERS: Record<string, string> = { hr: 'HR (the recall-notice voice)', prudence: 'Prudence Vale' };
 
 /** The body of a letter as read aloud: the heading line is dropped. */
 const letterBody = (letter: string): string => letter.split('\n\n').slice(1).join('\n\n');
 
-/** Every line to record, in the order a player meets them. reviews: Management's notes by loss reason. */
-export function voiceLines(src: VoiceSource, contracts: VoiceContract[], victims: VoiceVictim[], reviews: Record<string, string>): VoiceLine[] {
+/** Every line to record, in the order a player meets them. reviews: each reviewer's notes by loss reason. */
+export function voiceLines(src: VoiceSource, contracts: VoiceContract[], victims: VoiceVictim[], reviews: Record<string, Record<string, string>>): VoiceLine[] {
   const out: VoiceLine[] = [];
   out.push({ key: replyKey('intro'), speaker: 'Mortimer', text: src.intro.reply, where: 'His reply to the recall notice, before contract 1 (the notice itself is hr-recall-letter.mp3)' });
   for (const c of [...contracts].sort((a, b) => a.number - b.number)) {
@@ -54,7 +58,8 @@ export function voiceLines(src: VoiceSource, contracts: VoiceContract[], victims
     out.push({ key: asideKey(event, i), speaker: 'Mortimer', text: spokenOf(src, l), where: `Aside: ${event.replaceAll('_', ' ')}` }));
   for (const [outcome, lines] of Object.entries(src.memo)) lines.forEach((l, i) =>
     out.push({ key: memoKey(outcome, i), speaker: 'Mortimer', text: l, where: `His note on the memo: ${outcome}` }));
-  for (const [why, text] of Object.entries(reviews)) out.push({ key: reviewKey(why), speaker: 'Management', text, where: `Performance review: ${why}` });
+  for (const [who, notes] of Object.entries(reviews)) for (const [why, text] of Object.entries(notes))
+    out.push({ key: reviewKey(who, why), speaker: REVIEWERS[who] ?? who, text, where: `Performance review: ${why} (${who === 'hr' ? 'contracts 1-7' : 'contract 8 on, and endless'})` });
   for (const v of victims) if (v.reaperLine) out.push({ key: reaperKey(v.id), speaker: 'The Reaper', text: v.reaperLine, where: `Death scene: ${v.name}` });
   return out;
 }

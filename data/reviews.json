@@ -1,10 +1,21 @@
 {
-  "_comment": "Management's note on the performance review, by why the night was lost (main.ts memoHtml). Voiced as assets/audio/voice/review/<why>.mp3.",
-  "daybreak": "We pay by the night, not the morning. Clock-watching course booked for Tuesday.",
-  "deadline": "The client was very specific about the time. So were we. So is the invoice.",
-  "spared": "They were not on the list. Legal would like a word. Several words. Most of them Latin.",
-  "fled": "You are meant to scare them TO death, not OUT of the house. Build up. Slowly.",
-  "exorcised": "Incense has been billed to your department. Please avoid clergy.",
-  "trapped": "Legal spent the afternoon getting you out of a jar. He is now posting about it.",
-  "recalled": "Eight rushed scares out of ten. A haunting is a slow burn, not a fire drill. Wait for the fright to settle."
+  "_comment": "Notes on the performance review, by why the night was lost (main.ts memoHtml). hr signs act one (contracts 1-7); prudence signs act two on and endless. Voiced as assets/audio/voice/review/<hr|prudence>-<why>.mp3.",
+  "hr": {
+    "daybreak": "We pay by the night, not the morning. Clock-watching course booked for Tuesday.",
+    "deadline": "The client was very specific about the time. So were we. So is the invoice.",
+    "spared": "They were not on the list. Legal would like a word. Several words. Most of them Latin.",
+    "fled": "You are meant to scare them TO death, not OUT of the house. Build up. Slowly.",
+    "exorcised": "Incense has been billed to your department. Please avoid clergy.",
+    "trapped": "Legal spent the afternoon getting you out of a jar. He is now posting about it.",
+    "recalled": "Eight rushed scares out of ten. A haunting is a slow burn, not a fire drill. Wait for the fright to settle."
+  },
+  "prudence": {
+    "daybreak": "Sunrise is not a soft deadline. I have added it to your calendar. It recurs daily.",
+    "deadline": "The client named a time. You did not meet it. I have booked a meeting about meeting times.",
+    "spared": "That person was not on the contract. We call that an unbudgeted soul. Please explain it in writing.",
+    "fled": "The aim was termination, not relocation. Ramp up gradually, as discussed. Twice.",
+    "exorcised": "Exorcism is a preventable outcome. Clergy are flagged in the case file. Please read the case file.",
+    "trapped": "Retrieving you from a jar cost Legal four billable hours. Those hours are now yours.",
+    "recalled": "Eight rushed scares in ten. Frequency is not a KPI. Let the fright settle, then act."
+  }
 }
