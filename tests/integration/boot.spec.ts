@@ -896,3 +896,16 @@ test('Endless mode: locked until act three, a won night banks the score, a loss 
   await dbg(page, 'localStorage.clear()');
   expect(errors).toEqual([]);
 });
+
+test('Phone pass: changing floor compiles no new shaders and the light count stays fixed', async ({ page }) => {
+  const errors = await open(page, 'manual=1&touch=1&contract=03_family_with_a_dog');
+  await dbg(page, 'game.step(60)');
+  const before = await dbg(page, 'debug.gl()') as { programs: number; lights: number };
+  for (const k of ['BracketRight', 'BracketLeft', 'BracketRight']) {
+    await dbg(page, `game.press('${k}'); game.step(2)`);
+    const now = await dbg(page, 'debug.gl()') as { programs: number; lights: number };
+    expect(now.programs).toBe(before.programs);
+    expect(now.lights).toBe(before.lights);
+  }
+  expect(errors).toEqual([]);
+});

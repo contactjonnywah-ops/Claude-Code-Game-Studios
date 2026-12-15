@@ -263,6 +263,27 @@ view.add(moon, moon.target);
 
 await loadModels(); // Meshy models (data/models.json), before anything that uses them
 const levels = buildHouse(view, house as HouseData);
+// Room lamps (phone pass 2026-12-15): the house's own lamps are never drawn. A fixed pool of lights
+// copies the lamps nearest the view on the floor in view, each frame. The number of lights never
+// changes, so changing floor never recompiles every shader (a long freeze on a phone), and a phone
+// lights fewer rooms at once (config lampPool / lampPoolTouch).
+for (const lvl of levels) for (const lamp of lvl.lamps.values()) lamp.visible = false;
+const lampPool = Array.from({ length: Math.max(1, Math.min(Math.max(...levels.map(l => l.lamps.size)), touch ? v('lampPoolTouch') : v('lampPool'))) }, () => {
+  const l = new THREE.PointLight((house as HouseData).lampColor, 0, 0, 2);
+  view.add(l);
+  return l;
+});
+const lampAt = new THREE.Vector3();
+/** Points the pool's lights at the lamps nearest the camera's focus on the floor in view. */
+function poolLamps(): void {
+  const f = state.orbit.focus, near = [...levels[state.floor].lamps.values()]
+    .map(l => ({ l, d: Math.hypot(l.position.x - f.x, l.position.z - f.z) })).sort((a, b) => a.d - b.d);
+  lampPool.forEach((p, i) => {
+    const src = near[i]?.l;
+    p.intensity = src ? src.intensity : 0;
+    if (src) { p.position.copy(src.getWorldPosition(lampAt)); p.color.copy(src.color); p.distance = src.distance; p.decay = src.decay; }
+  });
+}
 /** The house's set pieces (its one big scare each, Set piece power). */
 const pieces = levels.flatMap(l => l.objects).filter(o => o.setpiece);
 const lampBase = (house as HouseData).lampIntensity;
@@ -285,7 +306,7 @@ function clueSprite(level: { group: THREE.Group }): THREE.Sprite {
     clueMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true });
   }
   const s = new THREE.Sprite(clueMat);
-  s.scale.setScalar(0.6);
+  s.scale.setScalar(touch ? 0.8 : 0.6);
   s.renderOrder = 5;
   level.group.add(s);
   return s;
@@ -1602,15 +1623,26 @@ function drawVictimHud(): void {
     <span style="flex:1"></span>
     <button id="file-btn" style="font:bold 13px sans-serif;background:#d9bd7e;color:#3a2a10;border:0;border-radius:4px;padding:6px 12px;cursor:pointer">📁 File${touch ? '' : ' (C)'}</button>`);
   hud.style.top = `${top.offsetHeight + 8}px`;
+  // Subtitles sit just above the powers; a message steps up above them while they show.
+  const subOn = state.t < subsUntil && (scene === 'play' || scene === 'trap');
+  if (state.t >= subsUntil && subsVoice) { subsVoice.pause(); subsVoice = null; }
+  subs.style.display = subOn ? 'block' : 'none';
+  subs.style.bottom = `calc(${bar.offsetHeight + 24}px + env(safe-area-inset-bottom))`;
+  // A phone in portrait: subtitles (and Mortimer) keep clear of the touch buttons on the right.
+  const padRight = touch && innerWidth < 760 && scene === 'play' ? (pad.offsetWidth || 56) + 20 : 0;
+  subs.style.left = padRight ? 'calc(12px + env(safe-area-inset-left))' : '50%';
+  subs.style.right = padRight ? `calc(${padRight}px + env(safe-area-inset-right))` : '';
+  subs.style.transform = padRight ? 'none' : 'translateX(-50%)';
+  subs.style.width = padRight ? 'auto' : 'max-content';
   const aside = scene === 'play' ? mort.now(state.t) : null;
   mortBox.style.display = aside ? 'block' : 'none';
   if (aside) {
     say(mortBox, `<span style="font:bold 12px sans-serif;font-style:normal;color:#9fe0ff;letter-spacing:1px">MORTIMER</span><br>${aside}`);
     // Bottom left above the powers; when a message is showing he steps up above it, so he never
     // covers the contract briefing (playtest 2026-12-15). Narrow screens: a full-width line.
-    const narrow = innerWidth < 760, toastUp = (shown.get(toast) ? (toast.offsetHeight || 56) + 8 : 0) + (state.t < subsUntil ? (subs.offsetHeight || 60) + 8 : 0);
+    const narrow = innerWidth < 760, toastUp = (shown.get(toast) ? (toast.offsetHeight || 56) + 8 : 0) + (subOn ? (subs.offsetHeight || 60) + 8 : 0);
     mortBox.style.maxWidth = narrow ? 'none' : 'min(360px, 30vw)';
-    mortBox.style.right = narrow ? 'calc(12px + env(safe-area-inset-right))' : '';
+    mortBox.style.right = narrow ? `calc(${padRight || 12}px + env(safe-area-inset-right))` : '';
     mortBox.style.bottom = `calc(${bar.offsetHeight + 24 + Math.max(toastUp, narrow ? 46 : 0)}px + env(safe-area-inset-bottom))`;
   }
   const lesson = scene === 'play' && tutorial ? tutorial.text(state.t, touch) : null;
@@ -1623,11 +1655,6 @@ function drawVictimHud(): void {
     if (innerWidth < 760) hud.style.display = 'none';
     else { hud.style.display = settings.help ? '' : 'none'; hud.style.top = `${top.offsetHeight + tutorBox.offsetHeight + 16}px`; }
   } else hud.style.display = settings.help ? '' : 'none';
-  // Subtitles sit just above the powers; a message steps up above them while they show.
-  const subOn = state.t < subsUntil && (scene === 'play' || scene === 'trap');
-  if (state.t >= subsUntil && subsVoice) { subsVoice.pause(); subsVoice = null; }
-  subs.style.display = subOn ? 'block' : 'none';
-  subs.style.bottom = `calc(${bar.offsetHeight + 24}px + env(safe-area-inset-bottom))`;
   toast.style.bottom = `calc(${bar.offsetHeight + 24 + (subOn ? subs.offsetHeight + 8 : 0)}px + env(safe-area-inset-bottom))`;
   pad.style.display = touch && scene === 'play' ? 'flex' : 'none';
   caseFile.style.display = scene === 'file' ? 'flex' : 'none';
@@ -1664,7 +1691,7 @@ function ghostFloorY(): number {
   const st = onStairs(flights, state.ghost.x, state.ghost.z, state.floor);
   return st ? stairHeight(st.flight, st.k, house.floorHeight) : floorY(state.floor);
 }
-let camY = 0, lastDraw = 0;
+let camY = 0, lastDraw = 0, shadowFrame = 0;
 function draw(): void {
   // The view glides up and down with the ghost instead of jumping a floor.
   const dt = Math.min(0.1, Math.max(0, t - lastDraw)); lastDraw = t;
@@ -1676,9 +1703,10 @@ function draw(): void {
   camera.lookAt(o.focus.x, y, o.focus.z);
   levels.forEach((lvl, f) => {
     lvl.group.visible = f <= state.floor;
-    // Only the floor in view is lamp-lit: fewer lights keeps phone GPUs inside their limits.
-    for (const lamp of lvl.lamps.values()) lamp.visible = f === state.floor;
+    // Furniture below the floor in view is under its floorboards: not drawn (fewer draw calls).
+    for (const pc of lvl.pieces) pc.group.visible = f === state.floor;
   });
+  poolLamps();
   ghost.position.set(state.ghost.x, ghostFloorY() + v('ghostHover') + Math.sin(t * 2) * 0.08, state.ghost.z);
   // Mortimer turns to face where he is drifting (Jonny, 2026-12-14), easing round, and sways a little.
   if (Number.isNaN(ghostFacing)) { ghostFacing = ghostHeading = state.orbit.yaw * Math.PI / 180; ghostWas = { ...state.ghost }; } // first look: towards the camera
@@ -1706,6 +1734,7 @@ function draw(): void {
   }
   drawVictimHud();
   drawMenu();
+  if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = shadowFrame++ % 2 === 0;
   renderer.render(view, camera);
 }
 
@@ -1817,6 +1846,12 @@ Object.assign(window, { debug: {
   /** Sounds played so far (footsteps by surface, background events, stings), and the bed's layer count. */
   sounds() { return sound ? { ...sound.played } : null; },
   /** GPU bookkeeping for soak tests: memory held, shader programs, lights lit, context losses, and anything at a NaN position. */
+  /** Phone pass: what the last frame drew (draw calls, triangles) and what casts shadows. */
+  renderInfo() {
+    let casters = 0, meshes = 0;
+    view.traverseVisible(o => { if ((o as THREE.Mesh).isMesh) { meshes++; if (o.castShadow) casters++; } });
+    return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, meshes, casters, shadows: renderer.shadowMap.enabled, ratio: renderer.getPixelRatio() };
+  },
   gl() {
     let lights = 0; const nan: string[] = [];
     view.traverseVisible(o => {
@@ -1853,6 +1888,22 @@ if (scene === 'play' && contract.tutorial && (params.get('intro') === '1' || (!m
 if (run && scene === 'play') { note(`Endless ${contract.title}. ${contract.brief ?? ''} Run score so far: ${run.score}.${contract.twist?.label ? ` ${contract.twist.label}.` : ''}`); toastUntil = 8; }
 else if (contract.brief && scene === 'play') { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
 addEventListener('resize', fit); fit();
+// Compile every floor's shaders now, behind the loading, not the first time a floor is shown.
+for (const lvl of levels) lvl.group.visible = true;
+renderer.compile(view, camera);
+// Phones: small furniture and props cast no shadow (people still do), and the moonlight's shadow
+// map is redrawn every other frame: fewer draw calls for the same look.
+if (touch) {
+  const box = new THREE.Sphere();
+  for (const lvl of levels) lvl.group.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.castShadow) return;
+    m.geometry.computeBoundingSphere();
+    box.copy(m.geometry.boundingSphere!).applyMatrix4(m.matrixWorld);
+    if (box.radius < v('shadowMinRadiusTouch')) m.castShadow = false;
+  });
+  renderer.shadowMap.autoUpdate = false;
+}
 // Settle everyone into what they are doing (sat at the table, say) before the night is shown,
 // so nobody is seen stepping out of the furniture their routine spot is on.
 for (let k = 0; k < 3 / STEP; k++) for (const o of household) o.v.update(STEP, hour());
