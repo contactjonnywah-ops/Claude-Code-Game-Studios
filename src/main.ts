@@ -43,7 +43,7 @@ import transitionsData from '../data/transitions.json';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
 import { Sound, type BedDef } from './audio';
-import { ghostModel, loadModels, personModel, reaperModel } from './models';
+import { ghostModel, loadModels, personModel, reaperModel, treeProps } from './models';
 import { Physics } from './physics';
 import { Pathfinder } from './navigation';
 import tutorialData from '../data/tutorial.json';
@@ -509,7 +509,7 @@ view.add(priest.body, hunter.body);
 const ghostAt = (): { x: number; z: number; floor: number } => ({ ...state.ghost, floor: state.floor });
 const posOf = (w: { pos: THREE.Vector3; floor: number }): { x: number; z: number; floor: number } => ({ x: w.pos.x, z: w.pos.z, floor: w.floor });
 view.userData.camera = camera; // for words that face the camera
-buildGarden(view, house as HouseData);
+buildGarden(view, house as HouseData, treeProps.bareTrees.includes(contract.house ?? ''));
 
 const outfit = shop.outfits.find(o => o.id === wallet.wearing) ?? shop.outfits[0];
 // The poltergeist: a classic sheet ghost, a lathed dome with a wavy hem, hollow eyes and an "oo" mouth.

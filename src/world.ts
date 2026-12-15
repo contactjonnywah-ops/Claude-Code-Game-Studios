@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import type { Wall } from './game/rules';
-import { furnitureModel } from './models';
+import { furnitureModel, propModel, treeProps } from './models';
 import { loadable } from './game/inline';
 import { flightsOf, rectMinusAll, wellsOn, baseOf, type Flight } from './game/stairs';
 
@@ -284,7 +284,8 @@ function stairs(house: HouseData, s: Flight): THREE.Group {
 }
 
 /** Lawn, a front path, hedges and a few trees around the house. */
-export function buildGarden(view: THREE.Scene, house: HouseData): void {
+/** bare: leafless trees (the old piles, data/models.json props.bareTrees). */
+export function buildGarden(view: THREE.Scene, house: HouseData, bare = false): void {
   const ground = house.garden.ground ?? 'grass';
   const look: Record<string, [string, string, number]> = { grass: ['grass', '#4d6b38', 1], paving: ['tile', '#7a7872', 0.9], rock: ['grass', '#6a6a5a', 1], water: ['tile', '#2a5a7a', 0.25] };
   const [kind, colour, rough] = look[ground] ?? look.grass;
@@ -307,14 +308,28 @@ export function buildGarden(view: THREE.Scene, house: HouseData): void {
     hedge.castShadow = hedge.receiveShadow = true;
     view.add(hedge);
   }
-  for (const [x, z, s] of house.garden.trees) {
+  house.garden.trees.forEach(([x, z, s], i) => {
+    // KayKit trees (bare ones at the old piles), varied by position; else trunk and crown in code.
+    const tree = propModel(bare ? treeProps.bareTree : treeProps.trees[(i * 7 + Math.round(x * 3 + z)) % treeProps.trees.length], treeProps.treeHeight * s);
+    if (tree) {
+      tree.position.set(x, -0.1, z);
+      tree.rotation.y = (i * 2.4) % (Math.PI * 2);
+      // KayKit's daylight greens, dimmed for a night garden (a copy, so the shared material is untouched).
+      tree.traverse(o => {
+        o.castShadow = true;
+        const m = o as THREE.Mesh;
+        if (m.isMesh) { m.material = (m.material as THREE.MeshStandardMaterial).clone(); (m.material as THREE.MeshStandardMaterial).color.multiplyScalar(treeProps.treeShade); }
+      });
+      view.add(tree);
+      return;
+    }
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * s, 0.18 * s, 1.6 * s, 8), mat('#5a3d28', 1));
     trunk.position.set(x, 0.8 * s - 0.1, z);
     const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.2 * s, 1), new THREE.MeshStandardMaterial({ color: '#3d6b30', roughness: 1, flatShading: true }));
     crown.position.set(x, 2.2 * s, z);
     trunk.castShadow = crown.castShadow = true;
     view.add(trunk, crown);
-  }
+  });
 }
 function textured(kind: string, color: string, w: number, d: number): THREE.MeshStandardMaterial {
   const t = textures[kind](color);

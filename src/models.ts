@@ -16,7 +16,7 @@ const loaded = new Map<string, Loaded>();
 /** Loads every model the data names; a file that fails to load is skipped (the code shapes stay). */
 export async function loadModels(): Promise<void> {
   const loader = new GLTFLoader();
-  const names = new Set<string>([...Object.values(defs.furniture), ...Object.values(defs.people).map(p => p.file), defs.ghost.file, defs.reaper.file]);
+  const names = new Set<string>([...Object.values(defs.furniture as Record<string, FurnitureDef>).map(fileOf), ...Object.values(defs.people).map(p => p.file), defs.ghost.file, defs.reaper.file, ...defs.props.trees, defs.props.bareTree, defs.props.skate]);
   await Promise.all([...names].map(async name => {
     const url = files[`../assets/models/${name}`];
     if (!url) return;
@@ -40,16 +40,36 @@ function placed(src: THREE.Object3D, height: number): THREE.Group {
   return g;
 }
 
-/** A furniture model stretched to fill a w × h × d box (base on y = 0), or null if there is none. */
+/** A single model scaled to height metres, standing on y = 0 and centred (trees, the skate), or null. */
+export function propModel(file: string, height: number): THREE.Group | null {
+  const m = loaded.get(file);
+  return m ? placed(m.scene, height) : null;
+}
+/** The garden tree models (data/models.json props). */
+export const treeProps = defs.props;
+
+/** data/models.json furniture: a file, or a file with tile (repeat it along a long box). */
+type FurnitureDef = string | { file: string; tile?: boolean };
+const fileOf = (f: FurnitureDef): string => (typeof f === 'string' ? f : f.file);
+
+/**
+ * A furniture model stretched to fill a w × h × d box (base on y = 0), or null if there is none.
+ * A tiled one (kitchen counters) is laid side by side along the box's width, each copy keeping
+ * roughly the model's own proportions, rather than one copy stretched long.
+ */
 export function furnitureModel(kind: string, w: number, d: number, h: number): THREE.Group | null {
-  const m = loaded.get((defs.furniture as Record<string, string>)[kind] ?? '');
+  const def = (defs.furniture as Record<string, FurnitureDef>)[kind];
+  const m = def && loaded.get(fileOf(def));
   if (!m) return null;
-  const copy = m.scene.clone();
-  const box = new THREE.Box3().setFromObject(copy), size = box.getSize(new THREE.Vector3());
-  copy.scale.set(w / size.x, h / size.y, d / size.z);
-  copy.position.set(-(box.min.x + size.x / 2) * w / size.x, -box.min.y * h / size.y, -(box.min.z + size.z / 2) * d / size.z);
-  const g = new THREE.Group();
-  g.add(copy);
+  const box = new THREE.Box3().setFromObject(m.scene), size = box.getSize(new THREE.Vector3());
+  const n = typeof def === 'object' && def.tile ? Math.max(1, Math.round((w / d) / (size.x / size.z))) : 1;
+  const g = new THREE.Group(), cw = w / n;
+  for (let i = 0; i < n; i++) {
+    const copy = m.scene.clone();
+    copy.scale.set(cw / size.x, h / size.y, d / size.z);
+    copy.position.set(-(box.min.x + size.x / 2) * cw / size.x - w / 2 + cw * (i + 0.5), -box.min.y * h / size.y, -(box.min.z + size.z / 2) * d / size.z);
+    g.add(copy);
+  }
   return g;
 }
 

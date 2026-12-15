@@ -403,3 +403,66 @@
   licence: {id: CC0-1.0}
   date: 2026-12-15
   ships: true
+- path: assets/models/kk_counter.glb
+  origin: cc0
+  tool: "KayKit Restaurant Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Restaurant Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_fridge.glb
+  origin: cc0
+  tool: "KayKit Restaurant Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Restaurant Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_stove.glb
+  origin: cc0
+  tool: "KayKit Restaurant Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Restaurant Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_tree_1.glb
+  origin: cc0
+  tool: "KayKit Forest Nature Pack 1.0 FREE (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Forest Nature Pack 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_tree_2.glb
+  origin: cc0
+  tool: "KayKit Forest Nature Pack 1.0 FREE (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Forest Nature Pack 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_tree_3.glb
+  origin: cc0
+  tool: "KayKit Forest Nature Pack 1.0 FREE (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Forest Nature Pack 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_tree_bare.glb
+  origin: cc0
+  tool: "KayKit Forest Nature Pack 1.0 FREE (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Forest Nature Pack 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_rollerskate.glb
+  origin: cc0
+  tool: "KayKit Mixed Bag 1 FREE (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Mixed Bag 1 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_frame.glb
+  origin: cc0
+  tool: "KayKit Mixed Bag 2 FREE (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Mixed Bag 2 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true

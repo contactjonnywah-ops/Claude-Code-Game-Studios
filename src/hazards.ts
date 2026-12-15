@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import type { HazardDef, Outcome } from './game/hazards';
+import { propModel, treeProps } from './models';
 
 /** One hazard in the house: its object, and what has happened to it tonight. */
 export interface HazardProp {
@@ -70,6 +71,8 @@ function build(look: HazardDef['look']): { body: THREE.Object3D; height: number 
     return { body: g, height: 1.2 };
   }
   if (look === 'skate') {
+    const model = propModel(treeProps.skate, 0.2); // KayKit roller skate, else drawn here
+    if (model) { model.traverse(o => { o.castShadow = true; }); g.add(model); return { body: g, height: 0.2 }; }
     const s = box(0.12, 0.06, 0.3, mat('#c0392b'), 0.07); g.add(s);
     for (const [x, z] of [[-0.05, -0.1], [0.05, -0.1], [-0.05, 0.1], [0.05, 0.1]]) {
       const w = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 10), mat('#eee'));

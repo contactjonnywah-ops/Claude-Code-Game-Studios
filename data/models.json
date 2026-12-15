@@ -1,10 +1,13 @@
 {
-  "_comment": "3D models (assets/models/: Seedream + Meshy, and kk_* from KayKit Furniture Bits by Kay Lousberg, CC0; textures shrunk to WebP). furniture: kind -> file, stretched to the furniture's box in the house file. people: victim id -> file and standing height in metres; clips names the model's own walk, run and death clips (the rest are written in src/anims.ts). ghost: the poltergeist, its height in metres. reaper: the Grim Reaper in the death scene (Jonny's Meshy rig, Mixamo bone names, so the people clips work on him). A missing model falls back to the shapes drawn in code.",
+  "_comment": "3D models (assets/models/: Seedream + Meshy, and kk_* from KayKit Furniture Bits by Kay Lousberg, CC0; textures shrunk to WebP). furniture: kind -> file (or {file, tile}), stretched to the furniture's box in the house file; tile repeats the model along a long box (kitchen counters) instead of stretching one. people: victim id -> file and standing height in metres; clips names the model's own walk, run and death clips (the rest are written in src/anims.ts). ghost: the poltergeist, its height in metres. reaper: the Grim Reaper in the death scene (Jonny's Meshy rig, Mixamo bone names, so the people clips work on him). A missing model falls back to the shapes drawn in code.",
   "furniture": { "armchair": "armchair.glb",
     "chair": "kk_chair_A_wood.glb", "rug": "kk_rug_rectangle_A.glb", "plant": "kk_cactus_medium_A.glb", "table": "kk_table_medium.glb",
     "nightstand": "kk_cabinet_small.glb", "book": "kk_book_set.glb", "bed": "kk_bed_double_A.glb", "sofa": "kk_couch.glb",
     "lamp": "kk_lamp_standing.glb", "cabinet": "kk_cabinet_medium.glb", "bookcase": "kk_shelf_B_large_decorated.glb",
-    "sideboard": "kk_cabinet_medium_decorated.glb", "desk": "kk_table_medium_long.glb" },
+    "sideboard": "kk_cabinet_medium_decorated.glb", "desk": "kk_table_medium_long.glb",
+    "counter": { "file": "kk_counter.glb", "tile": true }, "fridge": "kk_fridge.glb", "stove": "kk_stove.glb", "frame": "kk_frame.glb" },
+  "_props": "Single models placed by code at a height in metres: trees (garden; picked by position, bare ones at the houses in bareTrees), the roller-skate hazard.",
+  "props": { "trees": ["kk_tree_1.glb", "kk_tree_2.glb", "kk_tree_3.glb"], "bareTree": "kk_tree_bare.glb", "bareTrees": ["manor", "mortimer_castle", "ashgrove_hall"], "treeHeight": 4.2, "treeShade": 0.5, "skate": "kk_rollerskate.glb" },
   "people": { "gerald_finch": { "file": "gerald_finch.glb", "height": 1.76, "clips": { "Walk": "Walking", "Run": "Running", "Death": "Fearful_death" } } },
   "reaper": { "file": "reaper.glb", "height": 2.15, "clips": { "Walk": "Walking" } },
   "ghost": {
