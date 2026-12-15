@@ -1,0 +1,20 @@
+{
+  "resolveStep": 0.04,
+  "resolveMax": 1.6,
+  "payStep": 0.15,
+  "hunterFrom": 4,
+  "hunterHour": 27,
+  "hunterStep": 0.5,
+  "hunterEarliest": 23,
+  "priestFrom": 6,
+  "priestHour": 28,
+  "priestStep": 0.5,
+  "priestEarliest": 24,
+  "twistFrom": 4,
+  "twistChance": 0.5,
+  "twists": [
+    { "label": "Overtime: done by 4 am", "rule": "The client wants it finished by 4 am.", "deadline": 28 },
+    { "label": "Spending freeze: tier 3 at most", "rule": "Powers stop at tier 3 tonight.", "maxTier": 3 },
+    { "label": "Variety, please: 5 uses each", "rule": "No power may be used more than 5 times tonight.", "maxUses": 5 }
+  ]
+}

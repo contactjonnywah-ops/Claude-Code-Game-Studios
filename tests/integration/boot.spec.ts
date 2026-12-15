@@ -840,3 +840,49 @@ test('Sound pass: each house has its own night bed, people make footsteps, and f
   expect(Object.keys(played).some(k => k.startsWith('sting:'))).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('Endless mode: locked until act three, a won night banks the score, a loss ends the run', async ({ page }) => {
+  const errors = await open(page, 'manual=1&title=1');
+  await dbg(page, 'localStorage.clear(); game.step(2)');
+  expect(await page.locator('#menu [data-act="endless-locked"]').count()).toBe(1);
+  await dbg(page, `localStorage.setItem('scared-to-death.stars', JSON.stringify({ '17_the_exit_interview': 1 })); game.press('Escape'); game.step(2); game.press('Escape'); game.step(2)`);
+  await page.locator('[data-act="map"]').click();
+  await dbg(page, 'game.step(2)');
+  await page.locator('[data-act="back"]').click();
+  await dbg(page, 'game.step(2)');
+  await page.screenshot({ path: 'production/qa/evidence/endless-title.png' });
+  await Promise.all([page.waitForEvent('load'), page.locator('#menu [data-act="endless"]').click()]);
+  await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function');
+  const run1 = JSON.parse(await dbg(page, "localStorage.getItem('scared-to-death.endless')") as string);
+  expect(run1).toMatchObject({ night: 1, score: 0, over: false });
+  // Night 1 of a run whose first house is Gerald's (seed 2: the act one lap starts there).
+  await open(page, 'manual=1&endless=1&run=new&seed=2');
+  const house = await dbg(page, 'game.state.house') as string;
+  expect(house).toBeTruthy();
+  // Scare the whole household to death, one by one.
+  const n = await dbg(page, 'game.state.victims.length') as number, needed = await dbg(page, 'game.state.needed') as number;
+  for (let i = 0; i < n && await dbg(page, 'game.state.dead') as number < needed; i++) {
+    await dbg(page, `(() => { const at = debug.victimAt(${i}); if (!at) return; debug.ghost(at.x, at.z, at.floor); game.step(1); debug.fear(99.5, ${i}); debug.energy(200, 300); game.step(1); for (const id of ['knock', 'flicker', 'coldspot', 'nudge']) { if (debug.use(id) === 'scared') return; } })()`);
+    if (await dbg(page, 'game.scene') === 'death') { await dbg(page, 'debug.finishDeath(); game.step(1)'); }
+  }
+  await dbg(page, "if (game.scene === 'death') debug.finishDeath(); game.step(1)");
+  expect(await dbg(page, 'game.scene')).toBe('results');
+  await expect(page.locator('text=Night 1 survived')).toBeVisible();
+  await page.screenshot({ path: 'production/qa/evidence/endless-night-won.png' });
+  const won = JSON.parse(await dbg(page, "localStorage.getItem('scared-to-death.endless')") as string);
+  expect(won.night).toBe(2);
+  expect(won.score).toBeGreaterThan(0);
+  // Next night: a different house, tougher, with the score carried.
+  await Promise.all([page.waitForEvent('load'), page.locator('[data-go="next"]').click()]);
+  await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function');
+  expect(await dbg(page, 'game.state.house')).not.toBe(house);
+  // Lose it at daybreak: the run ends and the best is kept.
+  await dbg(page, 'debug.time(29.99); game.step(60 * 5)');
+  expect(await dbg(page, 'game.scene')).toBe('review');
+  await expect(page.locator('text=Endless shift over')).toBeVisible();
+  await page.screenshot({ path: 'production/qa/evidence/endless-run-over.png' });
+  const over = JSON.parse(await dbg(page, "localStorage.getItem('scared-to-death.endless')") as string);
+  expect(over).toMatchObject({ over: true, best: won.score, bestNights: 1 });
+  await dbg(page, 'localStorage.clear()');
+  expect(errors).toEqual([]);
+});

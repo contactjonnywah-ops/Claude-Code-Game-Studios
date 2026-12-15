@@ -31,7 +31,7 @@ import {
   STEP, approach, cameraOffset, cameraRelative, clamp, crossesWall, limitOrbit, stepToward, wallFaces,
   type Orbit, type Vec2,
 } from './game/rules';
-import { audioContext, clock, goTo, install, manual, params } from './hook';
+import { audioContext, clock, goTo, install, manual, params, seedFrom } from './hook';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
 import { Sound, type BedDef } from './audio';
@@ -45,6 +45,8 @@ import letterVoice from '../assets/audio/hr-recall-letter.mp3?url';
 import { loadable } from './game/inline';
 import { seeded } from './game/behaviour';
 import { Tutorial, type TutorialData } from './game/tutorial';
+import { afterNight, endlessNight, newRun, type EndlessRun, type EndlessTuning } from './game/endless';
+import endlessData from '../data/endless.json';
 import { Telekinesis, chooseLift, type LiftRule } from './telekinesis';
 import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
 
@@ -68,9 +70,32 @@ interface Contract {
   arrive?: { priest?: number; hunter?: number };
   /** Shown on the results memo once this contract is done (the end of an act). */
   epilogue?: string;
+  /** Endless mode: the night of the run, and how much tougher its victims are. */
+  night?: number; resolveMult?: number;
 }
 const contracts = Object.values(import.meta.glob<Contract>('../data/contracts/*.json', { eager: true, import: 'default' })).sort((a, b) => a.number - b.number);
-const contract = contracts.find(c => c.id === params.get('contract')) ?? contracts[0];
+/** Saved progress and settings: the browser's storage, or memory where a sandboxed page has none. */
+const store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = (() => {
+  try { localStorage.getItem('scared-to-death.probe'); return localStorage; } catch {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k) };
+  }
+})();
+const readJson = (key: string): unknown => { try { return JSON.parse(store.getItem(key) ?? 'null'); } catch { return null; } };
+// Endless mode (?endless=<night>): a campaign house and household, scaled up (src/game/endless.ts).
+const ENDLESS = 'scared-to-death.endless';
+const endlessN = Math.max(0, Math.floor(Number(params.get('endless')) || 0));
+let run: EndlessRun | null = null;
+if (endlessN) {
+  // The run travels in the address (run=<seed>.<score>) as well as storage, so it survives a page with no storage.
+  const old = readJson(ENDLESS) as EndlessRun | null, [rs, sc] = (params.get('run') ?? '').split('.').map(Number);
+  if (params.get('run') === 'new' || !old && !rs) run = newRun(seedFrom(Math.floor(Math.random() * 2 ** 31)), old);
+  else if (rs) run = { ...newRun(rs, old), score: sc || 0 };
+  else run = { ...old!, over: false };
+  run = { ...run, night: endlessN };
+  store.setItem(ENDLESS, JSON.stringify(run));
+}
+const contract: Contract = run ? endlessNight(contracts, run.night, run.seed, endlessData as EndlessTuning) : contracts.find(c => c.id === params.get('contract')) ?? contracts[0];
 const houseFiles = import.meta.glob<typeof defaultHouse>('../data/houses/*.json', { eager: true, import: 'default' });
 const house = (contract.house ? houseFiles[`../data/houses/${contract.house}.json`] : undefined) ?? defaultHouse;
 const limits = { pitchMin: v('cameraPitchMin'), pitchMax: v('cameraPitchMax'), distMin: v('cameraDistMin'), distMax: v('cameraDistMax') };
@@ -102,7 +127,8 @@ const night = nightData as Night;
 type HouseholdData = VictimData & { karma: number; reaperLine?: string; pet?: PetData };
 const victimFiles = import.meta.glob<HouseholdData>('../data/victims/*.json', { eager: true, import: 'default' });
 const householdData = (params.get('victim') ? [params.get('victim')!] : contract.victims ?? [contract.victim!])
-  .map(id => victimFiles[`../data/victims/${id}.json`]).filter(Boolean);
+  .map(id => victimFiles[`../data/victims/${id}.json`]).filter(Boolean)
+  .map(d => contract.resolveMult ? { ...d, resolve: d.resolve * contract.resolveMult } : d);
 const twist = contract.twist;
 /** How many of the household must be scared to death (the contract says; all the targets by default). */
 const targetCount = householdData.filter(d => isTarget(twist, d.id)).length;
@@ -119,14 +145,6 @@ const fearTuning = (): FearTuning => ({
 
 // ---- Settings and campaign progress, kept between visits -------------------------------------
 const SETTINGS = 'scared-to-death.settings', STARS = 'scared-to-death.stars';
-/** Saved progress and settings: the browser's storage, or memory where a sandboxed page has none. */
-const store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = (() => {
-  try { localStorage.getItem('scared-to-death.probe'); return localStorage; } catch {
-    const m = new Map<string, string>();
-    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k) };
-  }
-})();
-const readJson = (key: string): unknown => { try { return JSON.parse(store.getItem(key) ?? 'null'); } catch { return null; } };
 let settings: Settings = readSettings(settingsData.defaults as Settings, readJson(SETTINGS));
 const saveSettings = (): void => store.setItem(SETTINGS, JSON.stringify(settings));
 const qualityOf = (q: Quality): { pixelRatio: number; shadows: boolean } => settingsData.quality[q];
@@ -405,7 +423,9 @@ memo.addEventListener('click', e => {
   const goTo = (e.target as HTMLElement).closest('[data-go]')?.getAttribute('data-go');
   if (goTo === 'next' && contract.next) go(contract.next);
   if (goTo === 'replay') go(contract.id);
+  if (goTo === 'newrun') go('endless-new');
   if (goTo === 'shop' || goTo === 'back') { shopOpen = !shopOpen; }
+  if (goTo === 'map') bankRun();
   if (goTo === 'map') toMenu('map');
   if (goTo === 'intro') { scene = 'play'; endLetter(); }
   if (goTo === 'listen') readLetter();
@@ -827,12 +847,33 @@ function finishContract(): void {
   // Soul credits keep between contracts (upgrades to spend them on come later).
   wallet = { ...wallet, credits: wallet.credits + state.score.total };
   saveWallet();
+  if (run) { endRunNight(true, state.score.total); scene = 'results'; return; }
   const best = JSON.parse(store.getItem('scared-to-death.stars') ?? '{}') as Record<string, number>;
   best[contract.id] = Math.max(best[contract.id] ?? 0, state.score.stars);
   store.setItem(STARS, JSON.stringify(best));
   scene = 'results';
 }
-const go = (id: string): void => goTo(`contract=${id}`);
+/** Plays a contract by id; endless-<n> is night n of the run (endless-new starts a fresh run). */
+const go = (id: string): void => {
+  if (id === 'endless-new') goTo('endless=1&run=new');
+  else if (id.startsWith('endless-')) goTo(`endless=${id.slice(8)}${run ? `&run=${run.seed}.${run.score}` : ''}`);
+  else goTo(`contract=${id}`);
+};
+/** Endless mode: bank a won night, or end the run on a loss (once). */
+let runSettled = false;
+function endRunNight(won: boolean, earned: number): void {
+  if (!run || runSettled) return;
+  runSettled = true;
+  run = afterNight(run, won, earned);
+  store.setItem(ENDLESS, JSON.stringify(run));
+}
+/** Endless mode: stop the run where it stands, keeping its score if it is the best. */
+function bankRun(): void {
+  if (!run || run.over) return;
+  run = { ...run, over: true, best: Math.max(run.best, run.score), bestNights: Math.max(run.bestNights, run.night - 1) };
+  store.setItem(ENDLESS, JSON.stringify(run));
+}
+const endlessOpen = (): boolean => settings.unlockAll || (stars()[contracts[contracts.length - 1].id] ?? 0) > 0;
 const toMenu = (which: 'title' | 'map'): void => goTo(`menu=${which}`);
 
 /** A Death Inc. memo: the results of a contract, or a performance review after a loss. */
@@ -854,6 +895,14 @@ function memoHtml(): string {
     const s = state.score, v = deathScene?.verdict ?? 'heaven';
     const row = (k: string, n: number): string => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span>${k}</span><b>${n}</b></div>`;
     if (shopOpen) return paper(shopHtml());
+    if (run) return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Night ${contract.night} survived</div>
+      <div style="font-style:italic;margin-bottom:12px">${contract.title.replace(/^Night \d+: /, '')}: ${household.filter(o => o.v.mode === 'dead').map(o => o.data.name).join(' and ')}, scared to death by ${formatTime(state.stats.finishHour)}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b></div>
+      ${row('Base pay', s.base)}${row('Style', s.style)}${row('Speed bonus', s.speed)}${row('Subtlety bonus', s.subtlety)}
+      <hr style="border:0;border-top:1px dashed #8a7240">${row('Earned tonight', s.total)}${row(`Run score (${contract.night} night${contract.night === 1 ? '' : 's'})`, run.score)}
+      <div style="opacity:.7;margin-top:6px">Best run: ${Math.max(run.best, run.score)}. Next night the clients are tougher${(contract.night ?? 0) + 1 >= endlessData.hunterFrom ? ' and the ghost hunter is booked' : ''}.</div>${scrawl}
+      <div style="margin-top:16px;display:flex;gap:10px"><button data-go="next" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Next night (Enter)</button>
+      <button data-go="map" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Bank and stop</button>
+      <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
     return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Contract ${contract.number} complete</div>
       <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${household.filter(o => o.v.mode === 'dead').map(o => o.data.name).join(' and ')}, scared to death by ${formatTime(state.stats.finishHour)}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b></div>${contract.epilogue ? `<div style="margin:0 0 12px;padding:8px 12px;border:1px dashed #8a7240;line-height:1.45">${contract.epilogue.replaceAll('\n', '<br>')}</div>` : ''}
       ${row('Base pay', s.base)}${row(`Style (${state.stats.abilities.length} abilities, ${state.stats.combos} combos, ${state.stats.phobiaHits} phobia hits)`, s.style)}
@@ -877,6 +926,15 @@ function memoHtml(): string {
   };
   const [why, quip] = notes[state.lostWhy] ?? ['', ''];
   if (shopOpen) return paper(shopHtml());
+  if (run) return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Endless shift over</div>
+    <div style="margin:10px 0"><span style="opacity:.7">Fell on:</span> ${contract.title}</div>
+    <div style="margin:10px 0"><span style="opacity:.7">What went wrong:</span> <b>${why}</b></div>
+    <div style="margin:10px 0;font-size:18px">Nights survived: <b>${run.night - 1}</b> · Run score: <b>${run.score}</b></div>
+    <div style="margin:4px 0 10px">${run.score > 0 && run.score >= run.best ? '<b style="color:#a01818">New best!</b> ' : ''}Best run: ${run.best} (${run.bestNights} night${run.bestNights === 1 ? '' : 's'})</div>${scrawl}<div style="height:12px"></div>
+    <div style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">CLOCKED OFF</div>
+    <div style="display:flex;gap:10px"><button data-go="newrun" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">New run (Enter)</button>
+    <button data-go="map" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Campaign map</button>
+    <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
   return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Performance review</div>
     <div style="margin:10px 0"><span style="opacity:.7">Contract:</span> ${contract.number}, ${contract.title}</div>
     <div style="margin:10px 0"><span style="opacity:.7">What went wrong:</span> <b>${why}</b></div>
@@ -891,6 +949,9 @@ let settingsBack: 'title' | 'pause' = 'title', confirmReset = false, menuShown =
 const btn = (act: string, label: string, primary = false, extra = ''): string =>
   `<button data-act="${act}" ${extra} style="font:bold 16px sans-serif;padding:11px 22px;min-width:220px;margin:5px 0;background:${primary ? '#c9a04a' : 'rgba(243,234,210,0.12)'};color:${primary ? '#2a1d08' : '#f3ead2'};border:1px solid rgba(243,234,210,0.35);border-radius:6px;cursor:pointer">${label}</button>`;
 const card = (body: string, w = 460, panelled = true): string => `<div style="width:${w}px;max-width:94vw;box-sizing:border-box;color:#f3ead2;font:15px sans-serif;text-align:center;padding:22px;${panelled ? 'background:rgba(12,10,22,0.78);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)' : ''}">${body}</div>`;
+const bestRun = (): number => (readJson(ENDLESS) as EndlessRun | null)?.best ?? 0;
+/** The Endless haunting button: open once act three's last contract is done (or in playtest mode). */
+const endlessHtml = (): string => endlessOpen() ? btn('endless', 'Endless haunting') : btn('endless-locked', '🔒 Endless haunting (finish act three)', false, 'disabled');
 function menuHtml(): string {
   const st = stars(), list = contracts;
   if (scene === 'title') {
@@ -900,8 +961,8 @@ function menuHtml(): string {
       <div style="font:italic 16px Georgia,serif;opacity:.8;margin-bottom:26px">You are Mortimer: four hundred years dead, retired, and back on the clock.<br>Your job: frighten the living, to death.</div>
       <div style="display:flex;flex-direction:column;align-items:center">
       ${btn('continue', tot.got ? `Continue: Contract ${next.number}` : 'Start the first contract', true)}
-      ${btn('map', 'Campaign map')}${btn('settings', 'Settings')}</div>
-      <div style="margin-top:22px;font-size:13px;opacity:.7">★ ${tot.got} / ${tot.of} · ✦ ${wallet.credits} soul credits</div>`, 520, false);
+      ${btn('map', 'Campaign map')}${endlessHtml()}${btn('settings', 'Settings')}</div>
+      <div style="margin-top:22px;font-size:13px;opacity:.7">★ ${tot.got} / ${tot.of} · ✦ ${wallet.credits} soul credits${bestRun() ? ` · Endless best ${bestRun()}` : ''}</div>`, 520, false);
   }
   if (scene === 'map') {
     const acts = [...new Set(list.map(c => c.act ?? 1))].sort();
@@ -918,7 +979,9 @@ function menuHtml(): string {
       <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:12px">${cardsOf(act)}</div>`).join('');
     return card(`<div style="font:bold 34px Georgia,serif;margin-bottom:6px">Campaign</div>
       <div style="opacity:.75;margin-bottom:10px">${settings.unlockAll ? 'Playtest mode: every contract is open (Settings).' : 'Pick a contract. Finish one to open the next.'}</div>
-      <div style="max-height:calc(100vh - 190px);overflow-y:auto">${sections}</div>${btn('back', 'Back (Esc)')}`, 860);
+      <div style="max-height:calc(100vh - 190px);overflow-y:auto">${sections}
+      <div style="font:bold 20px Georgia,serif;margin:4px 0 8px;text-align:left;opacity:.9">After hours</div>
+      <div style="margin-bottom:12px">${endlessHtml()}<div style="font-size:12px;opacity:.7">A random house every night, each harder than the last. One loss ends the run.${bestRun() ? ` Best run: ${bestRun()}.` : ''}</div></div></div>${btn('back', 'Back (Esc)')}`, 860);
   }
   if (scene === 'settings') {
     const row = (label: string, input: string): string => `<label style="display:flex;justify-content:space-between;align-items:center;gap:14px;margin:12px 0;text-align:left"><span>${label}</span>${input}</label>`;
@@ -937,7 +1000,7 @@ function menuHtml(): string {
   }
   // Pause.
   return card(`<div style="font:bold 40px Georgia,serif;margin-bottom:4px">Paused</div>
-    <div style="opacity:.75;margin-bottom:18px">Contract ${contract.number}: ${contract.title}</div>
+    <div style="opacity:.75;margin-bottom:18px">${run ? `Endless ${contract.title} · run score ${run.score}` : `Contract ${contract.number}: ${contract.title}`}</div>
     <div style="display:flex;flex-direction:column;align-items:center">${btn('resume', 'Resume (Esc)', true)}${btn('restart', 'Restart contract')}${btn('settings', 'Settings')}${btn('quit', 'Quit to campaign map')}</div>`);
 }
 const inMenu = (): boolean => scene === 'title' || scene === 'map' || scene === 'settings' || scene === 'pause';
@@ -964,12 +1027,13 @@ menu.addEventListener('click', e => {
   if (!act) return;
   if (act === 'continue') go(nextContract(contracts, stars()).id);
   else if (act === 'play') go(el!.getAttribute('data-id')!);
+  else if (act === 'endless' && endlessOpen()) go('endless-new');
   else if (act === 'map') scene = 'map';
   else if (act === 'settings') { settingsBack = scene === 'pause' ? 'pause' : 'title'; scene = 'settings'; }
   else if (act === 'back') scene = scene === 'settings' ? settingsBack : 'title';
   else if (act === 'resume') scene = 'play';
   else if (act === 'restart') go(contract.id);
-  else if (act === 'quit') toMenu('map');
+  else if (act === 'quit') { bankRun(); toMenu('map'); }
   else if (act === 'reset') {
     if (el!.getAttribute('data-armed')) { store.removeItem(STARS); store.removeItem(WALLET); wallet = newWallet(); confirmReset = false; note('Campaign progress wiped.'); }
     else confirmReset = true;
@@ -1353,7 +1417,7 @@ function play(dt: number): void {
   }));
   state.fadedWalls = faded;
 
-  if (state.lost) { scene = 'review'; return; }
+  if (state.lost) { endRunNight(false, 0); scene = 'review'; return; }
   if (over()) { effects.update(); for (const o of household) o.v.update(dt, hour()); state.t += state.won ? dt : 0; return; }
   for (const a of abilities) if (pressed(a.key)) useAbility(a);
   if (pressed('KeyF')) inspect();
@@ -1595,7 +1659,7 @@ function step(): void {
   else if (scene === 'results') {
     if (pressed('KeyU')) shopOpen = !shopOpen;
     if (pressed('Enter') && contract.next) go(contract.next);
-    if (pressed('KeyR')) go(contract.id);
+    if (pressed('KeyR') && !run) go(contract.id);
   }
   else if (scene === 'title') { state.orbit = { ...state.orbit, yaw: state.orbit.yaw + 4 * STEP }; if (pressed('Enter')) go(nextContract(contracts, stars()).id); }
   else if (scene === 'map' || scene === 'settings') {
@@ -1603,7 +1667,7 @@ function step(): void {
     if (pressed('Escape')) { scene = scene === 'settings' ? settingsBack : 'title'; confirmReset = false; }
   }
   else if (scene === 'intro') { if (pressed('Enter') || pressed('Space')) { scene = 'play'; endLetter(); } }
-  else if (scene === 'review') { if (pressed('KeyU')) shopOpen = !shopOpen; if (pressed('Enter') || pressed('KeyR')) go(contract.id); }
+  else if (scene === 'review') { if (pressed('KeyU')) shopOpen = !shopOpen; if (pressed('Enter') || pressed('KeyR')) go(run ? 'endless-new' : contract.id); }
   else if (scene === 'trap' && state.capture) {
     state.capture.elapsed += STEP;
     if (pressed('Space')) state.capture.presses++;
@@ -1720,7 +1784,8 @@ if (scene === 'play' && contract.tutorial && (params.get('intro') === '1' || (!m
   readLetter();
   for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => readLetter(), { once: true });
 } else if (scene === 'play' && contract.letter && (params.get('intro') === '1' || (!manual && !(stars()[contract.id] > 0)))) scene = 'intro';
-if (contract.brief && scene === 'play') { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
+if (run && scene === 'play') { note(`Endless ${contract.title}. ${contract.brief ?? ''} Run score so far: ${run.score}.${contract.twist?.label ? ` ${contract.twist.label}.` : ''}`); toastUntil = 8; }
+else if (contract.brief && scene === 'play') { note(`Contract ${contract.number}: ${contract.title}. ${contract.brief}`); toastUntil = 8; }
 addEventListener('resize', fit); fit();
 // Settle everyone into what they are doing (sat at the table, say) before the night is shown,
 // so nobody is seen stepping out of the furniture their routine spot is on.
