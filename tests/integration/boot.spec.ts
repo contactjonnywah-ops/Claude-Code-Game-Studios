@@ -1059,3 +1059,14 @@ test('Final Destination prototype: rig the clock, a near miss, then the clock ki
   await page.screenshot({ path: 'production/qa/evidence/fd-memo.png' });
   expect(errors).toEqual([]);
 });
+
+test('Recall notice: a fresh campaign hears it even with the tutorial switched off', async ({ page }) => {
+  await open(page, 'manual=1');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('scared-to-death.settings', JSON.stringify({ tutorial: false })); });
+  const errors = await open(page, 'contract=01_nervous_accountant');
+  await page.evaluate(() => window.game!.step(2));
+  expect(await dbg(page, 'game.scene')).toBe('intro');
+  await page.mouse.click(5, 5);
+  await expect.poll(() => dbg(page, 'debug.letter().playing')).toBe(true);
+  expect(errors).toEqual([]);
+});

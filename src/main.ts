@@ -2225,8 +2225,9 @@ const menuParam = params.get('menu');
 if (menuParam === 'map' || menuParam === 'title' || menuParam === 'record') scene = menuParam;
 else if (params.get('title') === '1' || (!manual && !params.has('contract') && !params.has('victim'))) scene = 'title';
 if (!settings.help) hud.style.display = 'none';
-// Contract 1 opens on Death Inc.'s recall notice to Mortimer (with the tutorial; tests ask with ?intro=1).
-if (scene === 'play' && contract.tutorial && (params.get('intro') === '1' || (!manual && settings.tutorial))) {
+// Contract 1 opens on Death Inc.'s recall notice to Mortimer: with the tutorial, and always until the
+// contract has a star (skipping the tutorial must not lose the letter); tests ask with ?intro=1.
+if (scene === 'play' && contract.tutorial && (params.get('intro') === '1' || (!manual && (settings.tutorial || !(stars()[contract.id] > 0))))) {
   scene = 'intro';
   // Read it at once where the browser allows, else on the first tap or key press.
   readLetter();
