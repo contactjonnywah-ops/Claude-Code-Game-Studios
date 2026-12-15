@@ -28,8 +28,8 @@
     },
     {
       "id": "vary",
-      "text": "Same trick, same room, twice? Even the living get bored. Mix it up: 2 Knock, 3 Cold spot, 4 Nudge.",
-      "touch": "Same trick, same room, twice? Even the living get bored. Mix it up: Knock, Cold spot or Nudge.",
+      "text": "Same trick, same room, twice? Even the living get bored. Mix it up: 2 Knock, 3 Cold spot, or grab something small with the mouse, wave it in his face and flick it at him.",
+      "touch": "Same trick, same room, twice? Even the living get bored. Mix it up: Knock, Cold spot, or press on something small, wave it in his face and flick it at him.",
       "done": [
         "varied"
       ]
@@ -93,7 +93,7 @@
     },
     {
       "on": "tier3",
-      "text": "Tier 3: telekinesis! Press 0 to lift something small, then 9 to throw it along the aim line. Like riding a bicycle. A haunted one."
+      "text": "Tier 3. Writing on the wall, a phantom touch and a longer reach. Like riding a bicycle. A haunted one."
     }
   ]
 }

@@ -1,7 +1,7 @@
 // Vitest: what telekinesis lifts and the arc its aim line draws (src/telekinesis.ts).
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { arc, chooseLift, type LiftRule } from '../../src/telekinesis';
+import { arc, chooseLift, flickVelocity, menaceFear, type LiftRule } from '../../src/telekinesis';
 import type { Prop } from '../../src/physics';
 
 const SOLID = 10;
@@ -34,5 +34,35 @@ describe('arc', () => {
     expect(pts[0].distanceTo(from)).toBeCloseTo(0, 9);
     expect(pts[4].distanceTo(to)).toBeCloseTo(0, 9);
     expect(pts[2].y).toBeCloseTo(2, 9);
+  });
+});
+
+describe('drag and flick', () => {
+  const S = [{ t: 0, x: 0, y: 1, z: 0 }, { t: 0.9, x: 0, y: 1, z: 0 }, { t: 0.95, x: 0.2, y: 1, z: 0 }, { t: 1, x: 0.4, y: 1, z: 0 }];
+  it('takes the flick from the last moments of the drag only', () => {
+    const v = flickVelocity(S, 1, 0.12, 1, 100);
+    expect(v.x).toBeCloseTo(4); // 0.4 m in 0.1 s
+    expect(v.z).toBeCloseTo(0);
+  });
+  it('scales and caps the flick', () => {
+    expect(flickVelocity(S, 1, 0.12, 2, 100).x).toBeCloseTo(8);
+    expect(flickVelocity(S, 1, 0.12, 2, 5).length()).toBeCloseTo(5);
+  });
+  it('a held-still release does not fling', () => {
+    expect(flickVelocity(S, 2, 0.12, 1, 100).length()).toBe(0);
+  });
+});
+
+describe('menace', () => {
+  const R = { radius: 1.4, speed: 1.2, every: 2.5, fear: 4, fearPerSpeed: 1.2, fearMax: 12 };
+  it('needs the thing close and moving', () => {
+    expect(menaceFear(2, 5, R)).toBe(0);
+    expect(menaceFear(0.5, 0.5, R)).toBe(0);
+    expect(menaceFear(0.5, 3, R)).toBeGreaterThan(0);
+  });
+  it('frightens more the faster and closer it swoops, up to the cap', () => {
+    expect(menaceFear(0.5, 4, R)).toBeGreaterThan(menaceFear(0.5, 2, R));
+    expect(menaceFear(0.2, 2, R)).toBeGreaterThan(menaceFear(1.2, 2, R));
+    expect(menaceFear(0, 50, R)).toBe(R.fearMax);
   });
 });

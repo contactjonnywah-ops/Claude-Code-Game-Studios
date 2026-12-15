@@ -224,6 +224,22 @@ export class Physics {
     b.angularVelocity.set((dz / len) * this.d.throw_spin, 0, (-dx / len) * this.d.throw_spin);
   }
 
+  /** Props in flight now (thrown or flung), which can hit or menace someone. */
+  airborne(): Prop[] { return this.props.filter(p => p.flying); }
+
+  /** Flings a prop at velocity vel (m/s), tumbling end over end: telekinesis let go with a flick. */
+  fling(p: Prop, vel: THREE.Vector3): void {
+    p.grip = undefined;
+    const b = p.body;
+    b.type = CANNON.Body.DYNAMIC;
+    b.wakeUp();
+    p.flying = true;
+    p.flyingAt = this.time;
+    b.velocity.set(vel.x, vel.y, vel.z);
+    const len = Math.hypot(vel.x, vel.z) || 1;
+    b.angularVelocity.set((vel.z / len) * this.d.throw_spin, 0, (-vel.x / len) * this.d.throw_spin);
+  }
+
   /**
    * Loose props telekinesis could lift near (x, z) on the floor at height y: within range, weighing
    * minMass to maxMass (kg), not already held or in flight; nearest first.

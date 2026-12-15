@@ -36,6 +36,34 @@ export function arc(from: THREE.Vector3, to: THREE.Vector3, rise: number, n: num
   });
 }
 
+/** A drag sample: where the pointer held the object (world, on its hover plane) at time t (s). */
+export interface DragSample { t: number; x: number; y: number; z: number }
+
+/**
+ * The flick at the end of a drag: the average velocity (m/s) over the samples within `window` s of
+ * `now`, scaled by mult and capped at max. Fewer than two samples: still.
+ */
+export function flickVelocity(samples: DragSample[], now: number, window: number, mult: number, max: number): THREE.Vector3 {
+  const recent = samples.filter(s => now - s.t <= window);
+  if (recent.length < 2) return new THREE.Vector3();
+  const a = recent[0], b = recent[recent.length - 1], dt = Math.max(b.t - a.t, 1e-3);
+  const v = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z).multiplyScalar(mult / dt);
+  return v.length() > max ? v.setLength(max) : v;
+}
+
+/** What tormenting someone with a held or flung object does (data/physics.json telekinesis.menace). */
+export interface MenaceRule { radius: number; speed: number; every: number; fear: number; fearPerSpeed: number; fearMax: number }
+
+/**
+ * The fright of an object swooping at someone: none beyond radius m or slower than speed m/s;
+ * otherwise fear plus fearPerSpeed per m/s over speed, more the closer it passes, up to fearMax.
+ */
+export function menaceFear(dist: number, speed: number, rule: MenaceRule): number {
+  if (dist > rule.radius || speed < rule.speed) return 0;
+  const close = 1 + 0.5 * (1 - dist / rule.radius);
+  return Math.min(rule.fearMax, (rule.fear + (speed - rule.speed) * rule.fearPerSpeed) * close);
+}
+
 export class Telekinesis {
   private held: Held[] = [];
   private until = 0;
@@ -94,6 +122,32 @@ export class Telekinesis {
     for (const h of this.held) { this.physics.letGo(h.prop); this.pop(h.bubble); }
     this.held = [];
     this.line.visible = this.ring.visible = false;
+  }
+
+  /** Holds on at least until time `until` (a drag keeps the grip alive). */
+  keep(until: number): void { this.until = Math.max(this.until, until); }
+
+  /** True if p is one of the things held. */
+  has(p: Prop): boolean { return this.held.some(h => h.prop === p); }
+
+  /**
+   * Moves what is held so the first object floats at `to` (the others keep their places around it),
+   * and keeps it held for at least `until`: dragging it about.
+   */
+  steer(to: THREE.Vector3): void {
+    const first = this.held[0];
+    if (!first) return;
+    const d = to.clone().sub(first.at);
+    for (const h of this.held) h.at.add(d);
+  }
+
+  /** Flings everything held at velocity vel (m/s), tumbling: the end of a flick. Returns what flew. */
+  fling(vel: THREE.Vector3): Prop[] {
+    const flung = this.held.map(h => h.prop);
+    for (const h of this.held) { this.physics.fling(h.prop, vel); this.pop(h.bubble); }
+    this.held = [];
+    this.line.visible = this.ring.visible = false;
+    return flung;
   }
 
   /** Throws everything held at `to` (several spread a little around it); returns what was thrown. */

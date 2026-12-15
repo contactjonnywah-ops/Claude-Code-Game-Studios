@@ -87,7 +87,7 @@ const dbg = (page: Page, f: string): Promise<unknown> => page.evaluate(f);
 test('Milestone 3: tiers unlock by energy earned, witching hour cuts costs, daybreak loses', async ({ page }) => {
   const errors = await open(page, 'manual=1');
   await page.evaluate(() => window.game!.step(60));
-  expect(await dbg(page, "debug.use('throw')")).toBe('locked');
+  expect(await dbg(page, "debug.use('writing')")).toBe('locked');
   // Scaring earns energy: Gerald is at dinner in the kitchen.
   await dbg(page, 'debug.ghost(9.5, 4.5); game.step(300)');
   const e0 = (await g(page)).energy.current;
@@ -537,6 +537,47 @@ test('Telekinesis: lift a small thing in a bubble, the aim line snaps to the vic
   await dbg(page, 'game.step(10)');
   await page.screenshot({ path: 'production/qa/evidence/telekinesis-hit.png' });
   void fear0;
+  expect(errors).toEqual([]);
+});
+
+test('Telekinesis by hand: from the first night, grab the vase, swoop it at Gerald, bonk him and flick it away', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, 'debug.time(21.0); game.step(60 * 30, false)'); // Gerald at dinner; tier 1, starting energy
+  expect((await g(page)).tier).toBe(1);
+  const at = (await dbg(page, 'debug.victimAt()')) as { x: number; z: number };
+  await dbg(page, 'debug.ghost(3.2, 3.4, 0); game.step(60, false); debug.fear(0); debug.flight(0)');
+  expect(await dbg(page, 'debug.grab(3.2, 2.8)')).toBe(true);
+  expect(((await dbg(page, 'debug.held()')) as { kinds: string[] }).kinds).toEqual(['vase']);
+  await dbg(page, `debug.ghost(${at.x - 2}, ${at.z}, 0); game.step(60, false); debug.fear(0); debug.flight(0)`);
+  // Swing it back and forth through his head.
+  const swing = await dbg(page, `let f = 0, ow = false; for (let i = 0; i < 8; i++) { debug.dragTo(${at.x} + (i % 2 ? 0.9 : -0.9), ${at.z}, i); for (let k = 0; k < 20; k++) { game.step(1, false); ow ||= game.state.victim.doing === 'Ow!'; } f = Math.max(f, game.state.victim.fear); } ({ f, ow })`) as { f: number; ow: boolean };
+  expect(swing.f).toBeGreaterThan(0);
+  expect(swing.ow).toBe(true); // bonked
+  await dbg(page, `debug.dragTo(${at.x - 0.6}, ${at.z}, 9); game.step(30)`);
+  await page.screenshot({ path: 'production/qa/evidence/telekinesis-swoop.png' });
+  // A flick away from him: it flies off.
+  const v0 = (await dbg(page, 'debug.object("0:11:vase")')) as Obj;
+  await dbg(page, `debug.dragTo(${at.x - 1}, ${at.z}, 20); debug.dragTo(${at.x - 1.3}, ${at.z}, 20.05); debug.dragTo(${at.x - 1.6}, ${at.z}, 20.1)`);
+  expect(await dbg(page, 'debug.release(20.1)')).toBe('flung');
+  await dbg(page, 'game.step(120, false)');
+  const v1 = (await dbg(page, 'debug.object("0:11:vase")')) as Obj;
+  expect(Math.hypot(v1.x - v0.x, v1.z - v0.z)).toBeGreaterThan(1);
+  expect(((await dbg(page, 'debug.held()')) as { kinds: string[] }).kinds).toEqual([]);
+  // With the real mouse: press on the vase where it lies, drag, and a quick flick throws it.
+  await dbg(page, 'game.step(120)');
+  const lies = (await dbg(page, 'debug.object("0:11:vase")')) as Obj;
+  await dbg(page, `debug.ghost(${lies.x}, ${lies.z + 0.6}, 0); debug.energy(50); game.step(30)`);
+  const sp = (await dbg(page, `debug.screenOf(${lies.x}, ${lies.z})`)) as { x: number; y: number };
+  await page.mouse.move(sp.x, sp.y);
+  await page.mouse.down();
+  await dbg(page, 'game.step(20)');
+  expect(((await dbg(page, 'debug.held()')) as { kinds: string[] }).kinds).toEqual(['vase']);
+  await page.mouse.move(sp.x + 40, sp.y, { steps: 4 });
+  await dbg(page, 'game.step(10)');
+  await page.mouse.move(sp.x + 200, sp.y, { steps: 3 });
+  await page.mouse.up();
+  await dbg(page, 'game.step(5)');
+  expect(((await dbg(page, 'debug.held()')) as { kinds: string[] }).kinds).toEqual([]);
   expect(errors).toEqual([]);
 });
 
