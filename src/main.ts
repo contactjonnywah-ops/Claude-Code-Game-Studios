@@ -36,7 +36,7 @@ import {
 } from './game/rules';
 import { audioContext, clock, goTo, install, manual, params, seedFrom } from './hook';
 import { Wipe, type WipeTuning } from './wipe';
-import { judgeDeath, nerveOf, pickSentence, springOutcome, type HazardDef, type Nerve, type NerveCuts, type Payout, type Sentence, type Verdict } from './game/hazards';
+import { creativity, judgeDeath, nerveOf, pickSentence, springOutcome, type Creativity, type CreativityRules, type HazardDef, type Nerve, type NerveCuts, type Sentence, type Verdict } from './game/hazards';
 import { animate as animateHazard, buildHazards, updateHazards, type HazardProp } from './hazards';
 import hazardsData from '../data/hazards.json';
 import transitionsData from '../data/transitions.json';
@@ -360,7 +360,7 @@ function clueSprite(level: { group: THREE.Group }): THREE.Sprite {
   return s;
 }
 /** One member of the household: their walker, file, traits, head label and pet. */
-interface Occupant { v: Victim; data: HouseholdData; traits: TraitDef[]; first: string; label: HTMLDivElement; pet?: Pet; fledNoted?: boolean; seenAt: number; scaredAt?: number; wary?: Set<string> }
+interface Occupant { v: Victim; data: HouseholdData; traits: TraitDef[]; first: string; label: HTMLDivElement; pet?: Pet; fledNoted?: boolean; seenAt: number; scaredAt?: number; wary?: Set<string>; misses?: number }
 const household: Occupant[] = householdData.map(data => {
   for (const c of data.clues ?? []) {
     const o = addObject(levels[c.floor], house as HouseData, c.floor, c);
@@ -407,13 +407,13 @@ for (const v of visitors) v.nav = nav;
 // The contract names exactly how the victim must die; Mortimer primes hazards and frightens the
 // victim into them. Fright becomes a nerve state and never kills on its own. On for contracts
 // with sentences in data/hazards.json, when Settings asks for it or with ?fd=1.
-const FD = hazardsData as unknown as { nerve: NerveCuts; fearCap: number; primeCost: number; primeReach: number; flinchSeconds: number; deathDelay: number; residue: { prime: number; scare: number }; payout: Record<Verdict, Payout>; houses: Record<string, HazardDef[]>; sentences: Record<string, Sentence[]> };
+const FD = hazardsData as unknown as { nerve: NerveCuts; fearCap: number; primeCost: number; primeReach: number; flinchSeconds: number; deathDelay: number; residue: { prime: number; scare: number }; creativity: CreativityRules & { creditsPerPoint: number; herdSeconds: number }; houses: Record<string, HazardDef[]>; sentences: Record<string, Sentence[]> };
 const fdSentences = FD.sentences[contract.id] ?? [];
 const fdMode = !run && fdSentences.length > 0 && !!FD.houses[contract.house ?? 'house'] && (params.get('fd') === '1' || (settings.finalDestination && params.get('fd') !== '0'));
 const sentence: Sentence | null = fdMode ? pickSentence(fdSentences, Math.random(), params.get('sentence')) : null;
 const hazardProps: HazardProp[] = fdMode ? buildHazards(FD.houses[contract.house ?? 'house'], levels, touch) : [];
 /** How tonight's death went against the sentence, and by which hazard. */
-let fdResult: { hazard: string; verdict: Verdict; hour: number } | null = null;
+let fdResult: { hazard: string; verdict: Verdict; hour: number; flair: Creativity } | null = null;
 /** Game time the death scene starts, after the body has landed. */
 let fdDeathAt = 0, fdBriefed = false;
 /** Spectral residue left per room (priming, scares): the priest and hunter will follow it (next step). */
@@ -849,6 +849,7 @@ function hazardStep(): void {
         note(`${o.first} notices the ${p.def.name.toLowerCase()} and puts it right. Too calm to be careless.`);
       } else if (out === 'near-miss') {
         o.wary.add(p.def.id);
+        o.misses = (o.misses ?? 0) + 1;
         o.v.shaken(p.def.room);
         o.v.mind.fear = Math.min(FD.fearCap, o.v.mind.fear + 12);
         note(`Near miss! ${o.first} ${p.def.miss.replace(/[.!]$/, "")}. Now wary of it.`);
@@ -869,9 +870,14 @@ function accident(o: Occupant, p: HazardProp): void {
   o.v.accident(p.def.death, new THREE.Vector3(p.def.push[0] * 3, 2, p.def.push[1] * 3));
   sound?.scream(0.1, o.data.age > 60 ? 0.8 : 1.1);
   if (!isTarget(twist, o.data.id)) { setFocus(o); state.lost = true; state.lostWhy = 'spared'; return; }
-  fdResult = { hazard: p.def.id, verdict: judgeDeath(sentence!, p.def.id, hour()), hour: hour() };
-  const said = fdResult.verdict === 'exact' ? 'Exactly as written.' : fdResult.verdict === 'late' ? 'Right method, but late.' : 'Not what the file says.';
-  note(`${p.def.death}! ${said}`);
+  const verdict = judgeDeath(sentence!, p.def.id, hour());
+  const flair = creativity({
+    hazard: p.def, nearMisses: o.misses ?? 0, request: verdict,
+    herded: p.def.kind === 'walk' && state.t - (o.scaredAt ?? -99) <= FD.creativity.herdSeconds,
+    otherRigged: hazardProps.filter(h => h !== p && (h.primed || h.spent)).length,
+  }, FD.creativity);
+  fdResult = { hazard: p.def.id, verdict, hour: hour(), flair };
+  note(`${p.def.death}! Creativity ${flair.total}${verdict === 'exact' ? ', and just as the file requested' : ''}.`);
   toastUntil = state.t + 5;
   if (deadCount() >= needed) {
     setFocus(o);
@@ -1130,9 +1136,10 @@ function startDeathScene(): void {
 function finishContract(): void {
   state.score = scoreRound(scoringData, { ...state.stats, abilities: state.stats.abilities.length, nightEnd: endHour(twist, night.end), suspicion: state.suspicion }, contract.basePay, contract.stars);
   if (fdResult) {
-    // The paperwork: an exact death pays in full; late or the wrong method pays less and caps the stars.
-    const pay = FD.payout[fdResult.verdict];
-    state.score = { ...state.score, total: Math.round(state.score.total * pay.mult), stars: Math.min(state.score.stars, pay.maxStars) };
+    // Any prop death wins; creativity pays (scaled like the other bonuses) and sets the stars.
+    const k = scoringData.bonusBase ? contract.basePay / scoringData.bonusBase : 1;
+    const points = Math.round(k * fdResult.flair.total * FD.creativity.creditsPerPoint);
+    state.score = { ...state.score, creativity: points, total: state.score.total + points, stars: fdResult.flair.stars };
   }
   // Soul credits keep between contracts (upgrades to spend them on come later).
   wallet = { ...wallet, credits: wallet.credits + state.score.total };
@@ -1205,9 +1212,9 @@ function memoHtml(): string {
       <button data-go="map" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Bank and stop</button>
       <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
     return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Contract ${contract.number} complete</div>
-      <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${household.filter(o => o.v.mode === 'dead').map(o => o.data.name).join(' and ')}, ${fdResult ? `${hazardProps.find(h => h.def.id === fdResult!.hazard)?.def.death.toLowerCase() ?? 'dead'}, at ${formatTime(fdResult.hour)}` : `scared to death by ${formatTime(state.stats.finishHour)}`}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b>${fdResult ? `<br>Sentence: <i>${sentence!.text}</i><br>Paperwork: <b>${fdResult.verdict === 'exact' ? 'Carried out exactly as written ✔' : fdResult.verdict === 'late' ? `Right method, but late (×${FD.payout.late.mult} pay)` : `Not what the file says (×${FD.payout.wrong.mult} pay, 1 star at most)`}</b>` : ''}</div>${contract.epilogue ? `<div style="margin:0 0 12px;padding:8px 12px;border:1px dashed #8a7240;line-height:1.45">${contract.epilogue.replaceAll('\n', '<br>')}</div>` : ''}
+      <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${household.filter(o => o.v.mode === 'dead').map(o => o.data.name).join(' and ')}, ${fdResult ? `${hazardProps.find(h => h.def.id === fdResult!.hazard)?.def.death.toLowerCase() ?? 'dead'}, at ${formatTime(fdResult.hour)}` : `scared to death by ${formatTime(state.stats.finishHour)}`}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b>${fdResult ? `<br>Requested: <i>${sentence!.text}</i> ${fdResult.verdict === 'exact' ? '<b>Granted ✔</b>' : fdResult.verdict === 'late' ? '<b>Granted, late</b>' : '(improvised instead)'}<div style="margin:8px 0 0;padding:6px 10px;border:1px dashed #6b3fa0;font-style:normal"><div style="font-size:11px;letter-spacing:1px;opacity:.65">⚙ CREATIVITY ${fdResult.flair.total}</div>${fdResult.flair.parts.map(p => `<div style="display:flex;justify-content:space-between"><span>${p.label}</span><span>+${p.points}</span></div>`).join('')}</div>` : ''}</div>${contract.epilogue ? `<div style="margin:0 0 12px;padding:8px 12px;border:1px dashed #8a7240;line-height:1.45">${contract.epilogue.replaceAll('\n', '<br>')}</div>` : ''}
       ${row('Base pay', s.base)}${row(`Style (${state.stats.abilities.length} abilities, ${state.stats.combos} combos, ${state.stats.phobiaHits} phobia hits)`, s.style)}
-      ${row('Speed bonus', s.speed)}${row(`Subtlety bonus (Suspicion ${Math.floor(state.suspicion)})`, s.subtlety)}
+      ${row('Speed bonus', s.speed)}${row(`Subtlety bonus (Suspicion ${Math.floor(state.suspicion)})`, s.subtlety)}${s.creativity ? row(`Creativity (${fdResult?.flair.total ?? 0} points)`, s.creativity) : ''}
       <hr style="border:0;border-top:1px dashed #8a7240">${row('Soul credits earned', s.total)}
       <div style="font-size:30px;color:#b8860b;margin:8px 0">${'★'.repeat(s.stars)}${'☆'.repeat(3 - s.stars)}</div>
       <div style="opacity:.7">Soul credits banked: ${wallet.credits}.</div>${scrawl}
@@ -1506,7 +1513,7 @@ function caseFileHtml(status: string): string {
       </div>
     </div>
     <hr style="border:0;border-top:1px dashed #8a7240;margin:16px 0">
-    ${fdMode ? row('Sentence', `<b>${sentence!.text}</b><br><span style="font-size:13px;opacity:.8">The final push must be a fright. Rig hazards (${keyLabel(abilities.find(b => b.target === 'hazard')?.key ?? '')}) where nobody can see, then rattle ${first} into them. Calm people spot them; jumpy ones have near misses.</span>`)
+    ${fdMode ? row('Requested', `<b>${sentence!.text}</b><br><span style="font-size:13px;opacity:.8">Any accident with a prop will do; the more creative, the better it pays (the request, near misses first, herding, more traps laid). Rig hazards (${keyLabel(abilities.find(b => b.target === 'hazard')?.key ?? '')}) where nobody can see, then frighten ${first} into them. The calm have near misses; the frightened don't.</span>`)
       + row('Hazards', hazardProps.map(h => `${h.def.name}, ${h.def.room.toLowerCase()}${h.spent ? ' (sprung)' : h.primed ? ' <b>(rigged)</b>' : ''}<span style="opacity:.7"> · needs ${first} ${h.def.needs}</span>`).join('<br>')) : ''}
     ${fdMode ? '' : row('Contract', `${household.length > 1 ? `Scare ${needed === 1 && twist?.spare ? household.filter(o => isTarget(twist, o.data.id)).map(o => o.first).join(', ') : `${needed} of ${household.length}`}` : 'Scare'} to death before ${formatTime(endHour(twist, night.end))}`)}${twist?.label ? row('Client', `<b>${twist.label}.</b>${twist.rule ? ` ${twist.rule}` : ''}`) : ''}${pieces.length ? row('Set piece', pieces.map(o => `${o.setpiece!.name}, ${o.room.toLowerCase()}${state.setpieces.includes(o.id) ? ' (used tonight)' : ` (${keyLabel(abilities.find(b => b.id === 'setpiece')?.key ?? '')}, once a night)`}`).join('; ')) : ''}${contract.brief ? row('Notes', contract.brief) : ''}
     ${household.length > 1 && !isTarget(twist, victimData.id) ? row('Status', '<b style="color:#a01818">NOT TO BE HARMED</b>') : ''}
@@ -1839,7 +1846,7 @@ function play(dt: number): void {
   const ends = endHour(twist, night.end), warnAt = ends - (night.end - night.dawnWarning);
   if (before < warnAt && h >= warnAt) { note(ends < night.end ? `${formatTime(warnAt)}. The client's deadline is in an hour.` : '5:00 am. The sun rises in an hour.'); quip('dawn'); }
   if (state.t < 0.5 && !tutorial && !mort.line) { if (contract.opening) mort.say(contract.opening, state.t); else quip('start'); }
-  if (fdMode && !fdBriefed) { fdBriefed = true; note(`Sentence: ${sentence!.text} Rig the ⚙ hazards (${keyLabel(abilities.find(b => b.target === 'hazard')?.key ?? '')}) unseen, then frighten ${first} into one. C: case file.`); toastUntil = state.t + 12; }
+  if (fdMode && !fdBriefed) { fdBriefed = true; note(`Rig the ⚙ hazards (${keyLabel(abilities.find(b => b.target === 'hazard')?.key ?? '')}) unseen, then frighten ${first} into one. Any accident counts; creative ones pay more. Requested: ${sentence!.text}`); toastUntil = state.t + 12; }
   for (const o of household) {
     if (!isAlive(o.v)) continue;
     if (o.v.mind.flight >= 60 && !bolting.has(o)) { bolting.add(o); quip('flight_high', o.first); }
@@ -1919,7 +1926,7 @@ function drawVictimHud(): void {
   say(top, `<span style="font-size:15px;color:${pulse ? '#ff5050' : state.witching ? '#d9a6ff' : '#eee'}"><b>${formatTime(h)}</b> · ${periodAt(night, h).name} <span style="opacity:.7">×${periodAt(night, h).energy}</span></span>
     <span>⚡ <b>${Math.floor(e.current)}</b> · Tier ${state.tier} ${night.tiers[state.tier - 1].name} ${meter(tierPct, '#8fb8ff', 60)}</span>
     ${household.length === 1
-    ? fdMode ? `<span><b>${first}</b> &nbsp;<b style="color:${fearColour(f)}">${NERVE_NAME[nerveOf(f, FD.nerve)]}</b> ${meter(f, fearColour(f))} &nbsp;<span style="color:#d9b8ff">⚰️ ${sentence!.text}</span></span>`
+    ? fdMode ? `<span><b>${first}</b> &nbsp;<b style="color:${fearColour(f)}">${NERVE_NAME[nerveOf(f, FD.nerve)]}</b> ${meter(f, fearColour(f))} &nbsp;<span style="color:#d9b8ff">⚰️ Requested: ${sentence!.text}</span></span>`
     : `<span><b>${first}</b> &nbsp;Fright <b>${Math.floor(f)}</b> ${meter(f, fearColour(f))} &nbsp;Flight <b>${Math.floor(m.flight)}</b> ${meter(m.flight, '#ff7a5a')}${m.flight > 60 ? ' <span style="color:#ff7a5a">about to bolt!</span>' : ''}</span>`
     : `<span>${deadCount()}/${needed} ✝</span>${household.map(o => `<span><b>${o.first}</b>${isTarget(twist, o.data.id) ? '' : ' <span title="Not to be harmed">🛡</span>'} ${o.v.mode === 'dead' ? '✝' : o.v.mode === 'gone' ? 'fled' : `${meter(o.v.mind.fear, fearColour(o.v.mind.fear), 40)} ${meter(o.v.mind.flight, '#ff7a5a', 26)}`}</span>`).join('')}`}
     <span>Suspicion <b>${Math.floor(state.suspicion)}</b> ${meter(state.suspicion, '#c9a0ff', 60)}</span>

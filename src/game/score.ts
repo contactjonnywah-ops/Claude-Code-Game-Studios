@@ -20,7 +20,9 @@ export interface RoundStats {
   suspicion: number;
 }
 
-export interface Score { base: number; style: number; speed: number; subtlety: number; total: number; stars: number }
+export interface Score { base: number; style: number; speed: number; subtlety: number; total: number; stars: number;
+  /** Final Destination prototype: credits for a creative prop death. */
+  creativity?: number }
 
 /**
  * Base pay + style (variety, combos, phobia hits, the final scare's size) + speed (hours left

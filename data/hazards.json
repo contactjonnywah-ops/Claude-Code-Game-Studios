@@ -1,31 +1,164 @@
 {
-  "_comment": "Final Destination prototype (src/game/hazards.ts). nerve: fright at which each nerve starts. fearCap: fright never kills on its own in this mode. primeCost: energy to prime a hazard; primeReach: how close Mortimer must be. residue: spectral residue left per prime and per scare (for the priest and hunter, next step). payout per verdict. houses: hazards per house id. Gerald's house is 'house'.",
-  "nerve": { "jumpy": 25, "rattled": 50, "panicking": 80 },
+  "_comment": "Final Destination prototype (src/game/hazards.ts). nerve: fright at which each nerve starts. fearCap: fright never kills on its own in this mode. primeCost: energy to prime a hazard; primeReach: how close Mortimer must be. residue: spectral residue left per prime and per scare (for the priest and hunter, next step). creativity: points for a prop death (each hazard's flair plus bonuses), credits per point and the star cuts. needs: the nerve at which a hazard gets them. houses: hazards per house id. Gerald's house is 'house'.",
+  "nerve": {
+    "jumpy": 25,
+    "rattled": 50,
+    "panicking": 80
+  },
   "fearCap": 96,
   "primeCost": 4,
   "primeReach": 1.8,
   "flinchSeconds": 1.5,
   "deathDelay": 1.8,
-  "residue": { "prime": 3, "scare": 1 },
-  "payout": { "exact": { "mult": 1, "maxStars": 3 }, "late": { "mult": 0.6, "maxStars": 2 }, "wrong": { "mult": 0.35, "maxStars": 1 } },
+  "residue": {
+    "prime": 3,
+    "scare": 1
+  },
   "houses": {
     "house": [
-      { "id": "skate", "name": "Roller skate", "floor": 1, "room": "Landing", "at": [0.55, 6.8], "kind": "walk", "look": "skate", "radius": 0.55, "needs": "rattled", "push": [0, 1],
-        "prime": "Leave a roller skate on the top step", "death": "Tumbled down the stairs, courtesy of a roller skate", "miss": "wobbles on the skate, grabs the banister and just saves himself" },
-      { "id": "clock", "name": "Grandfather clock", "floor": 0, "room": "Hall", "at": [3.4, 6.3], "rot": 0, "kind": "flinch", "radius": 1.4, "needs": "rattled", "push": [0, 1],
-        "prime": "Loosen the grandfather clock's feet", "death": "Crushed by his own grandfather clock", "miss": "staggers back into the clock; it rocks, and settles. Bong." },
-      { "id": "puddle", "name": "Bathroom floor", "floor": 0, "room": "Bathroom", "at": [9.4, 7.5], "kind": "walk", "look": "puddle", "radius": 0.7, "needs": "jumpy", "push": [1, 0],
-        "prime": "Slosh bathwater over the floor", "death": "Slipped on the bathroom floor", "miss": "skids, windmills, and stays upright. Just." },
-      { "id": "bookcase", "name": "Bookcase", "floor": 0, "room": "Living room", "at": [5.6, 5.7], "rot": 3.1416, "kind": "flinch", "radius": 1.3, "needs": "panicking", "push": [0, -1],
-        "prime": "Tilt the bookcase off its wall fixings", "death": "Flattened by a bookcase (alphabetised)", "miss": "bumps the bookcase. Encyclopaedias rain down, harmlessly." },
-      { "id": "toaster", "name": "Frayed toaster", "floor": 0, "room": "Kitchen", "at": [9.8, 0.4], "kind": "flinch", "radius": 3.2, "needs": "rattled", "push": [0, 1],
-        "prime": "Plug in the toaster with the frayed cord", "death": "Electrocuted reaching for a toaster", "miss": "gets a nasty tingle off the toaster and swears at it" }
+      {
+        "id": "skate",
+        "name": "Roller skate",
+        "floor": 1,
+        "room": "Landing",
+        "at": [
+          0.55,
+          6.8
+        ],
+        "kind": "walk",
+        "look": "skate",
+        "radius": 0.55,
+        "needs": "jumpy",
+        "push": [
+          0,
+          1
+        ],
+        "prime": "Leave a roller skate on the top step",
+        "death": "Tumbled down the stairs, courtesy of a roller skate",
+        "miss": "wobbles on the skate, grabs the banister and just saves himself",
+        "flair": 40
+      },
+      {
+        "id": "clock",
+        "name": "Grandfather clock",
+        "floor": 0,
+        "room": "Hall",
+        "at": [
+          3.4,
+          6.3
+        ],
+        "rot": 0,
+        "kind": "flinch",
+        "radius": 1.4,
+        "needs": "jumpy",
+        "push": [
+          0,
+          1
+        ],
+        "prime": "Loosen the grandfather clock's feet",
+        "death": "Crushed by his own grandfather clock",
+        "miss": "staggers back into the clock; it rocks, and settles. Bong.",
+        "flair": 35
+      },
+      {
+        "id": "puddle",
+        "name": "Bathroom floor",
+        "floor": 0,
+        "room": "Bathroom",
+        "at": [
+          9.4,
+          7.5
+        ],
+        "kind": "walk",
+        "look": "puddle",
+        "radius": 0.7,
+        "needs": "jumpy",
+        "push": [
+          1,
+          0
+        ],
+        "prime": "Slosh bathwater over the floor",
+        "death": "Slipped on the bathroom floor",
+        "miss": "skids, windmills, and stays upright. Just.",
+        "flair": 20
+      },
+      {
+        "id": "bookcase",
+        "name": "Bookcase",
+        "floor": 0,
+        "room": "Living room",
+        "at": [
+          5.6,
+          5.7
+        ],
+        "rot": 3.1416,
+        "kind": "flinch",
+        "radius": 1.3,
+        "needs": "rattled",
+        "push": [
+          0,
+          -1
+        ],
+        "prime": "Tilt the bookcase off its wall fixings",
+        "death": "Flattened by a bookcase (alphabetised)",
+        "miss": "bumps the bookcase. Encyclopaedias rain down, harmlessly.",
+        "flair": 50
+      },
+      {
+        "id": "toaster",
+        "name": "Frayed toaster",
+        "floor": 0,
+        "room": "Kitchen",
+        "at": [
+          9.8,
+          0.4
+        ],
+        "kind": "flinch",
+        "radius": 3.2,
+        "needs": "jumpy",
+        "push": [
+          0,
+          1
+        ],
+        "prime": "Plug in the toaster with the frayed cord",
+        "death": "Electrocuted reaching for a toaster",
+        "miss": "gets a nasty tingle off the toaster and swears at it",
+        "flair": 30
+      }
     ]
   },
   "sentences": {
     "01_nervous_accountant": [
-      { "id": "clock", "text": "Crushed by his own grandfather clock, in the hall, before 1 am.", "hazards": ["clock"], "before": 25 },
-      { "id": "stairs", "text": "A fall down the stairs, before 2 am. Death Inc. suggests footwear.", "hazards": ["skate"], "before": 26 }
+      {
+        "id": "clock",
+        "text": "Crushed by his own grandfather clock, in the hall, before 1 am.",
+        "hazards": [
+          "clock"
+        ],
+        "before": 25
+      },
+      {
+        "id": "stairs",
+        "text": "A fall down the stairs, before 2 am. Death Inc. suggests footwear.",
+        "hazards": [
+          "skate"
+        ],
+        "before": 26
+      }
+    ]
+  },
+  "creativity": {
+    "creditsPerPoint": 3,
+    "nearMiss": 15,
+    "maxNearMisses": 3,
+    "herded": 25,
+    "herdSeconds": 6,
+    "setDressing": 5,
+    "requested": 40,
+    "requestedLate": 15,
+    "stars": [
+      60,
+      100
     ]
   }
 }

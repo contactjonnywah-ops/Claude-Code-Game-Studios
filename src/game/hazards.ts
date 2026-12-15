@@ -1,6 +1,6 @@
 // Final Destination prototype (design doc: "Scared to Death: Final Destination redesign"). A
-// contract names exactly how the victim must die; Mortimer primes hazards around the house and
-// frightens the victim into them. Pure rules, tested in tests/unit/hazards.test.ts; the
+// contract's file requests a death; any accident with a prop counts, and creativity decides the pay.
+// Mortimer primes hazards around the house and frightens the victim into them. Pure rules, tested in tests/unit/hazards.test.ts; the
 // three.js side is src/hazards.ts and main.ts.
 
 /** How rattled someone is: fright as a state that changes how careful they are, not a bar to fill. */
@@ -36,6 +36,8 @@ export interface HazardDef {
   death: string;
   /** Said on a near miss. */
   miss: string;
+  /** Creativity points for a death by this hazard: the harder or sillier, the more. */
+  flair: number;
 }
 
 /** What happens when a primed hazard meets the victim. */
@@ -61,10 +63,41 @@ export function judgeDeath(s: Sentence, hazardId: string, hour: number): Verdict
   return hour < s.before ? 'exact' : 'late';
 }
 
-/** Pay multiplier and star cap for each verdict (data/hazards.json payout). */
-export interface Payout { mult: number; maxStars: number }
-
 /** The sentence for this attempt: a fixed one by id, else picked by the roll (0-1). */
 export function pickSentence(list: Sentence[], roll: number, id?: string | null): Sentence {
   return list.find(s => s.id === id) ?? list[Math.min(list.length - 1, Math.floor(roll * list.length))];
+}
+
+/** How creativity points are earned (data/hazards.json creativity). */
+export interface CreativityRules {
+  /** Per near miss the victim survived first (counted up to maxNearMisses). */
+  nearMiss: number; maxNearMisses: number;
+  /** A walk hazard sprung while they were fleeing a scare: herded into it. */
+  herded: number;
+  /** Per other hazard rigged around the house by then (set dressing). */
+  setDressing: number;
+  /** The death the file requests: on time, or late. */
+  requested: number; requestedLate: number;
+  /** Creativity for 2 and for 3 stars (any prop death earns 1). */
+  stars: [number, number];
+}
+
+/** What went into a prop death, for scoring. */
+export interface DeathFacts { hazard: HazardDef; nearMisses: number; herded: boolean; otherRigged: number; request: Verdict }
+
+export interface Creativity { total: number; parts: { label: string; points: number }[]; stars: number }
+
+/**
+ * Any prop death wins the contract; creativity decides how well it pays. The prop's own flair,
+ * plus near misses first, herding them into it, other traps laid, and the death the file asked for.
+ */
+export function creativity(f: DeathFacts, r: CreativityRules): Creativity {
+  const parts = [{ label: f.hazard.name, points: f.hazard.flair }];
+  const misses = Math.min(f.nearMisses, r.maxNearMisses);
+  if (misses) parts.push({ label: misses > 1 ? `${misses} near misses first` : 'A near miss first', points: misses * r.nearMiss });
+  if (f.herded) parts.push({ label: 'Herded into it', points: r.herded });
+  if (f.otherRigged) parts.push({ label: `Set dressing (${f.otherRigged} more rigged)`, points: f.otherRigged * r.setDressing });
+  if (f.request !== 'wrong') parts.push({ label: f.request === 'exact' ? 'As the file requested' : 'As requested, but late', points: f.request === 'exact' ? r.requested : r.requestedLate });
+  const total = parts.reduce((n, p) => n + p.points, 0);
+  return { total, parts, stars: 1 + r.stars.filter(at => total >= at).length };
 }
