@@ -9,7 +9,10 @@
     "philippa_ashgrove"
   ],
   "basePay": 1000,
-  "stars": [1650,  2650],
+  "stars": [
+    1650,
+    2650
+  ],
   "brief": "The neighbours' solicitor has served notice. Not a squeak.",
   "twist": {
     "label": "Quiet hours: no sound",

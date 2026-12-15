@@ -11,7 +11,10 @@
   ],
   "needed": 2,
   "basePay": 1400,
-  "stars": [2350,  3750],
+  "stars": [
+    2350,
+    3750
+  ],
   "brief": "The Pickerings, both of them, and Ms Vale wants it done by four. Gary won't budge. Lorraine can't smell a thing.",
   "twist": {
     "label": "Both by 4:00 am",

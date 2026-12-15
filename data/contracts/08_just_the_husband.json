@@ -11,7 +11,10 @@
   ],
   "needed": 1,
   "basePay": 900,
-  "stars": [1500,  2400],
+  "stars": [
+    1500,
+    2400
+  ],
   "brief": "The Oddies. The order is for Nigel only. Wendy is to be left alive: frighten her out of the house if she's in the way.",
   "twist": {
     "label": "Just the husband",

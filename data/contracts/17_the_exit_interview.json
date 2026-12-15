@@ -9,8 +9,11 @@
     "rupert_mortimer"
   ],
   "basePay": 1800,
-  "stars": [3000,  4800],
-  "brief": "Your own descendant, selling your manor to Eternal Holdings. Ms Vale wants it where you went: the library. By four. End of act three.",
+  "stars": [
+    3000,
+    4800
+  ],
+  "brief": "Your own descendant, selling your manor to Eternal Holdings. Ms Vale wants it where you went: the library. By four. Their surveyor is already here with his jar, and the vicar comes at one to bless the sale. End of act three.",
   "twist": {
     "label": "In the library, by 4:00 am, tier 4 at most",
     "rule": "Rupert can only die in the Library (scares there count double), before 4:00 am, with powers up to tier 4.",
@@ -18,6 +21,10 @@
     "roomBonus": 2,
     "deadline": 28,
     "maxTier": 4
+  },
+  "arrive": {
+    "hunter": 21,
+    "priest": 25
   },
   "epilogue": "MEMO from Prudence Vale, Head of Continuous Improvement (Deceased):\nPerformance Improvement Plan: PASSED. Your retirement request has been received and filed.\nIn other news, Mr Rupert Mortimer-Smythe has joined us as a Contract Poltergeist (trainee). You are his mentor. He has your nose, and, I'm told, your attitude.\nAct Three complete.",
   "next": null

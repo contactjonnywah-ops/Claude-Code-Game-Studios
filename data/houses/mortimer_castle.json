@@ -566,6 +566,40 @@
      ]
     },
     {
+     "kind": "frame",
+     "at": [
+      4.92,
+      8.6,
+      1.1,
+      0.06,
+      1.4
+     ],
+     "color": "#8a6a3a",
+     "rot": 270,
+     "y": 1.1,
+     "affords": [
+      "nudge",
+      "throw",
+      "setpiece"
+     ],
+     "setpiece": {
+      "name": "Your portrait",
+      "text": "your painted face turns, and says his name",
+      "types": [
+       "sight",
+       "sound"
+      ],
+      "look": "jolt",
+      "emoji": "🖼️",
+      "flicker": true,
+      "phobia": "the_dark",
+      "sounds": [
+       "whisper",
+       "slam"
+      ]
+     }
+    },
+    {
      "kind": "table",
      "at": [
       9.5,

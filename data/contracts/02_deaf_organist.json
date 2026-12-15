@@ -5,7 +5,10 @@
   "opening": "Doris can't hear a thing. Forty years of rattling chains, wasted. I'll have to be visual.",
   "victim": "doris_pemberton",
   "basePay": 400,
-  "stars": [650,  1050],
+  "stars": [
+    650,
+    1050
+  ],
   "next": "03_family_with_a_dog",
   "house": "organ_bungalow"
 }

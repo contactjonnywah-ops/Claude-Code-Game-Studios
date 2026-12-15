@@ -9,7 +9,10 @@
     "zane_holloway"
   ],
   "basePay": 1600,
-  "stars": [2650,  4250],
+  "stars": [
+    2650,
+    4250
+  ],
   "brief": "The man building your replacement. His speakers log every sound, and he doesn't believe in you.",
   "twist": {
     "label": "Silent, and each power four times",

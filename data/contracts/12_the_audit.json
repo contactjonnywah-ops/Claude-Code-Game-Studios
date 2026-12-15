@@ -9,7 +9,10 @@
     "prudence_vale"
   ],
   "basePay": 1300,
-  "stars": [2150,  3450],
+  "stars": [
+    2150,
+    3450
+  ],
   "brief": "Your auditor, in person. She marks repetition. End of act two.",
   "twist": {
     "label": "Audit: each power twice at most",

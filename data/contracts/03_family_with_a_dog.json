@@ -9,7 +9,10 @@
   ],
   "needed": 2,
   "basePay": 500,
-  "stars": [850,  1350],
+  "stars": [
+    850,
+    1350
+  ],
   "brief": "A couple and their dog. Scare both to death. Mind Biscuit: he can sense you.",
   "next": "04_devout_grandmother",
   "house": "family_home"

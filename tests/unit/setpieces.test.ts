@@ -11,11 +11,11 @@ const LOOKS = ['jolt', 'possess', 'wander', 'lift'];
 const piecesOf = (h: HouseData): SetPiece[] => h.floors.flatMap(f => f.furniture.filter(x => x.setpiece && x.affords?.includes('setpiece')).map(x => x.setpiece!));
 
 describe('set pieces', () => {
-  it('every contract house has exactly one, with real scare types and a known look', () => {
+  it('every contract house has one (the finale castle two), with real scare types and a known look', () => {
     for (const c of contracts) {
       const h = c.house ? houses[`../../data/houses/${c.house}.json`] : home;
       const ps = piecesOf(h);
-      expect(ps.length, c.id).toBe(1);
+      expect(ps.length, c.id).toBe(c.id === '17_the_exit_interview' ? 2 : 1);
       for (const p of ps) {
         expect(p.types.length, p.name).toBeGreaterThan(0);
         for (const t of p.types) expect(TYPES, `${p.name} ${t}`).toContain(t);

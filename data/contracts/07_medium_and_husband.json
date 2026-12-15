@@ -10,7 +10,10 @@
   "needed": 2,
   "house": "lighthouse",
   "basePay": 800,
-  "stars": [1350,  2150],
+  "stars": [
+    1350,
+    2150
+  ],
   "brief": "A lighthouse keeper's cottage. Edna can see you. Bernard can't hear you. End of act one.",
   "next": "08_just_the_husband",
   "epilogue": "Act One complete. Management has noticed you. Management would like a meeting."

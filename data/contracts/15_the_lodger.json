@@ -10,7 +10,10 @@
   ],
   "needed": 1,
   "basePay": 1500,
-  "stars": [2500,  4000],
+  "stars": [
+    2500,
+    4000
+  ],
   "brief": "The landlord wants the box room back. He is the client, so he stays alive. The lodger goes, and only in his own room.",
   "twist": {
     "label": "In his own room, and spare the landlord",

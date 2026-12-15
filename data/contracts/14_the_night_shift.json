@@ -9,7 +9,10 @@
     "maureen_doyle"
   ],
   "basePay": 1450,
-  "stars": [2400,  3850],
+  "stars": [
+    2400,
+    3850
+  ],
   "brief": "A night nurse who won't sleep before dawn and has seen it all. So don't let her see anything.",
   "twist": {
     "label": "Unseen: nothing she can see",

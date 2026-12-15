@@ -9,7 +9,10 @@
     "barry_stubbs"
   ],
   "basePay": 950,
-  "stars": [1600,  2550],
+  "stars": [
+    1600,
+    2550
+  ],
   "brief": "A plumber who has an explanation for everything. Finance has frozen spending above tier 3.",
   "twist": {
     "label": "Budget cuts: tier 3 at most",

@@ -63,6 +63,8 @@ interface Contract {
   letter?: string;
   /** The campaign act, for the map's headings (1 when missing). */
   act?: number;
+  /** Threats on their way regardless of Suspicion: game hour each arrives (21 = at the start). */
+  arrive?: { priest?: number; hunter?: number };
   /** Shown on the results memo once this contract is done (the end of an act). */
   epilogue?: string;
 }
@@ -314,6 +316,9 @@ function physicsStep(dt: number): void {
 }
 // A ghost-hunting victim has the hunter in the house from the start.
 if (householdData.some(d => d.traits.some(id => traitDefs[id]?.callsHunter))) hunter.call(0);
+// A contract can send them anyway (the finale: Eternal Holdings' surveyor and the house blessing).
+if (contract.arrive?.hunter !== undefined) hunter.call(Math.max(0, (contract.arrive.hunter - night.start) * v('hourSeconds')));
+if (contract.arrive?.priest !== undefined) priest.call(Math.max(0, (contract.arrive.priest - night.start) * v('hourSeconds')));
 view.add(priest.body, hunter.body);
 const ghostAt = (): { x: number; z: number; floor: number } => ({ ...state.ghost, floor: state.floor });
 const posOf = (w: { pos: THREE.Vector3; floor: number }): { x: number; z: number; floor: number } => ({ x: w.pos.x, z: w.pos.z, floor: w.floor });

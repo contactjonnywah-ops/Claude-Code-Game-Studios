@@ -8,7 +8,10 @@
     "terry_mudge"
   ],
   "basePay": 1100,
-  "stars": [1850,  2950],
+  "stars": [
+    1850,
+    2950
+  ],
   "brief": "A loss adjuster. The client wants it to look like a kitchen accident, and is paying extra for the irony.",
   "twist": {
     "label": "It happens in the kitchen",
