@@ -347,3 +347,59 @@
   licence: {id: CC0-1.0}
   date: 2026-12-15
   ships: true
+- path: assets/textures/grass.png
+  origin: cc0
+  tool: "Screaming Brain Studios Tiny Texture Pack 128x128, made grey around mid-grey with PIL (overlaid on room colours in world.ts)"
+  source: {vendor: "Screaming Brain Studios", product: "Tiny Texture Pack", url: "https://screamingbrainstudios.itch.io"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/textures/tile.png
+  origin: cc0
+  tool: "Screaming Brain Studios Tiny Texture Pack 128x128, made grey around mid-grey with PIL (overlaid on room colours in world.ts)"
+  source: {vendor: "Screaming Brain Studios", product: "Tiny Texture Pack", url: "https://screamingbrainstudios.itch.io"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/textures/wood.png
+  origin: cc0
+  tool: "Screaming Brain Studios Tiny Texture Pack 128x128, made grey around mid-grey with PIL (overlaid on room colours in world.ts)"
+  source: {vendor: "Screaming Brain Studios", product: "Tiny Texture Pack", url: "https://screamingbrainstudios.itch.io"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/vfx/fire_8x8.webp
+  origin: cc0
+  tool: "Brackeys VFX bundle (smoke and fire flipbooks by Thomas Iché; electric ring and vortex by CodeManu), resized to WebP with PIL"
+  source: {vendor: "Brackeys", product: "VFX bundle", url: "https://brackeys.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/vfx/puff_5x5.webp
+  origin: cc0
+  tool: "Brackeys VFX bundle (smoke and fire flipbooks by Thomas Iché; electric ring and vortex by CodeManu), resized to WebP with PIL"
+  source: {vendor: "Brackeys", product: "VFX bundle", url: "https://brackeys.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/vfx/smoke_8x8.webp
+  origin: cc0
+  tool: "Brackeys VFX bundle (smoke and fire flipbooks by Thomas Iché; electric ring and vortex by CodeManu), resized to WebP with PIL"
+  source: {vendor: "Brackeys", product: "VFX bundle", url: "https://brackeys.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/vfx/vortex_6x5.webp
+  origin: cc0
+  tool: "Brackeys VFX bundle (smoke and fire flipbooks by Thomas Iché; electric ring and vortex by CodeManu), resized to WebP with PIL"
+  source: {vendor: "Brackeys", product: "VFX bundle", url: "https://brackeys.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/vfx/zap_6x5.webp
+  origin: cc0
+  tool: "Brackeys VFX bundle (smoke and fire flipbooks by Thomas Iché; electric ring and vortex by CodeManu), resized to WebP with PIL"
+  source: {vendor: "Brackeys", product: "VFX bundle", url: "https://brackeys.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true

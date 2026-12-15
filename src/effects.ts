@@ -3,6 +3,48 @@
 
 import * as THREE from 'three';
 import type { Interactable } from './world';
+import { loadable } from './game/inline';
+
+// ---- Flipbooks: animated sprite sheets from the Brackeys VFX bundle (CC0; smoke and fire by
+// Thomas Iché, electric ring and vortex by CodeManu). Files are named <name>_<cols>x<rows>.webp.
+// Each sheet is one texture shared by every sprite that plays it; a sprite picks its frame in
+// its own shader uniform, so nothing is uploaded to the GPU when an effect starts.
+const vfxFiles = import.meta.glob<string>('../assets/vfx/*.webp', { eager: true, query: '?url', import: 'default' });
+interface Sheet { tex: THREE.Texture; cols: number; rows: number }
+const sheets = new Map<string, Sheet>();
+/** Loads the sheets (await before play); a sheet that fails is left out and its effect falls back. */
+export async function loadVfx(): Promise<void> {
+  const loader = new THREE.TextureLoader();
+  await Promise.all(Object.entries(vfxFiles).map(async ([path, url]) => {
+    const m = /([a-z]+)_(\d+)x(\d+)\.webp$/.exec(path);
+    if (!m) return;
+    try {
+      const tex = await loader.loadAsync(loadable(url));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      sheets.set(m[1], { tex, cols: +m[2], rows: +m[3] });
+    } catch { /* the code-drawn effect instead */ }
+  }));
+}
+/** Whether a sheet loaded (tests and fallbacks). */
+export const hasSheet = (name: string): boolean => sheets.has(name);
+const FLIP_VERT = `
+uniform vec2 uScale; uniform float uRot; uniform vec4 uFrame; varying vec2 vUv;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  vec2 p = position.xy * uScale; float c = cos(uRot), s = sin(uRot);
+  mv.xy += vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+  gl_Position = projectionMatrix * mv;
+  vUv = uFrame.xy + uv * uFrame.zw;
+}`;
+const FLIP_FRAG = `
+uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv;
+void main() {
+  vec4 t = texture2D(uMap, vUv);
+  gl_FragColor = vec4(t.rgb * uColor, t.a * uOpacity);
+  #include <colorspace_fragment>
+}`;
+/** How a flipbook plays: tint, additive glow, frames per second if it loops, drift per second. */
+export interface FlipOpts { color?: string; additive?: boolean; fps?: number; rise?: number; opacity?: number; spin?: number; fade?: boolean }
 
 interface Effect { until: number; tick(left: number, k: number): void; end(): void }
 
@@ -66,6 +108,37 @@ export class Effects {
     this.add(dur, left => { lamp.intensity = base * (Math.sin(left * 47) > 0.2 ? 1 : 0.05); }, () => { lamp.intensity = base; });
   }
 
+  /**
+   * An animated sprite sheet at a point, facing the camera: size in metres, dur in seconds. Plays
+   * through once over dur, or loops at fps. Returns null (and shows nothing) if the sheet is missing.
+   */
+  flipbook(name: string, at: THREE.Vector3, size: number, dur: number, o: FlipOpts = {}): THREE.Sprite | null {
+    const sh = sheets.get(name);
+    if (!sh) return null;
+    const frames = sh.cols * sh.rows, w = 1 / sh.cols, h = 1 / sh.rows;
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: FLIP_VERT, fragmentShader: FLIP_FRAG, transparent: true, depthWrite: false,
+      blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: {
+        uMap: { value: sh.tex }, uColor: { value: new THREE.Color(o.color ?? '#ffffff') }, uOpacity: { value: o.opacity ?? 1 },
+        uScale: { value: new THREE.Vector2(size, size) }, uRot: { value: Math.random() * (o.spin === undefined ? 0 : Math.PI * 2) }, uFrame: { value: new THREE.Vector4(0, 1 - h, w, h) },
+      },
+    });
+    const sp = new THREE.Sprite(mat as unknown as THREE.SpriteMaterial);
+    sp.position.copy(at);
+    sp.renderOrder = 2;
+    this.view.add(sp);
+    const start = this.now(), base = at.y, u = mat.uniforms;
+    this.add(dur, (_, k) => {
+      const f = o.fps ? Math.floor((this.now() - start) * o.fps) % frames : Math.min(frames - 1, Math.floor(k * frames));
+      (u.uFrame.value as THREE.Vector4).set((f % sh.cols) * w, 1 - (Math.floor(f / sh.cols) + 1) * h, w, h);
+      if (o.rise) sp.position.y = base + o.rise * (this.now() - start);
+      if (o.spin) u.uRot.value += o.spin / 60;
+      if (o.fade !== false && o.fps) u.uOpacity.value = (o.opacity ?? 1) * Math.min(1, k * 6, (1 - k) * 4);
+    }, () => this.drop(sp));
+    return sp;
+  }
+
   /** An expanding ring on the floor: a knock, a touch. */
   ripple(at: THREE.Vector3, color: string, dur: number, size = 2.5): void {
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32), new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide }));
@@ -77,6 +150,15 @@ export class Effects {
 
   /** A drifting haze of soft spheres: a cold spot (blue), a foul smell (green). */
   cloud(at: THREE.Vector3, color: string, dur: number): void {
+    if (hasSheet('smoke')) {
+      // Wisps of animated smoke in the colour, drifting up and round.
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2, r = 0.3 + (i % 3) * 0.35;
+        this.flipbook('smoke', new THREE.Vector3(at.x + Math.cos(a) * r, at.y + 0.5 + (i % 2) * 0.4, at.z + Math.sin(a) * r), 1.3 + (i % 3) * 0.4, dur,
+          { color, fps: 16 + i, rise: 0.35, opacity: 0.8, spin: i % 2 ? 0.4 : -0.4 });
+      }
+      return;
+    }
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false });
     const puffs = Array.from({ length: 14 }, (_, i) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.35 + (i % 3) * 0.12, 10, 8), mat);
@@ -235,6 +317,7 @@ export class Effects {
       this.view.add(m);
       return m;
     });
+    this.flipbook('vortex', at, 1.6, dur * 1.2, { color, additive: true, opacity: 0.8 });
     const glowFrom = mats.map(m => ({ m, c: m.emissive.clone(), k: m.emissiveIntensity }));
     const tint = new THREE.Color(color);
     this.add(dur, (_, k) => {

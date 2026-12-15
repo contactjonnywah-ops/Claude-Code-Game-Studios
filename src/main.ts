@@ -15,7 +15,7 @@ import { flightsOf, onStairs, stairFloor, stairHeight } from './game/stairs';
 import nightData from '../data/night.json';
 import { capFright, cappedTier, endHour, forbidden, isTarget, roomMult, type Twist } from './game/twists';
 import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, rangeFor, spend, tierFor, trickle, type Night } from './game/energy';
-import { Effects } from './effects';
+import { Effects, loadVfx } from './effects';
 import { GhostFx } from './ghostfx';
 import threatsData from '../data/threats.json';
 import ambienceData from '../data/ambience.json';
@@ -59,7 +59,7 @@ import { Tutorial, type TutorialData } from './game/tutorial';
 import { afterNight, endlessNight, newRun, type EndlessRun, type EndlessTuning } from './game/endless';
 import endlessData from '../data/endless.json';
 import { Telekinesis, chooseLift, type LiftRule } from './telekinesis';
-import { addObject, buildGarden, buildHouse, roomAt, type HouseData, type Interactable } from './world';
+import { addObject, buildGarden, buildHouse, loadTextures, roomAt, type HouseData, type Interactable } from './world';
 
 const v = <K extends keyof typeof config>(k: K): number => (config[k] as { value: number }).value;
 // The contract: ?contract=<file name in data/contracts/>, the first by default. It names the house
@@ -306,7 +306,7 @@ Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, 
 moon.shadow.bias = -0.0005;
 view.add(moon, moon.target);
 
-await loadModels(); // Meshy models (data/models.json), before anything that uses them
+await Promise.all([loadModels(), loadTextures(), loadVfx()]); // Meshy models (data/models.json), before anything that uses them
 const levels = buildHouse(view, house as HouseData);
 // Room lamps (phone pass 2026-12-15): the house's own lamps are never drawn. A fixed pool of lights
 // copies the lamps nearest the view on the floor in view, each frame. The number of lights never
@@ -845,6 +845,11 @@ function hazardStep(): void {
       const out = springOutcome(p.def, nerve(o), o.wary.has(p.def.id));
       animateHazard(p, out);
       p.primed = false;
+      if (out !== 'noticed' && p.def.look === 'toaster') {
+        // The frayed cord arcs: an electric ring at the toaster, bigger when it gets them.
+        const y = p.def.floor * house.floorHeight + 1.1;
+        effects.flipbook('zap', new THREE.Vector3(p.def.at[0], y, p.def.at[1]), out === 'hit' ? 2.2 : 1.3, 0.7, { additive: true, color: '#cfefff' });
+      }
       if (out === 'noticed') {
         note(`${o.first} notices the ${p.def.name.toLowerCase()} and puts it right. Too calm to be careless.`);
       } else if (out === 'near-miss') {

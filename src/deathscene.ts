@@ -142,7 +142,12 @@ export class DeathScene {
       form.rotation.x = this.soulLie * (1 - k);
       this.soul.position.y = this.at.y + 0.2 + k * 0.1 + Math.sin(t * 3) * 0.04;
     }
-    if (t > 2.6 && !this.said.smoke) { this.said.smoke = true; this.fx.cloud(this.reaper.position.clone(), '#7a7a80', 1.4); }
+    if (t > 2.6 && !this.said.smoke) {
+      this.said.smoke = true;
+      // He arrives in a billow of grey smoke (an animated puff where the sheet loaded).
+      const at = this.reaper.position.clone().setY(this.at.y + 1.1);
+      if (!this.fx.flipbook('puff', at, 3.2, 1.6, { color: '#8a8a94', opacity: 0.95 })) this.fx.cloud(this.reaper.position.clone(), '#7a7a80', 1.4);
+    }
     if (t > 2.9) this.reaper.visible = true;
     if (t > 3.3 && !this.said.hmm) {
       this.said.hmm = true;
@@ -206,8 +211,11 @@ export class DeathScene {
       hole.rotation.x = -Math.PI / 2;
       hole.position.set(at.x, at.y + 0.03, at.z);
       this.verdictFx.add(hole, this.pool(at, '#ff4a10', 1.5));
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
+      // Animated fire round the trapdoor until the scene ends; cones where the fire sheet is missing.
+      const left = this.length - this.time + 0.5;
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        if (this.fx.flipbook('fire', new THREE.Vector3(at.x + Math.cos(a) * 0.8, at.y + 0.45, at.z + Math.sin(a) * 0.8), 1.1, left, { additive: true, fps: 20 + i, opacity: 0.9 })) continue;
         const flame = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.6, 8), new THREE.MeshBasicMaterial({ color: i % 2 ? '#ff7a1a' : '#ffcf3a' }));
         flame.position.set(at.x + Math.cos(a) * 0.75, at.y + 0.3, at.z + Math.sin(a) * 0.75);
         this.flames.push(flame);

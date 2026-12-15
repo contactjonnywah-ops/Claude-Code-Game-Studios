@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Wall } from './game/rules';
 import { furnitureModel } from './models';
+import { loadable } from './game/inline';
 import { flightsOf, rectMinusAll, wellsOn, baseOf, type Flight } from './game/stairs';
 
 /**
@@ -53,6 +54,30 @@ export interface Piece { group: THREE.Group; furn: FurnitureData; floor: number;
 export interface Level { group: THREE.Group; walls: WallMesh[]; lamps: Map<string, THREE.PointLight>; objects: Interactable[]; pieces: Piece[] }
 
 // ---- Canvas textures --------------------------------------------------------------------
+// Surface detail from the Screaming Brain Studios Tiny Texture Pack (CC0), stored as grey images
+// centred on mid-grey and laid over the room's own colour (overlay), so every room keeps its
+// colour from the house file. Without them the patterns below are drawn in code.
+const detailFiles = import.meta.glob<string>('../assets/textures/*.png', { eager: true, query: '?url', import: 'default' });
+const detail = new Map<string, HTMLImageElement>();
+/** Loads the detail images; call (and await) before building a house. One that fails is skipped. */
+export async function loadTextures(): Promise<void> {
+  await Promise.all(Object.entries(detailFiles).map(async ([path, url]) => {
+    const img = new Image();
+    img.src = loadable(url);
+    try { await img.decode(); detail.set(path.replace(/^.*\/|\.png$/g, ''), img); } catch { /* code pattern instead */ }
+  }));
+}
+/** The room's colour with a detail image over it, or null when that image is missing. */
+function detailed(kind: string, color: string): THREE.CanvasTexture | null {
+  const img = detail.get(kind);
+  if (!img) return null;
+  return canvasTexture((g, s) => {
+    g.fillStyle = color; g.fillRect(0, 0, s, s);
+    g.globalCompositeOperation = 'overlay';
+    g.drawImage(img, 0, 0, s, s);
+    g.globalCompositeOperation = 'source-over';
+  });
+}
 function canvasTexture(draw: (g: CanvasRenderingContext2D, s: number) => void, size = 256): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -72,7 +97,7 @@ function shade(hex: string, k: number): string {
   return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
 }
 const textures: Record<string, (color: string) => THREE.CanvasTexture> = {
-  wood: color => canvasTexture((g, s) => {
+  wood: color => detailed('wood', color) ?? canvasTexture((g, s) => {
     const r = noise(7), plank = s / 8;
     for (let i = 0; i < 8; i++) {
       g.fillStyle = shade(color, 0.85 + r() * 0.3); g.fillRect(0, i * plank, s, plank);
@@ -81,7 +106,7 @@ const textures: Record<string, (color: string) => THREE.CanvasTexture> = {
       g.fillRect(((i * 97) % 8) * (s / 8) + r() * 20, i * plank, 1.5, plank);
     }
   }),
-  tile: color => canvasTexture((g, s) => {
+  tile: color => detailed('tile', color) ?? canvasTexture((g, s) => {
     const r = noise(3), n = 4, t = s / n;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { g.fillStyle = shade(color, 0.95 + r() * 0.1); g.fillRect(i * t, j * t, t, t); }
     g.fillStyle = 'rgba(80,80,80,0.45)';
@@ -92,7 +117,7 @@ const textures: Record<string, (color: string) => THREE.CanvasTexture> = {
     g.fillStyle = color; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '0,0,0'},0.05)`; g.fillRect(r() * s, r() * s, 2, 2); }
   }),
-  grass: color => canvasTexture((g, s) => {
+  grass: color => detailed('grass', color) ?? canvasTexture((g, s) => {
     const r = noise(5);
     g.fillStyle = color; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 3000; i++) { g.fillStyle = shade(color, 0.7 + r() * 0.6); g.fillRect(r() * s, r() * s, 1.5, 4); }
