@@ -288,6 +288,48 @@
     "max": 3,
     "step": 0.1
   },
+  "ghostBoredSeconds": {
+    "value": 25,
+    "min": 5,
+    "max": 120,
+    "step": 1
+  },
+  "trailEvery": {
+    "value": 0.06,
+    "min": 0.02,
+    "max": 0.5,
+    "step": 0.01
+  },
+  "trailLife": {
+    "value": 0.9,
+    "min": 0.2,
+    "max": 3,
+    "step": 0.1
+  },
+  "trailSize": {
+    "value": 0.35,
+    "min": 0.05,
+    "max": 1.5,
+    "step": 0.05
+  },
+  "frostSize": {
+    "value": 1.3,
+    "min": 0.2,
+    "max": 4,
+    "step": 0.1
+  },
+  "frostOpacity": {
+    "value": 0.35,
+    "min": 0,
+    "max": 1,
+    "step": 0.05
+  },
+  "lampShiverRange": {
+    "value": 2.2,
+    "min": 0,
+    "max": 6,
+    "step": 0.1
+  },
   "lampPool": {
     "value": 8,
     "min": 1,

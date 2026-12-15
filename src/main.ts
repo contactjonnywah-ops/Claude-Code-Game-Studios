@@ -16,6 +16,7 @@ import nightData from '../data/night.json';
 import { capFright, cappedTier, endHour, forbidden, isTarget, roomMult, type Twist } from './game/twists';
 import { costAt, earnFromScare, isDaybreak, isWitching, newEnergy, periodAt, rangeFor, spend, tierFor, trickle, type Night } from './game/energy';
 import { Effects } from './effects';
+import { GhostFx } from './ghostfx';
 import threatsData from '../data/threats.json';
 import ambienceData from '../data/ambience.json';
 import { callsFor, exorcism, mash, within, type ThreatRules } from './game/threats';
@@ -280,7 +281,10 @@ function poolLamps(): void {
     .map(l => ({ l, d: Math.hypot(l.position.x - f.x, l.position.z - f.z) })).sort((a, b) => a.d - b.d);
   lampPool.forEach((p, i) => {
     const src = near[i]?.l;
-    p.intensity = src ? src.intensity : 0;
+    // Lamps near him shiver and dim as he passes (a cold draught, not a new light).
+    const near2 = src ? Math.hypot(src.position.x - state.ghost.x, src.position.z - state.ghost.z) : Infinity;
+    const shiver = near2 < v('lampShiverRange') ? 1 - (1 - near2 / v('lampShiverRange')) * (0.35 + 0.25 * Math.sin(t * 23 + i)) : 1;
+    p.intensity = src ? src.intensity * shiver : 0;
     if (src) { p.position.copy(src.getWorldPosition(lampAt)); p.color.copy(src.color); p.distance = src.distance; p.decay = src.decay; }
   });
 }
@@ -419,18 +423,30 @@ ghost.add(new THREE.PointLight(outfit.glow, 2, 4, 2)); // the ghost's own eerie 
 // The Meshy poltergeist replaces the sheet where there is one; the outfit tints its glow.
 const ghostRig = ghostModel(), ghostMesh = ghostRig?.root;
 /** Mortimer's animation (src/anims.ts GHOST_CLIPS): the clip playing, and when he last used a power. */
-let ghostClip = '', booAt = -Infinity, booPlayed = -Infinity, ghostForced = '';
+let ghostClip = '', ghostForced = '';
+/** His one-off expressions (Boo, Phase, Yawn, Flinch, Shrug, Chuffed): which, and when it started; and the next one waiting. */
+let act = { name: '', at: -Infinity, played: -Infinity }, actNext: { name: string; at: number } | null = null, ghostBusyAt = 0;
+/** Plays one of his expressions now, or after `delay` seconds (a Chuffed waits for the Boo to land). */
+function ghostAct(name: string, delay = 0): void {
+  if (delay > 0) { actNext = { name, at: t + delay }; return; }
+  act = { name, at: t, played: act.played };
+  ghostBusyAt = t;
+}
 /** Picks his clip for the moment and eases into it. */
 function animateGhost(dt: number, speed: number): void {
   if (!ghostRig) return;
-  const boo = ghostRig.actions.get('Boo')!, booing = t - booAt < boo.getClip().duration;
+  if (actNext && t >= actNext.at) { ghostAct(actNext.name); actNext = null; }
+  if (speed > 0.05) ghostBusyAt = t;
+  // Left alone too long (not moving, no powers), he stretches and yawns.
+  if (scene === 'play' && t - ghostBusyAt > v('ghostBoredSeconds')) ghostAct('Yawn');
+  const one = ghostRig.actions.get(act.name), acting = !!one && t - act.at < one.getClip().duration;
   const want = ghostForced || (scene === 'trap' ? 'Struggle' : scene === 'death' || scene === 'results' ? 'Gloat'
-    : booing ? 'Boo' : speed > v('ghostDriftSpeed') ? 'Drift' : 'Float');
-  if (want !== ghostClip || (want === 'Boo' && booPlayed !== booAt)) {
-    if (want === 'Boo') booPlayed = booAt;
+    : acting ? act.name : speed > v('ghostDriftSpeed') ? 'Drift' : 'Float');
+  if (want !== ghostClip || (acting && want === act.name && act.played !== act.at)) {
+    if (acting && want === act.name) act.played = act.at;
     const next = ghostRig.actions.get(want)!, prev = ghostRig.actions.get(ghostClip);
     next.reset().setEffectiveWeight(1).play();
-    if (prev && prev !== next) prev.crossFadeTo(next, want === 'Boo' ? 0.12 : 0.35, false);
+    if (prev && prev !== next) prev.crossFadeTo(next, acting ? 0.12 : 0.35, false);
     ghostClip = want;
   }
   ghostRig.mixer.update(dt);
@@ -444,6 +460,8 @@ if (ghostMesh) {
   ghost.add(ghostMesh);
 }
 view.add(ghost);
+/** His trail of wisps and the frost under him (src/ghostfx.ts). */
+const ghostFx = new GhostFx(view, (c, sz) => effects.glow(c, sz), outfit.glow, { trailEvery: v('trailEvery'), trailLife: v('trailLife'), trailSize: v('trailSize'), frostSize: v('frostSize'), frostOpacity: v('frostOpacity') });
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 24), new THREE.MeshBasicMaterial({ color: '#6fa8ff' }));
 marker.rotation.x = -Math.PI / 2;
 marker.visible = false;
@@ -751,7 +769,7 @@ function useAbility(a: AbilityDef): string {
   spend(state.energy, cost);
   state.uses[a.id] = (state.uses[a.id] ?? 0) + 1;
   state.ready[a.id] = state.t + a.cooldown;
-  booAt = t; // Mortimer throws out his arms
+  ghostAct('Boo'); // Mortimer throws out his arms
   sound?.scare(a.id);
   // The ghost hunter's EMF meter picks up any ability used near him.
   // He takes graceSeconds to unpack his gear before the meter listens (second playtest: the finale's
@@ -868,7 +886,7 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   if (!r.matched || state.known.includes(`phobia:${r.matched}`)) note(`+${r.gain.toFixed(1)} fright, +${got.toFixed(0)} energy${bits ? ` (${bits})` : ''}`);
   if (!state.stats.abilities.includes(a.id)) state.stats.abilities.push(a.id);
   if (r.combo > 1) state.stats.combos++;
-  if (r.matched) state.stats.phobiaHits++;
+  if (r.matched) { state.stats.phobiaHits++; ghostAct('Chuffed', 0.9); }
   if (fearState(victim.mind.fear) === 'Dead') {
     if (!isTarget(twist, victimData.id)) { setFocus(o); state.lost = true; state.lostWhy = 'spared'; }
     else if (deadCount() >= needed) {
@@ -1491,12 +1509,20 @@ function play(dt: number): void {
   const into = roomAt(house.floors[state.floor].rooms, next.x, next.z)?.name;
   if (into && into !== ghostRoom() && priest.blessed.includes(into)) {
     next = state.ghost; state.target = null;
-    if (state.t > toastUntil) note(`The ${into.toLowerCase()} is blessed. You can't go in.`);
+    if (state.t > toastUntil) { note(`The ${into.toLowerCase()} is blessed. You can't go in.`); ghostAct('Flinch'); }
   }
-  const walls = levels[state.floor].walls.filter(w => crossesWall(state.ghost, next, w.wall)).length;
+  const crossed = levels[state.floor].walls.filter(w => crossesWall(state.ghost, next, w.wall)), walls = crossed.length;
   if (walls && !spend(state.energy, walls * v('wallPassCost'))) {
     next = state.ghost; state.target = null;
     if (state.t > toastUntil) note(`Passing through a wall costs ${v('wallPassCost')} energy`);
+  } else if (walls) {
+    // Through the wall: it ripples with ectoplasm where he passes, and he squeezes through.
+    for (const w of crossed) {
+      const [x1, z1, x2, z2] = w.wall, dx = x2 - x1, dz = z2 - z1, len2 = dx * dx + dz * dz || 1;
+      const k = clamp(((next.x - x1) * dx + (next.z - z1) * dz) / len2, 0, 1);
+      effects.phase(new THREE.Vector3(x1 + dx * k, floorY(state.floor) + 1.0, z1 + dz * k), -Math.atan2(dz, dx), outfit.glow, w.mats);
+    }
+    ghostAct('Phase');
   }
   state.ghost = next;
   // The stairs are a slope: on them the ghost rises and sinks with the treads, and past halfway
@@ -1518,7 +1544,12 @@ function play(dt: number): void {
 
   if (state.lost) { endRunNight(false, 0); scene = 'review'; return; }
   if (over()) { effects.update(); for (const o of household) o.v.update(dt, hour()); state.t += state.won ? dt : 0; return; }
-  for (const a of abilities) if (pressed(a.key)) useAbility(a);
+  for (const a of abilities) if (pressed(a.key)) {
+    // His face when a power will not go: a flinch on holy ground, a shrug otherwise.
+    const r = useAbility(a);
+    if (r === 'blessed') ghostAct('Flinch');
+    else if (['no-energy', 'cooldown', 'no-target', 'locked', 'banned', 'awake'].includes(r)) ghostAct('Shrug');
+  }
   updateClues();
   effects.update();
   const aim = tk.holding ? aimTarget() : null;
@@ -1735,7 +1766,9 @@ function draw(): void {
   ghostFacing += turn * Math.min(1, v('ghostTurnRate') * Math.max(0, t - ghostDrawnAt));
   ghostDrawnAt = t;
   ghost.rotation.y = ghostFacing + Math.sin(t * 1.3) * 0.12;
-  animateGhost(dt, moved / Math.max(dt, 1e-3));
+  const ghostSpeed = moved < 1 ? moved / Math.max(dt, 1e-3) : 0;
+  animateGhost(dt, ghostSpeed);
+  ghostFx.update(new THREE.Vector3(ghost.position.x, ghost.position.y - 0.25, ghost.position.z), ghostFloorY(), ghostSpeed, t, scene === 'play' || scene === 'pause' || scene === 'file' || scene === 'trap');
   sheet.rotation.z = Math.sin(t * 2.1) * 0.06;
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, floorY(state.floor) + 0.02, state.target.z);

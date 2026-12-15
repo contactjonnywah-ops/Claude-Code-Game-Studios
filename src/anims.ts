@@ -203,7 +203,8 @@ const g = (p: Pose = {}): Pose => ({ ...GHOST_REST, ...p });
 const legs = (a: number, b: number, knee = 22): Pose => ({ LeftUpLeg: [a, 0, 2], LeftLeg: [knee + Math.max(0, -a) * 0.6, 0, 0], RightUpLeg: [b, 0, -2], RightLeg: [knee + Math.max(0, -b) * 0.6, 0, 0] });
 const curl = (k: number): Pose => Object.fromEntries(['A', 'B', 'C'].flatMap(f => ['Left', 'Right'].flatMap(side => [[`${side}Finger${f}1`, [k, 0, 0]], [`${side}Finger${f}2`, [k * 1.2, 0, 0]]]))) as Pose;
 
-/** Mortimer's clips: Float (idle), Drift (moving), Boo (using a power), Struggle (in a trap), Gloat (a soul collected). */
+/** Mortimer's clips: Float (idle), Drift (moving), Boo (using a power), Struggle (in a trap), Gloat (a soul collected),
+ *  and his expressions: Phase (through a wall), Yawn (bored), Flinch (holy ground), Shrug (a power fails), Chuffed (a phobia hit). */
 export const GHOST_CLIPS: Record<string, { keys: Key[]; loop: boolean }> = {
   // Bored bobbing: weight shifts, a sigh, idly drumming fingers, legs swinging.
   Float: { loop: true, keys: [
@@ -232,6 +233,46 @@ export const GHOST_CLIPS: Record<string, { keys: Key[]; loop: boolean }> = {
     [0, g({ ...legs(-35, 25), ...curl(60), Spine1: [0, 0, 12], Head: [0, 30, 0], LeftArm: [0, -10, 55], RightArm: [0, 20, 40], LeftForeArm: [60, 0, 0], RightForeArm: [15, 0, 0] })],
     [0.25, g({ ...legs(25, -35), ...curl(10), Spine1: [0, 0, -12], Head: [0, -30, 0], LeftArm: [0, -20, -40], RightArm: [0, 10, -55], LeftForeArm: [15, 0, 0], RightForeArm: [60, 0, 0] })],
     [0.5, g({ ...legs(-35, 25), ...curl(60), Spine1: [0, 0, 12], Head: [0, 30, 0], LeftArm: [0, -10, 55], RightArm: [0, 20, 40], LeftForeArm: [60, 0, 0], RightForeArm: [15, 0, 0] })],
+  ] },
+  // Through a wall: arms tucked in, legs together, ducking, a squeeze and a shiver out the other side.
+  Phase: { loop: false, keys: [
+    [0, g()],
+    [0.15, g({ ...legs(10, 10, 10), Spine: [14, 0, 0], Head: [22, 0, 0], LeftArm: [0, -40, -70], RightArm: [0, 40, 70], LeftForeArm: [120, 0, 0], RightForeArm: [120, 0, 0], ...curl(70) })],
+    [0.4, g({ ...legs(14, 14, 6), Spine: [10, 0, 0], Head: [18, 0, 0], LeftArm: [0, -40, -72], RightArm: [0, 40, 72], LeftForeArm: [125, 0, 0], RightForeArm: [125, 0, 0], ...curl(70) })],
+    [0.55, g({ Spine1: [0, 0, 8], Head: [0, 18, 0] })],
+    [0.7, g({ Spine1: [0, 0, -8], Head: [0, -18, 0] })],
+    [0.85, g()],
+  ] },
+  // Bored stiff: a long stretch and a yawn, then a slump.
+  Yawn: { loop: false, keys: [
+    [0, g()],
+    [0.7, g({ ...legs(-4, -4, 14), Spine: [-14, 0, 0], Head: [-30, 0, 0], LeftArm: [0, -10, 70], RightArm: [0, 10, -70], LeftForeArm: [60, 0, 0], RightForeArm: [60, 0, 0], ...curl(50) })],
+    [1.5, g({ ...legs(-4, -4, 14), Spine: [-16, 0, 0], Head: [-34, 0, 0], LeftArm: [0, -6, 74], RightArm: [0, 6, -74], LeftForeArm: [55, 0, 0], RightForeArm: [55, 0, 0], ...curl(55) })],
+    [2.1, g({ ...legs(-16, -16, 34), Spine: [14, 0, 0], Head: [20, 0, 0], LeftArm: [0, 0, -88], RightArm: [0, 0, 88], LeftForeArm: [8, 0, 0], RightForeArm: [8, 0, 0] })],
+    [2.7, g({ ...legs(-16, -16, 34), Spine: [12, 0, 0], Head: [18, 0, 0], LeftArm: [0, 0, -86], RightArm: [0, 0, 86], LeftForeArm: [10, 0, 0], RightForeArm: [10, 0, 0] })],
+    [3.2, g()],
+  ] },
+  // Holy ground, a trap shut: recoil, arms up to shield his face.
+  Flinch: { loop: false, keys: [
+    [0, g()],
+    [0.12, g({ ...legs(-30, -30, 50), Spine: [-20, 0, 0], Head: [-14, 25, 0], LeftArm: [0, -70, 25], RightArm: [0, 70, -25], LeftForeArm: [125, 0, 0], RightForeArm: [125, 0, 0], ...curl(60) })],
+    [0.5, g({ ...legs(-24, -24, 44), Spine: [-14, 0, 0], Head: [-8, 20, 0], LeftArm: [0, -66, 18], RightArm: [0, 66, -18], LeftForeArm: [120, 0, 0], RightForeArm: [120, 0, 0], ...curl(50) })],
+    [0.9, g()],
+  ] },
+  // A power that will not go (no energy, nothing in reach, recharging): palms up, head tilted. Typical.
+  Shrug: { loop: false, keys: [
+    [0, g()],
+    [0.25, g({ Spine1: [0, 0, 4], Head: [0, 0, 16], LeftArm: [0, -20, -40], RightArm: [0, 20, 40], LeftForeArm: [80, 0, 0], RightForeArm: [80, 0, 0], LeftHand: [0, 0, 30], RightHand: [0, 0, -30], ...curl(-15) })],
+    [0.7, g({ Spine1: [0, 0, 4], Head: [0, 0, 18], LeftArm: [0, -20, -38], RightArm: [0, 20, 38], LeftForeArm: [82, 0, 0], RightForeArm: [82, 0, 0], LeftHand: [0, 0, 30], RightHand: [0, 0, -30], ...curl(-15) })],
+    [1.0, g()],
+  ] },
+  // A phobia hit: a smug little fist pump.
+  Chuffed: { loop: false, keys: [
+    [0, g()],
+    [0.2, g({ ...legs(-12, 8), Spine1: [0, 0, -6], Head: [-8, 0, -10], RightArm: [0, 35, 62], RightForeArm: [125, 0, 0], ...curl(90) })],
+    [0.4, g({ ...legs(6, -12), Spine1: [0, 0, -6], Head: [-6, 0, -10], RightArm: [0, 35, 78], RightForeArm: [95, 0, 0], ...curl(90) })],
+    [0.6, g({ ...legs(-12, 8), Spine1: [0, 0, -6], Head: [-8, 0, -10], RightArm: [0, 35, 62], RightForeArm: [125, 0, 0], ...curl(90) })],
+    [1.0, g()],
   ] },
   // A soul for the Reaper: head thrown back, clutching his belly, cackling.
   Gloat: { loop: true, keys: [

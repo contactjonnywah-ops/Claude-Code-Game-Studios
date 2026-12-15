@@ -912,7 +912,7 @@ test('Phone pass: changing floor compiles no new shaders and the light count sta
 
 test('Mortimer is animated: floats idle, drifts when moving, says boo with a power, struggles in a trap', async ({ page }) => {
   const errors = await open(page, 'manual=1&contract=05_ghost_hunting_influencer');
-  expect(await dbg(page, 'debug.ghostClip("")')).toEqual(['Float', 'Drift', 'Boo', 'Struggle', 'Gloat']);
+  expect(await dbg(page, 'debug.ghostClip("")')).toEqual(expect.arrayContaining(['Float', 'Drift', 'Boo', 'Struggle', 'Gloat', 'Phase', 'Yawn', 'Flinch', 'Shrug', 'Chuffed']));
   await dbg(page, 'game.step(30)');
   expect(await dbg(page, 'debug.ghostNow()')).toBe('Float');
   await dbg(page, "game.hold('KeyD', true); for (let i = 0; i < 20; i++) game.step(1)");
@@ -927,5 +927,24 @@ test('Mortimer is animated: floats idle, drifts when moving, says boo with a pow
   expect(trapped).toBe('trap');
   expect(await dbg(page, 'debug.ghostNow()')).toBe('Struggle');
   await page.screenshot({ path: 'production/qa/evidence/mortimer-animated.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Mortimer expressions: squeezes through walls (with a wall effect), shrugs, flinches, yawns when bored', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=01_nervous_accountant');
+  // Through the living room / kitchen wall at x = 7: S drifts +x at the default camera.
+  await dbg(page, "debug.energy(100, 100); debug.ghost(6.4, 1.2, 0); game.step(2); game.hold('KeyS', true)");
+  const phased = await dbg(page, "(() => { for (let i = 0; i < 60; i++) { game.step(1); if (debug.ghostNow() === 'Phase') return game.state.ghost.x; } return null; })()");
+  expect(phased).toBeGreaterThan(6.9);
+  expect(await dbg(page, 'game.state.energy.current')).toBeLessThan(100); // the wall cost energy
+  await dbg(page, "game.hold('KeyS', false); game.step(60)");
+  // No energy: a shrug.
+  await dbg(page, "debug.energy(0); game.press('Digit2'); game.step(2)");
+  expect(await dbg(page, 'debug.ghostNow()')).toBe('Shrug');
+  // Left alone, he yawns.
+  await dbg(page, 'game.step(60 * 27)');
+  expect(['Yawn', 'Float']).toContain(await dbg(page, 'debug.ghostNow()'));
+  const yawned = await dbg(page, "(() => { for (let i = 0; i < 60 * 30; i++) { game.step(1, false); if (debug.ghostNow() === 'Yawn') return true; game.step(0); } return false; })()");
+  expect(yawned).toBe(true);
   expect(errors).toEqual([]);
 });

@@ -34,7 +34,7 @@ export class Effects {
 
   /** A soft additive glow, shared by every effect: stands in for a light, so the scene's light count never changes. */
   private static glowMat?: THREE.SpriteMaterial;
-  private glow(color: string, size: number): THREE.Sprite {
+  glow(color: string, size: number): THREE.Sprite {
     if (!Effects.glowMat) {
       const c = document.createElement('canvas');
       c.width = c.height = 64;
@@ -210,6 +210,50 @@ export class Effects {
       fig.rotation.y = Math.sin(left * 3) * 0.3;
       fig.position.y = at.y + Math.sin(left * 4) * 0.1;
     }, () => this.drop(fig));
+  }
+
+  /**
+   * Mortimer passes through a wall: a ring of ectoplasm ripples out across the wall where he went
+   * through, a spray of glowing motes bursts out of both faces, and the wall itself glows for a
+   * moment (its emissive colour, so no light is added). yaw is the wall's direction.
+   */
+  phase(at: THREE.Vector3, yaw: number, color: string, mats: THREE.MeshStandardMaterial[], dur = 0.9): void {
+    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    const rings = [0, 1].map(i => {
+      const r = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 40), i ? ringMat.clone() : ringMat);
+      r.position.copy(at);
+      r.rotation.y = yaw; // the ring lies in the wall's plane
+      this.view.add(r);
+      return r;
+    });
+    const normal = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const motes = Array.from({ length: 18 }, (_, i) => {
+      const m = this.glow(color, 0.3 + (i % 3) * 0.08);
+      const side = i % 2 ? 1 : -1, spread = new THREE.Vector3(Math.cos(yaw) * (Math.random() - 0.5), (Math.random() - 0.3) * 0.9, -Math.sin(yaw) * (Math.random() - 0.5));
+      m.userData.v = normal.clone().multiplyScalar(side * (0.8 + Math.random() * 0.9)).add(spread);
+      m.position.copy(at);
+      this.view.add(m);
+      return m;
+    });
+    const glowFrom = mats.map(m => ({ m, c: m.emissive.clone(), k: m.emissiveIntensity }));
+    const tint = new THREE.Color(color);
+    this.add(dur, (_, k) => {
+      rings.forEach((r, i) => {
+        const kk = Math.max(0, k - i * 0.18) / (1 - i * 0.18);
+        r.scale.setScalar(0.2 + kk * 1.3);
+        (r.material as THREE.MeshBasicMaterial).opacity = (1 - kk) * 0.9;
+      });
+      for (const m of motes) {
+        m.position.addScaledVector(m.userData.v as THREE.Vector3, 1 / 60);
+        (m.userData.v as THREE.Vector3).multiplyScalar(0.96);
+        m.material.opacity = 1 - k;
+      }
+      const w = Math.sin(Math.min(1, k * 1.6) * Math.PI) * 0.7;
+      for (const g of glowFrom) { g.m.emissive.copy(g.c).lerp(tint, w); g.m.emissiveIntensity = Math.max(g.k, w); }
+    }, () => {
+      for (const g of glowFrom) { g.m.emissive.copy(g.c); g.m.emissiveIntensity = g.k; }
+      this.drop(...rings, ...motes);
+    });
   }
 
   /** Possess object: it shuffles around in a little circle on its own, rocking as it goes. */
