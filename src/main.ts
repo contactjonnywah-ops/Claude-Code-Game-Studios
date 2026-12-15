@@ -700,6 +700,7 @@ canvas.addEventListener('pointerdown', e => {
     try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (scene === 'trap') hit.add('Space'); // mash: every tap counts
+    if (aiming && fingers.size === 1 && scene === 'play') { aimFinger = e.pointerId; aimScreen = { x: e.clientX, y: e.clientY }; tapFrom = null; return; }
     if (fingers.size === 1 && scene === 'play') {
       const p = pickProp(e.clientX, e.clientY);
       if (p && grab(p, e.pointerId, e.clientX, e.clientY)) { tapFrom = null; return; }
@@ -709,6 +710,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   if (e.button === 2) { dragging = true; dragFrom = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); }
+  if (e.button === 0 && scene === 'play' && aiming) { aimScreen = { x: e.clientX, y: e.clientY }; throwAimed(); return; }
   if (e.button === 0 && scene === 'play') {
     const p = pickProp(e.clientX, e.clientY);
     if (p && grab(p, e.pointerId, e.clientX, e.clientY)) { try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } return; }
@@ -717,6 +719,7 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') mouseAt = { x: e.clientX, y: e.clientY };
+  if (aiming && aimFinger === e.pointerId) { aimScreen = { x: e.clientX, y: e.clientY }; fingers.set(e.pointerId, aimScreen); return; }
   if (drag && drag.id === e.pointerId) { dragToScreen(e.clientX, e.clientY); if (e.pointerType === 'touch') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
   if (e.pointerType === 'touch') {
     const was = fingers.get(e.pointerId);
@@ -745,6 +748,7 @@ canvas.addEventListener('pointermove', e => {
 });
 const lift = (e: PointerEvent): void => {
   if (drag && drag.id === e.pointerId) { release(); fingers.delete(e.pointerId); tapFrom = null; return; }
+  if (aiming && aimFinger === e.pointerId) { aimScreen = { x: e.clientX, y: e.clientY }; fingers.delete(e.pointerId); throwAimed(); return; }
   if (e.pointerType === 'touch') {
     if (fingers.delete(e.pointerId) && tapFrom && fingers.size === 0 && scene === 'play') clickFloor(e.clientX, e.clientY);
     if (fingers.size === 2) pinch = twoFingers();
@@ -754,7 +758,7 @@ const lift = (e: PointerEvent): void => {
   if (e.button === 2) dragging = false;
 };
 canvas.addEventListener('pointerup', lift);
-canvas.addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) drag = null; fingers.delete(e.pointerId); tapFrom = null; dragging = false; });
+canvas.addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) drag = null; if (aimFinger === e.pointerId) { aimFinger = -1; aimScreen = null; } fingers.delete(e.pointerId); tapFrom = null; dragging = false; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   const f = v('cameraZoomFactor');
@@ -797,8 +801,9 @@ function clickFloor(cx: number, cy: number): void {
 function aimTarget(): { at: THREE.Vector3; snapped: boolean } {
   const y = floorY(state.floor), tkd = physics.d.telekinesis;
   let base: THREE.Vector3 | null = null;
-  if (mouseAt && !coarse) {
-    ray.setFromCamera(new THREE.Vector2((mouseAt.x / innerWidth) * 2 - 1, -(mouseAt.y / innerHeight) * 2 + 1), camera);
+  const pointer = aimScreen ?? (!coarse ? mouseAt : null);
+  if (pointer) {
+    ray.setFromCamera(new THREE.Vector2((pointer.x / innerWidth) * 2 - 1, -(pointer.y / innerHeight) * 2 + 1), camera);
     base = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
   }
   const ref = base ?? new THREE.Vector3(state.ghost.x, y, state.ghost.z), reach = base ? tkd.assist : range();
@@ -819,6 +824,12 @@ let drag: { id: number; samples: DragSample[]; offset: THREE.Vector3 | null; fro
  * (2026-12-15): grabbing must wait for the power to be chosen, so a tap to move never grabs.
  */
 let armed = false;
+/**
+ * Throw selected while something is held: a guide line runs from it to the pointer (mouse, or the
+ * finger dragged across the screen), anywhere in the house; a click, or lifting the finger, throws
+ * it there (Jonny 2026-12-15: aim anywhere, not just at the victim). aimScreen: the finger's spot.
+ */
+let aiming = false, aimScreen: { x: number; y: number } | null = null, aimFinger = -1;
 /** A prop picked by hand for the next lift (useAbility's lift takes it instead of the nearest). */
 let liftChoice: Prop | null = null;
 const nowSeconds = (): number => performance.now() / 1000;
@@ -843,6 +854,22 @@ function pickProp(cx: number, cy: number): Prop | null {
     if (d < bestD) { best = p; bestD = d; }
   }
   return best;
+}
+
+/** Selects or unselects Throw: the guide line follows the pointer until a click or lifted finger throws. */
+function aimThrow(a: AbilityDef): void {
+  if (!tk.holding) { useAbility(a); return; } // says to lift something first
+  aiming = !aiming;
+  aimScreen = null; aimFinger = -1;
+  if (aiming) note(coarse ? 'Drag your finger to aim the guide line, lift it to throw' : 'Aim the guide line with the mouse, click to throw');
+}
+
+/** Throws what is held along the guide line, at the pointer. */
+function throwAimed(): void {
+  const r = useAbility(abilities.find(a => a.target === 'held')!);
+  if (r === 'blessed') ghostAct('Flinch');
+  else if (['no-energy', 'cooldown', 'no-target', 'locked', 'banned'].includes(r)) ghostAct('Shrug');
+  aiming = false; aimScreen = null; aimFinger = -1;
 }
 
 /** Selects or unselects telekinesis (its key or button): the next press on a small thing grabs it. */
@@ -1110,7 +1137,7 @@ function useAbility(a: AbilityDef): string {
     if (room && priest.blessed.includes(room)) { note(`The ${room.toLowerCase()} is blessed. Your powers fail there.`); return 'blessed'; }
     at = g.position.clone(); key = `${a.id}:${props.map(p => p.piece.furn.kind).join('+')}`; phobia = props.map(p => p.piece.obj?.phobia).find(Boolean);
     tk.lift(props, floorY(props[0].piece.floor), state.t + a.duration);
-    note(`${props.length > 1 ? `${props.length} things float` : `The ${props[0].piece.furn.kind.replace('_', ' ')} floats`} up in a ghostly bubble. ${coarse ? 'Drag it about, flick to fling' : `Drag it with the mouse, flick to fling (or ${keyLabel(abilities.find(b => b.target === 'held')?.key ?? '')}: throw)`}`);
+    note(`${props.length > 1 ? `${props.length} things float` : `The ${props[0].piece.furn.kind.replace('_', ' ')} floats`} up in a ghostly bubble. ${coarse ? 'Drag it about and flick to fling, or tap Throw and aim' : `Drag it with the mouse and flick to fling, or ${keyLabel(abilities.find(b => b.target === 'held')?.key ?? '')}: aim a throw`}`);
   } else if (a.target === 'held') {
     if (!tk.holding) { note(`Lift something with ${abilities.find(b => b.target === 'lift')?.name ?? 'telekinesis'} first`); return 'nothing-held'; }
     const aim = aimTarget();
@@ -1989,6 +2016,7 @@ function play(dt: number): void {
   for (const a of abilities) if (pressed(a.key)) {
     // Telekinesis is picked first, then aimed by hand at the thing to grab.
     if (a.target === 'lift') { arm(a); continue; }
+    if (a.target === 'held') { aimThrow(a); continue; }
     // His face when a power will not go: a flinch on holy ground, a shrug otherwise.
     const r = useAbility(a);
     if (r === 'blessed') ghostAct('Flinch');
@@ -1998,7 +2026,9 @@ function play(dt: number): void {
   if (fdMode) { hazardStep(); updateHazards(hazardProps, STEP, { x: state.ghost.x, z: state.ghost.z, floor: state.floor }, 4, state.t); }
   effects.update();
   if (drag && !tk.holding) drag = null; // the grip ran out or a blessing broke it
-  const aim = tk.holding && !drag ? aimTarget() : null;
+  if (aiming && !tk.holding) { aiming = false; aimScreen = null; aimFinger = -1; }
+  // The guide line: with the mouse whenever something is held; on touch while aiming a throw.
+  const aim = tk.holding && !drag && (!coarse || (aiming && aimScreen)) ? aimTarget() : null;
   tk.update(state.t, aim?.at ?? null, !!aim?.snapped);
   tormentStep();
   const before = hour();
@@ -2171,7 +2201,7 @@ function drawVictimHud(): void {
     if (a.id === 'setpiece' && pieces.length === 1) a = { ...a, name: pieces[0].setpiece!.name.replace(/^The (.)/, (_, c: string) => c.toUpperCase()) };
     const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), no = spent ? 'used' : forbidden(twist, a, state.uses), locked = !!no || overTier(a);
     const cost = costOf(a), poor = cost > e.current, left = twist?.maxUses !== undefined ? twist.maxUses - (state.uses[a.id] ?? 0) : null;
-    const on = armed && a.target === 'lift';
+    const on = (armed && a.target === 'lift') || (aiming && a.target === 'held');
     return `<div data-key="${a.key}" style="background:${on ? 'rgba(60,120,170,0.9);outline:2px solid #9ff0ff' : 'rgba(20,18,30,0.8)'};padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px${no === 'banned' ? ';text-decoration:line-through' : ''}">
       ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${no === 'banned' ? 'banned' : spent ? (pieces.length ? 'used tonight' : 'none here') : no === 'used' ? 'used up' : no === 'tier' ? 'over budget' : overTier(a) ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡${left !== null ? ` ·${left}` : ''}`}</span></div>`;
   }).join(''));
@@ -2367,10 +2397,17 @@ Object.assign(window, { debug: {
     const p = physics.liftable(x, z, floorY(state.floor), 1.5, 0, 1e9)[0] ?? tk.props[0];
     return p ? grab(p, -1) : false;
   },
+  /** Selects Throw as its key would; then the guide line follows the pointer (tests). */
+  aimThrow() { aimThrow(abilities.find(a => a.target === 'held')!); return aiming; },
   /** Whether telekinesis is selected, waiting for a press on something (tests). */
   armed() { return armed; },
   /** Selects telekinesis as its key would (tests). */
   arm() { arm(abilities.find(a => a.id === 'telekinesis')!); return armed;
+  },
+  /** Where floor point (x, z) on the poltergeist's floor shows on screen (px), for real pointer tests. */
+  floorToScreen(x: number, z: number) {
+    const at = new THREE.Vector3(x, floorY(state.floor), z).project(camera);
+    return { x: (at.x + 1) / 2 * innerWidth, y: (1 - at.y) / 2 * innerHeight };
   },
   /** Where the liftable thing nearest (x, z) shows on screen (px), for real pointer tests. */
   screenOf(x: number, z: number) {

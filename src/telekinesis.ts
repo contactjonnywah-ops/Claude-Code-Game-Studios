@@ -64,10 +64,14 @@ export function menaceFear(dist: number, speed: number, rule: MenaceRule): numbe
   return Math.min(rule.fearMax, (rule.fear + (speed - rule.speed) * rule.fearPerSpeed) * close);
 }
 
+/** Dots in the guide line. */
+const DOTS = 18;
+
 export class Telekinesis {
   private held: Held[] = [];
   private until = 0;
-  private readonly line: THREE.Line;
+  /** The guide line: a row of glowing dots along the throw's arc (thicker than a GL line, which is 1 px on most GPUs). */
+  private readonly line: THREE.InstancedMesh;
   private readonly ring: THREE.Mesh;
   private readonly bubbleMat: THREE.MeshStandardMaterial;
   private readonly rimMat: THREE.MeshBasicMaterial;
@@ -75,11 +79,12 @@ export class Telekinesis {
   constructor(private scene: THREE.Object3D, private physics: Physics) {
     this.bubbleMat = new THREE.MeshStandardMaterial({ color: '#bff4ff', emissive: '#56d6ff', emissiveIntensity: 0.7, transparent: true, opacity: 0.14, depthWrite: false, roughness: 0.1 });
     this.rimMat = new THREE.MeshBasicMaterial({ color: '#8fe9ff', transparent: true, opacity: 0.28, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending });
-    const lineMat = new THREE.LineDashedMaterial({ color: '#9ff0ff', dashSize: 0.18, gapSize: 0.12, transparent: true, opacity: 0.9, depthTest: false });
-    this.line = new THREE.Line(new THREE.BufferGeometry(), lineMat);
+    const dotMat = new THREE.MeshBasicMaterial({ color: '#9ff0ff', transparent: true, opacity: 0.95, depthTest: false });
+    this.line = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 8, 6), dotMat, DOTS);
+    this.line.frustumCulled = false;
     this.line.renderOrder = 5;
     this.line.visible = false;
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 32), new THREE.MeshBasicMaterial({ color: '#9ff0ff', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false }));
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.4, 32), new THREE.MeshBasicMaterial({ color: '#9ff0ff', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 5;
     this.ring.visible = false;
@@ -181,10 +186,16 @@ export class Telekinesis {
     this.line.visible = this.ring.visible = !!aim;
     if (!aim) return;
     const b0 = this.held[0].prop.body.position, from = new THREE.Vector3(b0.x, b0.y, b0.z);
-    const pts = arc(from, aim, Math.min(1.2, from.distanceTo(aim) * 0.18), 24);
-    this.line.geometry.setFromPoints(pts);
-    this.line.computeLineDistances();
-    (this.line.material as THREE.LineDashedMaterial).color.set(snapped ? '#ff9f9f' : '#9ff0ff');
+    const pts = arc(from, aim, Math.min(1.2, from.distanceTo(aim) * 0.18), DOTS + 1).slice(1);
+    // The dots drift along the arc so the line reads as a direction.
+    const m = new THREE.Matrix4(), shift = (t * 1.5) % 1;
+    pts.forEach((p, i) => {
+      const next = pts[Math.min(i + 1, pts.length - 1)], at = p.clone().lerp(next, shift);
+      const size = 0.7 + 0.6 * (i / pts.length);
+      this.line.setMatrixAt(i, m.makeScale(size, size, size).setPosition(at));
+    });
+    this.line.instanceMatrix.needsUpdate = true;
+    (this.line.material as THREE.MeshBasicMaterial).color.set(snapped ? '#ff9f9f' : '#9ff0ff');
     (this.ring.material as THREE.MeshBasicMaterial).color.set(snapped ? '#ff9f9f' : '#9ff0ff');
     this.ring.position.set(aim.x, (snapped ? aim.y - 1.05 : aim.y) + 0.03, aim.z);
   }

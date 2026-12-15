@@ -597,6 +597,30 @@ test('Telekinesis by hand: from the first night, grab the vase, swoop it at Gera
   expect(errors).toEqual([]);
 });
 
+test('Throw: a guide line to the pointer aims anywhere, and a click throws it there', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  await dbg(page, 'debug.time(21.0); game.step(60 * 30, false); debug.ghost(3.2, 3.4, 0); game.step(60)');
+  expect(await dbg(page, 'debug.grab(3.2, 2.8)')).toBe(true);
+  await dbg(page, 'debug.release(0); game.step(30)'); // left floating
+  // Aim at an empty patch of floor, away from Gerald: the line goes there, no snapping to him.
+  const spot = { x: 4.0, z: 2.2 };
+  await page.keyboard.press('Digit9');
+  await dbg(page, 'game.step(2)');
+  const box = (await dbg(page, `debug.floorToScreen(${spot.x}, ${spot.z})`)) as { x: number; y: number };
+  await page.mouse.move(box.x, box.y);
+  await dbg(page, 'game.step(5)');
+  const aim = ((await dbg(page, 'debug.held()')) as { aim: { snapped: boolean; at: { x: number; z: number } } }).aim;
+  expect(aim.snapped).toBe(false);
+  expect(Math.hypot(aim.at.x - spot.x, aim.at.z - spot.z)).toBeLessThan(0.2);
+  await page.screenshot({ path: 'production/qa/evidence/throw-guide-line.png' });
+  await page.mouse.click(box.x, box.y);
+  await dbg(page, 'game.step(150)');
+  const vase = (await dbg(page, 'debug.object("0:11:vase")')) as Obj;
+  expect(Math.hypot(vase.x - spot.x, vase.z - spot.z)).toBeLessThan(1);
+  expect(((await dbg(page, 'debug.held()')) as { kinds: string[] }).kinds).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('Ragdoll: a fleeing victim staggers into the knocked-over clutter, then carries on', async ({ page }) => {
   const errors = await open(page, 'manual=1');
   // Knock the chair into the kitchen doorway path, then terrify Gerald so he runs for it.
