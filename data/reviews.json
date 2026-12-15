@@ -1,5 +1,5 @@
 {
-  "_comment": "Notes on the performance review, by why the night was lost (main.ts memoHtml). hr signs act one (contracts 1-7); prudence signs act two on and endless. Voiced as assets/audio/voice/review/<hr|prudence>-<why>.mp3.",
+  "_comment": "Notes on the performance review, by why the night was lost (main.ts memoHtml). hr signs act one (contracts 1-7); prudence (an American mean girl, sassy and cutting) signs act two on and endless. Voiced as assets/audio/voice/review/<hr|prudence>-<why>.mp3.",
   "hr": {
     "daybreak": "We pay by the night, not the morning. Clock-watching course booked for Tuesday.",
     "deadline": "The client was very specific about the time. So were we. So is the invoice.",
@@ -10,12 +10,12 @@
     "recalled": "Eight rushed scares out of ten. A haunting is a slow burn, not a fire drill. Wait for the fright to settle."
   },
   "prudence": {
-    "daybreak": "Sunrise is not a soft deadline. I have added it to your calendar. It recurs daily.",
-    "deadline": "The client named a time. You did not meet it. I have booked a meeting about meeting times.",
-    "spared": "That person was not on the contract. We call that an unbudgeted soul. Please explain it in writing.",
-    "fled": "The aim was termination, not relocation. Ramp up gradually, as discussed. Twice.",
-    "exorcised": "Exorcism is a preventable outcome. Clergy are flagged in the case file. Please read the case file.",
-    "trapped": "Retrieving you from a jar cost Legal four billable hours. Those hours are now yours.",
-    "recalled": "Eight rushed scares in ten. Frequency is not a KPI. Let the fright settle, then act."
+    "daybreak": "Um, the sun came up? Like, the one deadline that's literally printed in the sky. Iconic. Not in a good way.",
+    "deadline": "The client gave you a time. You heard a vibe. Totally different things, sweetie.",
+    "spared": "Okay, so that person was not on the list? You can't just scare people to death because you feel like it. That's, like, my job.",
+    "fled": "They left. The house. Because of you. Scare them to death, babe, not into a motel.",
+    "exorcised": "You got exorcised? By a priest? In this economy? I'm literally embarrassed for you.",
+    "trapped": "Legal had to get you out of a jar. A jar, Mortimer. He's posting about it and honestly? Fair.",
+    "recalled": "Boo, boo, boo, boo. That's not haunting, that's a toddler with a flashlight. Let the fright settle. Ugh."
   }
 }

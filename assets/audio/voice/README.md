@@ -2,7 +2,7 @@
 
 Record each line and save it in `assets/audio/voice/` under exactly the file name given (folders included). The game plays a recording when its line shows and falls back to text when there is none. Clue lines have their own list in `assets/audio/clues/README.md`.
 
-166 lines. Speakers: Mortimer, Narrator, Letter (Eternal Holdings), HR (the recall-notice voice), Prudence Vale, The Reaper.
+166 lines. Speakers: Mortimer, Narrator, Letter (Eternal Holdings), Prudence Vale, HR (the recall-notice voice), Prudence Vale (American mean girl), The Reaper.
 
 
 ## HR (the recall-notice voice)
@@ -35,17 +35,6 @@ Record each line and save it in `assets/audio/voice/` under exactly the file nam
   >
   > Yours eternally,
   > Human Resources (Deceased), now People & Culture (Deceased)
-- `letters/act3-letter.mp3`. Letter before contract 13.
-  > Dear Mortimer,
-  >
-  > Following my recent passing and promotion, I am now your line manager. I have reviewed your file. All four hundred years of it.
-  >
-  > You are hereby placed on a Performance Improvement Plan of five contracts. Each has more than one client requirement. Pass, and your retirement request will be considered. Fail, and you will be replaced by Spectr-O-Matic, an AI haunting system which never complains.
-  >
-  > The final contract is at your old manor. I think you'll find it very personal.
-  >
-  > Kind regards,
-  > Prudence Vale, Head of Continuous Improvement (Deceased)
 
 ## Mortimer
 
@@ -316,20 +305,34 @@ Record each line and save it in `assets/audio/voice/` under exactly the file nam
 
 ## Prudence Vale
 
+- `letters/act3-letter.mp3`. Letter before contract 13.
+  > Hey Mortimer,
+  >
+  > So, I died. Whatever. Anyway, I got promoted, so I'm your line manager now. Surprise! I read your file. All four hundred years of it. Yikes.
+  >
+  > You're on a Performance Improvement Plan: five contracts, and every single one has more than one client requirement, so maybe actually read them? Pass, and we'll think about your retirement. Fail, and you get replaced by Spectr-O-Matic, an AI haunting system that never complains. Love that for us.
+  >
+  > The last one is at your old manor. It's going to get, like, really personal.
+  >
+  > XOXO,
+  > Prudence Vale, Head of Continuous Improvement (Deceased)
+
+## Prudence Vale (American mean girl)
+
 - `review/prudence-daybreak.mp3`. Performance review: daybreak (contract 8 on, and endless).
-  > Sunrise is not a soft deadline. I have added it to your calendar. It recurs daily.
+  > Um, the sun came up? Like, the one deadline that's literally printed in the sky. Iconic. Not in a good way.
 - `review/prudence-deadline.mp3`. Performance review: deadline (contract 8 on, and endless).
-  > The client named a time. You did not meet it. I have booked a meeting about meeting times.
+  > The client gave you a time. You heard a vibe. Totally different things, sweetie.
 - `review/prudence-spared.mp3`. Performance review: spared (contract 8 on, and endless).
-  > That person was not on the contract. We call that an unbudgeted soul. Please explain it in writing.
+  > Okay, so that person was not on the list? You can't just scare people to death because you feel like it. That's, like, my job.
 - `review/prudence-fled.mp3`. Performance review: fled (contract 8 on, and endless).
-  > The aim was termination, not relocation. Ramp up gradually, as discussed. Twice.
+  > They left. The house. Because of you. Scare them to death, babe, not into a motel.
 - `review/prudence-exorcised.mp3`. Performance review: exorcised (contract 8 on, and endless).
-  > Exorcism is a preventable outcome. Clergy are flagged in the case file. Please read the case file.
+  > You got exorcised? By a priest? In this economy? I'm literally embarrassed for you.
 - `review/prudence-trapped.mp3`. Performance review: trapped (contract 8 on, and endless).
-  > Retrieving you from a jar cost Legal four billable hours. Those hours are now yours.
+  > Legal had to get you out of a jar. A jar, Mortimer. He's posting about it and honestly? Fair.
 - `review/prudence-recalled.mp3`. Performance review: recalled (contract 8 on, and endless).
-  > Eight rushed scares in ten. Frequency is not a KPI. Let the fright settle, then act.
+  > Boo, boo, boo, boo. That's not haunting, that's a toddler with a flashlight. Let the fright settle. Ugh.
 
 ## The Reaper
 

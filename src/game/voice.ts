@@ -37,7 +37,7 @@ export const reviewKey = (who: string, why: string): string => `review/${who}-${
 /** Who signs the performance review: HR in act one, Prudence Vale from act two and in endless runs. */
 export const reviewerOf = (act: number | undefined, endless: boolean): 'hr' | 'prudence' => endless || (act ?? 1) >= 2 ? 'prudence' : 'hr';
 /** Speaker names for the review notes, as the script lists them. */
-export const REVIEWERS: Record<string, string> = { hr: 'HR (the recall-notice voice)', prudence: 'Prudence Vale' };
+export const REVIEWERS: Record<string, string> = { hr: 'HR (the recall-notice voice)', prudence: 'Prudence Vale (American mean girl)' };
 
 /** The body of a letter as read aloud: the heading line is dropped. */
 const letterBody = (letter: string): string => letter.split('\n\n').slice(1).join('\n\n');
@@ -48,7 +48,7 @@ export function voiceLines(src: VoiceSource, contracts: VoiceContract[], victims
   out.push({ key: replyKey('intro'), speaker: 'Mortimer', text: src.intro.reply, where: 'His reply to the recall notice, before contract 1 (the notice itself is hr-recall-letter.mp3)' });
   for (const c of [...contracts].sort((a, b) => a.number - b.number)) {
     if (c.letter && src.letters?.[c.letter]) {
-      out.push({ key: letterKey(c.letter), speaker: 'Letter (Eternal Holdings)', text: letterBody(src.letters[c.letter].letter), where: `Letter before contract ${c.number}` });
+      out.push({ key: letterKey(c.letter), speaker: c.letter === 'act3' ? 'Prudence Vale' : 'Letter (Eternal Holdings)', text: letterBody(src.letters[c.letter].letter), where: `Letter before contract ${c.number}` });
       out.push({ key: replyKey(c.letter), speaker: 'Mortimer', text: src.letters[c.letter].reply, where: `His reply, before contract ${c.number}` });
     }
     if (c.opening) out.push({ key: openingKey(c.id), speaker: 'Mortimer', text: c.opening, where: `Start of contract ${c.number}, ${c.title}` });
