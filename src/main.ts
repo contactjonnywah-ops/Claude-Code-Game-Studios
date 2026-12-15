@@ -580,6 +580,8 @@ const ghostRoom = (): string | undefined => roomAt(house.floors[state.floor].roo
 const dist = (x: number, z: number): number => Math.hypot(x - state.ghost.x, z - state.ghost.z);
 const range = (): number => rangeFor(night, state.tier) + perks.rangeBonus;
 /** Energy cost now: the witching-hour cut, then the Thrifty upgrade. */
+/** Above the night's tier, unless bought outright in the shop (Nightmare, Haunted house). */
+const overTier = (a: AbilityDef): boolean => a.tier > state.tier && !perks.unlocked.includes(a.id);
 const costOf = (a: AbilityDef): number => Math.max(1, Math.round(costAt(night, a.cost, hour()) * perks.costMult));
 const keyLabel = (code: string): string => code.replace('Digit', '').replace('Key', '').replace('Minus', '-').replace('Equal', '=');
 
@@ -588,7 +590,7 @@ function useAbility(a: AbilityDef): string {
   if (over()) return 'over';
   const no = forbidden(twist, a, state.uses);
   if (no) { note(no === 'used' ? `${a.name}: used ${twist!.maxUses} times already. ${twist!.label ?? ''}` : `${a.name} is not allowed tonight. ${twist!.rule ?? ''}`); return 'banned'; }
-  if (a.tier > state.tier) { note(`${a.name} unlocks at tier ${a.tier}`); return 'locked'; }
+  if (overTier(a)) { note(`${a.name} unlocks at tier ${a.tier}, or buy it outright in the upgrades shop`); return 'locked'; }
   if ((state.ready[a.id] ?? 0) > state.t) { note(`${a.name} is recharging`); return 'cooldown'; }
   const cost = costOf(a);
   if (state.energy.current < cost) { note(`${a.name} needs ${cost} energy`); return 'no-energy'; }
@@ -1471,10 +1473,10 @@ function drawVictimHud(): void {
     // The set piece: named after this house's piece, and spent once every piece has played tonight.
     const spent = a.id === 'setpiece' && (!pieces.length || pieces.every(o => state.setpieces.includes(o.id)));
     if (a.id === 'setpiece' && pieces.length === 1) a = { ...a, name: pieces[0].setpiece!.name.replace(/^The (.)/, (_, c: string) => c.toUpperCase()) };
-    const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), no = spent ? 'used' : forbidden(twist, a, state.uses), locked = !!no || a.tier > state.tier;
+    const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), no = spent ? 'used' : forbidden(twist, a, state.uses), locked = !!no || overTier(a);
     const cost = costOf(a), poor = cost > e.current, left = twist?.maxUses !== undefined ? twist.maxUses - (state.uses[a.id] ?? 0) : null;
     return `<div data-key="${a.key}" style="background:rgba(20,18,30,0.8);padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px${no === 'banned' ? ';text-decoration:line-through' : ''}">
-      ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${no === 'banned' ? 'banned' : spent ? (pieces.length ? 'used tonight' : 'none here') : no === 'used' ? 'used up' : no === 'tier' ? 'over budget' : a.tier > state.tier ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡${left !== null ? ` ·${left}` : ''}`}</span></div>`;
+      ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${no === 'banned' ? 'banned' : spent ? (pieces.length ? 'used tonight' : 'none here') : no === 'used' ? 'used up' : no === 'tier' ? 'over budget' : overTier(a) ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡${left !== null ? ` ·${left}` : ''}`}</span></div>`;
   }).join(''));
   for (const o of household) {
     const w = o.v, wm = w.mind, label = o.label;

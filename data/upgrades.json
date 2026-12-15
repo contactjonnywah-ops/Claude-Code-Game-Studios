@@ -1,9 +1,11 @@
 {
-  "_comment": "Soul-credit upgrades bought between contracts (design/game-brief.md, Scoring and rewards). Each level costs prices[level]. costCut and rangeBonus stack per level; outfits are cosmetic.",
+  "_comment": "Soul-credit upgrades bought between contracts (design/game-brief.md, Scoring and rewards). Each level costs prices[level]. costCut and rangeBonus stack per level; unlocks frees one ability from its tier (Jonny, 2026-12-15: the big powers bought outright, since patient play rarely reaches tier 5); outfits are cosmetic.",
   "upgrades": [
     { "id": "thrift", "name": "Thrifty haunting", "text": "Every power costs 10% less energy", "prices": [300, 600, 1000], "costCut": 0.1 },
     { "id": "reach", "name": "Long reach", "text": "Powers reach 1 m further", "prices": [250, 500, 900], "rangeBonus": 1 },
-    { "id": "reserve", "name": "Spare ectoplasm", "text": "Start each night with 15 more energy", "prices": [200, 450, 800], "energyBonus": 15 }
+    { "id": "reserve", "name": "Spare ectoplasm", "text": "Start each night with 15 more energy", "prices": [200, 450, 800], "energyBonus": 15 },
+    { "id": "own_nightmare", "name": "Nightmare licence", "text": "Use Nightmare at any tier, as soon as you can afford it", "prices": [1500], "unlocks": "nightmare" },
+    { "id": "own_haunted", "name": "Haunted house deed", "text": "Use Haunted house at any tier, as soon as you can afford it", "prices": [2500], "unlocks": "haunted" }
   ],
   "outfits": [
     { "id": "sheet", "name": "Classic sheet", "price": 0, "color": "#e8f4ff", "glow": "#6fa8ff" },

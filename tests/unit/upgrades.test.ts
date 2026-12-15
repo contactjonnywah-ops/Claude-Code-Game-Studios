@@ -32,3 +32,15 @@ describe('upgrades', () => {
     expect(buy(ups, w, 'ember')).toBeNull();
   });
 });
+
+describe('big powers bought outright (Jonny, 2026-12-15)', () => {
+  it('owning a licence frees that ability from its tier; not owning it does not', () => {
+    const data = { upgrades: [{ id: 'own_nightmare', name: 'Nightmare licence', text: '', prices: [1500], unlocks: 'nightmare' }], outfits: [] };
+    const none = newWallet(2000);
+    expect(effectsOf(data, none).unlocked).toEqual([]);
+    const bought = buy(data, none, 'own_nightmare')!;
+    expect(bought.credits).toBe(500);
+    expect(effectsOf(data, bought).unlocked).toEqual(['nightmare']);
+    expect(buy(data, bought, 'own_nightmare')).toBeNull(); // one level only
+  });
+});

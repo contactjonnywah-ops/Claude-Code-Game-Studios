@@ -17,6 +17,8 @@ const rooms = house.floors.map(f => f.rooms.map(r => r.rect));
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage();
+  // OWN=1: play with the Nightmare licence and Haunted house deed bought.
+  if (process.env.OWN) await p.addInitScript(() => localStorage.setItem('scared-to-death.wallet', JSON.stringify({ credits: 0, levels: { own_nightmare: 1, own_haunted: 1 }, outfits: ['sheet'], wearing: 'sheet' })));
   p.on('pageerror', e => console.log('ERR', e.message));
   await p.goto('file://' + require('path').join(__dirname, '../../dist-single/index.html') + '?manual=1&contract=' + contract + (process.env.Q || ''));
   await p.waitForFunction(() => window.game && window.game.step, null, { timeout: 60000 });
