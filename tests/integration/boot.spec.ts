@@ -568,13 +568,29 @@ test('Telekinesis by hand: from the first night, grab the vase, swoop it at Gera
   const lies = (await dbg(page, 'debug.object("0:11:vase")')) as Obj;
   await dbg(page, `debug.ghost(${lies.x}, ${lies.z + 0.6}, 0); debug.energy(50); game.step(30)`);
   const sp = (await dbg(page, `debug.screenOf(${lies.x}, ${lies.z})`)) as { x: number; y: number };
-  await page.mouse.move(sp.x, sp.y);
-  await page.mouse.down();
+  const heldKinds = async (): Promise<string[]> => ((await dbg(page, 'debug.held()')) as { kinds: string[] }).kinds;
+  // Without Telekinesis selected, a click on it only moves the poltergeist.
+  await page.mouse.click(sp.x, sp.y);
   await dbg(page, 'game.step(20)');
-  expect(((await dbg(page, 'debug.held()')) as { kinds: string[] }).kinds).toEqual(['vase']);
-  await page.mouse.move(sp.x + 40, sp.y, { steps: 4 });
+  expect(await heldKinds()).toEqual([]);
+  await dbg(page, `debug.ghost(${lies.x}, ${lies.z + 0.6}, 0); game.step(10)`);
+  // Selected (0), a plain click grabs it and leaves it floating: a tap never throws.
+  await page.keyboard.press('Digit0');
+  await dbg(page, 'game.step(2)');
+  expect(await dbg(page, 'debug.armed()')).toBe(true);
+  const sp2 = (await dbg(page, `debug.screenOf(${lies.x}, ${lies.z})`)) as { x: number; y: number };
+  await page.mouse.click(sp2.x, sp2.y);
+  await dbg(page, 'game.step(20)');
+  expect(await heldKinds()).toEqual(['vase']);
+  expect(await dbg(page, 'debug.armed()')).toBe(false);
+  // Pressed again (already held, no need to select), dragged and flicked: it flies.
+  const sp3 = (await dbg(page, `debug.screenOf(${lies.x}, ${lies.z})`)) as { x: number; y: number };
+  await page.mouse.move(sp3.x, sp3.y);
+  await page.mouse.down();
+  await dbg(page, 'game.step(5)');
+  await page.mouse.move(sp3.x + 40, sp3.y, { steps: 4 });
   await dbg(page, 'game.step(10)');
-  await page.mouse.move(sp.x + 200, sp.y, { steps: 3 });
+  await page.mouse.move(sp3.x + 200, sp3.y, { steps: 3 });
   await page.mouse.up();
   await dbg(page, 'game.step(5)');
   expect(((await dbg(page, 'debug.held()')) as { kinds: string[] }).kinds).toEqual([]);

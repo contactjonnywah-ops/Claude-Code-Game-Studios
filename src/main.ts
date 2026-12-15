@@ -702,7 +702,7 @@ canvas.addEventListener('pointerdown', e => {
     if (scene === 'trap') hit.add('Space'); // mash: every tap counts
     if (fingers.size === 1 && scene === 'play') {
       const p = pickProp(e.clientX, e.clientY);
-      if (p && grab(p, e.pointerId)) { tapFrom = null; return; }
+      if (p && grab(p, e.pointerId, e.clientX, e.clientY)) { tapFrom = null; return; }
     }
     if (fingers.size === 1) tapFrom = { x: e.clientX, y: e.clientY };
     else { tapFrom = null; if (fingers.size === 2) pinch = twoFingers(); }
@@ -711,7 +711,7 @@ canvas.addEventListener('pointerdown', e => {
   if (e.button === 2) { dragging = true; dragFrom = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); }
   if (e.button === 0 && scene === 'play') {
     const p = pickProp(e.clientX, e.clientY);
-    if (p && grab(p, e.pointerId)) { try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } return; }
+    if (p && grab(p, e.pointerId, e.clientX, e.clientY)) { try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } return; }
     clickFloor(e.clientX, e.clientY);
   }
 });
@@ -812,8 +812,13 @@ function aimTarget(): { at: THREE.Vector3; snapped: boolean } {
 // Jonny (2026-12-15): telekinesis from the first night, and the player should torment the victim
 // actively, not press a button and watch. Press on a small thing to grab it, drag it about (into
 // their face, round their head), let go with a flick to fling it (physics.json telekinesis).
-/** A drag in progress: the pointer holding it and where it has been (for the flick). */
-let drag: { id: number; samples: DragSample[] } | null = null;
+/** A drag in progress: the pointer holding it, where it has been (for the flick), the offset from the pointer's floor point to the object, and how far the pointer has moved on screen. */
+let drag: { id: number; samples: DragSample[]; offset: THREE.Vector3 | null; from: { x: number; y: number }; moved: number } | null = null;
+/**
+ * Telekinesis selected (its key or button): the next press on a small thing grabs it. Jonny
+ * (2026-12-15): grabbing must wait for the power to be chosen, so a tap to move never grabs.
+ */
+let armed = false;
 /** A prop picked by hand for the next lift (useAbility's lift takes it instead of the nearest). */
 let liftChoice: Prop | null = null;
 const nowSeconds = (): number => performance.now() / 1000;
@@ -822,12 +827,14 @@ const liftPowers = (): AbilityDef[] => abilities.filter(a => a.target === 'lift'
 /** How far from the poltergeist a dragged thing can go. */
 const dragReach = (): number => range() + physics.d.telekinesis.reach;
 
-/** The held thing or loose prop under screen point (cx, cy), within reach; null if none. */
+/**
+ * The held thing, or with telekinesis selected a loose prop, under screen point (cx, cy) within
+ * reach; null if none.
+ */
 function pickProp(cx: number, cy: number): Prop | null {
   const powers = liftPowers(), y = floorY(state.floor);
-  if (!powers.length) return null;
-  const max = Math.max(...powers.map(a => a.lift!.max_mass));
-  const found = [...tk.props, ...physics.liftable(state.ghost.x, state.ghost.z, y, range(), 0, max)];
+  const max = armed && powers.length ? Math.max(...powers.map(a => a.lift!.max_mass)) : -1;
+  const found = [...tk.props, ...(max >= 0 ? physics.liftable(state.ghost.x, state.ghost.z, y, range(), 0, max) : [])];
   let best: Prop | null = null, bestD = physics.d.telekinesis.pick_pixels;
   for (const p of found) {
     const at = new THREE.Vector3(p.body.position.x, p.body.position.y, p.body.position.z).project(camera);
@@ -838,8 +845,15 @@ function pickProp(cx: number, cy: number): Prop | null {
   return best;
 }
 
+/** Selects or unselects telekinesis (its key or button): the next press on a small thing grabs it. */
+function arm(a: AbilityDef): void {
+  if (overTier(a)) { useAbility(a); return; } // says why not
+  armed = !armed;
+  if (armed) note(`${a.name}: ${coarse ? 'press on' : 'click on'} something small to grab it, drag it about, flick to fling`);
+}
+
 /** Grabs p (lifting it first if it is not held yet); true if it is now being dragged by pointer id. */
-function grab(p: Prop, id: number): boolean {
+function grab(p: Prop, id: number, sx = 0, sy = 0): boolean {
   if (scene !== 'play' || over()) return false;
   if (!tk.has(p)) {
     const power = liftPowers().find(a => p.body.mass <= a.lift!.max_mass);
@@ -850,7 +864,8 @@ function grab(p: Prop, id: number): boolean {
     if (!tk.has(p)) return false;
     void r;
   }
-  drag = { id, samples: [] };
+  armed = false;
+  drag = { id, samples: [], offset: null, from: { x: sx, y: sy }, moved: 0 };
   tk.keep(state.t + physics.d.telekinesis.hold);
   return true;
 }
@@ -858,6 +873,8 @@ function grab(p: Prop, id: number): boolean {
 /** Drags what is held towards world point `to` (on its floor), within reach of the poltergeist and the house. */
 function dragTo(to: THREE.Vector3, t = nowSeconds()): void {
   if (!drag || !tk.holding) return;
+  // Hold it by the point pressed: no jump to the pointer when the drag starts.
+  if (drag.offset) to = to.clone().add(drag.offset);
   const reach = dragReach(), dx = to.x - state.ghost.x, dz = to.z - state.ghost.z, d = Math.hypot(dx, dz);
   const k = d > reach ? reach / d : 1;
   const p = clampToHouse({ x: state.ghost.x + dx * k, z: state.ghost.z + dz * k });
@@ -873,7 +890,10 @@ function dragToScreen(cx: number, cy: number): void {
   ray.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), camera);
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(tk.props[0].grip?.y ?? floorY(state.floor)));
   const p = ray.ray.intersectPlane(plane, new THREE.Vector3());
-  if (p) dragTo(p);
+  if (!p) return;
+  if (!drag.offset) { const g = tk.props[0].grip!; drag.offset = new THREE.Vector3(g.x - p.x, 0, g.z - p.z); }
+  drag.moved = Math.max(drag.moved, Math.hypot(cx - drag.from.x, cy - drag.from.y));
+  dragTo(p);
 }
 
 /** Lets go of a drag: a quick flick flings it, a gentle release leaves it floating there. */
@@ -881,8 +901,10 @@ function release(t = nowSeconds()): string {
   if (!drag) return 'none';
   const tkd = physics.d.telekinesis;
   const vel = flickVelocity(drag.samples, t, tkd.flick_window, tkd.flick_mult, tkd.flick_max);
+  // A tap, or a press that hardly moved, never throws (a real pointer must travel flick_pixels).
+  const still = drag.id >= 0 && drag.moved < tkd.flick_pixels;
   drag = null;
-  if (!tk.holding || vel.length() < tkd.flick_min) return 'floating';
+  if (!tk.holding || still || vel.length() < tkd.flick_min) return 'floating';
   const flung = tk.fling(vel.setY(vel.y + 1.2));
   state.uses.throw = (state.uses.throw ?? 0) + 1;
   if (!state.stats.abilities.includes('throw')) state.stats.abilities.push('throw');
@@ -1965,6 +1987,8 @@ function play(dt: number): void {
     return;
   }
   for (const a of abilities) if (pressed(a.key)) {
+    // Telekinesis is picked first, then aimed by hand at the thing to grab.
+    if (a.target === 'lift') { arm(a); continue; }
     // His face when a power will not go: a flinch on holy ground, a shrug otherwise.
     const r = useAbility(a);
     if (r === 'blessed') ghostAct('Flinch');
@@ -2147,7 +2171,8 @@ function drawVictimHud(): void {
     if (a.id === 'setpiece' && pieces.length === 1) a = { ...a, name: pieces[0].setpiece!.name.replace(/^The (.)/, (_, c: string) => c.toUpperCase()) };
     const wait = Math.max(0, (state.ready[a.id] ?? 0) - state.t), no = spent ? 'used' : forbidden(twist, a, state.uses), locked = !!no || overTier(a);
     const cost = costOf(a), poor = cost > e.current, left = twist?.maxUses !== undefined ? twist.maxUses - (state.uses[a.id] ?? 0) : null;
-    return `<div data-key="${a.key}" style="background:rgba(20,18,30,0.8);padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px${no === 'banned' ? ';text-decoration:line-through' : ''}">
+    const on = armed && a.target === 'lift';
+    return `<div data-key="${a.key}" style="background:${on ? 'rgba(60,120,170,0.9);outline:2px solid #9ff0ff' : 'rgba(20,18,30,0.8)'};padding:4px 7px;border-radius:6px;font-size:12px;opacity:${locked ? 0.3 : wait || poor ? 0.55 : 1};text-align:center;min-width:52px${no === 'banned' ? ';text-decoration:line-through' : ''}">
       ${touch ? '' : `<b>${keyLabel(a.key)}</b> `}${a.name}<br><span style="opacity:.8">${no === 'banned' ? 'banned' : spent ? (pieces.length ? 'used tonight' : 'none here') : no === 'used' ? 'used up' : no === 'tier' ? 'over budget' : overTier(a) ? `tier ${a.tier}` : wait ? `${wait.toFixed(0)}s` : `${cost} ⚡${left !== null ? ` ·${left}` : ''}`}</span></div>`;
   }).join(''));
   for (const o of household) {
@@ -2217,7 +2242,7 @@ function draw(): void {
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, floorY(state.floor) + 0.02, state.target.z);
   const floorName = house.floors[state.floor].name;
-  say(hud, `<b>${floorName}</b><br>${touch ? 'Tap: move · Drag: rotate · Pinch: zoom · Two fingers: pan<br>Press on a small thing: grab it, drag, flick to fling · ▲▼: floor · Tap a power to use it' : 'Click floor or WASD: move · Click-drag a small thing: grab it, flick to fling · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · drift over a ? to read a clue · C: case file · Tab: speed up time · M: sound · Esc: pause'}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
+  say(hud, `<b>${floorName}</b><br>${touch ? 'Tap: move · Drag: rotate · Pinch: zoom · Two fingers: pan<br>Telekinesis, then press on a small thing: drag, flick to fling · ▲▼: floor · Tap a power to use it' : 'Click floor or WASD: move · 0 then click-drag a small thing: grab it, flick to fling · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · drift over a ? to read a clue · C: case file · Tab: speed up time · M: sound · Esc: pause'}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
   for (const o of household) o.v.draw(t);
   if (!victim.limp) deathScene?.pose(victim.body);
   for (const vis of visitors) {
@@ -2341,6 +2366,11 @@ Object.assign(window, { debug: {
   grab(x: number, z: number) {
     const p = physics.liftable(x, z, floorY(state.floor), 1.5, 0, 1e9)[0] ?? tk.props[0];
     return p ? grab(p, -1) : false;
+  },
+  /** Whether telekinesis is selected, waiting for a press on something (tests). */
+  armed() { return armed; },
+  /** Selects telekinesis as its key would (tests). */
+  arm() { arm(abilities.find(a => a.id === 'telekinesis')!); return armed;
   },
   /** Where the liftable thing nearest (x, z) shows on screen (px), for real pointer tests. */
   screenOf(x: number, z: number) {

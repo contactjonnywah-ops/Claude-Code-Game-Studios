@@ -28,8 +28,8 @@
     },
     {
       "id": "vary",
-      "text": "Same trick, same room, twice? Even the living get bored. Mix it up: 2 Knock, 3 Cold spot, or grab something small with the mouse, wave it in his face and flick it at him.",
-      "touch": "Same trick, same room, twice? Even the living get bored. Mix it up: Knock, Cold spot, or press on something small, wave it in his face and flick it at him.",
+      "text": "Same trick, same room, twice? Even the living get bored. Mix it up: 2 Knock, 3 Cold spot, or press 0 for Telekinesis, click something small, wave it in his face and flick it at him.",
+      "touch": "Same trick, same room, twice? Even the living get bored. Mix it up: Knock, Cold spot, or tap Telekinesis, press on something small, wave it in his face and flick it at him.",
       "done": [
         "varied"
       ]
