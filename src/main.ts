@@ -541,6 +541,9 @@ css.textContent = `
     #abilities { left:0 !important; right:0; transform:none !important; width:auto !important; max-width:none !important; flex-wrap:nowrap !important; justify-content:flex-start !important; overflow-x:auto; padding:0 8px; scrollbar-width:none; }
     #abilities > div { flex:none; min-width:46px !important; font-size:11px !important; }
     #help { font-size:11px !important; }
+  }
+  @media (max-width: 520px) {
+    .stamp { position:static !important; display:block; width:max-content; margin:2px 0 12px auto; font-size:16px !important; border-width:3px !important; }
   }`;
 document.head.appendChild(css);
 const hud = document.createElement('div');
@@ -1077,21 +1080,23 @@ function memoHtml(): string {
     recalled: ['Recalled for reckless haunting', R.recalled],
   };
   const [why, quip] = notes[state.lostWhy] ?? ['', ''];
+  const signature = reviewer === 'hr' ? 'Human Resources (Deceased)' : `Prudence Vale, Head of Continuous Improvement${(contract.act ?? 1) >= 3 || run ? ' (Deceased)' : ''}`;
   if (shopOpen) return paper(shopHtml());
   if (run) return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Endless shift over</div>
     <div style="margin:10px 0"><span style="opacity:.7">Fell on:</span> ${contract.title}</div>
     <div style="margin:10px 0"><span style="opacity:.7">What went wrong:</span> <b>${why}</b></div>
+    ${quip ? `<div style="margin:14px 0;font-style:italic">"${quip}"<br>— ${signature}</div>` : ''}
     <div style="margin:10px 0;font-size:18px">Nights survived: <b>${run.night - 1}</b> · Run score: <b>${run.score}</b></div>
     <div style="margin:4px 0 10px">${run.score > 0 && run.score >= run.best ? '<b style="color:#a01818">New best!</b> ' : ''}Best run: ${run.best} (${run.bestNights} night${run.bestNights === 1 ? '' : 's'})</div>${scrawl}<div style="height:12px"></div>
-    <div style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">CLOCKED OFF</div>
+    <div class="stamp" style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">CLOCKED OFF</div>
     <div style="display:flex;gap:10px"><button data-go="newrun" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">New run (Enter)</button>
     <button data-go="map" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Campaign map</button>
     <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
   return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Performance review</div>
     <div style="margin:10px 0"><span style="opacity:.7">Contract:</span> ${contract.number}, ${contract.title}</div>
     <div style="margin:10px 0"><span style="opacity:.7">What went wrong:</span> <b>${why}</b></div>
-    <div style="margin:14px 0;font-style:italic">"${quip}"<br>— ${reviewer === 'hr' ? 'Human Resources (Deceased)' : `Prudence Vale, Head of Continuous Improvement${(contract.act ?? 1) >= 3 || run ? ' (Deceased)' : ''}`}</div>${scrawl}
-    <div style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">FAILED</div>
+    <div style="margin:14px 0;font-style:italic">"${quip}"<br>— ${signature}</div>${scrawl}
+    <div class="stamp" style="position:absolute;right:28px;top:60px;border:4px solid #a01818;color:#a01818;font:bold 22px sans-serif;padding:2px 10px;transform:rotate(10deg);opacity:.8">FAILED</div>
     <div style="display:flex;gap:10px"><button data-go="replay" style="font:bold 14px sans-serif;padding:8px 14px;background:#2e2410;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Retry contract (Enter)</button>
     <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
 }
@@ -1758,7 +1763,7 @@ function drawVictimHud(): void {
   subs.style.display = subOn && (settings.subtitles || !subsVoice || subsVoice.paused) ? 'block' : 'none';
   subs.style.bottom = `calc(${bar.offsetHeight + 24}px + env(safe-area-inset-bottom))`;
   // A phone in portrait: subtitles (and Mortimer) keep clear of the touch buttons on the right.
-  const padRight = touch && innerWidth < 760 && scene === 'play' ? (pad.offsetWidth || 56) + 20 : 0;
+  const padRight = touch && scene === 'play' && pad.offsetWidth && (innerWidth < 760 || subs.offsetWidth / 2 + pad.offsetWidth + 20 > innerWidth / 2) ? pad.offsetWidth + 20 : 0;
   subs.style.left = padRight ? 'calc(12px + env(safe-area-inset-left))' : '50%';
   subs.style.right = padRight ? `calc(${padRight}px + env(safe-area-inset-right))` : '';
   subs.style.transform = padRight ? 'none' : 'translateX(-50%)';

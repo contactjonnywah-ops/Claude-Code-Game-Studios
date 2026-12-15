@@ -61,6 +61,17 @@ describe('endless mode', () => {
     }
   });
 
+  it('raises a use cap as clients toughen, so a late audit can still be won', () => {
+    const nights = Array.from({ length: 40 }, (_, i) => endlessNight(contracts, i + 1, SEED, tune));
+    for (const n of nights) if (n.twist?.maxUses !== undefined) {
+      const own = (contracts.find(c => c.id === n.base)?.twist as { maxUses?: number } | undefined)?.maxUses ?? tune.twists.find(t => t.label && n.twist!.label.startsWith(t.label))?.maxUses;
+      expect(n.twist.maxUses).toBe(Math.ceil(own! * n.resolveMult));
+    }
+    const audit = nights.find(n => n.base === '12_the_audit' && n.resolveMult > 1)!;
+    expect(audit.twist!.maxUses).toBeGreaterThan(2);
+    expect(audit.twist!.label).toContain(`raised to ${audit.twist!.maxUses}`);
+  });
+
   it('banks a win and ends the run on a loss, keeping the best', () => {
     let run = newRun(SEED);
     run = afterNight(run, true, 900);

@@ -74,6 +74,12 @@ export function endlessNight(bases: BaseContract[], n: number, seed: number, tun
   let twist = base.twist;
   const roll = r();
   if (!twist && n >= tune.twistFrom && tune.twists.length && roll < tune.twistChance) twist = tune.twists[Math.floor(r() * tune.twists.length)];
+  // A use cap was set for an ordinary client: tougher clients get more uses, or a late night can't be won.
+  const resolveMult = Math.min(tune.resolveMax, 1 + tune.resolveStep * d);
+  if (twist?.maxUses !== undefined && Math.ceil(twist.maxUses * resolveMult) > twist.maxUses) {
+    const k = Math.ceil(twist.maxUses * resolveMult);
+    twist = { ...twist, maxUses: k, label: `${twist.label} (raised to ${k} each)`, rule: `Tougher client: every power may be used ${k} times tonight, and no more.` };
+  }
   // Campaign-only parts (tutorial, letters, epilogues, act headings) stay behind.
   const { tutorial: _t, letter: _l, epilogue: _e, act: _a, ...kept } = base as BaseContract & Record<string, unknown>;
   return {
@@ -81,7 +87,7 @@ export function endlessNight(bases: BaseContract[], n: number, seed: number, tun
     title: `Night ${n}: ${base.title}`,
     basePay: round50(base.basePay * pay), stars: base.stars.map(s => round50(s * pay)),
     twist, arrive: { ...(hunter !== undefined ? { hunter } : {}), ...(priest !== undefined ? { priest } : {}) },
-    resolveMult: Math.min(tune.resolveMax, 1 + tune.resolveStep * d),
+    resolveMult,
     next: `endless-${n + 1}`,
     opening: n === 1 ? 'Endless shift. No letters, no epilogues, just houses until I drop. Again.' : `Night ${n}. Still dead, still working.`,
   };
