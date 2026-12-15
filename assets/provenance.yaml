@@ -256,3 +256,94 @@
   model: "Meshy AI"
   date: 2026-12-15
   ships: true
+- path: assets/models/kk_bed_double_A.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_book_set.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_cabinet_medium.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_cabinet_medium_decorated.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_cabinet_small.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_cactus_medium_A.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_chair_A_wood.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_couch.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_lamp_standing.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_rug_rectangle_A.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_shelf_B_large_decorated.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_table_medium.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/models/kk_table_medium_long.glb
+  origin: cc0
+  tool: "KayKit Furniture Bits 1.0 (gltf), packed to GLB with WebP texture by gltf-transform"
+  source: {vendor: "Kay Lousberg", product: "KayKit Furniture Bits 1.0 FREE", url: "https://kaylousberg.com"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
