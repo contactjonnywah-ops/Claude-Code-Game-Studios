@@ -909,3 +909,23 @@ test('Phone pass: changing floor compiles no new shaders and the light count sta
   }
   expect(errors).toEqual([]);
 });
+
+test('Mortimer is animated: floats idle, drifts when moving, says boo with a power, struggles in a trap', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=05_ghost_hunting_influencer');
+  expect(await dbg(page, 'debug.ghostClip("")')).toEqual(['Float', 'Drift', 'Boo', 'Struggle', 'Gloat']);
+  await dbg(page, 'game.step(30)');
+  expect(await dbg(page, 'debug.ghostNow()')).toBe('Float');
+  await dbg(page, "game.hold('KeyD', true); for (let i = 0; i < 20; i++) game.step(1)");
+  expect(await dbg(page, 'debug.ghostNow()')).toBe('Drift');
+  await dbg(page, "game.hold('KeyD', false); for (let i = 0; i < 30; i++) game.step(1)");
+  expect(await dbg(page, 'debug.ghostNow()')).toBe('Float');
+  await dbg(page, 'debug.energy(100, 100); const at = debug.victimAt(); debug.ghost(at.x + 1, at.z, at.floor); game.step(1); debug.use("knock"); game.step(1); game.step(1)');
+  expect(await dbg(page, 'debug.ghostNow()')).toBe('Boo');
+  // The hunter's trap: Mortimer flails while you mash.
+  await dbg(page, 'debug.arrive(); game.step(60 * 30, false); game.step(1)');
+  const trapped = await dbg(page, `(() => { for (let i = 0; i < 40 && game.scene !== 'trap'; i++) { const h = game.state.hunter; debug.ghost(h.x + 0.5, h.z, h.floor); game.step(1); debug.energy(100, 100); debug.use('knock'); game.step(60 * 3, false); game.step(1); } return game.scene; })()`);
+  expect(trapped).toBe('trap');
+  expect(await dbg(page, 'debug.ghostNow()')).toBe('Struggle');
+  await page.screenshot({ path: 'production/qa/evidence/mortimer-animated.png' });
+  expect(errors).toEqual([]);
+});

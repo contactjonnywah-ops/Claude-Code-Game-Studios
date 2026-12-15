@@ -2,7 +2,19 @@
   "_comment": "3D models (assets/models/, made in Seedream + Meshy, textures shrunk to WebP). furniture: kind -> file, stretched to the furniture's box in the house file. people: victim id -> file and standing height in metres; clips names the model's own walk, run and death clips (the rest are written in src/anims.ts). ghost: the poltergeist, its height in metres. A missing model falls back to the shapes drawn in code.",
   "furniture": { "armchair": "armchair.glb" },
   "people": { "gerald_finch": { "file": "gerald_finch.glb", "height": 1.76, "clips": { "Walk": "Walking", "Run": "Running", "Death": "Fearful_death" } } },
-  "ghost": { "file": "poltergeist.glb", "height": 1.15 },
+  "ghost": {
+    "file": "poltergeist.glb", "height": 1.15,
+    "_bones": "Mortimer's rig (Meshy SmartRig, numbered bones) to the names src/anims.ts GHOST_CLIPS use. He faces +Z; his left is +X.",
+    "bones": {
+      "Bone_000": "Hips", "Bone_002": "Spine", "Bone_001": "Spine1", "Bone_018": "Neck", "Bone_017": "Head",
+      "Bone_012": "LeftShoulder", "Bone_011": "LeftArm", "Bone_010": "LeftForeArm", "Bone_009": "LeftHand",
+      "Bone_020": "LeftFingerA1", "Bone_019": "LeftFingerA2", "Bone_022": "LeftFingerB1", "Bone_021": "LeftFingerB2", "Bone_024": "LeftFingerC1", "Bone_023": "LeftFingerC2",
+      "Bone_016": "RightShoulder", "Bone_015": "RightArm", "Bone_014": "RightForeArm", "Bone_013": "RightHand",
+      "Bone_026": "RightFingerA1", "Bone_025": "RightFingerA2", "Bone_028": "RightFingerB1", "Bone_027": "RightFingerB2", "Bone_030": "RightFingerC1", "Bone_029": "RightFingerC2",
+      "Bone_005": "LeftUpLeg", "Bone_004": "LeftLeg", "Bone_003": "LeftFoot",
+      "Bone_008": "RightUpLeg", "Bone_007": "RightLeg", "Bone_006": "RightFoot"
+    }
+  },
   "_activities": "What a person does at a routine spot, matched in order against the activity text (case ignored). clip: the animation; seat: furniture kinds to sit or lie on, the nearest within seat_reach metres; face: furniture kinds to turn towards; stand_in: the clip to use when no seat is near.",
   "activities": [
     { "match": "asleep", "clip": "Sleep", "seat": ["bed"], "stand_in": "Idle" },

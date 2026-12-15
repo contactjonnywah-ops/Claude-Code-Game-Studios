@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadable } from './game/inline';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import defs from '../data/models.json';
-import { CLIPS, UPPER, boneKey, buildClips, inPlace, withoutBones } from './anims';
+import { CLIPS, GHOST_CLIPS, UPPER, boneKey, buildClips, inPlace, withoutBones } from './anims';
 
 const files = import.meta.glob<string>('../assets/models/*.glb', { eager: true, query: '?url', import: 'default' });
 type Loaded = { scene: THREE.Group; clips: THREE.AnimationClip[]; made?: THREE.AnimationClip[] };
@@ -94,8 +94,24 @@ export function personModel(id: string): PersonModel | null {
   return { root, mixer, actions, bones, rest };
 }
 
-/** The poltergeist model, or null. */
-export function ghostModel(): THREE.Group | null {
+/** Mortimer: his model, its mixer and his clips (src/anims.ts GHOST_CLIPS), or null with no model. */
+export interface GhostModel { root: THREE.Group; mixer: THREE.AnimationMixer; actions: Map<string, THREE.AnimationAction> }
+export function ghostModel(): GhostModel | null {
   const m = loaded.get(defs.ghost.file);
-  return m ? placed(m.scene, defs.ghost.height) : null;
+  if (!m) return null;
+  if (!m.made) {
+    // His rig's bones are numbered: name them (data/models.json ghost.bones) so the clips can find them.
+    const names = (defs.ghost as { bones?: Record<string, string> }).bones ?? {};
+    m.scene.traverse(o => { if ((o as THREE.Bone).isBone && names[o.name]) o.name = names[o.name]; });
+    m.made = buildClips(m.scene, Object.keys(GHOST_CLIPS), GHOST_CLIPS);
+  }
+  const root = placed(m.scene, defs.ghost.height);
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = new Map<string, THREE.AnimationAction>();
+  for (const c of m.made) {
+    const a = mixer.clipAction(c);
+    if (!GHOST_CLIPS[c.name].loop) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    actions.set(c.name, a);
+  }
+  return { root, mixer, actions };
 }

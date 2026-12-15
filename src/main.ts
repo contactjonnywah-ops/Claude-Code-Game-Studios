@@ -417,7 +417,24 @@ mouth.position.set(0, 0.2, 0.36);
 ghost.add(sheet, mouth);
 ghost.add(new THREE.PointLight(outfit.glow, 2, 4, 2)); // the ghost's own eerie glow
 // The Meshy poltergeist replaces the sheet where there is one; the outfit tints its glow.
-const ghostMesh = ghostModel();
+const ghostRig = ghostModel(), ghostMesh = ghostRig?.root;
+/** Mortimer's animation (src/anims.ts GHOST_CLIPS): the clip playing, and when he last used a power. */
+let ghostClip = '', booAt = -Infinity, booPlayed = -Infinity, ghostForced = '';
+/** Picks his clip for the moment and eases into it. */
+function animateGhost(dt: number, speed: number): void {
+  if (!ghostRig) return;
+  const boo = ghostRig.actions.get('Boo')!, booing = t - booAt < boo.getClip().duration;
+  const want = ghostForced || (scene === 'trap' ? 'Struggle' : scene === 'death' || scene === 'results' ? 'Gloat'
+    : booing ? 'Boo' : speed > v('ghostDriftSpeed') ? 'Drift' : 'Float');
+  if (want !== ghostClip || (want === 'Boo' && booPlayed !== booAt)) {
+    if (want === 'Boo') booPlayed = booAt;
+    const next = ghostRig.actions.get(want)!, prev = ghostRig.actions.get(ghostClip);
+    next.reset().setEffectiveWeight(1).play();
+    if (prev && prev !== next) prev.crossFadeTo(next, want === 'Boo' ? 0.12 : 0.35, false);
+    ghostClip = want;
+  }
+  ghostRig.mixer.update(dt);
+}
 /** Where Mortimer was last frame, the way he is heading, and the way he faces now (easing round to it). */
 let ghostWas = { x: NaN, z: NaN }, ghostHeading = NaN, ghostFacing = NaN, ghostDrawnAt = 0;
 if (ghostMesh) {
@@ -734,6 +751,7 @@ function useAbility(a: AbilityDef): string {
   spend(state.energy, cost);
   state.uses[a.id] = (state.uses[a.id] ?? 0) + 1;
   state.ready[a.id] = state.t + a.cooldown;
+  booAt = t; // Mortimer throws out his arms
   sound?.scare(a.id);
   // The ghost hunter's EMF meter picks up any ability used near him.
   // He takes graceSeconds to unpack his gear before the meter listens (second playtest: the finale's
@@ -1717,6 +1735,7 @@ function draw(): void {
   ghostFacing += turn * Math.min(1, v('ghostTurnRate') * Math.max(0, t - ghostDrawnAt));
   ghostDrawnAt = t;
   ghost.rotation.y = ghostFacing + Math.sin(t * 1.3) * 0.12;
+  animateGhost(dt, moved / Math.max(dt, 1e-3));
   sheet.rotation.z = Math.sin(t * 2.1) * 0.06;
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, floorY(state.floor) + 0.02, state.target.z);
@@ -1847,6 +1866,9 @@ Object.assign(window, { debug: {
   sounds() { return sound ? { ...sound.played } : null; },
   /** GPU bookkeeping for soak tests: memory held, shader programs, lights lit, context losses, and anything at a NaN position. */
   /** Phone pass: what the last frame drew (draw calls, triangles) and what casts shadows. */
+  /** Tests and previews: hold Mortimer in a clip ('' lets the game choose), turned to face the camera. */
+  ghostClip(name = '') { ghostForced = name; ghostHeading = ghostFacing = state.orbit.yaw * Math.PI / 180; return ghostRig ? [...ghostRig.actions.keys()] : []; },
+  ghostNow() { return ghostClip; },
   renderInfo() {
     let casters = 0, meshes = 0;
     view.traverseVisible(o => { if ((o as THREE.Mesh).isMesh) { meshes++; if (o.castShadow) casters++; } });

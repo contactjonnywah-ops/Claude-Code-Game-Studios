@@ -188,6 +188,59 @@ function flail(f: number): Pose {
 /** The bones a flail moves: the run clip keeps the rest. */
 export const UPPER = ['Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand'];
 
+// ---- Mortimer: the poltergeist's own clips (data/models.json ghost.bones names his bones) ----
+// A little man in a suit under a sheet that hangs behind like a cape. His bind pose holds the
+// arms up and out (about 30 degrees above level), so in his frame:
+//   LeftArm  z- lowers (about -80 hangs it), y- swings it forward, y+ back; RightArm mirrored
+//   ForeArm  x+ bends the elbow forward;  UpLeg x- lifts the thigh forward, x+ trails it back;
+//   Leg x+ bends the knee;  Spine/Head x+ lean or nod forward, y+ turn to his left.
+const GHOST_REST: Pose = {
+  LeftArm: [0, 0, -78], RightArm: [0, 0, 78], LeftForeArm: [25, 0, 0], RightForeArm: [25, 0, 0],
+  LeftUpLeg: [-8, 0, 2], RightUpLeg: [-8, 0, -2], LeftLeg: [22, 0, 0], RightLeg: [22, 0, 0], LeftFoot: [-15, 0, 0], RightFoot: [-15, 0, 0],
+};
+const g = (p: Pose = {}): Pose => ({ ...GHOST_REST, ...p });
+/** Dangling legs, kicking a little: a and b are how far each thigh swings back (degrees). */
+const legs = (a: number, b: number, knee = 22): Pose => ({ LeftUpLeg: [a, 0, 2], LeftLeg: [knee + Math.max(0, -a) * 0.6, 0, 0], RightUpLeg: [b, 0, -2], RightLeg: [knee + Math.max(0, -b) * 0.6, 0, 0] });
+const curl = (k: number): Pose => Object.fromEntries(['A', 'B', 'C'].flatMap(f => ['Left', 'Right'].flatMap(side => [[`${side}Finger${f}1`, [k, 0, 0]], [`${side}Finger${f}2`, [k * 1.2, 0, 0]]]))) as Pose;
+
+/** Mortimer's clips: Float (idle), Drift (moving), Boo (using a power), Struggle (in a trap), Gloat (a soul collected). */
+export const GHOST_CLIPS: Record<string, { keys: Key[]; loop: boolean }> = {
+  // Bored bobbing: weight shifts, a sigh, idly drumming fingers, legs swinging.
+  Float: { loop: true, keys: [
+    [0, g({ ...legs(-14, 4), Spine1: [2, 0, 3], Head: [6, 14, -5], LeftArm: [0, -8, -74], RightArm: [0, 8, 82] })],
+    [0.8, g({ ...legs(-6, -6), ...curl(30), Spine1: [0, 0, 0], Head: [2, 0, 0], LeftForeArm: [40, 0, 0], RightForeArm: [18, 0, 0] })],
+    [1.6, g({ ...legs(4, -14), Spine1: [-2, 0, -3], Head: [10, -14, 6], LeftArm: [0, 8, -82], RightArm: [0, -8, 74] })],
+    [2.4, g({ ...legs(-6, -6), ...curl(10), Spine: [-5, 0, 0], Head: [-12, 0, 0], LeftForeArm: [18, 0, 0], RightForeArm: [40, 0, 0] })],
+    [3.2, g({ ...legs(-14, 4), Spine1: [2, 0, 3], Head: [6, 14, -5], LeftArm: [0, -8, -74], RightArm: [0, 8, 82] })],
+  ] },
+  // Swooping: leaning into it, arms swept back, legs trailing like a superhero who can't be bothered.
+  Drift: { loop: true, keys: [
+    [0, g({ ...legs(32, 42, 30), Spine: [18, 0, 0], Head: [-16, 0, 0], LeftArm: [0, 50, -62], RightArm: [0, -50, 62], LeftForeArm: [10, 0, 0], RightForeArm: [10, 0, 0] })],
+    [0.7, g({ ...legs(42, 32, 30), Spine: [20, 0, 0], Head: [-18, 0, 0], LeftArm: [0, 56, -58], RightArm: [0, -56, 58], LeftForeArm: [16, 0, 0], RightForeArm: [16, 0, 0] })],
+    [1.4, g({ ...legs(32, 42, 30), Spine: [18, 0, 0], Head: [-16, 0, 0], LeftArm: [0, 50, -62], RightArm: [0, -50, 62], LeftForeArm: [10, 0, 0], RightForeArm: [10, 0, 0] })],
+  ] },
+  // The classic: rear back with claws up, then lunge at them, arms out.
+  Boo: { loop: false, keys: [
+    [0, g()],
+    [0.25, g({ ...legs(10, 10), ...curl(55), Spine: [-14, 0, 0], Head: [-16, 0, 0], LeftArm: [0, -15, 45], RightArm: [0, 15, -45], LeftForeArm: [55, 0, 0], RightForeArm: [55, 0, 0] })],
+    [0.45, g({ ...legs(28, 28), ...curl(-10), Spine: [24, 0, 0], Head: [16, 0, 0], LeftArm: [0, -70, -5], RightArm: [0, 70, 5], LeftForeArm: [5, 0, 0], RightForeArm: [5, 0, 0] })],
+    [0.8, g({ ...legs(20, 20), ...curl(0), Spine: [20, 0, 0], Head: [12, 0, 0], LeftArm: [0, -66, -10], RightArm: [0, 66, 10], LeftForeArm: [10, 0, 0], RightForeArm: [10, 0, 0] })],
+    [1.1, g()],
+  ] },
+  // Caught in a spirit trap: flailing, head shaking, legs kicking.
+  Struggle: { loop: true, keys: [
+    [0, g({ ...legs(-35, 25), ...curl(60), Spine1: [0, 0, 12], Head: [0, 30, 0], LeftArm: [0, -10, 55], RightArm: [0, 20, 40], LeftForeArm: [60, 0, 0], RightForeArm: [15, 0, 0] })],
+    [0.25, g({ ...legs(25, -35), ...curl(10), Spine1: [0, 0, -12], Head: [0, -30, 0], LeftArm: [0, -20, -40], RightArm: [0, 10, -55], LeftForeArm: [15, 0, 0], RightForeArm: [60, 0, 0] })],
+    [0.5, g({ ...legs(-35, 25), ...curl(60), Spine1: [0, 0, 12], Head: [0, 30, 0], LeftArm: [0, -10, 55], RightArm: [0, 20, 40], LeftForeArm: [60, 0, 0], RightForeArm: [15, 0, 0] })],
+  ] },
+  // A soul for the Reaper: head thrown back, clutching his belly, cackling.
+  Gloat: { loop: true, keys: [
+    [0, g({ ...legs(-20, -20, 40), ...curl(40), Spine: [-12, 0, 0], Head: [-24, 0, 0], LeftArm: [0, -45, -68], RightArm: [0, 45, 68], LeftForeArm: [85, 0, 0], RightForeArm: [85, 0, 0] })],
+    [0.3, g({ ...legs(-10, -10, 30), ...curl(20), Spine: [6, 0, 0], Head: [-6, 0, 0], LeftArm: [0, -45, -64], RightArm: [0, 45, 64], LeftForeArm: [100, 0, 0], RightForeArm: [100, 0, 0] })],
+    [0.6, g({ ...legs(-20, -20, 40), ...curl(40), Spine: [-12, 0, 0], Head: [-24, 0, 0], LeftArm: [0, -45, -68], RightArm: [0, 45, 68], LeftForeArm: [85, 0, 0], RightForeArm: [85, 0, 0] })],
+  ] },
+};
+
 /** The rig bone's name: GLTFLoader turns "mixamorig:Hips" into "mixamorigHips". */
 export const boneKey = (name: string): string => name.replace(/^mixamorig:?/, '');
 
@@ -195,7 +248,7 @@ export const boneKey = (name: string): string => name.replace(/^mixamorig:?/, ''
  * Builds the named clips for a rig: each pose is turned into bone quaternions against the
  * rig's bind pose (src must be in its bind pose, untouched by any clip).
  */
-export function buildClips(src: THREE.Object3D, names = Object.keys(CLIPS)): THREE.AnimationClip[] {
+export function buildClips(src: THREE.Object3D, names = Object.keys(CLIPS), table: Record<string, { keys: Key[]; loop: boolean }> = CLIPS): THREE.AnimationClip[] {
   src.updateMatrixWorld(true);
   const bones = new Map<string, THREE.Bone>();
   src.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(boneKey(o.name), o as THREE.Bone); });
@@ -215,8 +268,8 @@ export function buildClips(src: THREE.Object3D, names = Object.keys(CLIPS)): THR
   const hipsParent = hips?.parent ? rootInv.clone().multiply(hips.parent.getWorldQuaternion(new THREE.Quaternion())).invert() : new THREE.Quaternion();
   const hipsScale = hips?.parent ? hips.parent.getWorldScale(new THREE.Vector3()).y / src.getWorldScale(new THREE.Vector3()).y : 1;
 
-  return names.filter(n => CLIPS[n]).map(name => {
-    const { keys } = CLIPS[name];
+  return names.filter(n => table[n]).map(name => {
+    const { keys } = table[name];
     const times = keys.map(k => k[0]);
     const used = new Set(keys.flatMap(([, p]) => Object.keys(p)).filter(k => k !== 'hips' && bones.has(k)));
     const tracks: THREE.KeyframeTrack[] = [];
