@@ -5,7 +5,7 @@
 export interface ThreatRules {
   suspicion: { devoutCallsPriest: number; priest: number; hunter: number };
   priest: { exorcismPerSecond: number; exorcismDrainPerSecond: number; riteRange: number };
-  hunter: { trapRadius: number; mashNeeded: number; mashSeconds: number; escapesAllowed?: number; failEnergy?: number };
+  hunter: { trapRadius: number; mashNeeded: number; mashSeconds: number; escapesAllowed?: number; failEnergy?: number; graceSeconds?: number; emfRange?: number };
 }
 
 export type Caller = 'priest' | 'hunter';

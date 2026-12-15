@@ -377,7 +377,7 @@ HOUSES = [
              ('Library', 'study', [0, 4, 5, 8], look('wood', '#3a2414', '#4a2e1a', wood='#3a2414', accent='#4a1a1a',
                                                     extras=[('bookcase', 'W', 0.85, (1.8, 0.4, 2.2), '#3a2414'), ('clock', 'S', 0.5, (0.5, 0.35, 2.0), '#3a2414'),
                                                             # The finale's own set piece (tougher finale, 2026-12-15): Mortimer's portrait.
-                                                            ('frame', 'E', 0.5, (1.1, 0.06, 1.4), '#8a6a3a', {'y': 1.1, 'inset': 0.02, **SP('Your portrait', 'your painted face turns, and says his name', ['sight', 'sound'], emoji='🖼️', flicker=True, phobia='the_dark', sounds=['whisper', 'slam'])})])),
+                                                            ('frame', 'E', 0.5, (1.1, 0.06, 1.4), '#8a6a3a', {'y': 1.1, 'inset': 0.02, **SP('Your portrait', 'your painted face turns, and says his name', ['sight', 'sound'], emoji='🖼️', sounds=['whisper', 'slam'])})])),
              ('Great hall', 'dining', [5, 4, 9, 8], look('tile', '#7a746a', '#8a6a4a', wood='#3a2414', extras=[
                  ('rug', 'C', (0.5, 0.5), (5.0, 3.0, 0.02), '#5a1a1a'),
                  ('frame', 'S', 0.2, (1.0, 0.06, 1.2), '#8a6a3a', {'y': 1.2, 'inset': 0.02}),

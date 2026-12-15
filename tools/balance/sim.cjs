@@ -47,7 +47,7 @@ const rooms = house.floors.map(f => f.rooms.map(r => r.rect));
       const pr = st.priest, rite = pr && pr.rite && pr.mode === 'working';
       if (i >= 0 && rite) {
         const a = debug.victimAt(i);
-        const tier = [0, 80, 200, 320, 520].filter(x => st.energy.earned >= x).length, range = 4 + 2 * (tier - 1);
+        const tier = [0, 80, 200, 320, 450].filter(x => st.energy.earned >= x).length, range = 4 + 2 * (tier - 1);
         const dp = Math.hypot(pr.x - a.x, pr.z - a.z), need = 5.6 - dp;
         if (pr.floor === a.floor && dp < 6.5 && need < range - 0.4 && dp > 0.1) {
           const ux = (a.x - pr.x) / dp, uz = (a.z - pr.z) / dp, d = Math.max(1.2, need + 0.3);

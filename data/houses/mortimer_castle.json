@@ -591,8 +591,6 @@
       ],
       "look": "jolt",
       "emoji": "🖼️",
-      "flicker": true,
-      "phobia": "the_dark",
       "sounds": [
        "whisper",
        "slam"

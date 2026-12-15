@@ -42,8 +42,8 @@ describe('energy', () => {
     expect(spend(e, 1000)).toBe(false);
     expect(e.current).toBe(10);
   });
-  it('unlocks tiers at 80, 200, 320 and 520 earned (playtest fixes, 2026-12-15)', () => {
-    expect([0, 79, 80, 200, 319, 320, 519, 520].map(x => tierFor(n, x))).toEqual([1, 1, 2, 3, 3, 4, 4, 5]);
+  it('unlocks tiers at 80, 200, 320 and 450 earned (playtest fixes, 2026-12-15)', () => {
+    expect([0, 79, 80, 200, 319, 320, 449, 450].map(x => tierFor(n, x))).toEqual([1, 1, 2, 3, 3, 4, 4, 5]);
   });
   it('trickles 1 energy every 6 seconds', () => {
     const e = newEnergy(n);

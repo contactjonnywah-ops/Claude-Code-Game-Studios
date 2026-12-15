@@ -13,7 +13,8 @@
     "witching",
     "dawn",
     "spam",
-    "trap_failed"
+    "trap_failed",
+    "clue_hint"
   ],
   "lines": {
     "start": [
@@ -130,6 +131,12 @@
     "trap_failed": [
       "Out, but he took a chunk of me with him. Once more and I'm a paperweight.",
       "That jar tore half my ectoplasm off. Next time I stay in it."
+    ],
+    "clue_hint": [
+      "{name}'s bored of my greatest hits. Everyone fears something. Have a look round.",
+      "Same old, same old. What's {name} afraid of? The house will tell you, if you look.",
+      "Stop repeating yourself and read the room. Literally. There'll be clues.",
+      "{name} has stopped flinching. Find the phobia. Rummage."
     ]
   },
   "intro": {

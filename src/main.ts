@@ -172,8 +172,14 @@ const state = {
   lostWhy: '' as '' | 'daybreak' | 'deadline' | 'spared' | 'fled' | 'exorcised' | 'trapped' | 'recalled',
   /** Rushed scares in a row (playtest: spamming dragged on to sunrise with no word why). */
   rushedRun: 0,
+  /** Whether each of the last few scares was rushed (spam recall). */
+  recent: [] as boolean[],
+  /** When any victim was last scared (spam is judged house-wide). */
+  lastAnyScare: -Infinity,
   /** Spirit traps failed and survived tonight (threats.json hunter.escapesAllowed). */
   trapFails: 0,
+  /** When Mortimer last pointed at the clues (config clueHintSeconds apart). */
+  clueHintAt: -Infinity,
   /** Tonight's uses of each ability (a twist may limit them). */
   uses: {} as Record<string, number>,
   /** Set pieces (object ids) already played tonight: each works once a night. */
@@ -659,7 +665,9 @@ function useAbility(a: AbilityDef): string {
   state.ready[a.id] = state.t + a.cooldown;
   sound?.scare(a.id);
   // The ghost hunter's EMF meter picks up any ability used near him.
-  if (hunter.mode === 'working' && within(posOf(hunter), ghostAt(), threats.hunter.emfRange)) {
+  // He takes graceSeconds to unpack his gear before the meter listens (second playtest: the finale's
+  // hunter trapped new players within half a minute).
+  if (hunter.mode === 'working' && state.t - hunter.arriveAt >= (threats.hunter.graceSeconds ?? 0) && within(posOf(hunter), ghostAt(), threats.hunter.emfRange)) {
     hunter.detect(ghostAt());
     note('An EMF meter screeches nearby!');
   }
@@ -735,12 +743,26 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   if (!chained) {
     // The night's first scare is always "well timed": waiting only counts from the second.
     if (r.timing > 1 && tutorial?.flags.has('scare')) tutor('timed');
-    state.rushedRun = r.rush > 0.3 ? state.rushedRun + 1 : 0;
-    if (state.rushedRun >= v('spamRecallAt')) { state.lost = true; state.lostWhy = 'recalled'; }
+    // Spam is judged house-wide: hopping between victims every few seconds is still spamming.
+    const hasty = r.rush > 0.3 || state.t - state.lastAnyScare < v('scareSettleSeconds') * 0.7;
+    state.lastAnyScare = state.t;
+    state.rushedRun = hasty ? state.rushedRun + 1 : 0;
+    // Recall on spamRecallAt hasty scares out of the last spamWindow (a calm one now and then doesn't reset it).
+    state.recent = [...state.recent, hasty].slice(-v('spamWindow'));
+    if (state.recent.filter(Boolean).length >= v('spamRecallAt')) { state.lost = true; state.lostWhy = 'recalled'; }
     else if (state.rushedRun === v('spamWarnAt')) { quip('spam', o.first); note(`Too soon, again and again. Let the fright settle (${v('scareSettleSeconds')} s) or Management will recall you.`); toastUntil = state.t + 5; }
     if (r.matched) quip('phobia', o.first);
     else if (r.rush > 0.3) quip('rushed', o.first);
-    else if (r.freshness < 1) quip('stale', o.first);
+    else if (r.freshness < 1) {
+      // Fright stalling on repeats: if a phobia is still unknown, point at the clues (second playtest).
+      const unknown = o.data.phobias.some(p => !state.known.includes(`phobia:${p}`));
+      if (unknown && state.t - state.clueHintAt > v('clueHintSeconds')) {
+        state.clueHintAt = state.t;
+        quip('clue_hint', o.first);
+        note(`${o.first} is getting used to you. What are they afraid of? Look round for clues: ${touch ? 'tap 🔍' : 'press F'} beside anything that catches your eye (the hint at the top left names it).`);
+        toastUntil = state.t + 6;
+      } else quip('stale', o.first);
+    }
     else if (r.timing > 1 && state.stats.abilities.length) quip('timed', o.first);
     tutor('scare');
     if (r.rush > 0.05) tutor('rushed');
@@ -846,7 +868,7 @@ function memoHtml(): string {
     fled: [`Client left the premises: ${victimData.name}`, 'You are meant to scare them TO death, not OUT of the house. Build up. Slowly.'],
     exorcised: [`Exorcised by ${threats.priest.name}`, 'Incense has been billed to your department. Please avoid clergy.'],
     trapped: [`Captured by ${threats.hunter.name}`, 'Legal spent the afternoon getting you out of a jar. He is now posting about it.'],
-    recalled: ['Recalled for reckless haunting', 'Eight rushed scares in a row. A haunting is a slow burn, not a fire drill. Wait for the fright to settle.'],
+    recalled: ['Recalled for reckless haunting', 'Eight rushed scares out of ten. A haunting is a slow burn, not a fire drill. Wait for the fright to settle.'],
   };
   const [why, quip] = notes[state.lostWhy] ?? ['', ''];
   if (shopOpen) return paper(shopHtml());
@@ -1022,13 +1044,17 @@ function raiseSuspicion(n: number): void {
 // ---- The spirit trap ----------------------------------------------------------------------------
 let trapObj: Interactable | null = null;
 const trapRing = new THREE.MeshBasicMaterial({ color: '#59d0ff', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+const trapBeam = new THREE.MeshBasicMaterial({ color: '#59d0ff', transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
 function placeTrap(t: { x: number; z: number; floor: number }): void {
   const g = new THREE.Group();
   const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.4), new THREE.MeshStandardMaterial({ color: '#30343a', metalness: 0.6, roughness: 0.4 }));
   box.position.y = 0.125;
   const ring = new THREE.Mesh(new THREE.RingGeometry(threats.hunter.trapRadius - 0.08, threats.hunter.trapRadius, 40), trapRing);
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03;
-  g.add(box, ring);
+  // A pale column of light over the trap, so it can be seen from across the house.
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(threats.hunter.trapRadius, threats.hunter.trapRadius, 2.2, 32, 1, true), trapBeam);
+  beam.position.y = 1.1;
+  g.add(box, ring, beam);
   g.position.set(t.x, floorY(t.floor), t.z);
   levels[t.floor].group.add(g);
   const room = roomAt(house.floors[t.floor].rooms, t.x, t.z)?.name ?? '';
@@ -1340,11 +1366,17 @@ function play(dt: number): void {
   priest.update(dt, state.t, () => priest.work(dt, ghostRoom()));
   hunter.update(dt, state.t, () => hunter.work(dt, state.t));
   physicsStep(dt);
-  for (const vis of arriving) if (vis.present) { note(`${vis.data.name} has arrived.`); quip(vis === priest ? 'priest' : 'hunter'); }
+  for (const vis of arriving) if (vis.present) {
+    if (vis === hunter) { note(`${vis.data.name} has arrived. His EMF meter hears any power used within ${threats.hunter.emfRange} m of him, and he sets a spirit trap right there. Keep your distance.`); toastUntil = state.t + 7; }
+    else note(`${vis.data.name} has arrived.`);
+    quip(vis === priest ? 'priest' : 'hunter');
+  }
   showBlessed();
   if (hunter.trap && !trapObj) placeTrap(hunter.trap);
   if (!hunter.trap && trapObj) removeTrap();
   trapRing.color.set(hunter.trap && state.t >= hunter.trap.armedAt ? '#ff5050' : '#59d0ff');
+  trapBeam.color.copy(trapRing.color);
+  trapBeam.opacity = 0.1 + 0.06 * Math.sin(state.t * 4);
   if (hunter.trap && state.t >= hunter.trap.armedAt && within(hunter.trap, ghostAt(), threats.hunter.trapRadius)) {
     state.capture = { presses: 0, elapsed: 0 };
     scene = 'trap';
@@ -1601,7 +1633,8 @@ Object.assign(window, { debug: {
   flight(f: number, i?: number) { for (const o of i === undefined ? household : [household[i]]) o.v.mind.flight = f; },
   finishDeath() { while (scene === 'death') step(); },
   suspicion(n: number) { raiseSuspicion(n - state.suspicion); },
-  arrive() { for (const vis of visitors) if (vis.arriveAt !== Infinity) vis.arriveAt = state.t; },
+  /** Called visitors arrive now, the hunter with his gear already unpacked (no grace period). */
+  arrive() { for (const vis of visitors) if (vis.arriveAt !== Infinity) vis.arriveAt = state.t - (vis === hunter ? threats.hunter.graceSeconds ?? 0 : 0); },
   bless(...rooms: string[]) { priest.blessed.push(...rooms); },
   inspect,
   wallet(credits: number) { wallet = { ...wallet, credits }; saveWallet(); },

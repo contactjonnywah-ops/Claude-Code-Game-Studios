@@ -20,7 +20,7 @@
     { "name": "Rattle", "at": 80 },
     { "name": "Poltergeist", "at": 200 },
     { "name": "Manifestation", "at": 320 },
-    { "name": "Haunted house", "at": 520 }
+    { "name": "Haunted house", "at": 450 }
   ],
   "rangeBase": 4,
   "rangePerTier": 2

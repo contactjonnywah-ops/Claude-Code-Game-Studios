@@ -11,7 +11,7 @@
   "hunter": {
     "name": "Dwayne Spectre", "resolve": 1.2, "shirt": "#7a6a3a", "hair": "#2a2a2a",
     "emfRange": 6, "trapRadius": 1.6, "armSeconds": 3, "mashNeeded": 12, "mashSeconds": 3, "gearFailMult": 2, "gearFailSeconds": 15,
-    "patrolSeconds": 6, "escapesAllowed": 1, "failEnergy": 0.5
+    "patrolSeconds": 6, "escapesAllowed": 1, "failEnergy": 0.5, "graceSeconds": 60
   },
   "visitorSpeed": 1.5
 }
