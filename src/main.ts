@@ -1179,7 +1179,10 @@ function useAbility(a: AbilityDef): string {
     if (company.length) { raiseSuspicion(a.suspicion); return 'visitor'; }
     note('Nobody noticed'); return 'unseen';
   }
-  const results = targets.map(o => scareOne(o, a, key, phobia, at, company.length));
+  // Telekinesis is hands-on torment (Jonny 2026-12-15): lifting and throwing never count as rushed
+  // scares, so a flurry of throws doesn't get Mortimer recalled. Repeats still go stale.
+  const handsOn = a.target === 'lift' || a.target === 'held';
+  const results = targets.map(o => scareOne(o, a, key, phobia, at, company.length, handsOn));
   return results.find(r => r === 'scared') ?? results[0];
 }
 

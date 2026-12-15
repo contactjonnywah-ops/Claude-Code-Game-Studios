@@ -506,9 +506,10 @@ test('Physics: a nudged chair topples, a thrown vase flies, a big table held by 
   await dbg(page, 'debug.ghost(3.2, 3.4, 0); game.step(60 * 4, false); debug.use("telekinesis"); game.step(40, false); debug.use("throw"); game.step(150)');
   const vase = (await dbg(page, 'debug.object("0:11:vase")')) as Obj;
   expect(Math.hypot(vase.x - 3.2, vase.z - 2.8)).toBeGreaterThan(0.5);
-  await dbg(page, 'debug.energy(200, 600); debug.ghost(3.5, 3.4, 0); game.step(60 * 4, false); debug.use("telekinesis_power"); game.step(60 * 2, false)');
+  await dbg(page, 'debug.energy(200, 600); debug.ghost(3.5, 3.4, 0); game.step(60 * 4, false); debug.fear(0); debug.flight(0); debug.use("telekinesis_power"); game.step(60 * 2, false)');
   expect(((await dbg(page, 'debug.object("0:0:table")')) as { y: number }).y).toBeGreaterThan(0.5); // floating
-  await dbg(page, 'game.step(60 * 18)'); // the hold runs out
+  // The hold runs out (keep Gerald alive meanwhile: the night stops once he is scared to death).
+  await dbg(page, 'for (let i = 0; i < 18; i++) { debug.fear(0); debug.flight(0); game.step(60, false); } game.step(1)');
   expect(((await dbg(page, 'debug.object("0:0:table")')) as { y: number }).y).toBeLessThan(0.05);
   await page.screenshot({ path: 'production/qa/evidence/physics-knocked-over.png' });
   expect(errors).toEqual([]);
@@ -618,6 +619,22 @@ test('Throw: a guide line to the pointer aims anywhere, and a click throws it th
   const vase = (await dbg(page, 'debug.object("0:11:vase")')) as Obj;
   expect(Math.hypot(vase.x - spot.x, vase.z - spot.z)).toBeLessThan(1);
   expect(((await dbg(page, 'debug.held()')) as { kinds: string[] }).kinds).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('Telekinesis: a flurry of lifts and throws at the victim never gets Mortimer recalled', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  const out = await dbg(page, `(() => { debug.time(21.0); game.step(60 * 30, false); const r = [];
+    for (let i = 0; i < 12; i++) {
+      debug.energy(200, 30); debug.flight(0); if (game.state.victim.fear > 60) debug.fear(30);
+      const at = debug.victimAt(); debug.ghost(at.x - 1.5, at.z, at.floor ?? 0); game.step(3, false);
+      debug.use('telekinesis'); game.step(30, false); r.push(debug.use('throw'));
+      for (let k = 0; k < 120; k++) { debug.flight(0); game.step(1, false); }
+    }
+    return { scene: game.scene, why: game.state.lostWhy, results: r }; })()`) as { scene: string; why: string; results: string[] };
+  expect(out.why).toBe('');
+  expect(out.scene).toBe('play');
+  expect(out.results.filter(r => r === 'scared').length).toBeGreaterThan(6);
   expect(errors).toEqual([]);
 });
 
