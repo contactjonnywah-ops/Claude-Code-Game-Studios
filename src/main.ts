@@ -36,6 +36,9 @@ import {
 } from './game/rules';
 import { audioContext, clock, goTo, install, manual, params, seedFrom } from './hook';
 import { Wipe, type WipeTuning } from './wipe';
+import { judgeDeath, nerveOf, pickSentence, springOutcome, type HazardDef, type Nerve, type NerveCuts, type Payout, type Sentence, type Verdict } from './game/hazards';
+import { animate as animateHazard, buildHazards, updateHazards, type HazardProp } from './hazards';
+import hazardsData from '../data/hazards.json';
 import transitionsData from '../data/transitions.json';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
@@ -123,7 +126,9 @@ const flights = flightsOf(house.stairs);
 type AbilityDef = Ability & {
   tier: number; text?: string;
   /** What it works on: a room, an object, a victim, the house; lift (telekinesis) or held (throw what telekinesis holds). */
-  target: 'room' | 'object' | 'victim' | 'house' | 'lift' | 'held';
+  target: 'room' | 'object' | 'victim' | 'house' | 'lift' | 'held' | 'hazard';
+  /** Only in the Final Destination prototype (priming hazards). */
+  fd?: boolean;
   /** Telekinesis: what it can pick up (src/telekinesis.ts chooseLift). */
   lift?: LiftRule;
   /** Possess object: works on any object that affords one of these abilities. */
@@ -355,7 +360,7 @@ function clueSprite(level: { group: THREE.Group }): THREE.Sprite {
   return s;
 }
 /** One member of the household: their walker, file, traits, head label and pet. */
-interface Occupant { v: Victim; data: HouseholdData; traits: TraitDef[]; first: string; label: HTMLDivElement; pet?: Pet; fledNoted?: boolean; seenAt: number }
+interface Occupant { v: Victim; data: HouseholdData; traits: TraitDef[]; first: string; label: HTMLDivElement; pet?: Pet; fledNoted?: boolean; seenAt: number; scaredAt?: number; wary?: Set<string> }
 const household: Occupant[] = householdData.map(data => {
   for (const c of data.clues ?? []) {
     const o = addObject(levels[c.floor], house as HouseData, c.floor, c);
@@ -398,7 +403,25 @@ for (const o of household) {
 }
 for (const v of visitors) v.nav = nav;
 /** First-night guidance, on a tutorial contract until skipped (Settings brings it back). */
-let tutorial: Tutorial | null = contract.tutorial && (params.get('tutorial') === '1' || (!manual && settings.tutorial)) ? new Tutorial(tutorialData as TutorialData) : null;
+// ---- Final Destination prototype (doc "Scared to Death: Final Destination redesign") ----------
+// The contract names exactly how the victim must die; Mortimer primes hazards and frightens the
+// victim into them. Fright becomes a nerve state and never kills on its own. On for contracts
+// with sentences in data/hazards.json, when Settings asks for it or with ?fd=1.
+const FD = hazardsData as unknown as { nerve: NerveCuts; fearCap: number; primeCost: number; primeReach: number; flinchSeconds: number; deathDelay: number; residue: { prime: number; scare: number }; payout: Record<Verdict, Payout>; houses: Record<string, HazardDef[]>; sentences: Record<string, Sentence[]> };
+const fdSentences = FD.sentences[contract.id] ?? [];
+const fdMode = !run && fdSentences.length > 0 && !!FD.houses[contract.house ?? 'house'] && (params.get('fd') === '1' || (settings.finalDestination && params.get('fd') !== '0'));
+const sentence: Sentence | null = fdMode ? pickSentence(fdSentences, Math.random(), params.get('sentence')) : null;
+const hazardProps: HazardProp[] = fdMode ? buildHazards(FD.houses[contract.house ?? 'house'], levels, touch) : [];
+/** How tonight's death went against the sentence, and by which hazard. */
+let fdResult: { hazard: string; verdict: Verdict; hour: number } | null = null;
+/** Game time the death scene starts, after the body has landed. */
+let fdDeathAt = 0, fdBriefed = false;
+/** Spectral residue left per room (priming, scares): the priest and hunter will follow it (next step). */
+const residue: Record<string, number> = {};
+if (!fdMode) { const i = abilities.findIndex(a => a.fd); if (i >= 0) abilities.splice(i, 1); }
+const nerve = (o: Occupant): Nerve => nerveOf(o.v.mind.fear, FD.nerve);
+const NERVE_NAME: Record<Nerve, string> = { calm: 'Calm', jumpy: 'Jumpy', rattled: 'Rattled', panicking: 'Panicking' };
+let tutorial: Tutorial | null = !fdMode && contract.tutorial && (params.get('tutorial') === '1' || (!manual && settings.tutorial)) ? new Tutorial(tutorialData as TutorialData) : null;
 const tutor = (flag: string): void => tutorial?.happen(flag, state.t);
 /** Mortimer, the player's ghost: his asides, seeded so a night plays the same way twice. */
 const mort = new Quips(mortimerData as MortimerData, seeded(v('seed') * 7919 + [...contract.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100003, 0)));
@@ -788,6 +811,76 @@ const overTier = (a: AbilityDef): boolean => a.tier > state.tier && !perks.unloc
 const costOf = (a: AbilityDef): number => Math.max(1, Math.round(costAt(night, a.cost, hour()) * perks.costMult));
 const keyLabel = (code: string): string => code.replace('Digit', '').replace('Key', '').replace('Minus', '-').replace('Equal', '=');
 
+/** Final Destination: rigs the nearest hazard (unseen by the household), for energy and some residue. */
+function primeHazard(a: AbilityDef, cost: number): string {
+  const p = hazardProps.filter(h => !h.primed && !h.spent && h.def.floor === state.floor && dist(h.def.at[0], h.def.at[1]) <= FD.primeReach)
+    .sort((x, y) => dist(x.def.at[0], x.def.at[1]) - dist(y.def.at[0], y.def.at[1]))[0];
+  if (!p) { note('Nothing to rig here. Drift close to a ⚙ mark.'); return 'no-target'; }
+  const seen = household.find(o => isAlive(o.v) && !o.v.mind.asleep && o.v.floor === p.def.floor && o.v.room === p.def.room);
+  if (seen) { note(`Not while ${seen.first} is watching. Rig it while the room is empty.`); return 'no-target'; }
+  spend(state.energy, cost);
+  state.ready[a.id] = state.t + a.cooldown;
+  p.primed = true;
+  animateHazard(p, 'prime');
+  residue[p.def.room] = (residue[p.def.room] ?? 0) + FD.residue.prime;
+  ghostAct('Chuffed');
+  sound?.scare('knock');
+  note(`${p.def.prime}. Primed: it springs on anyone careless enough.`);
+  return 'primed';
+}
+
+/**
+ * Final Destination: a primed hazard springs on whoever walks into it (walk) or is frightened
+ * beside it (flinch). Careful people put it right, the nearly careless have a near miss and grow
+ * wary, the careless die by it, and the death is judged against the sentence.
+ */
+function hazardStep(): void {
+  for (const p of hazardProps) {
+    if (!p.primed || p.spent) continue;
+    for (const o of household) {
+      if (!isAlive(o.v) || o.v.floor !== p.def.floor || o.v.mind.asleep) continue;
+      if (Math.hypot(o.v.pos.x - p.def.at[0], o.v.pos.z - p.def.at[1]) > p.def.radius) continue;
+      if (p.def.kind === 'walk' ? !o.v.walking : state.t - (o.scaredAt ?? -99) > FD.flinchSeconds) continue;
+      o.wary ??= new Set();
+      const out = springOutcome(p.def, nerve(o), o.wary.has(p.def.id));
+      animateHazard(p, out);
+      p.primed = false;
+      if (out === 'noticed') {
+        note(`${o.first} notices the ${p.def.name.toLowerCase()} and puts it right. Too calm to be careless.`);
+      } else if (out === 'near-miss') {
+        o.wary.add(p.def.id);
+        o.v.shaken(p.def.room);
+        o.v.mind.fear = Math.min(FD.fearCap, o.v.mind.fear + 12);
+        note(`Near miss! ${o.first} ${p.def.miss.replace(/[.!]$/, "")}. Now wary of it.`);
+        toastUntil = state.t + 4;
+        sound?.gasp();
+        quip('flight_high', o.first);
+      } else {
+        p.spent = true;
+        accident(o, p);
+      }
+      break;
+    }
+  }
+}
+
+/** A hazard got them: the body falls, and the death goes on the paperwork. */
+function accident(o: Occupant, p: HazardProp): void {
+  o.v.accident(p.def.death, new THREE.Vector3(p.def.push[0] * 3, 2, p.def.push[1] * 3));
+  sound?.scream(0.1, o.data.age > 60 ? 0.8 : 1.1);
+  if (!isTarget(twist, o.data.id)) { setFocus(o); state.lost = true; state.lostWhy = 'spared'; return; }
+  fdResult = { hazard: p.def.id, verdict: judgeDeath(sentence!, p.def.id, hour()), hour: hour() };
+  const said = fdResult.verdict === 'exact' ? 'Exactly as written.' : fdResult.verdict === 'late' ? 'Right method, but late.' : 'Not what the file says.';
+  note(`${p.def.death}! ${said}`);
+  toastUntil = state.t + 5;
+  if (deadCount() >= needed) {
+    setFocus(o);
+    state.won = true;
+    state.stats.finishHour = hour();
+    fdDeathAt = state.t + FD.deathDelay;
+  }
+}
+
 /** Uses an ability where the poltergeist is; returns what happened, for the HUD and the checks. */
 function useAbility(a: AbilityDef): string {
   if (over()) return 'over';
@@ -798,6 +891,7 @@ function useAbility(a: AbilityDef): string {
   const cost = costOf(a);
   if (state.energy.current < cost) { note(`${a.name} needs ${cost} energy`); return 'no-energy'; }
   if (priest.blessed.includes(ghostRoom() ?? '')) { note('This room is blessed. Your powers fail here.'); return 'blessed'; }
+  if (a.target === 'hazard') return primeHazard(a, cost);
   const y = floorY(state.floor);
   let room = ghostRoom(), at = new THREE.Vector3(state.ghost.x, y, state.ghost.z), key: string, phobia: string | undefined;
   if (a.target === 'object') {
@@ -930,6 +1024,12 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   }
   const stateBefore = fearState(victim.mind.fear);
   applyScare(victim.mind, a, key, state.t, r);
+  if (fdMode) {
+    // Fright never kills on its own here: it rattles them into the hazards.
+    victim.mind.fear = Math.min(FD.fearCap, victim.mind.fear);
+    o.scaredAt = state.t;
+    residue[victim.room] = (residue[victim.room] ?? 0) + FD.residue.scare;
+  }
   const held = capFright(twist, victim.mind.fear, victim.room);
   if (held < victim.mind.fear) { victim.mind.fear = held; note(`${first} is at breaking point, but not here: ${twist!.rule ?? ''}`); }
   victim.react(at);
@@ -1029,6 +1129,11 @@ function startDeathScene(): void {
 }
 function finishContract(): void {
   state.score = scoreRound(scoringData, { ...state.stats, abilities: state.stats.abilities.length, nightEnd: endHour(twist, night.end), suspicion: state.suspicion }, contract.basePay, contract.stars);
+  if (fdResult) {
+    // The paperwork: an exact death pays in full; late or the wrong method pays less and caps the stars.
+    const pay = FD.payout[fdResult.verdict];
+    state.score = { ...state.score, total: Math.round(state.score.total * pay.mult), stars: Math.min(state.score.stars, pay.maxStars) };
+  }
   // Soul credits keep between contracts (upgrades to spend them on come later).
   wallet = { ...wallet, credits: wallet.credits + state.score.total };
   saveWallet();
@@ -1100,7 +1205,7 @@ function memoHtml(): string {
       <button data-go="map" style="font:bold 14px sans-serif;padding:8px 14px;background:#d9bd7e;border:0;border-radius:4px;cursor:pointer">Bank and stop</button>
       <button data-go="shop" style="font:bold 14px sans-serif;padding:8px 14px;background:#7a1f1f;color:#f3ead2;border:0;border-radius:4px;cursor:pointer">Upgrades (U)</button></div>`);
     return paper(`<div style="font:bold 24px Georgia,serif;margin:8px 0 2px">Contract ${contract.number} complete</div>
-      <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${household.filter(o => o.v.mode === 'dead').map(o => o.data.name).join(' and ')}, scared to death by ${formatTime(state.stats.finishHour)}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b></div>${contract.epilogue ? `<div style="margin:0 0 12px;padding:8px 12px;border:1px dashed #8a7240;line-height:1.45">${contract.epilogue.replaceAll('\n', '<br>')}</div>` : ''}
+      <div style="font-style:italic;margin-bottom:12px">${contract.title}: ${household.filter(o => o.v.mode === 'dead').map(o => o.data.name).join(' and ')}, ${fdResult ? `${hazardProps.find(h => h.def.id === fdResult!.hazard)?.def.death.toLowerCase() ?? 'dead'}, at ${formatTime(fdResult.hour)}` : `scared to death by ${formatTime(state.stats.finishHour)}`}.<br>Judgement: <b>${v === 'heaven' ? 'Upstairs ☁️' : 'Downstairs 🔥'}</b>${fdResult ? `<br>Sentence: <i>${sentence!.text}</i><br>Paperwork: <b>${fdResult.verdict === 'exact' ? 'Carried out exactly as written ✔' : fdResult.verdict === 'late' ? `Right method, but late (×${FD.payout.late.mult} pay)` : `Not what the file says (×${FD.payout.wrong.mult} pay, 1 star at most)`}</b>` : ''}</div>${contract.epilogue ? `<div style="margin:0 0 12px;padding:8px 12px;border:1px dashed #8a7240;line-height:1.45">${contract.epilogue.replaceAll('\n', '<br>')}</div>` : ''}
       ${row('Base pay', s.base)}${row(`Style (${state.stats.abilities.length} abilities, ${state.stats.combos} combos, ${state.stats.phobiaHits} phobia hits)`, s.style)}
       ${row('Speed bonus', s.speed)}${row(`Subtlety bonus (Suspicion ${Math.floor(state.suspicion)})`, s.subtlety)}
       <hr style="border:0;border-top:1px dashed #8a7240">${row('Soul credits earned', s.total)}
@@ -1218,6 +1323,7 @@ function menuHtml(): string {
       ${row('Show control hints', `<input data-set="help" type="checkbox" ${settings.help ? 'checked' : ''}>`)}
       ${row('First-night tutorial', `<input data-set="tutorial" type="checkbox" ${settings.tutorial ? 'checked' : ''}>`)}
       ${row('Playtest: open every contract', `<input data-set="unlockAll" type="checkbox" ${settings.unlockAll ? 'checked' : ''}>`)}
+      ${row('Prototype: Final Destination rules (contract 1)', `<input data-set="finalDestination" type="checkbox" ${settings.finalDestination ? 'checked' : ''}>`)}
       <div style="text-align:left;font-size:12px;opacity:.7;margin:14px 0;line-height:1.6">Keys: WASD or click to move · Q/E or right-drag to turn · wheel to zoom · arrows to pan · [ ] floors · 1–0, -, =, Z X V B N powers · drift over a ? to read a clue · C case file · Tab fast-forward · M mute · Esc pause</div>
       <div style="display:flex;flex-direction:column;align-items:center">${btn('back', 'Back (Esc)', true)}
       ${btn('reset', confirmReset ? 'Really wipe all progress? Click again' : 'Reset campaign progress', false, confirmReset ? 'data-armed="1"' : '')}</div>`);
@@ -1400,12 +1506,14 @@ function caseFileHtml(status: string): string {
       </div>
     </div>
     <hr style="border:0;border-top:1px dashed #8a7240;margin:16px 0">
-    ${row('Contract', `${household.length > 1 ? `Scare ${needed === 1 && twist?.spare ? household.filter(o => isTarget(twist, o.data.id)).map(o => o.first).join(', ') : `${needed} of ${household.length}`}` : 'Scare'} to death before ${formatTime(endHour(twist, night.end))}`)}${twist?.label ? row('Client', `<b>${twist.label}.</b>${twist.rule ? ` ${twist.rule}` : ''}`) : ''}${pieces.length ? row('Set piece', pieces.map(o => `${o.setpiece!.name}, ${o.room.toLowerCase()}${state.setpieces.includes(o.id) ? ' (used tonight)' : ` (${keyLabel(abilities.find(b => b.id === 'setpiece')?.key ?? '')}, once a night)`}`).join('; ')) : ''}${contract.brief ? row('Notes', contract.brief) : ''}
+    ${fdMode ? row('Sentence', `<b>${sentence!.text}</b><br><span style="font-size:13px;opacity:.8">The final push must be a fright. Rig hazards (${keyLabel(abilities.find(b => b.target === 'hazard')?.key ?? '')}) where nobody can see, then rattle ${first} into them. Calm people spot them; jumpy ones have near misses.</span>`)
+      + row('Hazards', hazardProps.map(h => `${h.def.name}, ${h.def.room.toLowerCase()}${h.spent ? ' (sprung)' : h.primed ? ' <b>(rigged)</b>' : ''}<span style="opacity:.7"> · needs ${first} ${h.def.needs}</span>`).join('<br>')) : ''}
+    ${fdMode ? '' : row('Contract', `${household.length > 1 ? `Scare ${needed === 1 && twist?.spare ? household.filter(o => isTarget(twist, o.data.id)).map(o => o.first).join(', ') : `${needed} of ${household.length}`}` : 'Scare'} to death before ${formatTime(endHour(twist, night.end))}`)}${twist?.label ? row('Client', `<b>${twist.label}.</b>${twist.rule ? ` ${twist.rule}` : ''}`) : ''}${pieces.length ? row('Set piece', pieces.map(o => `${o.setpiece!.name}, ${o.room.toLowerCase()}${state.setpieces.includes(o.id) ? ' (used tonight)' : ` (${keyLabel(abilities.find(b => b.id === 'setpiece')?.key ?? '')}, once a night)`}`).join('; ')) : ''}${contract.brief ? row('Notes', contract.brief) : ''}
     ${household.length > 1 && !isTarget(twist, victimData.id) ? row('Status', '<b style="color:#a01818">NOT TO BE HARMED</b>') : ''}
     ${row('Phobias', victimData.phobias.map(p => known(`phobia:${p}`, nice(p))).join(', ') || 'none')}
     ${row('Traits', victimData.traits.map(id => known(`trait:${id}`, traitDefs[id]?.name ?? id) + (state.known.includes(`trait:${id}`) && traitDefs[id]?.counter ? ` <span style="opacity:.7">(${traitDefs[id].counter})</span>` : '')).join('<br><span style="display:inline-block;width:110px"></span>') || 'none')}
     ${row('Now', status)}
-    ${row('Fright', `${meter(f, fearColour(f), 160)} ${Math.floor(f)} · ${fearState(f)}`)}
+    ${row(fdMode ? 'Nerve' : 'Fright', `${meter(f, fearColour(f), 160)} ${Math.floor(f)} · ${fdMode ? NERVE_NAME[nerveOf(f, FD.nerve)] : fearState(f)}`)}
     ${row('Flight', `${meter(m.flight, '#ff7a5a', 160)} ${Math.floor(m.flight)}`)}
     <div style="margin-top:12px;opacity:.7">Field notes</div><ul style="margin:4px 0 0 18px;padding:0">${notes}</ul>
     ${state.won ? '<div style="position:absolute;right:30px;bottom:30px;border:4px solid #a01818;color:#a01818;font:bold 26px sans-serif;padding:4px 12px;transform:rotate(-12deg);opacity:.85">DECEASED</div>' : ''}
@@ -1685,7 +1793,11 @@ function play(dt: number): void {
   state.fadedWalls = faded;
 
   if (state.lost) { endRunNight(false, 0); logNight(false); scene = 'review'; return; }
-  if (over()) { effects.update(); for (const o of household) o.v.update(dt, hour()); state.t += state.won ? dt : 0; return; }
+  if (over()) {
+    effects.update(); for (const o of household) o.v.update(dt, hour()); state.t += state.won ? dt : 0;
+    if (fdDeathAt && state.t >= fdDeathAt) { fdDeathAt = 0; startDeathScene(); }
+    return;
+  }
   for (const a of abilities) if (pressed(a.key)) {
     // His face when a power will not go: a flinch on holy ground, a shrug otherwise.
     const r = useAbility(a);
@@ -1693,6 +1805,7 @@ function play(dt: number): void {
     else if (['no-energy', 'cooldown', 'no-target', 'locked', 'banned', 'awake'].includes(r)) ghostAct('Shrug');
   }
   updateClues();
+  if (fdMode) { hazardStep(); updateHazards(hazardProps, STEP, { x: state.ghost.x, z: state.ghost.z, floor: state.floor }, 4, state.t); }
   effects.update();
   const aim = tk.holding ? aimTarget() : null;
   tk.update(state.t, aim?.at ?? null, !!aim?.snapped);
@@ -1726,6 +1839,7 @@ function play(dt: number): void {
   const ends = endHour(twist, night.end), warnAt = ends - (night.end - night.dawnWarning);
   if (before < warnAt && h >= warnAt) { note(ends < night.end ? `${formatTime(warnAt)}. The client's deadline is in an hour.` : '5:00 am. The sun rises in an hour.'); quip('dawn'); }
   if (state.t < 0.5 && !tutorial && !mort.line) { if (contract.opening) mort.say(contract.opening, state.t); else quip('start'); }
+  if (fdMode && !fdBriefed) { fdBriefed = true; note(`Sentence: ${sentence!.text} Rig the ⚙ hazards (${keyLabel(abilities.find(b => b.target === 'hazard')?.key ?? '')}) unseen, then frighten ${first} into one. C: case file.`); toastUntil = state.t + 12; }
   for (const o of household) {
     if (!isAlive(o.v)) continue;
     if (o.v.mind.flight >= 60 && !bolting.has(o)) { bolting.add(o); quip('flight_high', o.first); }
@@ -1805,7 +1919,8 @@ function drawVictimHud(): void {
   say(top, `<span style="font-size:15px;color:${pulse ? '#ff5050' : state.witching ? '#d9a6ff' : '#eee'}"><b>${formatTime(h)}</b> · ${periodAt(night, h).name} <span style="opacity:.7">×${periodAt(night, h).energy}</span></span>
     <span>⚡ <b>${Math.floor(e.current)}</b> · Tier ${state.tier} ${night.tiers[state.tier - 1].name} ${meter(tierPct, '#8fb8ff', 60)}</span>
     ${household.length === 1
-    ? `<span><b>${first}</b> &nbsp;Fright <b>${Math.floor(f)}</b> ${meter(f, fearColour(f))} &nbsp;Flight <b>${Math.floor(m.flight)}</b> ${meter(m.flight, '#ff7a5a')}${m.flight > 60 ? ' <span style="color:#ff7a5a">about to bolt!</span>' : ''}</span>`
+    ? fdMode ? `<span><b>${first}</b> &nbsp;<b style="color:${fearColour(f)}">${NERVE_NAME[nerveOf(f, FD.nerve)]}</b> ${meter(f, fearColour(f))} &nbsp;<span style="color:#d9b8ff">⚰️ ${sentence!.text}</span></span>`
+    : `<span><b>${first}</b> &nbsp;Fright <b>${Math.floor(f)}</b> ${meter(f, fearColour(f))} &nbsp;Flight <b>${Math.floor(m.flight)}</b> ${meter(m.flight, '#ff7a5a')}${m.flight > 60 ? ' <span style="color:#ff7a5a">about to bolt!</span>' : ''}</span>`
     : `<span>${deadCount()}/${needed} ✝</span>${household.map(o => `<span><b>${o.first}</b>${isTarget(twist, o.data.id) ? '' : ' <span title="Not to be harmed">🛡</span>'} ${o.v.mode === 'dead' ? '✝' : o.v.mode === 'gone' ? 'fled' : `${meter(o.v.mind.fear, fearColour(o.v.mind.fear), 40)} ${meter(o.v.mind.flight, '#ff7a5a', 26)}`}</span>`).join('')}`}
     <span>Suspicion <b>${Math.floor(state.suspicion)}</b> ${meter(state.suspicion, '#c9a0ff', 60)}</span>
     ${visitors.filter(vis => vis.arriveAt !== Infinity && vis.mode !== 'gone').map(vis => `<span style="color:#ffd27a">${vis === priest ? '⛪' : '🔦'} ${vis.data.name.split(' ').pop()}: ${vis.mode === 'away' ? `arrives ${formatTime(night.start + vis.arriveAt / v('hourSeconds'))}` : vis === priest ? (priest.rite ? 'the rite!' : `blessed ${priest.blessed.length}`) : hunter.trap ? 'trap set' : 'hunting'}</span>`).join('')}
@@ -2033,6 +2148,8 @@ function fallback(): void { if (document.visibilityState === 'visible' && clock.
 Object.assign(window, { debug: {
   ghost(x: number, z: number, floor = state.floor) { state.ghost = { x, z }; state.floor = floor; state.target = null; },
   fear(f: number, i = 0) { household[i].v.mind.fear = f; },
+  /** Puts someone somewhere (tests): they carry on their routine from there. */
+  victimTo(x: number, z: number, floor = 0, i = 0) { const w = household[i].v; w.pos.set(x, floorY(floor), z); w.body.position.copy(w.pos); w.room = roomAt(house.floors[floor].rooms, x, z)?.name ?? w.room; },
   /** As if they were scared just now: the next scare counts as rushed (pacing). */
   justScared(i = 0) { household[i].v.mind.lastScareAt = state.t; },
   use(id: string) { return useAbility(abilities.find(a => a.id === id)!); },
@@ -2058,6 +2175,9 @@ Object.assign(window, { debug: {
   letter() { return { at: letter.currentTime, playing: !letter.paused }; },
   /** Sounds played so far (footsteps by surface, background events, stings), and the bed's layer count. */
   sounds() { return sound ? { ...sound.played } : null; },
+  /** Final Destination prototype: the hazards, the sentence and how the death was judged. */
+  hazards() { return hazardProps.map(h => ({ id: h.def.id, primed: h.primed, spent: h.spent, floor: h.def.floor, x: h.def.at[0], z: h.def.at[1], mark: h.mark.visible })); },
+  fd() { return { on: fdMode, sentence: sentence?.id ?? null, result: fdResult, nerves: household.map(o => nerve(o)), residue: { ...residue } }; },
   /** The mixer: whether ambience is ducked under a voice, and the levels in use. */
   mix() { return { ducked: sound?.isDucked ?? false, voice: voiceVolume(), effects: settings.effects, ambience: settings.ambience, subtitles: settings.subtitles, size: settings.subtitleSize }; },
   /** GPU bookkeeping for soak tests: memory held, shader programs, lights lit, context losses, and anything at a NaN position. */

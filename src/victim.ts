@@ -364,6 +364,26 @@ export class Victim extends Walker {
     return true;
   }
 
+  /**
+   * Killed by a hazard (Final Destination prototype): thrown along push (and down the stairs if
+   * they are on them), then dead. Their hair stays its colour: it was the clock, not the fright.
+   */
+  accident(doing: string, push: THREE.Vector3 | null): void {
+    if (this.mode === 'dead' || this.mode === 'gone') return;
+    const s = onStairs(flightsOf(this.house.stairs), this.pos.x, this.pos.z, this.floor)?.flight;
+    if (this.physics && s) {
+      const down = new THREE.Vector3(s.from[0] - s.to[0], 0, s.from[1] - s.to[1]).normalize();
+      this.fall(down.multiplyScalar(this.physics.d.ragdoll.stairs_push).setY(1.5));
+    } else if (this.physics && push) this.fall(push);
+    this.mode = 'dead';
+    this.path = [];
+    this.mind.asleep = false;
+    this.doing = doing;
+  }
+
+  /** A near miss: they will not go back in there for a while. */
+  shaken(room: string): void { this.avoid = { room, left: this.tun().avoidRoom }; }
+
   private die(): void {
     // Dead on the stairs: they tumble down them.
     const s = onStairs(flightsOf(this.house.stairs), this.pos.x, this.pos.z, this.floor)?.flight;

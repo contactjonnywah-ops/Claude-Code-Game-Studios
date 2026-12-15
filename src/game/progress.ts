@@ -28,7 +28,7 @@ export function starTotal(contracts: ContractInfo[], stars: Stars): { got: numbe
 export type Quality = 'low' | 'medium' | 'high';
 /** Subtitle sizes (settings.json subtitleSizes). */
 export type SubtitleSize = 'small' | 'medium' | 'large';
-export interface Settings { volume: number; voice: number; effects: number; ambience: number; ambient: boolean; subtitles: boolean; subtitleSize: SubtitleSize; quality: Quality; touch: 'auto' | 'on' | 'off'; help: boolean; tutorial: boolean; unlockAll: boolean }
+export interface Settings { volume: number; voice: number; effects: number; ambience: number; ambient: boolean; subtitles: boolean; subtitleSize: SubtitleSize; quality: Quality; touch: 'auto' | 'on' | 'off'; help: boolean; tutorial: boolean; unlockAll: boolean; finalDestination: boolean }
 
 /** Saved settings over the defaults; anything missing or of the wrong type falls back. */
 export function readSettings(defaults: Settings, saved: unknown): Settings {
@@ -47,5 +47,6 @@ export function readSettings(defaults: Settings, saved: unknown): Settings {
     help: pick('help', x => typeof x === 'boolean'),
     tutorial: pick('tutorial', x => typeof x === 'boolean'),
     unlockAll: pick('unlockAll', x => typeof x === 'boolean'),
+    finalDestination: pick('finalDestination', x => typeof x === 'boolean'),
   };
 }

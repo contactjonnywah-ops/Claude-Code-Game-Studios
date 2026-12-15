@@ -17,5 +17,6 @@
   {"id": "possess", "name": "Possess object", "tier": 4, "key": "KeyV", "target": "object", "via": ["levitate", "nudge", "appliance"], "types": ["sight", "sound"], "cost": 40, "baseFear": 20, "suspicion": 12, "cooldown": 25, "duration": 15},
   {"id": "telekinesis_power", "name": "Powerful telekinesis", "tier": 4, "key": "KeyG", "target": "lift", "types": ["sight"], "cost": 45, "baseFear": 22, "suspicion": 14, "cooldown": 15, "duration": 15, "lift": {"min_mass": 0, "max_mass": 60, "count": 4, "cluster": 2.5}},
   {"id": "haunted", "name": "Haunted house", "tier": 5, "key": "KeyB", "target": "house", "types": ["sound", "sight", "touch", "temperature", "smell", "illusion"], "cost": 100, "baseFear": 40, "suspicion": 30, "cooldown": 30, "duration": 10},
-  {"id": "nightmare", "name": "Nightmare", "tier": 5, "key": "KeyN", "target": "victim", "types": ["illusion"], "cost": 80, "baseFear": 35, "suspicion": 20, "cooldown": 30, "duration": 4, "sleepersOnly": true, "wakeFear": 80}
+  {"id": "nightmare", "name": "Nightmare", "tier": 5, "key": "KeyN", "target": "victim", "types": ["illusion"], "cost": 80, "baseFear": 35, "suspicion": 20, "cooldown": 30, "duration": 4, "sleepersOnly": true, "wakeFear": 80},
+  {"id": "prime", "name": "Rig hazard", "tier": 1, "key": "KeyP", "target": "hazard", "types": [], "cost": 4, "baseFear": 0, "suspicion": 0, "cooldown": 2, "duration": 0, "fd": true, "text": "Final Destination prototype: rig the hazard under a purple cog mark, while nobody is in the room."}
 ]

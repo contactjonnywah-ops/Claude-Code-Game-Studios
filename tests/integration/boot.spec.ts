@@ -1033,3 +1033,26 @@ test('Employee record: a won night adds to the stats and earns achievements, sho
   await page.screenshot({ path: 'production/qa/evidence/record-screen.png' });
   expect(errors).toEqual([]);
 });
+
+test('Final Destination prototype: rig the clock, a near miss makes Gerald wary, then the clock kills him as sentenced', async ({ page }) => {
+  const errors = await open(page, 'manual=1&fd=1&contract=01_nervous_accountant&sentence=clock');
+  await dbg(page, 'game.step(30)');
+  expect(await dbg(page, 'debug.fd().sentence')).toBe('clock');
+  await dbg(page, 'debug.ghost(3.4, 7.0, 0); game.step(5)');
+  expect(await dbg(page, 'debug.use("prime")')).toBeTruthy();
+  await dbg(page, 'game.step(30)');
+  await page.screenshot({ path: 'production/qa/evidence/fd-primed.png' });
+  // jumpy is one step short of the clock's "rattled": a near miss, and he is wary of it after
+  await dbg(page, 'debug.victimTo(3.0, 7.3, 0); debug.fear(30); game.step(2); debug.use("flicker"); game.step(20)');
+  await expect(page.locator('text=Near miss!').first()).toBeVisible();
+  expect(await dbg(page, 'debug.fd().result')).toBeNull();
+  // re-rigged while he is away; panicking beats rattled + wary
+  await dbg(page, 'debug.victimTo(9, 3, 0); game.step(120); debug.use("prime")');
+  await dbg(page, 'debug.victimTo(3.0, 7.3, 0); debug.fear(85); game.step(2); debug.energy(50, 50); debug.use("knock") || debug.use("flicker"); game.step(30)');
+  await page.screenshot({ path: 'production/qa/evidence/fd-clock-hit.png' });
+  expect(await dbg(page, 'debug.fd().result?.verdict')).toBe('exact');
+  await dbg(page, 'game.step(200); debug.finishDeath(); game.step(2)');
+  expect(await dbg(page, 'game.scene')).toBe('results');
+  await page.screenshot({ path: 'production/qa/evidence/fd-memo.png' });
+  expect(errors).toEqual([]);
+});
