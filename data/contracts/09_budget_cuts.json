@@ -4,14 +4,12 @@
   "act": 2,
   "house": "plumbers_terrace",
   "title": "Budget Cuts",
+  "opening": "Finance has capped me at tier three. A plumber with an answer for everything. Wonderful.",
   "victims": [
     "barry_stubbs"
   ],
   "basePay": 950,
-  "stars": [
-    1300,
-    2100
-  ],
+  "stars": [1600,  2550],
   "brief": "A plumber who has an explanation for everything. Finance has frozen spending above tier 3.",
   "twist": {
     "label": "Budget cuts: tier 3 at most",

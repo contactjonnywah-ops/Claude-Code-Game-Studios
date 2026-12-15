@@ -224,13 +224,18 @@ test('Milestone 5: Suspicion 60 calls the ghost hunter; his trap catches the gho
   expect(errors).toEqual([]);
 });
 
-test('Milestone 5: not mashing in time means capture', async ({ page }) => {
+test('Milestone 5: not mashing in time costs half your energy the first time, and the night the second', async ({ page }) => {
   await open(page, 'manual=1');
   await dbg(page, 'game.step(60); debug.suspicion(60); debug.arrive(); game.step(60 * 8)');
   let s = await th(page);
   await dbg(page, `debug.energy(50); debug.ghost(${s.hunter.x + 1}, ${s.hunter.z}, ${s.hunter.floor}); game.step(1); debug.use('knock'); game.step(60 * 5)`);
   s = await th(page);
-  await dbg(page, `debug.ghost(${s.hunter.trap!.x}, ${s.hunter.trap!.z}, ${s.hunter.trap!.floor}); game.step(60 * 8)`);
+  const trap = s.hunter.trap!;
+  await dbg(page, `debug.energy(80); debug.ghost(${trap.x}, ${trap.z}, ${trap.floor}); game.step(10); for (let i = 0; i < 60 * 4 && game.scene === 'trap'; i++) game.step(1, false)`);
+  s = await th(page);
+  expect(s.lost).toBe(false);
+  expect(await dbg(page, 'game.state.energy.current')).toBeLessThanOrEqual(40);
+  await dbg(page, `debug.ghost(${trap.x}, ${trap.z}, ${trap.floor}); game.step(10); for (let i = 0; i < 60 * 4 && game.scene === 'trap'; i++) game.step(1, false); game.step(5)`);
   s = await th(page);
   expect(s.lost).toBe(true);
   expect(s.lostWhy).toBe('trapped');

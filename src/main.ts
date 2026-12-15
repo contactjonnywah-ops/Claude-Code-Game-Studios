@@ -55,6 +55,8 @@ interface Contract {
   victim?: string; victims?: string[]; needed?: number; house?: string; brief?: string;
   /** First-night guidance (data/tutorial.json) on this contract. */
   tutorial?: boolean;
+  /** Mortimer's first line on this contract (playtest: every contract opened on the same one). */
+  opening?: string;
   /** Act two's client requirement (src/game/twists.ts). */
   twist?: Twist;
   /** A letter (data/mortimer.json letters) read before the first try of this contract. */
@@ -165,7 +167,11 @@ const state = {
   witching: false,
   won: false,
   lost: false,
-  lostWhy: '' as '' | 'daybreak' | 'deadline' | 'spared' | 'fled' | 'exorcised' | 'trapped',
+  lostWhy: '' as '' | 'daybreak' | 'deadline' | 'spared' | 'fled' | 'exorcised' | 'trapped' | 'recalled',
+  /** Rushed scares in a row (playtest: spamming dragged on to sunrise with no word why). */
+  rushedRun: 0,
+  /** Spirit traps failed and survived tonight (threats.json hunter.escapesAllowed). */
+  trapFails: 0,
   /** Tonight's uses of each ability (a twist may limit them). */
   uses: {} as Record<string, number>,
   /** Set pieces (object ids) already played tonight: each works once a night. */
@@ -277,7 +283,7 @@ for (const v of visitors) v.nav = nav;
 let tutorial: Tutorial | null = contract.tutorial && (params.get('tutorial') === '1' || (!manual && settings.tutorial)) ? new Tutorial(tutorialData as TutorialData) : null;
 const tutor = (flag: string): void => tutorial?.happen(flag, state.t);
 /** Mortimer, the player's ghost: his asides, seeded so a night plays the same way twice. */
-const mort = new Quips(mortimerData as MortimerData, seeded(v('seed') * 7919));
+const mort = new Quips(mortimerData as MortimerData, seeded(v('seed') * 7919 + [...contract.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100003, 0)));
 const quip = (event: string, name = first): void => { mort.happen(event, state.t, name); };
 /** Who has already crossed into the Flight danger zone (Mortimer warns once each time). */
 const bolting = new Set<Occupant>();
@@ -724,6 +730,9 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   if (!chained) {
     // The night's first scare is always "well timed": waiting only counts from the second.
     if (r.timing > 1 && tutorial?.flags.has('scare')) tutor('timed');
+    state.rushedRun = r.rush > 0.3 ? state.rushedRun + 1 : 0;
+    if (state.rushedRun >= v('spamRecallAt')) { state.lost = true; state.lostWhy = 'recalled'; }
+    else if (state.rushedRun === v('spamWarnAt')) { quip('spam', o.first); note(`Too soon, again and again. Let the fright settle (${v('scareSettleSeconds')} s) or Management will recall you.`); toastUntil = state.t + 5; }
     if (r.matched) quip('phobia', o.first);
     else if (r.rush > 0.3) quip('rushed', o.first);
     else if (r.freshness < 1) quip('stale', o.first);
@@ -737,7 +746,7 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
   }
   if (r.flight > 0 && victimData.traits.includes('scaredy_cat')) reveal('trait:scaredy_cat', `${first} is halfway to the door already. A scaredy-cat!`);
   if (victimData.traits.includes('sceptic') && !victim.mind.convinced) reveal('trait:sceptic', `${first} shrugs: "Old pipes." A sceptic.`);
-  const bits = [r.timing > 1 && `well timed ×${r.timing}`, r.rush > 0.05 && `too soon! −${Math.round(fearTuning().rushDamp * r.rush * 100)}%`, r.matched && 'phobia ×2', r.freshness < 1 && 'stale', r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!', r.flight > 0 && `+${r.flight.toFixed(0)} Flight!`].filter(Boolean).join(', ');
+  const bits = [r.timing > 1 && `well timed ×${r.timing}`, r.rush > 0.05 && `too soon! −${Math.round(fearTuning().rushDamp * r.rush * 100)}%`, r.matched && 'phobia ×2', r.freshness < 1 && `stale: ${first}'s used to that, try another`, r.combo > 1 && `combo ×${r.combo}`, r.woke && 'woken!', r.flight > 0 && `+${r.flight.toFixed(0)} Flight!`].filter(Boolean).join(', ');
   if (!r.matched || state.known.includes(`phobia:${r.matched}`)) note(`+${r.gain.toFixed(1)} fright, +${got.toFixed(0)} energy${bits ? ` (${bits})` : ''}`);
   if (!state.stats.abilities.includes(a.id)) state.stats.abilities.push(a.id);
   if (r.combo > 1) state.stats.combos++;
@@ -832,6 +841,7 @@ function memoHtml(): string {
     fled: [`Client left the premises: ${victimData.name}`, 'You are meant to scare them TO death, not OUT of the house. Build up. Slowly.'],
     exorcised: [`Exorcised by ${threats.priest.name}`, 'Incense has been billed to your department. Please avoid clergy.'],
     trapped: [`Captured by ${threats.hunter.name}`, 'Legal spent the afternoon getting you out of a jar. He is now posting about it.'],
+    recalled: ['Recalled for reckless haunting', 'Eight rushed scares in a row. A haunting is a slow burn, not a fire drill. Wait for the fright to settle.'],
   };
   const [why, quip] = notes[state.lostWhy] ?? ['', ''];
   if (shopOpen) return paper(shopHtml());
@@ -1312,7 +1322,7 @@ function play(dt: number): void {
   if (isWitching(night, h) !== state.witching) setWitching(!state.witching);
   const ends = endHour(twist, night.end), warnAt = ends - (night.end - night.dawnWarning);
   if (before < warnAt && h >= warnAt) { note(ends < night.end ? `${formatTime(warnAt)}. The client's deadline is in an hour.` : '5:00 am. The sun rises in an hour.'); quip('dawn'); }
-  if (state.t < 0.5 && !tutorial && !mort.line) quip('start');
+  if (state.t < 0.5 && !tutorial && !mort.line) { if (contract.opening) mort.say(contract.opening, state.t); else quip('start'); }
   for (const o of household) {
     if (!isAlive(o.v)) continue;
     if (o.v.mind.flight >= 60 && !bolting.has(o)) { bolting.add(o); quip('flight_high', o.first); }
@@ -1399,11 +1409,12 @@ function drawVictimHud(): void {
   mortBox.style.display = aside ? 'block' : 'none';
   if (aside) {
     say(mortBox, `<span style="font:bold 12px sans-serif;font-style:normal;color:#9fe0ff;letter-spacing:1px">MORTIMER</span><br>${aside}`);
-    // Wide screens: bottom left, beside the toast. Narrow ones: a full-width line above the toast.
-    const narrow = innerWidth < 760;
+    // Bottom left above the powers; when a message is showing he steps up above it, so he never
+    // covers the contract briefing (playtest 2026-12-15). Narrow screens: a full-width line.
+    const narrow = innerWidth < 760, toastUp = shown.get(toast) ? (toast.offsetHeight || 56) + 8 : 0;
     mortBox.style.maxWidth = narrow ? 'none' : 'min(360px, 30vw)';
     mortBox.style.right = narrow ? 'calc(12px + env(safe-area-inset-right))' : '';
-    mortBox.style.bottom = `calc(${bar.offsetHeight + (narrow ? 70 : 24)}px + env(safe-area-inset-bottom))`;
+    mortBox.style.bottom = `calc(${bar.offsetHeight + 24 + Math.max(toastUp, narrow ? 46 : 0)}px + env(safe-area-inset-bottom))`;
   }
   const lesson = scene === 'play' && tutorial ? tutorial.text(state.t, touch) : null;
   tutorBox.style.display = lesson ? 'flex' : 'none';
@@ -1536,7 +1547,16 @@ function step(): void {
       note('You burst free and the trap shatters!');
     } else if (result === 'caught') {
       state.capture = null; scene = 'play';
-      state.lost = true; state.lostWhy = 'trapped';
+      if (state.trapFails < (threats.hunter.escapesAllowed ?? 0)) {
+        // A second chance (playtest): torn free at a price, half the energy; the trap stays set.
+        state.trapFails++;
+        state.energy.current = Math.floor(state.energy.current * (1 - (threats.hunter.failEnergy ?? 0.5)));
+        const tr = hunter.trap ?? state.ghost, dx = state.ghost.x - tr.x, dz = state.ghost.z - tr.z, d = Math.hypot(dx, dz) || 1;
+        state.ghost = clampToHouse({ x: tr.x + (dx / d) * (threats.hunter.trapRadius + 1), z: tr.z + (dz / d) * (threats.hunter.trapRadius + 1) });
+        quip('trap_failed');
+        note('Torn free, but the trap took half your energy. Get caught again and the night is over.');
+        toastUntil = state.t + 5;
+      } else { state.lost = true; state.lostWhy = 'trapped'; }
     }
   }
   else if (pressed('Escape') || (scene === 'file' && pressed('KeyC'))) scene = 'play';

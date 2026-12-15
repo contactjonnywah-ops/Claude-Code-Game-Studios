@@ -45,6 +45,12 @@ export class Quips {
     return this.line.text;
   }
 
+  /** Says a given line now (a contract's own opening), whatever the gap. */
+  say(text: string, t: number): void {
+    this.lastAt = t;
+    this.line = { text, until: t + this.data.show * 1.6 };
+  }
+
   /** The line to show now, or null. */
   now(t: number): string | null { return this.line && t < this.line.until ? this.line.text : null; }
 

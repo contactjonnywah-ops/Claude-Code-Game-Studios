@@ -33,3 +33,15 @@ describe('verdict', () => {
     expect(verdict(rules, rules.heavenAt - 1)).toBe('hell');
   });
 });
+
+describe('bonuses scale with base pay (playtest fixes, 2026-12-15)', () => {
+  it('a contract paying twice bonusBase doubles every bonus, so stars stay reachable', () => {
+    const rules = { perAbility: 15, perCombo: 10, perPhobiaHit: 25, perFinalFright: 2, perHourLeft: 40, perCalmSuspicion: 2, heavenAt: 5, bonusBase: 300 };
+    const stats = { abilities: 4, combos: 1, phobiaHits: 1, finalFright: 10, finishHour: 26, nightEnd: 30, suspicion: 50 };
+    const one = scoreRound(rules, stats, 300, [500, 800]), two = scoreRound(rules, stats, 600, [1000, 1600]);
+    expect(two.style).toBe(one.style * 2);
+    expect(two.speed).toBe(one.speed * 2);
+    expect(two.subtlety).toBe(one.subtlety * 2);
+    expect(two.stars).toBe(one.stars);
+  });
+});

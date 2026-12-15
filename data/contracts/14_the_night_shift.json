@@ -4,14 +4,12 @@
   "act": 3,
   "house": "narrowboat",
   "title": "The Night Shift",
+  "opening": "A night nurse. She's seen everything, so she mustn't see me. Not once.",
   "victims": [
     "maureen_doyle"
   ],
   "basePay": 1450,
-  "stars": [
-    1950,
-    3100
-  ],
+  "stars": [2400,  3850],
   "brief": "A night nurse who won't sleep before dawn and has seen it all. So don't let her see anything.",
   "twist": {
     "label": "Unseen: nothing she can see",

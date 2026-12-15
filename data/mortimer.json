@@ -11,7 +11,9 @@
     "flight_high",
     "escaped_trap",
     "witching",
-    "dawn"
+    "dawn",
+    "spam",
+    "trap_failed"
   ],
   "lines": {
     "start": [
@@ -22,66 +24,112 @@
     "phobia": [
       "Oh, now that's a nerve. Noted.",
       "There it is. Everybody has one.",
-      "Ha! Didn't even need the chains for that one."
+      "Ha! Didn't even need the chains for that one.",
+      "Found it. Everyone's afraid of something. Mostly me.",
+      "That landed. Write it down for the next one.",
+      "Right where it hurts. Professionally speaking."
     ],
     "timed": [
       "Timing. You can't teach it. Well, you can. It takes about three centuries.",
       "And... now. Lovely.",
-      "Wait for it, then give it to them. Old school."
+      "Wait for it, then give it to them. Old school.",
+      "Let them settle, then strike. Like a good soufflé.",
+      "Patience. The only virtue I kept.",
+      "Perfect. I'd applaud, but my hands go through each other."
     ],
     "rushed": [
       "Too much, too soon. I'm out of practice.",
       "Steady, Mortimer. You're not a fire alarm.",
-      "That was clumsy. My old tutor would have rattled my bones for that."
+      "That was clumsy. My old tutor would have rattled my bones for that.",
+      "Too quick. They'll get used to it, or worse, they'll leave.",
+      "Easy. A scare needs room to breathe. Unlike me.",
+      "That one tripped over the last one."
     ],
     "stale": [
       "Did that one already. So did everyone, in 1712.",
-      "Repeating yourself is the first sign of being dead. Second, really."
+      "Repeating yourself is the first sign of being dead. Second, really.",
+      "They've had that one. It's a cold spot, not a subscription.",
+      "Same trick again? They're getting bored, and so am I.",
+      "Try something new. Even I'm tired of me.",
+      "Fright's stuck. They've got used to that one, so change the act."
     ],
     "petrified": [
       "Frozen stiff. Here's where it gets tasteful.",
       "Look at that face. Like a Dutch portrait.",
-      "One more, and gently. No need to be vulgar."
+      "One more, and gently. No need to be vulgar.",
+      "Rigid as a hat stand. Nearly there.",
+      "Not a twitch. One good one now.",
+      "That's the look. Steady hands, Mortimer."
     ],
     "flight_high": [
       "{name}'s eyeing the front door. Ease off.",
       "If {name} bolts, I'm on the morning shift. Let them calm down.",
-      "Careful. A runner means forms. So many forms."
+      "Careful. A runner means forms. So many forms.",
+      "{name}'s got one foot out of the door. Leave them be a moment.",
+      "Too much and {name} runs. Let it simmer."
     ],
     "dead": [
       "And that's {name}. Rest well, or don't. Not my department.",
       "Another one for the ledger. Death Inc. thanks you for your custom, {name}.",
-      "Gone. I'd say a few words, but I've used them all before."
+      "Gone. I'd say a few words, but I've used them all before.",
+      "{name}, signed, sealed, delivered. Mind the step on the way down.",
+      "That's {name} done. The paperwork will take longer than the haunting.",
+      "Peace at last, {name}. Well. Peace-adjacent."
     ],
     "tier": [
       "Oh, that's coming back to me now. Like riding a bicycle. A haunted one.",
       "More power. My knees would be thrilled, if I still had knees.",
-      "Look at that. Still got it, apparently."
+      "Look at that. Still got it, apparently.",
+      "New tricks. Old ghost. Don't tell the union.",
+      "That's the next drawer of the toolbox open.",
+      "Ooh. I'd forgotten I could do that."
     ],
     "priest": [
       "A priest. Wonderful. Last one sprinkled me for a week.",
-      "Here comes the holy water. Keep your distance, Mortimer."
+      "Here comes the holy water. Keep your distance, Mortimer.",
+      "A priest. I'll be in the other room, being a cupboard.",
+      "Holy water stains, you know. Keep away from him."
     ],
     "hunter": [
       "A ghost hunter. In my day they at least wore a decent cape.",
-      "Oh good, a man with a gadget. Stay clear of that trap."
+      "Oh good, a man with a gadget. Stay clear of that trap.",
+      "He's setting a trap. Don't float into it. It's a jar. A jar!",
+      "A ghost hunter with a podcast. Mind his little box."
     ],
     "escaped_trap": [
       "A jar. He tried to put me in a jar. I'm four hundred years old.",
-      "Free! Tell no one at the office."
+      "Free! Tell no one at the office.",
+      "Out! That cost me, but I'm out.",
+      "Never again. I'm too old to be bottled."
     ],
     "witching": [
       "The witching hour. Everything's cheaper. Even me.",
-      "Three o'clock. My favourite. The plumbing's at its most dramatic."
+      "Three o'clock. My favourite. The plumbing's at its most dramatic.",
+      "Three o'clock. Even the fridge sounds sinister now.",
+      "Witching hour. Everything's half price, including my dignity."
     ],
     "dawn": [
       "Sun's up in an hour. Chop chop.",
-      "Dawn's coming, and I'm not a morning ghost."
+      "Dawn's coming, and I'm not a morning ghost.",
+      "The birds are clearing their throats. Hurry.",
+      "An hour of night left. I've had longer lunches."
     ],
     "idle": [
       "Lovely evening for a haunting. If anyone were haunting.",
       "Don't mind me. Just floating. Contemplating the void. The usual.",
-      "I could be in the retirement home, rattling the bingo. But no."
+      "I could be in the retirement home, rattling the bingo. But no.",
+      "Is anyone going to scare anybody? Asking for a ghost.",
+      "I didn't come out of retirement to admire the wallpaper.",
+      "Tick tock. The night's not getting any younger. Neither am I."
+    ],
+    "spam": [
+      "Stop flailing. They're not scared any more, they're annoyed.",
+      "This is a haunting, not a car alarm. Ease off.",
+      "Management will see this. Slow down, Mortimer."
+    ],
+    "trap_failed": [
+      "Out, but he took a chunk of me with him. Once more and I'm a paperweight.",
+      "That jar tore half my ectoplasm off. Next time I stay in it."
     ]
   },
   "intro": {
@@ -117,6 +165,10 @@
     "spared": [
       "In my defence, she was very easy to frighten. That's not a defence, is it.",
       "Wrong one. Wrong one! Do I get a refund on the Latin?"
+    ],
+    "recalled": [
+      "Recalled for flailing. I've had better nights. I've had worse centuries.",
+      "They called it 'reckless haunting'. I called it Tuesday."
     ]
   },
   "letters": {

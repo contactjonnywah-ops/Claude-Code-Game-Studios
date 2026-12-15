@@ -4,14 +4,12 @@
   "act": 3,
   "house": "mortimer_castle",
   "title": "The Exit Interview",
+  "opening": "Rupert. My own blood, selling my house. In the library, by four. I knew this family would come to nothing.",
   "victims": [
     "rupert_mortimer"
   ],
   "basePay": 1800,
-  "stars": [
-    2400,
-    3800
-  ],
+  "stars": [3000,  4800],
   "brief": "Your own descendant, selling your manor to Eternal Holdings. Ms Vale wants it where you went: the library. By four. End of act three.",
   "twist": {
     "label": "In the library, by 4:00 am, tier 4 at most",

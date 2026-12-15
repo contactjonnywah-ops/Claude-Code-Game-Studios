@@ -4,16 +4,14 @@
   "act": 2,
   "letter": "act2",
   "title": "Just the Husband",
+  "opening": "Nigel only. Wendy stays alive. If she's in the way, see her out of the house, politely.",
   "victims": [
     "nigel_oddie",
     "wendy_oddie"
   ],
   "needed": 1,
   "basePay": 900,
-  "stars": [
-    1250,
-    2000
-  ],
+  "stars": [1500,  2400],
   "brief": "The Oddies. The order is for Nigel only. Wendy is to be left alive: frighten her out of the house if she's in the way.",
   "twist": {
     "label": "Just the husband",

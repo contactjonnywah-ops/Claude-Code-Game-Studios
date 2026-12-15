@@ -1,10 +1,11 @@
 {
-  "_comment": "Scoring (design/game-brief.md, Scoring and rewards), in soul credits. Karma at or above heavenAt goes up; below goes down.",
+  "_comment": "Scoring (design/game-brief.md, Scoring and rewards), in soul credits. Karma at or above heavenAt goes up; below goes down. Bonuses scale by basePay / bonusBase, and each contract's stars sit at basePay x 5/3 and x 8/3 (contract 1's 500 and 800), so three stars asks the same of every contract (playtest 2026-12-15).",
   "perAbility": 15,
   "perCombo": 10,
   "perPhobiaHit": 25,
   "perFinalFright": 2,
   "perHourLeft": 40,
   "perCalmSuspicion": 2,
-  "heavenAt": 5
+  "heavenAt": 5,
+  "bonusBase": 300
 }

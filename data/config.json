@@ -323,5 +323,17 @@
     "min": 1,
     "max": 4,
     "step": 0.1
+  },
+  "spamWarnAt": {
+    "value": 3,
+    "min": 1,
+    "max": 10,
+    "step": 1
+  },
+  "spamRecallAt": {
+    "value": 8,
+    "min": 2,
+    "max": 30,
+    "step": 1
   }
 }

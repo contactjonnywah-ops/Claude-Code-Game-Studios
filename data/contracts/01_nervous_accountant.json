@@ -2,9 +2,10 @@
   "id": "01_nervous_accountant",
   "number": 1,
   "title": "The Nervous Accountant",
+  "opening": "Gerald Finch. Counts other people's money and jumps at his own shadow. A gentle one to start, then.",
   "victim": "gerald_finch",
   "tutorial": true,
   "basePay": 300,
-  "stars": [500, 800],
+  "stars": [500,  800],
   "next": "02_deaf_organist"
 }

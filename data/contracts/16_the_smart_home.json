@@ -4,14 +4,12 @@
   "act": 3,
   "house": "smart_home",
   "title": "The Smart Home",
+  "opening": "The man building my replacement. Every sound logged. Let's give his machines something to think about.",
   "victims": [
     "zane_holloway"
   ],
   "basePay": 1600,
-  "stars": [
-    2100,
-    3400
-  ],
+  "stars": [2650,  4250],
   "brief": "The man building your replacement. His speakers log every sound, and he doesn't believe in you.",
   "twist": {
     "label": "Silent, and each power four times",

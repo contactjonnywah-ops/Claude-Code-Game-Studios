@@ -4,16 +4,14 @@
   "act": 3,
   "letter": "act3",
   "title": "Two for One",
+  "opening": "Both Pickerings by four. Gary won't budge and Lorraine can't smell a thing. Two for one, no discount.",
   "victims": [
     "gary_pickering",
     "lorraine_pickering"
   ],
   "needed": 2,
   "basePay": 1400,
-  "stars": [
-    1900,
-    3000
-  ],
+  "stars": [2350,  3750],
   "brief": "The Pickerings, both of them, and Ms Vale wants it done by four. Gary won't budge. Lorraine can't smell a thing.",
   "twist": {
     "label": "Both by 4:00 am",

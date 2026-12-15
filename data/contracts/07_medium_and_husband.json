@@ -2,6 +2,7 @@
   "id": "07_medium_and_husband",
   "number": 7,
   "title": "The Medium and her Husband",
+  "opening": "Edna can see me. Most unprofessional. Bernard can't hear me, which is fine, nobody else listens either.",
   "victims": [
     "edna_crump",
     "bernard_crump"
@@ -9,10 +10,7 @@
   "needed": 2,
   "house": "lighthouse",
   "basePay": 800,
-  "stars": [
-    1100,
-    1800
-  ],
+  "stars": [1350,  2150],
   "brief": "A lighthouse keeper's cottage. Edna can see you. Bernard can't hear you. End of act one.",
   "next": "08_just_the_husband",
   "epilogue": "Act One complete. Management has noticed you. Management would like a meeting."

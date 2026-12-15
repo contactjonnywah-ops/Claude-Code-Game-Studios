@@ -2,13 +2,11 @@
   "id": "04_devout_grandmother",
   "number": 4,
   "title": "The Devout Grandmother",
+  "opening": "Agnes prays at the first creak. Keep it quiet until the end, or the vicar's round with his bucket.",
   "victim": "agnes_whitlow",
   "house": "cottage",
   "basePay": 550,
-  "stars": [
-    850,
-    1350
-  ],
+  "stars": [900,  1450],
   "brief": "A country cottage. Agnes prays, and calls the vicar early. Keep it subtle until the end.",
   "next": "05_ghost_hunting_influencer"
 }

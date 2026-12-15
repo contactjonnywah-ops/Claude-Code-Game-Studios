@@ -43,6 +43,8 @@ export class Victim extends Walker {
   mode: Mode = 'routine';
   /** The room that terrified them: they won't go back in for a while (seconds left). */
   private avoid: { room: string; left: number } | null = null;
+  /** While keeping out of a room: seconds until they pace somewhere else (playtest: they used to stand frozen). */
+  private fret = 0;
   /** The behaviour script being played: its steps, the one playing, and what it was about. */
   private act: { name: string; steps: Play[]; i: number; started: boolean; left: number; pace: 'walk' | 'run' | 'creep';
     at: { x: number; z: number; floor: number }; room: string; said: string;
@@ -133,7 +135,11 @@ export class Victim extends Walker {
       // Still too shaken to go back in there: they keep their distance, jumpy.
       if (this.planned) { this.planned = null; this.path = []; this.resettle({ done: true }); }
       this.doing = `Won't go back in the ${this.avoid.room}`;
-      this.move(dt);
+      // Jumpy, not frozen: a few steps one way, a pause, a few steps another, out of that room.
+      if (this.move(dt) && (this.fret -= dt) <= 0) {
+        this.fret = 1.5 + this.rand() * 2.5;
+        this.pace();
+      }
       return;
     }
     if (this.mode === 'routine' && step !== this.planned) {
@@ -154,6 +160,24 @@ export class Victim extends Walker {
       this.idleFor = 0;
       if (this.rand() < BEH.idle_chance) this.play('idle');
     }
+  }
+
+  /** A few nervous steps: about the room they are in, or out of it if it is the one they avoid. */
+  private pace(): void {
+    const rooms = this.house.floors[this.floor]?.rooms ?? [];
+    let room = this.room;
+    if (room === this.avoid?.room) {
+      const door = this.doors.find(d => (d.a === room || d.b === room) && (d.a === room ? d.b : d.a) !== this.avoid?.room);
+      if (door) room = door.a === room ? door.b : door.a;
+    }
+    const r = rooms.find(x => x.name === room)?.rect;
+    if (!r) return;
+    const m = 0.5, from = room === this.room ? this.pos : { x: r[0] + r[2] / 2, z: r[1] + r[3] / 2 };
+    const ang = this.rand() * Math.PI * 2, d = 0.8 + this.rand() * 1.2;
+    let x = Math.min(r[0] + r[2] - m, Math.max(r[0] + m, from.x + Math.cos(ang) * d));
+    let z = Math.min(r[1] + r[3] - m, Math.max(r[1] + m, from.z + Math.sin(ang) * d));
+    if (this.physics) ({ x, z } = this.physics.clear(x, z, this.pos.y, this.physics.d.pose_room));
+    this.goTo(room, [x, z]);
   }
 
   /**

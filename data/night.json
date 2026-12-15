@@ -19,8 +19,8 @@
     { "name": "Flicker", "at": 0 },
     { "name": "Rattle", "at": 80 },
     { "name": "Poltergeist", "at": 200 },
-    { "name": "Manifestation", "at": 400 },
-    { "name": "Haunted house", "at": 700 }
+    { "name": "Manifestation", "at": 320 },
+    { "name": "Haunted house", "at": 520 }
   ],
   "rangeBase": 4,
   "rangePerTier": 2

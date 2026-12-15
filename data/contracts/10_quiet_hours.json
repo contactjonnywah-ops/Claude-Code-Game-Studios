@@ -4,14 +4,12 @@
   "act": 2,
   "house": "ashgrove_hall",
   "title": "Quiet Hours",
+  "opening": "Not a squeak, says the solicitor. Haunting in mime. My least favourite medium.",
   "victims": [
     "philippa_ashgrove"
   ],
   "basePay": 1000,
-  "stars": [
-    1350,
-    2200
-  ],
+  "stars": [1650,  2650],
   "brief": "The neighbours' solicitor has served notice. Not a squeak.",
   "twist": {
     "label": "Quiet hours: no sound",

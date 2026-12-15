@@ -3,14 +3,12 @@
   "number": 11,
   "act": 2,
   "title": "An Unfortunate Accident",
+  "opening": "The client wants it in the kitchen and wants it to look like an accident. A loss adjuster, too. The irony's extra.",
   "victims": [
     "terry_mudge"
   ],
   "basePay": 1100,
-  "stars": [
-    1450,
-    2300
-  ],
+  "stars": [1850,  2950],
   "brief": "A loss adjuster. The client wants it to look like a kitchen accident, and is paying extra for the irony.",
   "twist": {
     "label": "It happens in the kitchen",
