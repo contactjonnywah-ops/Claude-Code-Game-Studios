@@ -1070,3 +1070,14 @@ test('Recall notice: a fresh campaign hears it even with the tutorial switched o
   await expect.poll(() => dbg(page, 'debug.letter().playing')).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('Death scene: the Reaper says his line before he judges the soul', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=01_nervous_accountant');
+  await dbg(page, 'game.step(30); debug.ghost(9.5, 4.5, 0); game.step(300); debug.fear(99); debug.energy(50, 50); debug.use("flicker")');
+  await expect.poll(async () => { await dbg(page, 'game.step(30)'); return dbg(page, 'game.scene'); }).toBe('death');
+  await expect.poll(async () => { await dbg(page, 'game.step(60)'); return dbg(page, 'debug.voices().includes("reaper/gerald_finch")'); }).toBe(true);
+  expect(await dbg(page, 'debug.death().judged')).toBe(false);
+  await page.screenshot({ path: 'production/qa/evidence/reaper-line.png' });
+  await expect.poll(async () => { await dbg(page, 'game.step(120)'); return dbg(page, 'debug.death()?.judged || game.scene !== "death"'); }, { timeout: 30000 }).toBe(true);
+  expect(errors).toEqual([]);
+});

@@ -1,7 +1,8 @@
 {
-  "_comment": "3D models (assets/models/, made in Seedream + Meshy, textures shrunk to WebP). furniture: kind -> file, stretched to the furniture's box in the house file. people: victim id -> file and standing height in metres; clips names the model's own walk, run and death clips (the rest are written in src/anims.ts). ghost: the poltergeist, its height in metres. A missing model falls back to the shapes drawn in code.",
+  "_comment": "3D models (assets/models/, made in Seedream + Meshy, textures shrunk to WebP). furniture: kind -> file, stretched to the furniture's box in the house file. people: victim id -> file and standing height in metres; clips names the model's own walk, run and death clips (the rest are written in src/anims.ts). ghost: the poltergeist, its height in metres. reaper: the Grim Reaper in the death scene (Jonny's Meshy rig, Mixamo bone names, so the people clips work on him). A missing model falls back to the shapes drawn in code.",
   "furniture": { "armchair": "armchair.glb" },
   "people": { "gerald_finch": { "file": "gerald_finch.glb", "height": 1.76, "clips": { "Walk": "Walking", "Run": "Running", "Death": "Fearful_death" } } },
+  "reaper": { "file": "reaper.glb", "height": 2.15, "clips": { "Walk": "Walking" } },
   "ghost": {
     "file": "poltergeist.glb", "height": 1.15,
     "_bones": "Mortimer's rig (Meshy SmartRig, numbered bones) to the names src/anims.ts GHOST_CLIPS use. He faces +Z; his left is +X.",

@@ -16,7 +16,7 @@ const loaded = new Map<string, Loaded>();
 /** Loads every model the data names; a file that fails to load is skipped (the code shapes stay). */
 export async function loadModels(): Promise<void> {
   const loader = new GLTFLoader();
-  const names = new Set<string>([...Object.values(defs.furniture), ...Object.values(defs.people).map(p => p.file), defs.ghost.file]);
+  const names = new Set<string>([...Object.values(defs.furniture), ...Object.values(defs.people).map(p => p.file), defs.ghost.file, defs.reaper.file]);
   await Promise.all([...names].map(async name => {
     const url = files[`../assets/models/${name}`];
     if (!url) return;
@@ -63,7 +63,13 @@ export interface PersonModel {
 type PersonDef = { file: string; height: number; clips?: Record<string, string> };
 
 export function personModel(id: string): PersonModel | null {
-  const def = (defs.people as Record<string, PersonDef>)[id];
+  return riggedModel((defs.people as Record<string, PersonDef>)[id]);
+}
+
+/** The Grim Reaper for the death scene (same rig as the people, so their clips work), or null. */
+export const reaperModel = (): PersonModel | null => riggedModel(defs.reaper);
+
+function riggedModel(def: PersonDef | undefined): PersonModel | null {
   const m = def && loaded.get(def.file);
   if (!m) return null;
   // The code-written clips are built once per rig, against the untouched source in its bind pose.

@@ -43,7 +43,7 @@ import transitionsData from '../data/transitions.json';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
 import { Sound, type BedDef } from './audio';
-import { ghostModel, loadModels, personModel } from './models';
+import { ghostModel, loadModels, personModel, reaperModel } from './models';
 import { Physics } from './physics';
 import { Pathfinder } from './navigation';
 import tutorialData from '../data/tutorial.json';
@@ -1125,9 +1125,18 @@ function startDeathScene(): void {
   if (pm) { pm.actions.get('Idle')?.play(); form = pm.root; }
   else { form = victim.body.clone(true); form.position.set(0, 0, 0); form.rotation.set(0, 0, 0); }
   deathScene = new DeathScene(view, victim.pos.clone(), v, victimData.reaperLine ?? 'Next!',
-    which => (which === 'heaven' ? harp() : trombone()), form, victim.body.rotation.y, pm?.mixer ?? null, reaperSpot());
+    which => (which === 'heaven' ? harp() : trombone()), form, victim.body.rotation.y, pm?.mixer ?? null, reaperSpot(), reaperModel());
+  deathScene.watcher = camera;
   const reaperFor = victimData.id;
-  deathScene.onLine = () => { ask([reaperKey(reaperFor)]); };
+  deathScene.onLine = () => {
+    const a = ask([reaperKey(reaperFor)]), scene = deathScene;
+    if (!a || !scene) return false;
+    // The verdict waits for the recording: its length once known, or at once if it cannot play.
+    a.addEventListener('loadedmetadata', () => scene.speaking(isFinite(a.duration) ? a.duration : 0), { once: true });
+    a.addEventListener('error', () => scene.speaking(0), { once: true });
+    if (a.readyState >= 1) scene.speaking(isFinite(a.duration) ? a.duration : 0);
+    return true;
+  };
   // Frame the scene: the camera turns to the body.
   state.floor = victim.floor;
   state.orbit = limitOrbit({ ...state.orbit, focus: { x: victim.pos.x, z: victim.pos.z }, dist: 9, pitch: 35 }, limits);
@@ -2163,6 +2172,8 @@ Object.assign(window, { debug: {
   victimAt(i = 0) { const w = household[i].v; return { x: w.pos.x, z: w.pos.z, floor: w.floor }; },
   flight(f: number, i?: number) { for (const o of i === undefined ? household : [household[i]]) o.v.mind.flight = f; },
   finishDeath() { while (scene === 'death') step(); },
+  /** The death scene clock: where it is, when it ends, whether the Reaper has judged. */
+  death() { return deathScene ? { time: deathScene.time, length: deathScene.length, judged: deathScene.judged } : null; },
   suspicion(n: number) { raiseSuspicion(n - state.suspicion); },
   /** Called visitors arrive now, the hunter with his gear already unpacked (no grace period). */
   arrive() { for (const vis of visitors) if (vis.arriveAt !== Infinity) vis.arriveAt = state.t - (vis === hunter ? threats.hunter.graceSeconds ?? 0 : 0); },

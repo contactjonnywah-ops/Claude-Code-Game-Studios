@@ -1,22 +1,34 @@
 // The death scene (design/game-brief.md, "Death scene"): a cartoon leap and collapse, the
 // ghost sitting up out of the body, the Grim Reaper in a puff of smoke with a clipboard, then
-// a beam of light up to heaven or a trapdoor down to hell, and his one-liner. Runs on its own
-// clock while the night stands still.
+// his one-liner, and only then the judgement: a beam of light up to heaven or a trapdoor down to
+// hell (Jonny, 2026-12-15: the line comes before the verdict). Runs on its own clock while the
+// night stands still.
 
 import * as THREE from 'three';
 import { Effects } from './effects';
+import type { PersonModel } from './models';
 
 export class DeathScene {
   time = 0;
-  readonly length = 10;
+  /** When the Reaper speaks; the verdict follows his line (its recording, or a short read). */
+  static readonly LINE_AT = 4.4;
+  /** How long his line stays up with no recording; the longest a recording may hold the verdict. */
+  static readonly READ = 2.6; static readonly MAX_WAIT = 20;
+  /** From the verdict to the end of the scene. */
+  static readonly AFTER = 5.2;
+  private verdictAt = DeathScene.LINE_AT + DeathScene.READ;
+  get length(): number { return Math.min(this.verdictAt, DeathScene.LINE_AT + DeathScene.MAX_WAIT) + DeathScene.AFTER; }
   private fx: Effects;
   private soul = new THREE.Group();
   private reaper = new THREE.Group();
   private verdictFx = new THREE.Group();
   private flames: THREE.Mesh[] = [];
   private said = { hmm: false, line: false, smoke: false, verdict: false };
-  /** Called as the Reaper says his line (main.ts plays its recording). */
-  onLine?: () => void;
+  /**
+   * Called as the Reaper says his line: main.ts plays its recording and returns true if there is
+   * one, then calls speaking() with its length once known. The verdict waits for it.
+   */
+  onLine?: () => boolean;
   /** The soul starts lying in the body and sits up out of it (radians about its own x). */
   private soulLie = 0;
 
@@ -31,7 +43,7 @@ export class DeathScene {
   constructor(private view: THREE.Scene, private at: THREE.Vector3, readonly verdict: 'heaven' | 'hell',
     private line: string, private onVerdict: (v: 'heaven' | 'hell') => void,
     form: THREE.Object3D | null = null, facing = 0, private mixer: THREE.AnimationMixer | null = null,
-    reaperAt: THREE.Vector3 | null = null) {
+    reaperAt: THREE.Vector3 | null = null, private reaperRig: PersonModel | null = null) {
     this.fx = new Effects(view, () => this.time);
     this.fx.camera = view.userData.camera;
     if (!form) {
@@ -66,7 +78,19 @@ export class DeathScene {
     this.soul.position.copy(at);
     this.soul.rotation.y = facing;
     this.soulLie = -Math.PI / 2;
-    // The Reaper: robe, hood, skull, scythe and clipboard.
+    // The Reaper: Jonny's rigged model (standing idle), else robe, hood, skull, scythe and clipboard.
+    if (reaperRig) {
+      (reaperRig.actions.get('Reap') ?? reaperRig.actions.get('Idle'))?.play();
+      this.reaper.add(reaperRig.root);
+    } else this.codeReaper();
+    this.reaper.position.copy(reaperAt ?? at.clone().add(new THREE.Vector3(1.3, 0, 0.3)));
+    this.reaper.lookAt(at.x, this.reaper.position.y, at.z);
+    this.reaper.visible = false;
+    view.add(this.soul, this.reaper, this.verdictFx);
+  }
+
+  /** The Reaper drawn in code, when his model is missing. */
+  private codeReaper(): void {
     const robe = new THREE.MeshStandardMaterial({ color: '#141418', roughness: 0.9 });
     const body = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.7, 16), robe);
     body.position.y = 0.85;
@@ -86,13 +110,13 @@ export class DeathScene {
     paper.position.set(-0.28, 1.21, 0.32);
     paper.rotation.x = -0.5;
     this.reaper.add(body, hood, skull, pole, blade, board, paper);
-    this.reaper.position.copy(reaperAt ?? at.clone().add(new THREE.Vector3(1.3, 0, 0.3)));
-    this.reaper.lookAt(at.x, this.reaper.position.y, at.z);
-    this.reaper.visible = false;
-    view.add(this.soul, this.reaper, this.verdictFx);
   }
 
   get done(): boolean { return this.time >= this.length; }
+  /** The camera: the Reaper turns half towards it, so he is seen addressing the soul. */
+  watcher: THREE.Object3D | null = null;
+  /** Whether the verdict has been shown. */
+  get judged(): boolean { return this.said.verdict; }
 
   /** The victim's body: a cartoon leap, then a collapse. Call after the victim is drawn. */
   pose(body: THREE.Group): void {
@@ -104,6 +128,12 @@ export class DeathScene {
     const t = this.time;
     // The ghost sits up out of the body, confused.
     this.mixer?.update(dt);
+    if (this.reaper.visible) this.reaperRig?.mixer.update(dt);
+    if (this.watcher) {
+      const c = this.watcher.position, r = this.reaper.position;
+      const tx = (this.at.x + c.x) / 2, tz = (this.at.z + c.z) / 2;
+      this.reaper.rotation.set(0, Math.atan2(tx - r.x, tz - r.z), 0);
+    }
     const form = this.soul.children[0];
     form.rotation.x = this.soulLie;
     if (t > 1.3) {
@@ -118,18 +148,31 @@ export class DeathScene {
       this.said.hmm = true;
       this.fx.words('Hmm…', this.reaper.position.clone().setY(this.at.y + 2.5), '#ffffff', 1.4, { size: 1 });
     }
-    if (t > 4.8 && !this.said.verdict) { this.said.verdict = true; this.startVerdict(); }
-    if (t > 4.8) {
-      const k = Math.min(1, (t - 4.8) / 2.5);
+    if (t > DeathScene.LINE_AT && !this.said.line) {
+      this.said.line = true;
+      if (this.onLine?.()) this.verdictAt = Infinity; // held until speaking() says how long
+      else this.showLine(DeathScene.READ);
+    }
+    const judgeAt = Math.min(this.verdictAt, DeathScene.LINE_AT + DeathScene.MAX_WAIT);
+    if (t > judgeAt && !this.said.verdict) { this.said.verdict = true; this.startVerdict(); }
+    if (t > judgeAt) {
+      const k = Math.min(1, (t - judgeAt) / 2.5);
       this.soul.position.y = this.at.y + 0.3 + (this.verdict === 'heaven' ? k * 5 : -k * 3.2);
       for (const f of this.flames) f.scale.y = 0.7 + Math.abs(Math.sin(t * 9 + f.position.x * 5)) * 0.6;
     }
-    if (t > 7.2 && !this.said.line) {
-      this.said.line = true;
-      this.onLine?.();
-      this.fx.words(this.line, this.reaper.position.clone().setY(this.at.y + 2.6), '#ffe9a8', 2.6, { size: 3.4 });
-    }
     this.fx.update();
+  }
+
+  /** The recording of his line is this long (seconds; 0 if it failed): show it, judge after it. */
+  speaking(seconds: number): void {
+    if (this.verdictAt !== Infinity) return;
+    const dur = Math.max(DeathScene.READ, seconds);
+    this.verdictAt = Math.max(this.time, DeathScene.LINE_AT) + dur + 0.3;
+    this.showLine(dur);
+  }
+
+  private showLine(dur: number): void {
+    this.fx.words(this.line, this.reaper.position.clone().setY(this.at.y + 2.6), '#ffe9a8', dur, { size: 3.4 });
   }
 
   /**

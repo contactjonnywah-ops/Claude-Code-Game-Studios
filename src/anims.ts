@@ -54,6 +54,14 @@ export const CLIPS: Record<string, { keys: Key[]; loop: boolean }> = {
       RightArm: [-40, 0, -72], RightForeArm: [135, 0, 0] })],
     [4, stand({ Spine1: [0, 0, 0], Hips: [0, 0, 2], hips: [0.02, 0, 0] })],
   ] },
+  // The Grim Reaper (his rig binds in a T-pose, so his arms come down further than REST): one arm
+  // hangs, the other holds his paperwork up to read, then he looks up at the soul.
+  Reap: { loop: true, keys: [
+    [0, { LeftArm: [0, 0, -68], RightArm: [-40, 0, 52], RightForeArm: [75, 0, 0], Head: [22, 0, 0], Spine1: [4, 0, 0] }],
+    [2, { LeftArm: [0, 0, -66], RightArm: [-42, 0, 52], RightForeArm: [78, 0, 0], Head: [26, 8, 0], Spine1: [5, 0, 0] }],
+    [3, { LeftArm: [0, 0, -68], RightArm: [-38, 0, 54], RightForeArm: [72, 0, 0], Head: [-4, 0, 0], Spine1: [2, 0, 0] }],
+    [4, { LeftArm: [0, 0, -68], RightArm: [-40, 0, 52], RightForeArm: [75, 0, 0], Head: [22, 0, 0], Spine1: [4, 0, 0] }],
+  ] },
   SitIdle: { loop: true, keys: [
     [0, sit()],
     [1.5, sit({ Spine1: [3, 0, 0], Head: [4, 12, 0] })],
