@@ -1003,3 +1003,15 @@ test('Audio mixer and subtitles: voice, effects and ambience levels, subtitle si
   await dbg(page, 'game.step(1)');
   expect(await dbg(page, 'debug.mix().ducked')).toBe(true);
 });
+
+test('Screen transitions: ink covers before a contract loads, then draws back', async ({ page }) => {
+  const errors = await open(page, 'manual=1&wipe=1&menu=map');
+  await dbg(page, 'game.step(1)');
+  await page.waitForTimeout(900);
+  expect(await page.locator('#wipe').evaluate(e => getComputedStyle(e).display)).toBe('none'); // revealed
+  await page.locator('[data-act="play"]').first().click();
+  await page.waitForTimeout(150);
+  expect(await page.locator('#wipe').evaluate(e => getComputedStyle(e).display)).toBe('block'); // covering
+  await page.waitForFunction(() => window.game?.scene === 'play' || (window.game?.scene as string) === 'intro', null, { timeout: 10000 });
+  expect(errors).toEqual([]);
+});

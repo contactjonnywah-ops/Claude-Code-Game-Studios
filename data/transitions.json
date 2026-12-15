@@ -1,0 +1,9 @@
+{
+  "_comment": "Screen transitions (src/wipe.ts): seconds for the ink to cover before a load, to draw back after one, and for a quick wipe between menu screens; how many blots; ink and rim colours.",
+  "cover": 0.45,
+  "reveal": 0.6,
+  "quick": 0.35,
+  "blots": 9,
+  "ink": "#07060d",
+  "rim": "rgba(120, 200, 230, 0.28)"
+}

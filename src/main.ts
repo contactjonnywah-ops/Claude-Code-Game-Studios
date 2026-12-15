@@ -33,6 +33,8 @@ import {
   type Orbit, type Vec2,
 } from './game/rules';
 import { audioContext, clock, goTo, install, manual, params, seedFrom } from './hook';
+import { Wipe, type WipeTuning } from './wipe';
+import transitionsData from '../data/transitions.json';
 import { Victim, type VictimData } from './victim';
 import { Pet, type PetData } from './pet';
 import { Sound, type BedDef } from './audio';
@@ -546,6 +548,16 @@ css.textContent = `
     .stamp { position:static !important; display:block; width:max-content; margin:2px 0 12px auto; font-size:16px !important; border-width:3px !important; }
   }`;
 document.head.appendChild(css);
+// Screen transitions: ink covers the screen before a contract or menu loads and draws back after.
+// Off under ?manual=1 (tests step the game and screenshot it) unless ?wipe=1.
+const wipe = new Wipe(document.body, transitionsData as WipeTuning, !manual || params.get('wipe') === '1');
+let leaving = false;
+/** Loads another contract or menu once the ink has covered the screen. */
+function leave(query: string): void {
+  if (leaving) return;
+  leaving = true;
+  void wipe.cover().then(() => goTo(query));
+}
 const hud = document.createElement('div');
 hud.id = 'help';
 hud.style.cssText = 'position:fixed;left:calc(12px + env(safe-area-inset-left));top:50px;color:#eee;font:12px sans-serif;opacity:.85;pointer-events:none;line-height:1.5;text-shadow:0 1px 2px #000';
@@ -1000,9 +1012,9 @@ function finishContract(): void {
 }
 /** Plays a contract by id; endless-<n> is night n of the run (endless-new starts a fresh run). */
 const go = (id: string): void => {
-  if (id === 'endless-new') goTo('endless=1&run=new');
-  else if (id.startsWith('endless-')) goTo(`endless=${id.slice(8)}${run ? `&run=${run.seed}.${run.score}` : ''}`);
-  else goTo(`contract=${id}`);
+  if (id === 'endless-new') leave('endless=1&run=new');
+  else if (id.startsWith('endless-')) leave(`endless=${id.slice(8)}${run ? `&run=${run.seed}.${run.score}` : ''}`);
+  else leave(`contract=${id}`);
 };
 /** Endless mode: bank a won night, or end the run on a loss (once). */
 let runSettled = false;
@@ -1019,7 +1031,7 @@ function bankRun(): void {
   store.setItem(ENDLESS, JSON.stringify(run));
 }
 const endlessOpen = (): boolean => settings.unlockAll || (stars()[contracts[contracts.length - 1].id] ?? 0) > 0;
-const toMenu = (which: 'title' | 'map'): void => goTo(`menu=${which}`);
+const toMenu = (which: 'title' | 'map'): void => leave(`menu=${which}`);
 
 /** A Death Inc. memo: the results of a contract, or a performance review after a loss. */
 function memoHtml(): string {
@@ -1829,7 +1841,18 @@ function ghostFloorY(): number {
   return st ? stairHeight(st.flight, st.k, house.floorHeight) : floorY(state.floor);
 }
 let camY = 0, lastDraw = 0, shadowFrame = 0;
+/** The scene last drawn: a change to a memo, letter or menu screen wipes in (see sceneWipe). */
+let drawnScene = '';
+/** Screens that arrive with a wipe, and how: the full ink reveal, or a quick one between menus. */
+function sceneWipe(from: string, to: string): void {
+  const menuish = (x: string): boolean => x === 'title' || x === 'map' || x === 'settings';
+  if (!from) { wipe.reveal(); return; } // the page has just loaded: the ink draws back
+  if (to === 'results' || to === 'review' || to === 'intro') wipe.reveal();
+  else if (from === 'intro' && to === 'play') wipe.reveal();
+  else if (menuish(to) && (menuish(from) || from === 'pause')) wipe.reveal(transitionsData.quick);
+}
 function draw(): void {
+  if (scene !== drawnScene) { sceneWipe(drawnScene, scene); drawnScene = scene; }
   // The view glides up and down with the ghost instead of jumping a floor.
   const dt = Math.min(0.1, Math.max(0, t - lastDraw)); lastDraw = t;
   camY += (ghostFloorY() - camY) * Math.min(1, dt * v('cameraFloorGlide'));
