@@ -1,5 +1,5 @@
 {
-  "_comment": "First-night guidance on contracts with \"tutorial\": true (src/game/tutorial.ts). A step shows until every flag in done has happened; touch replaces text on a phone. Flags from main.ts: moved (the ghost has drifted a couple of metres), near (ghost within power range of the victim), scare (any scare lands), timed (a well-timed scare), rushed (too soon), stale, phobia (a phobia found), inspect (a clue read), file (case file opened), flight (Flight rose), tier2/tier3 (tier unlocked), scared (Fright 40+), petrified (Fright 80+), varied (two different powers used). A tip shows once for tipSeconds when its flag first happens, after the step named in after. Lines are Mortimer talking to himself: a jaded, quirky 400-year-old ghost back from retirement (Jonny, 2026-12-14).",
+  "_comment": "First-night guidance on contracts with \"tutorial\": true (src/game/tutorial.ts). A step shows until every flag in done has happened; touch replaces text on a phone. Flags from main.ts: moved (the ghost has drifted a couple of metres), near (ghost within power range of the victim), scare (any scare lands), timed (a well-timed scare), rushed (too soon), stale, phobia (a phobia found), inspect (a clue read: the ghost drifted over its question mark), file (case file opened), flight (Flight rose), tier2/tier3 (tier unlocked), scared (Fright 40+), petrified (Fright 80+), varied (two different powers used). A tip shows once for tipSeconds when its flag first happens, after the step named in after. Lines are Mortimer talking to himself: a jaded, quirky 400-year-old ghost back from retirement (Jonny, 2026-12-14).",
   "tipSeconds": 6,
   "steps": [
     {
@@ -36,8 +36,8 @@
     },
     {
       "id": "clue",
-      "text": "Everyone's afraid of something. Drift near his things and press F to have a nose around. C opens his case file.",
-      "touch": "Everyone's afraid of something. Drift near his things and tap 🔍 to have a nose around. 📁 opens his case file.",
+      "text": "Everyone's afraid of something. See the floating question marks? Drift over one to have a nose around. C opens his case file.",
+      "touch": "Everyone's afraid of something. See the floating question marks? Drift over one to have a nose around. 📁 opens his case file.",
       "done": [
         "inspect"
       ]

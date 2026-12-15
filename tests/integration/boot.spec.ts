@@ -139,13 +139,23 @@ test('passing through a wall costs energy; with none left the wall stops the gho
 type K = G & { known: string[]; lostWhy: string; victim: V & { flight: number } };
 const k = (page: Page): Promise<K> => page.evaluate(() => JSON.parse(JSON.stringify(window.game!.state)));
 
-test('Milestone 4: inspecting a clue fills in the case file', async ({ page }) => {
+test('Milestone 4: clues float as question marks; drifting over one reads it as a subtitle and files it', async ({ page }) => {
   const errors = await open(page, 'manual=1');
-  await dbg(page, 'debug.ghost(11, 4.2, 1); game.step(2)');
-  expect(await dbg(page, 'debug.inspect()')).toBe('phobia:dolls');
+  // Upstairs near the doll, not yet on it: its question mark shows and nothing is read.
+  await dbg(page, 'debug.ghost(9.8, 4.0, 1); game.step(30)');
+  expect((await k(page)).known).not.toContain('phobia:dolls');
+  expect(await dbg(page, 'debug.clueMarks().filter(m => m.visible).length')).toBeGreaterThan(0);
+  await page.screenshot({ path: 'production/qa/evidence/clue-question-mark.png' });
+  // Drift onto it: read, filed, and shown as a subtitle at the bottom.
+  await dbg(page, 'debug.ghost(11.6, 4.0, 1); game.step(2)');
   expect((await k(page)).known).toContain('phobia:dolls');
-  await dbg(page, 'game.step(10)');
+  await expect(page.locator('#subtitle')).toBeVisible();
+  await expect(page.locator('#subtitle')).toContainText('porcelain doll');
   await page.screenshot({ path: 'production/qa/evidence/m4-clue.png' });
+  // The mark is gone, and the subtitle clears after a while.
+  expect(await dbg(page, 'debug.clueMarks().find(m => m.reveals === "phobia:dolls").visible')).toBe(false);
+  await dbg(page, 'game.step(60 * 15)');
+  await expect(page.locator('#subtitle')).toBeHidden();
   expect(errors).toEqual([]);
 });
 

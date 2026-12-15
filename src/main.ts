@@ -266,10 +266,37 @@ const levels = buildHouse(view, house as HouseData);
 /** The house's set pieces (its one big scare each, Set piece power). */
 const pieces = levels.flatMap(l => l.objects).filter(o => o.setpiece);
 const lampBase = (house as HouseData).lampIntensity;
+// Clues: a floating question mark over each one; drifting through it reads the clue as a subtitle
+// (Jonny 2026-12-15, replacing the F inspect key). Voice lines go in assets/audio/clues/, named
+// <victim id>-<what it reveals>.mp3 (phobia:dolls -> gerald_finch-phobia-dolls.mp3); a clue with
+// no recording shows its subtitle for a time set by its length.
+interface ClueMark { o: Interactable; voice: string; sprite: THREE.Sprite; lift: number }
+const clueMarks: ClueMark[] = [];
+const clueVoices = import.meta.glob<string>('../assets/audio/clues/*.mp3', { eager: true, query: '?url', import: 'default' });
+let clueMat: THREE.SpriteMaterial | undefined;
+/** A question-mark sprite on a floor (one shared material: it is never added or freed during play). */
+function clueSprite(level: { group: THREE.Group }): THREE.Sprite {
+  if (!clueMat) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'rgba(255,210,122,0.95)'; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 4; g.strokeStyle = '#3a2a10'; g.stroke();
+    g.fillStyle = '#3a2a10'; g.font = 'bold 44px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 32, 35);
+    clueMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true });
+  }
+  const s = new THREE.Sprite(clueMat);
+  s.scale.setScalar(0.6);
+  s.renderOrder = 5;
+  level.group.add(s);
+  return s;
+}
 /** One member of the household: their walker, file, traits, head label and pet. */
 interface Occupant { v: Victim; data: HouseholdData; traits: TraitDef[]; first: string; label: HTMLDivElement; pet?: Pet; fledNoted?: boolean; seenAt: number }
 const household: Occupant[] = householdData.map(data => {
-  for (const c of data.clues ?? []) addObject(levels[c.floor], house as HouseData, c.floor, c);
+  for (const c of data.clues ?? []) {
+    const o = addObject(levels[c.floor], house as HouseData, c.floor, c);
+    if (o?.clue) clueMarks.push({ o, voice: `${data.id}-${o.clue.reveals.replace(':', '-')}`, sprite: clueSprite(levels[c.floor]), lift: 0 });
+  }
   const vic = new Victim(data, house as HouseData, house.doors as Door[], () => ({
     walk: v('victimSpeed'), run: v('victimRunSpeed'), fallAsleep: v('fallAsleepSeconds'), flightAfterBlocked: v('flightAfterBlocked'), avoidRoom: v('avoidRoomSeconds'),
   }), () => state.t < state.doorLockedUntil);
@@ -545,10 +572,10 @@ canvas.addEventListener('wheel', e => {
   state.orbit = limitOrbit({ ...state.orbit, dist: state.orbit.dist * (e.deltaY > 0 ? f : 1 / f) }, limits);
 }, { passive: false });
 
-// On-screen buttons for touch: floor up and down, inspect, hold to speed up time, pause.
+// On-screen buttons for touch: floor up and down, hold to speed up time, pause.
 const pad = panel('right:calc(10px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px');
 pad.id = 'touchpad';
-pad.innerHTML = [['BracketRight', '▲', 'Floor up'], ['BracketLeft', '▼', 'Floor down'], ['KeyF', '🔍', 'Inspect'], ['Tab', '⏩', 'Hold to speed up time'], ['Escape', '⏸', 'Pause']]
+pad.innerHTML = [['BracketRight', '▲', 'Floor up'], ['BracketLeft', '▼', 'Floor down'], ['Tab', '⏩', 'Hold to speed up time'], ['Escape', '⏸', 'Pause']]
   .map(([code, icon, name]) => `<button data-code="${code}" aria-label="${name}" title="${name}">${icon}</button>`).join('');
 pad.addEventListener('pointerdown', e => {
   const b = (e.target as HTMLElement).closest('button'), code = b?.getAttribute('data-code');
@@ -784,7 +811,7 @@ function scareOne(o: Occupant, a: AbilityDef, key: string, phobia: string | unde
       if (unknown && state.t - state.clueHintAt > v('clueHintSeconds')) {
         state.clueHintAt = state.t;
         quip('clue_hint', o.first);
-        note(`${o.first} is getting used to you. What are they afraid of? Look round for clues: ${touch ? 'tap 🔍' : 'press F'} beside anything that catches your eye (the hint at the top left names it).`);
+        note(`${o.first} is getting used to you. What are they afraid of? Look round for clues: drift over the floating question marks.`);
         toastUntil = state.t + 6;
       } else quip('stale', o.first);
     }
@@ -994,7 +1021,7 @@ function menuHtml(): string {
       ${row('Show control hints', `<input data-set="help" type="checkbox" ${settings.help ? 'checked' : ''}>`)}
       ${row('First-night tutorial', `<input data-set="tutorial" type="checkbox" ${settings.tutorial ? 'checked' : ''}>`)}
       ${row('Playtest: open every contract', `<input data-set="unlockAll" type="checkbox" ${settings.unlockAll ? 'checked' : ''}>`)}
-      <div style="text-align:left;font-size:12px;opacity:.7;margin:14px 0;line-height:1.6">Keys: WASD or click to move · Q/E or right-drag to turn · wheel to zoom · arrows to pan · [ ] floors · 1–0, -, =, Z X V B N powers · F inspect · C case file · Tab fast-forward · M mute · Esc pause</div>
+      <div style="text-align:left;font-size:12px;opacity:.7;margin:14px 0;line-height:1.6">Keys: WASD or click to move · Q/E or right-drag to turn · wheel to zoom · arrows to pan · [ ] floors · 1–0, -, =, Z X V B N powers · drift over a ? to read a clue · C case file · Tab fast-forward · M mute · Esc pause</div>
       <div style="display:flex;flex-direction:column;align-items:center">${btn('back', 'Back (Esc)', true)}
       ${btn('reset', confirmReset ? 'Really wipe all progress? Click again' : 'Reset campaign progress', false, confirmReset ? 'data-armed="1"' : '')}</div>`);
   }
@@ -1192,23 +1219,56 @@ const nice = (id: string): string => id.replace('the_', 'the ').replace('_', ' '
 function reveal(what: string, text: string): void {
   if (!state.known.includes(what)) { state.known.push(what); state.notes.push(text); note(text); }
 }
-/** F: inspect the nearest clue in range. */
-function nearestClue(): Interactable | undefined {
-  return levels[state.floor].objects
-    .filter(o => o.clue && dist(o.group.position.x, o.group.position.z) <= range())
-    .sort((p, q) => dist(p.group.position.x, p.group.position.z) - dist(q.group.position.x, q.group.position.z))[0];
+/** The unread clue nearest the ghost on this floor, within reach (cluePickup m), if any. */
+function clueUnder(reach = v('cluePickup')): ClueMark | undefined {
+  return clueMarks
+    .filter(m => m.o.floor === state.floor && !state.known.includes(m.o.clue!.reveals) && dist(m.o.group.position.x, m.o.group.position.z) <= reach)
+    .sort((p, q) => dist(p.o.group.position.x, p.o.group.position.z) - dist(q.o.group.position.x, q.o.group.position.z))[0];
 }
-function inspect(): string {
-  const o = nearestClue();
-  if (!o?.clue) { note(`Nothing to inspect within ${range()} m`); return 'nothing'; }
-  const what = o.clue.reveals;
-  if (state.known.includes(what)) { note(o.clue.text); return 'known'; }
-  state.known.push(what);
-  state.notes.push(o.clue.text);
+/** Reads a clue: into the case file, and shown (and voiced, when recorded) as a subtitle. */
+function readClue(m: ClueMark): string {
+  const { reveals, text } = m.o.clue!;
+  state.known.push(reveals);
+  state.notes.push(text);
   tutor('inspect');
-  note(`${o.clue.text} (added to the case file)`);
-  toastUntil = state.t + 6;
-  return what;
+  subtitle(text, m.voice);
+  return reveals;
+}
+/** Each step: bob the question marks over their objects (they follow a nudged or thrown one), and read one the ghost drifts into. */
+function updateClues(): void {
+  for (const m of clueMarks) {
+    // Drawn over walls so it is never lost behind furniture, so only on the floor in view.
+    m.sprite.visible = m.o.floor === state.floor && !state.known.includes(m.o.clue!.reveals);
+    if (!m.sprite.visible) continue;
+    if (!m.lift) m.lift = new THREE.Box3().setFromObject(m.o.group).max.y - m.o.group.position.y + 0.35;
+    const p = m.o.group.position;
+    m.sprite.position.set(p.x, p.y + m.lift + Math.sin(state.t * 2.4 + p.x) * 0.07, p.z);
+  }
+  const m = clueUnder();
+  if (m) readClue(m);
+}
+/** Tests: read the nearest unread clue within power range, as if the ghost drifted onto it. */
+function inspect(): string {
+  const m = clueUnder(range());
+  return m ? readClue(m) : 'nothing';
+}
+// Subtitles: clue text at the bottom of the screen, with the voice line when there is one.
+const subs = panel('left:50%;transform:translateX(-50%);width:max-content;max-width:min(760px, 92vw);box-sizing:border-box;text-align:center;font:19px/1.35 sans-serif;color:#fff;text-shadow:0 0 3px #000,0 1px 2px #000;background:rgba(0,0,0,0.6);padding:6px 16px;border-radius:6px;display:none');
+subs.id = 'subtitle';
+let subsUntil = 0, subsVoice: HTMLAudioElement | null = null;
+function subtitle(text: string, voice?: string): void {
+  say(subs, text);
+  subsVoice?.pause();
+  subsVoice = null;
+  const url = voice && clueVoices[`../assets/audio/clues/${voice}.mp3`];
+  const words = text.split(/\s+/).length;
+  subsUntil = state.t + Math.max(v('subtitleMinSeconds'), words * v('subtitleSecondsPerWord'));
+  if (url) {
+    subsVoice = new Audio(loadable(url));
+    subsVoice.volume = settings.volume;
+    subsVoice.addEventListener('loadedmetadata', () => { if (subsVoice && isFinite(subsVoice.duration)) subsUntil = Math.max(subsUntil, state.t + subsVoice.duration + 0.5); });
+    void subsVoice.play().catch(() => undefined);
+  }
 }
 
 function objectEffect(a: AbilityDef, o: Interactable): void {
@@ -1420,7 +1480,7 @@ function play(dt: number): void {
   if (state.lost) { endRunNight(false, 0); scene = 'review'; return; }
   if (over()) { effects.update(); for (const o of household) o.v.update(dt, hour()); state.t += state.won ? dt : 0; return; }
   for (const a of abilities) if (pressed(a.key)) useAbility(a);
-  if (pressed('KeyF')) inspect();
+  updateClues();
   effects.update();
   const aim = tk.holding ? aimTarget() : null;
   tk.update(state.t, aim?.at ?? null, !!aim?.snapped);
@@ -1548,7 +1608,7 @@ function drawVictimHud(): void {
     say(mortBox, `<span style="font:bold 12px sans-serif;font-style:normal;color:#9fe0ff;letter-spacing:1px">MORTIMER</span><br>${aside}`);
     // Bottom left above the powers; when a message is showing he steps up above it, so he never
     // covers the contract briefing (playtest 2026-12-15). Narrow screens: a full-width line.
-    const narrow = innerWidth < 760, toastUp = shown.get(toast) ? (toast.offsetHeight || 56) + 8 : 0;
+    const narrow = innerWidth < 760, toastUp = (shown.get(toast) ? (toast.offsetHeight || 56) + 8 : 0) + (state.t < subsUntil ? (subs.offsetHeight || 60) + 8 : 0);
     mortBox.style.maxWidth = narrow ? 'none' : 'min(360px, 30vw)';
     mortBox.style.right = narrow ? 'calc(12px + env(safe-area-inset-right))' : '';
     mortBox.style.bottom = `calc(${bar.offsetHeight + 24 + Math.max(toastUp, narrow ? 46 : 0)}px + env(safe-area-inset-bottom))`;
@@ -1563,7 +1623,12 @@ function drawVictimHud(): void {
     if (innerWidth < 760) hud.style.display = 'none';
     else { hud.style.display = settings.help ? '' : 'none'; hud.style.top = `${top.offsetHeight + tutorBox.offsetHeight + 16}px`; }
   } else hud.style.display = settings.help ? '' : 'none';
-  toast.style.bottom = `calc(${bar.offsetHeight + 24}px + env(safe-area-inset-bottom))`;
+  // Subtitles sit just above the powers; a message steps up above them while they show.
+  const subOn = state.t < subsUntil && (scene === 'play' || scene === 'trap');
+  if (state.t >= subsUntil && subsVoice) { subsVoice.pause(); subsVoice = null; }
+  subs.style.display = subOn ? 'block' : 'none';
+  subs.style.bottom = `calc(${bar.offsetHeight + 24}px + env(safe-area-inset-bottom))`;
+  toast.style.bottom = `calc(${bar.offsetHeight + 24 + (subOn ? subs.offsetHeight + 8 : 0)}px + env(safe-area-inset-bottom))`;
   pad.style.display = touch && scene === 'play' ? 'flex' : 'none';
   caseFile.style.display = scene === 'file' ? 'flex' : 'none';
   if (scene === 'file') say(caseFile, caseFileHtml(status));
@@ -1628,7 +1693,7 @@ function draw(): void {
   marker.visible = !!state.target;
   if (state.target) marker.position.set(state.target.x, floorY(state.floor) + 0.02, state.target.z);
   const floorName = house.floors[state.floor].name;
-  say(hud, `<b>${floorName}</b><br>${touch ? 'Tap: move · Drag: rotate · Pinch: zoom · Two fingers: pan<br>▲▼: floor · Tap a power to use it' : 'Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · F: inspect · C: case file · Tab: speed up time · M: sound · Esc: pause'}${nearestClue() ? `<br><span style="color:#ffd27a">${touch ? '🔍' : 'F:'} inspect the ${nice(nearestClue()!.kind)}</span>` : ''}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
+  say(hud, `<b>${floorName}</b><br>${touch ? 'Tap: move · Drag: rotate · Pinch: zoom · Two fingers: pan<br>▲▼: floor · Tap a power to use it' : 'Click floor or WASD: move · Right-drag or Q/E: rotate · Wheel: zoom<br>Arrows: pan · [ ]: floor down/up · drift over a ? to read a clue · C: case file · Tab: speed up time · M: sound · Esc: pause'}${state.t < state.doorLockedUntil ? '<br><span style="color:#ff7a5a">Front door locked</span>' : ''}`);
   for (const o of household) o.v.draw(t);
   if (!victim.limp) deathScene?.pose(victim.body);
   for (const vis of visitors) {
@@ -1737,6 +1802,7 @@ Object.assign(window, { debug: {
   arrive() { for (const vis of visitors) if (vis.arriveAt !== Infinity) vis.arriveAt = state.t - (vis === hunter ? threats.hunter.graceSeconds ?? 0 : 0); },
   bless(...rooms: string[]) { priest.blessed.push(...rooms); },
   inspect,
+  clueMarks: () => clueMarks.map(m => ({ reveals: m.o.clue!.reveals, kind: m.o.kind, floor: m.o.floor, x: m.o.group.position.x, z: m.o.group.position.z, visible: m.sprite.visible, voice: m.voice })),
   wallet(credits: number) { wallet = { ...wallet, credits }; saveWallet(); },
   asleep(on: boolean, i = 0) { household[i].v.mind.asleep = on; },
   trip(i = 0, x = 0, z = 1, kind: 'trip' | 'bump' | 'hit' = 'trip') { household[i].v.stagger(kind, new THREE.Vector3(x, 0, z)); },
