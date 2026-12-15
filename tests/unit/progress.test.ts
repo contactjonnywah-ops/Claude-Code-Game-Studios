@@ -31,4 +31,9 @@ describe('settings', () => {
     expect(readSettings(defaults, { volume: 3 }).volume).toBe(1);
     expect(readSettings(defaults, { volume: -1 }).volume).toBe(0);
   });
+  it('keep the mixer levels between 0 and 1 and the subtitle size to a known one', () => {
+    const s = readSettings(defaults, { voice: 2, effects: -0.5, ambience: 0.3, subtitles: false, subtitleSize: 'huge' });
+    expect([s.voice, s.effects, s.ambience, s.subtitles, s.subtitleSize]).toEqual([1, 0, 0.3, false, defaults.subtitleSize]);
+    expect(readSettings(defaults, { subtitleSize: 'large' }).subtitleSize).toBe('large');
+  });
 });

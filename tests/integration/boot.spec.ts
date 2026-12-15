@@ -976,3 +976,30 @@ test('Voice: the game asks for each line by its file name (opening, clue, reaper
   await page.screenshot({ path: 'production/qa/evidence/review-prudence.png' });
   expect(errors).toEqual([]);
 });
+
+test('Audio mixer and subtitles: voice, effects and ambience levels, subtitle size, ambience ducks under a voice', async ({ page }) => {
+  await open(page, 'manual=1&title=1');
+  await dbg(page, 'localStorage.clear(); game.step(2)');
+  await page.locator('[data-act="settings"]').click();
+  await dbg(page, 'game.step(2)');
+  await page.locator('input[data-set="voice"]').fill('0.5');
+  await page.locator('input[data-set="effects"]').fill('0.3');
+  await page.locator('select[data-set="subtitleSize"]').selectOption('large');
+  await page.locator('input[data-set="subtitles"]').uncheck();
+  await page.screenshot({ path: 'production/qa/evidence/settings-audio-mixer.png' });
+  const saved = JSON.parse((await dbg(page, "localStorage.getItem('scared-to-death.settings')")) as string);
+  expect([saved.voice, saved.effects, saved.subtitleSize, saved.subtitles]).toEqual([0.5, 0.3, 'large', false]);
+  expect(await dbg(page, 'debug.mix().voice')).toBeCloseTo(0.4); // master 0.8 x voice 0.5
+  // Large subtitles: a clue reads at the bigger size (no recording, so it shows even with subtitles off).
+  await open(page, 'manual=1&contract=01_nervous_accountant');
+  await dbg(page, 'game.step(2); debug.ghost(11.6, 4.0, 1); game.step(2)');
+  await expect(page.locator('#subtitle')).toBeVisible();
+  expect(await page.locator('#subtitle').evaluate(e => getComputedStyle(e).fontSize)).toBe('25px');
+  // HR's recall notice speaking over the intro: the ambience dips under it.
+  await open(page, 'manual=1&intro=1&contract=01_nervous_accountant');
+  await page.mouse.click(5, 5);
+  await dbg(page, 'game.step(2)');
+  await page.waitForTimeout(600);
+  await dbg(page, 'game.step(1)');
+  expect(await dbg(page, 'debug.mix().ducked')).toBe(true);
+});

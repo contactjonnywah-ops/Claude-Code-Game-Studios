@@ -154,6 +154,10 @@ const SETTINGS = 'scared-to-death.settings', STARS = 'scared-to-death.stars';
 let settings: Settings = readSettings(settingsData.defaults as Settings, readJson(SETTINGS));
 const saveSettings = (): void => store.setItem(SETTINGS, JSON.stringify(settings));
 const qualityOf = (q: Quality): { pixelRatio: number; shadows: boolean } => settingsData.quality[q];
+/** How loud a recorded voice plays: master x voice level, silent when muted. */
+const voiceVolume = (): number => store.getItem(MUTE) === '1' ? 0 : settings.volume * settings.voice;
+/** Subtitle and aside text scale (settings.json subtitleSizes). */
+const textScale = (): number => settingsData.subtitleSizes[settings.subtitleSize] ?? 1;
 const stars = (): Stars => (readJson(STARS) ?? {}) as Stars;
 
 // ---- Soul credits and upgrades, kept between contracts --------------------------------------
@@ -390,7 +394,7 @@ function speakNext(): HTMLAudioElement | null {
   const url = voiceQueue.shift();
   if (!url) { voiceNow = null; return null; }
   const a = new Audio(loadable(url));
-  a.volume = store.getItem(MUTE) === '1' ? 0 : settings.volume;
+  a.volume = voiceVolume();
   a.addEventListener('ended', () => { if (voiceNow === a) speakNext(); });
   voiceNow = a;
   void a.play().catch(() => undefined);
@@ -402,6 +406,8 @@ const speak = (keys: string[]): HTMLAudioElement | null => speakUrls(keys.map(vo
 const voiceAsked: string[] = [];
 const ask = (keys: string[]): HTMLAudioElement | null => { voiceAsked.push(...keys); return speak(keys); };
 const md = mortimerData as MortimerData & VoiceSource;
+/** The aside whose recording is playing (subtitles off hides it while it speaks). */
+let asideVoiced: object | null = null;
 let asideSeen: object | null = null, actLetterRead = false, memoSpoken = false;
 /** A new aside: play its recording (if one is not already speaking), keep it up while it plays. */
 function voiceAside(): void {
@@ -412,6 +418,7 @@ function voiceAside(): void {
   if (!key || (voiceBusy() && line.event !== 'opening')) { if (key) voiceAsked.push(key); return; }
   const a = ask([key]);
   if (!a) return;
+  asideVoiced = line;
   if (line.raw.includes('{name}')) line.text = spokenOf(md, line.raw); // the words in the recording
   a.addEventListener('loadedmetadata', () => { if (isFinite(a.duration)) line.until = Math.max(line.until, state.t + a.duration + 0.4); });
 }
@@ -419,7 +426,7 @@ function voiceAside(): void {
 function readLetter(): void {
   if (scene === 'intro' && contract.letter && !actLetterRead) { actLetterRead = true; ask([letterKey(contract.letter), replyKey(contract.letter)]); return; }
   if (scene !== 'intro' || contract.letter || !letter.paused || letter.ended) return;
-  letter.volume = store.getItem(MUTE) === '1' ? 0 : settings.volume;
+  letter.volume = voiceVolume();
   letter.play().catch(() => { /* blocked until the player taps */ });
 }
 /** Stops the reading (leaving the intro). */
@@ -549,7 +556,7 @@ function panel(css: string): HTMLDivElement {
 const top = panel('left:0;right:0;top:0;height:42px;display:flex;align-items:center;gap:16px;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));font-size:13px;overflow:hidden;background:rgba(14,12,22,0.85);pointer-events:auto;white-space:nowrap');
 top.id = 'topbar';
 const memo = panel('inset:0;display:none;align-items:safe center;justify-content:center;background:rgba(0,0,0,0.5);pointer-events:auto;overflow-y:auto;padding:12px 0;box-sizing:border-box;z-index:5');
-const menu = panel('inset:0;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at center, rgba(10,8,20,0.35), rgba(6,4,14,0.85));pointer-events:auto;z-index:10;text-shadow:none;overflow:auto');
+const menu = panel('inset:0;display:none;align-items:safe center;justify-content:safe center;background:radial-gradient(ellipse at center, rgba(10,8,20,0.35), rgba(6,4,14,0.85));pointer-events:auto;z-index:10;text-shadow:none;overflow:auto');
 menu.id = 'menu';
 memo.addEventListener('click', e => {
   const goTo = (e.target as HTMLElement).closest('[data-go]')?.getAttribute('data-go');
@@ -1130,10 +1137,16 @@ function menuHtml(): string {
   }
   if (scene === 'settings') {
     const row = (label: string, input: string): string => `<label style="display:flex;justify-content:space-between;align-items:center;gap:14px;margin:12px 0;text-align:left"><span>${label}</span>${input}</label>`;
+    const slider = (key: 'volume' | 'voice' | 'effects' | 'ambience'): string => `<input data-set="${key}" type="range" min="0" max="1" step="0.05" value="${settings[key]}" style="width:180px">`;
     const sel = (key: string, opts: [string, string][], cur: string): string => `<select data-set="${key}" style="font:14px sans-serif;padding:5px">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     return card(`<div style="font:bold 34px Georgia,serif;margin-bottom:10px">Settings</div>
-      ${row('Volume', `<input data-set="volume" type="range" min="0" max="1" step="0.05" value="${settings.volume}" style="width:180px">`)}
+      ${row('Volume', slider('volume'))}
+      ${row('Voices', slider('voice'))}
+      ${row('Sound effects', slider('effects'))}
+      ${row('Ambience', slider('ambience'))}
       ${row('Night-time ambience', `<input data-set="ambient" type="checkbox" ${settings.ambient ? 'checked' : ''}>`)}
+      ${row('Subtitles for recorded lines', `<input data-set="subtitles" type="checkbox" ${settings.subtitles ? 'checked' : ''}>`)}
+      ${row('Subtitle size', sel('subtitleSize', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], settings.subtitleSize))}
       ${row('Graphics quality', sel('quality', [['low', 'Low (no shadows)'], ['medium', 'Medium'], ['high', 'High']], settings.quality))}
       ${row('Touch controls', sel('touch', [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Off']], settings.touch))}
       ${row('Show control hints', `<input data-set="help" type="checkbox" ${settings.help ? 'checked' : ''}>`)}
@@ -1153,6 +1166,8 @@ const inMenu = (): boolean => scene === 'title' || scene === 'map' || scene === 
 function applySettings(): void {
   saveSettings();
   sound?.setVolume(settings.volume);
+  sound?.setLevels(settings.effects, settings.ambience, settingsData.duck);
+  for (const a of [voiceNow, letter]) if (a) a.volume = voiceVolume();
   sound?.setAmbient(settings.ambient, state.witching);
   const q = qualityOf(settings.quality);
   maxRatio = Math.min(devicePixelRatio || 1, touch ? v('maxPixelRatioTouch') : v('maxPixelRatio'), q.pixelRatio);
@@ -1461,7 +1476,7 @@ function wakeAudio(): void {
   audio ??= audioContext();
   void audio.resume();
   if (!sound) {
-    sound = new Sound(audio, settings.volume); sound.setMuted(store.getItem(MUTE) === '1'); sound.setAmbient(settings.ambient, state.witching);
+    sound = new Sound(audio, settings.volume); sound.setMuted(store.getItem(MUTE) === '1'); sound.setAmbient(settings.ambient, state.witching); sound.setLevels(settings.effects, settings.ambience, settingsData.duck);
     // This house's own night sounds (data/ambience.json): the sea at the lighthouse, traffic at the penthouse.
     const amb = ambienceData as unknown as { beds: Record<string, BedDef>; houses: Record<string, string> };
     sound.setBed(amb.beds[amb.houses[contract.house ?? 'house'] ?? amb.houses.default] ?? amb.beds[amb.houses.default]);
@@ -1535,7 +1550,7 @@ function play(dt: number): void {
   footsteps(dt);
   if (pressed('Escape')) { scene = 'pause'; return; }
   if (pressed('KeyC')) { scene = 'file'; tutor('file'); return; }
-  if (pressed('KeyM') && sound) { sound.setMuted(!sound.muted); store.setItem(MUTE, sound.muted ? '1' : '0'); note(sound.muted ? 'Sound off (M)' : 'Sound on (M)'); }
+  if (pressed('KeyM') && sound) { sound.setMuted(!sound.muted); store.setItem(MUTE, sound.muted ? '1' : '0'); if (voiceNow) voiceNow.volume = voiceVolume(); letter.volume = voiceVolume(); note(sound.muted ? 'Sound off (M)' : 'Sound on (M)'); }
   // Floors: the camera and the ghost change floor together. [GUESS] the brief does not say
   // whether changing floor moves the poltergeist or only the view. ] goes up, [ down (Jonny's
   // keyboard has no Page Up/Down); Page Up/Down still work.
@@ -1735,7 +1750,12 @@ function drawVictimHud(): void {
   // Subtitles sit just above the powers; a message steps up above them while they show.
   const subOn = state.t < subsUntil && (scene === 'play' || scene === 'trap');
   if (state.t >= subsUntil && subsVoice) { subsVoice.pause(); subsVoice = null; }
-  subs.style.display = subOn ? 'block' : 'none';
+  // A recording is speaking: the ambience dips under it; with subtitles off its words stay hidden.
+  const speaking = voiceBusy() || (!letter.paused && !letter.ended);
+  sound?.duck(speaking);
+  const scale = textScale();
+  subs.style.fontSize = `${Math.round(19 * scale)}px`;
+  subs.style.display = subOn && (settings.subtitles || !subsVoice || subsVoice.paused) ? 'block' : 'none';
   subs.style.bottom = `calc(${bar.offsetHeight + 24}px + env(safe-area-inset-bottom))`;
   // A phone in portrait: subtitles (and Mortimer) keep clear of the touch buttons on the right.
   const padRight = touch && innerWidth < 760 && scene === 'play' ? (pad.offsetWidth || 56) + 20 : 0;
@@ -1745,7 +1765,9 @@ function drawVictimHud(): void {
   subs.style.width = padRight ? 'auto' : 'max-content';
   voiceAside();
   const aside = scene === 'play' ? mort.now(state.t) : null;
-  mortBox.style.display = aside ? 'block' : 'none';
+  const asideHidden = !settings.subtitles && !!mort.line && mort.line === asideVoiced && voiceBusy();
+  mortBox.style.fontSize = `${Math.round(15 * scale)}px`;
+  mortBox.style.display = aside && !asideHidden ? 'block' : 'none';
   if (aside) {
     say(mortBox, `<span style="font:bold 12px sans-serif;font-style:normal;color:#9fe0ff;letter-spacing:1px">MORTIMER</span><br>${aside}`);
     // Bottom left above the powers; when a message is showing he steps up above it, so he never
@@ -1958,6 +1980,8 @@ Object.assign(window, { debug: {
   letter() { return { at: letter.currentTime, playing: !letter.paused }; },
   /** Sounds played so far (footsteps by surface, background events, stings), and the bed's layer count. */
   sounds() { return sound ? { ...sound.played } : null; },
+  /** The mixer: whether ambience is ducked under a voice, and the levels in use. */
+  mix() { return { ducked: sound?.isDucked ?? false, voice: voiceVolume(), effects: settings.effects, ambience: settings.ambience, subtitles: settings.subtitles, size: settings.subtitleSize }; },
   /** GPU bookkeeping for soak tests: memory held, shader programs, lights lit, context losses, and anything at a NaN position. */
   /** Phone pass: what the last frame drew (draw calls, triangles) and what casts shadows. */
   /** Tests and previews: hold Mortimer in a clip ('' lets the game choose), turned to face the camera. */

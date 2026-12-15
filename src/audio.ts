@@ -13,6 +13,11 @@ export interface BedDef {
 
 export class Sound {
   private master: GainNode;
+  /** Mixer buses under the master: scares, footsteps and stings; the drone and the house's bed. */
+  private fx: GainNode;
+  private amb: GainNode;
+  private ambLevel = 1;
+  private ducked = false;
   private noiseBuf: AudioBuffer;
   private drone: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
   muted = false;
@@ -26,13 +31,16 @@ export class Sound {
     this.master = ctx.createGain();
     this.master.gain.value = volume;
     this.master.connect(ctx.destination);
+    this.fx = ctx.createGain(); this.fx.connect(this.master);
+    this.amb = ctx.createGain(); this.amb.connect(this.master);
     this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     let seed = 1;
     for (let i = 0; i < d.length; i++) { seed = (seed * 16807) % 2147483647; d[i] = seed / 1073741823.5 - 1; }
   }
 
-  get out(): AudioNode { return this.master; }
+  /** Where one-off effects play (the effects bus). */
+  get out(): AudioNode { return this.fx; }
 
   setMuted(on: boolean): void {
     this.muted = on;
@@ -40,6 +48,19 @@ export class Sound {
   }
 
   setVolume(v: number): void { this.volume = v; this.setMuted(this.muted); }
+
+  /** Mixer levels (0-1) for effects and ambience, and how far ambience dips under a voice. */
+  setLevels(effects: number, ambience: number, duck = this.duckTo): void {
+    this.duckTo = duck;
+    this.fx.gain.setTargetAtTime(effects, this.ctx.currentTime, 0.05);
+    this.ambLevel = ambience;
+    this.applyDuck();
+  }
+  private duckTo = 0.35;
+  /** Dips the ambience while a recorded voice speaks (call every frame; only changes on a switch). */
+  duck(on: boolean): void { if (on !== this.ducked) { this.ducked = on; this.applyDuck(); } }
+  get isDucked(): boolean { return this.ducked; }
+  private applyDuck(): void { this.amb.gain.setTargetAtTime(this.ambLevel * (this.ducked ? this.duckTo : 1), this.ctx.currentTime, this.ducked ? 0.15 : 0.6); }
 
   /** Turns the ambient drone and the house's bed on or off (settings). */
   setAmbient(on: boolean, witching: boolean): void {
@@ -53,7 +74,7 @@ export class Sound {
     if (this.bed) return;
     const gain = this.ctx.createGain();
     gain.gain.value = this.ambientOn ? 1 : 0;
-    gain.connect(this.master);
+    gain.connect(this.amb);
     for (const l of def.layers) {
       const src = this.ctx.createBufferSource(), bq = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
       src.buffer = this.noiseBuf; src.loop = true;
@@ -115,7 +136,7 @@ export class Sound {
     const t0 = this.ctx.currentTime + at, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + len);
     g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.02, len / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
-    o.connect(g).connect(this.master); o.start(t0); o.stop(t0 + len + 0.05);
+    o.connect(g).connect(this.fx); o.start(t0); o.stop(t0 + len + 0.05);
   }
 
   /** Filtered noise: a thud (lowpass), a hiss (bandpass), a whoosh (sweeping bandpass). */
@@ -124,7 +145,7 @@ export class Sound {
     src.buffer = this.noiseBuf; src.loop = true;
     bq.type = filter; bq.Q.value = q; bq.frequency.setValueAtTime(f, t0); bq.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + len);
     g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.015, len / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
-    src.connect(bq).connect(g).connect(this.master); src.start(t0, Math.random()); src.stop(t0 + len + 0.05);
+    src.connect(bq).connect(g).connect(this.fx); src.start(t0, Math.random()); src.stop(t0 + len + 0.05);
   }
 
   /** The sound of an ability, by id (data/abilities.json). */
@@ -170,7 +191,7 @@ export class Sound {
     if (!this.drone) {
       const gain = this.ctx.createGain();
       gain.gain.value = 0;
-      gain.connect(this.master);
+      gain.connect(this.amb);
       const lfo = this.ctx.createOscillator(), depth = this.ctx.createGain();
       lfo.frequency.value = 0.08; depth.gain.value = 0.02;
       lfo.connect(depth).connect(gain.gain); lfo.start();

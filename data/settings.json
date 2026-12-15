@@ -1,6 +1,8 @@
 {
-  "_comment": "Default player settings (Milestone 8). quality: low | medium | high (pixel ratio cap and shadows, below). touch: auto | on | off. tutorial: first-night guidance on contract 1 (Skip turns it off). unlockAll: playtest mode, every contract open on the map.",
-  "defaults": { "volume": 0.8, "ambient": true, "quality": "high", "touch": "auto", "help": true, "tutorial": true, "unlockAll": false },
+  "_comment": "Default player settings (Milestone 8). quality: low | medium | high (pixel ratio cap and shadows, below). touch: auto | on | off. tutorial: first-night guidance on contract 1 (Skip turns it off). unlockAll: playtest mode, every contract open on the map. volume is the master level; voice, effects and ambience are mixer levels under it (ambience dips to duck x its level while a recording speaks). subtitles off hides the words while a recording of them plays (unrecorded lines always show). subtitleSize scales the subtitles and Mortimer's asides.",
+  "duck": 0.35,
+  "subtitleSizes": { "small": 0.85, "medium": 1, "large": 1.3 },
+  "defaults": { "volume": 0.8, "voice": 1, "effects": 1, "ambience": 0.8, "ambient": true, "subtitles": true, "subtitleSize": "medium", "quality": "high", "touch": "auto", "help": true, "tutorial": true, "unlockAll": false },
   "quality": {
     "low": { "pixelRatio": 1, "shadows": false },
     "medium": { "pixelRatio": 1.5, "shadows": true },

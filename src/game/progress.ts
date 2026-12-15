@@ -26,7 +26,9 @@ export function starTotal(contracts: ContractInfo[], stars: Stars): { got: numbe
 }
 
 export type Quality = 'low' | 'medium' | 'high';
-export interface Settings { volume: number; ambient: boolean; quality: Quality; touch: 'auto' | 'on' | 'off'; help: boolean; tutorial: boolean; unlockAll: boolean }
+/** Subtitle sizes (settings.json subtitleSizes). */
+export type SubtitleSize = 'small' | 'medium' | 'large';
+export interface Settings { volume: number; voice: number; effects: number; ambience: number; ambient: boolean; subtitles: boolean; subtitleSize: SubtitleSize; quality: Quality; touch: 'auto' | 'on' | 'off'; help: boolean; tutorial: boolean; unlockAll: boolean }
 
 /** Saved settings over the defaults; anything missing or of the wrong type falls back. */
 export function readSettings(defaults: Settings, saved: unknown): Settings {
@@ -34,7 +36,12 @@ export function readSettings(defaults: Settings, saved: unknown): Settings {
   const pick = <K extends keyof Settings>(k: K, ok: (x: unknown) => boolean): Settings[K] => (ok(s[k]) ? s[k] : defaults[k]) as Settings[K];
   return {
     volume: Math.min(1, Math.max(0, pick('volume', x => typeof x === 'number' && Number.isFinite(x)))),
+    voice: Math.min(1, Math.max(0, pick('voice', x => typeof x === 'number' && Number.isFinite(x)))),
+    effects: Math.min(1, Math.max(0, pick('effects', x => typeof x === 'number' && Number.isFinite(x)))),
+    ambience: Math.min(1, Math.max(0, pick('ambience', x => typeof x === 'number' && Number.isFinite(x)))),
     ambient: pick('ambient', x => typeof x === 'boolean'),
+    subtitles: pick('subtitles', x => typeof x === 'boolean'),
+    subtitleSize: pick('subtitleSize', x => x === 'small' || x === 'medium' || x === 'large'),
     quality: pick('quality', x => x === 'low' || x === 'medium' || x === 'high'),
     touch: pick('touch', x => x === 'auto' || x === 'on' || x === 'off'),
     help: pick('help', x => typeof x === 'boolean'),
