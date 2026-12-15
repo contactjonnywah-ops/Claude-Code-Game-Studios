@@ -23,6 +23,8 @@ import { callsFor, exorcism, mash, within, type ThreatRules } from './game/threa
 import { Hunter, Priest, type Visitor } from './threats';
 import scoringData from '../data/scoring.json';
 import { scoreRound, verdict, type Score } from './game/score';
+import { addNight, readRecord, type Achievement, type EmployeeRecord } from './game/record';
+import achievementsData from '../data/achievements.json';
 import { DeathScene } from './deathscene';
 import upgradesData from '../data/upgrades.json';
 import { buy, effectsOf, newWallet, priceOf, type Upgrades, type Wallet } from './game/upgrades';
@@ -165,6 +167,32 @@ const stars = (): Stars => (readJson(STARS) ?? {}) as Stars;
 // ---- Soul credits and upgrades, kept between contracts --------------------------------------
 const shop = upgradesData as Upgrades;
 const WALLET = 'scared-to-death.wallet';
+/** Mortimer's employee record: lifetime stats and achievements (src/game/record.ts). */
+const RECORD = 'scared-to-death.record';
+const achievements = achievementsData.list as Achievement[];
+let record: EmployeeRecord = readRecord(readJson(RECORD));
+/** Achievements earned on tonight's night, shown on its memo. */
+let nightEarned: Achievement[] = [];
+let nightLogged = false;
+/** Adds the finished night to the record (once) and notes any achievements it earned. */
+function logNight(won: boolean): void {
+  if (nightLogged) return;
+  nightLogged = true;
+  const dead = household.filter(o => o.v.mode === 'dead');
+  const heaven = dead.filter(o => verdict(scoringData, o.data.karma) === 'heaven').length;
+  const r = addNight(record, {
+    contractId: run ? `endless-${contract.night}` : contract.id, won, why: won ? '' : state.lostWhy, endless: !!run,
+    souls: dead.length, heaven, hell: dead.length - heaven,
+    scares: Object.values(state.uses).reduce((n, k) => n + k, 0), powers: state.stats.abilities.length,
+    phobiaHits: state.stats.phobiaHits, combos: state.stats.combos, stars: won ? state.score?.stars ?? 0 : 0,
+    suspicion: state.suspicion, finishHour: won ? state.stats.finishHour : 0, credits: won ? state.score?.total ?? 0 : 0,
+    runNights: run ? (won ? run.night - 1 : 0) : 0,
+  }, achievements);
+  record = r.record;
+  nightEarned = r.earned;
+  store.setItem(RECORD, JSON.stringify(record));
+  if (nightEarned.length) note(`🏆 ${nightEarned.map(a => a.name).join(', ')}`);
+}
 function loadWallet(): Wallet {
   try { const w = JSON.parse(store.getItem(WALLET) ?? 'null') as Wallet | null; if (w) return w; } catch { /* fresh wallet */ }
   return newWallet(Number(store.getItem('scared-to-death.credits') ?? 0)); // credits banked before the shop existed
@@ -1004,10 +1032,11 @@ function finishContract(): void {
   // Soul credits keep between contracts (upgrades to spend them on come later).
   wallet = { ...wallet, credits: wallet.credits + state.score.total };
   saveWallet();
-  if (run) { endRunNight(true, state.score.total); scene = 'results'; return; }
+  if (run) { endRunNight(true, state.score.total); logNight(true); scene = 'results'; return; }
   const best = JSON.parse(store.getItem('scared-to-death.stars') ?? '{}') as Record<string, number>;
   best[contract.id] = Math.max(best[contract.id] ?? 0, state.score.stars);
   store.setItem(STARS, JSON.stringify(best));
+  logNight(true);
   scene = 'results';
 }
 /** Plays a contract by id; endless-<n> is night n of the run (endless-new starts a fresh run). */
@@ -1056,7 +1085,8 @@ function memoHtml(): string {
       ...(memoNote && mm[outcome] ? [memoKey(outcome, mm[outcome].indexOf(memoNote))] : []),
     ]);
   }
-  const scrawl = memoNote ? `<div style="margin:12px 0 4px;font:italic 16px Georgia,serif;color:#1e3a52;transform:rotate(-1deg)">"${memoNote}"<span style="font-size:13px"> — M.</span></div>` : '';
+  const scrawl = (memoNote ? `<div style="margin:12px 0 4px;font:italic 16px Georgia,serif;color:#1e3a52;transform:rotate(-1deg)">"${memoNote}"<span style="font-size:13px"> — M.</span></div>` : '')
+    + (nightEarned.length ? `<div style="margin:10px 0 4px;padding:6px 10px;border:2px solid #b8860b;border-radius:4px;background:#fbf3d9"><div style="font-size:11px;letter-spacing:1px;opacity:.65">🏆 ACHIEVEMENT${nightEarned.length > 1 ? 'S' : ''}</div>${nightEarned.length === 1 ? `<div style="margin:3px 0">${nightEarned[0].emoji} <b>${nightEarned[0].name}</b> <span style="opacity:.75">${nightEarned[0].text}</span></div>` : `<div style="margin:3px 0;line-height:1.5">${nightEarned.map(a => `${a.emoji}&nbsp;<b>${a.name}</b>`).join(' · ')}</div>`}<div style="font-size:11px;opacity:.6">See them in your employee record.</div></div>` : '');
   if (scene === 'results' && state.score) {
     const s = state.score, v = deathScene?.verdict ?? 'heaven';
     const row = (k: string, n: number): string => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span>${k}</span><b>${n}</b></div>`;
@@ -1130,7 +1160,7 @@ function menuHtml(): string {
       <div style="font:italic 16px Georgia,serif;opacity:.8;margin-bottom:26px">You are Mortimer: four hundred years dead, retired, and back on the clock.<br>Your job: frighten the living, to death.</div>
       <div style="display:flex;flex-direction:column;align-items:center">
       ${btn('continue', tot.got ? `Continue: Contract ${next.number}` : 'Start the first contract', true)}
-      ${btn('map', 'Campaign map')}${endlessHtml()}${btn('settings', 'Settings')}</div>
+      ${btn('map', 'Campaign map')}${endlessHtml()}${btn('record', 'Employee record')}${btn('settings', 'Settings')}</div>
       <div style="margin-top:22px;font-size:13px;opacity:.7">★ ${tot.got} / ${tot.of} · ✦ ${wallet.credits} soul credits${bestRun() ? ` · Endless best ${bestRun()}` : ''}</div>`, 520, false);
   }
   if (scene === 'map') {
@@ -1151,6 +1181,25 @@ function menuHtml(): string {
       <div style="max-height:calc(100vh - 190px);overflow-y:auto">${sections}
       <div style="font:bold 20px Georgia,serif;margin:4px 0 8px;text-align:left;opacity:.9">After hours</div>
       <div style="margin-bottom:12px">${endlessHtml()}<div style="font-size:12px;opacity:.7">A random house every night, each harder than the last. One loss ends the run.${bestRun() ? ` Best run: ${bestRun()}.` : ''}</div></div></div>${btn('back', 'Back (Esc)')}`, 860);
+  }
+  if (scene === 'record') {
+    const r = record, got = new Set(r.earned);
+    const stat = (k: string, n: number | string): string => `<div style="display:flex;justify-content:space-between;margin:3px 0"><span style="opacity:.75">${k}</span><b>${n}</b></div>`;
+    const why: Record<string, string> = { daybreak: 'Sunrise', deadline: 'Missed deadlines', spared: 'Wrong person', fled: 'Clients fled', exorcised: 'Exorcisms', trapped: 'Jarred', recalled: 'Recalls' };
+    const losses = Object.entries(r.lossesBy).map(([k, n]) => `${why[k] ?? k} ${n}`).join(' · ');
+    const badges = achievements.map(a => `<div title="${a.text}" style="display:flex;gap:10px;align-items:flex-start;text-align:left;padding:7px 9px;border-radius:6px;background:${got.has(a.id) ? 'rgba(201,160,74,0.22)' : 'rgba(243,234,210,0.06)'};opacity:${got.has(a.id) ? 1 : 0.55}">
+      <div style="font-size:22px;filter:${got.has(a.id) ? 'none' : 'grayscale(1)'}">${got.has(a.id) ? a.emoji : '🔒'}</div><div><div style="font-weight:bold">${a.name}</div><div style="font-size:12px;opacity:.8">${a.text}</div></div></div>`).join('');
+    return card(`<div style="font:bold 30px Georgia,serif">Employee record</div>
+      <div style="font:italic 14px Georgia,serif;opacity:.75;margin-bottom:10px">Mortimer, Contract Poltergeist (reinstated). Employed since 1625.</div>
+      <div style="max-height:calc(100vh - 170px);overflow-y:auto;padding-right:4px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:2px 24px;text-align:left;margin-bottom:12px">
+      ${stat('Nights worked', r.nights)}${stat('Contracts won', r.wins)}${stat('Souls collected', r.souls)}${stat('Sent up / down', `${r.heaven} ☁️ / ${r.hell} 🔥`)}
+      ${stat('Scares', r.scares)}${stat('Phobia hits', r.phobiaHits)}${stat('Combos', r.combos)}${stat('Soul credits earned', r.credits)}
+      ${stat('Nights failed', r.losses)}${stat('Longest endless run', `${r.bestRun} night${r.bestRun === 1 ? '' : 's'}`)}</div>
+      ${losses ? `<div style="font-size:12px;opacity:.7;text-align:left;margin-bottom:10px">Failures: ${losses}</div>` : ''}
+      <div style="font:bold 18px Georgia,serif;text-align:left;margin:6px 0">Achievements ${got.size} / ${achievements.length}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">${badges}</div></div>
+      ${btn('back', 'Back (Esc)')}`, 760);
   }
   if (scene === 'settings') {
     const row = (label: string, input: string): string => `<label style="display:flex;justify-content:space-between;align-items:center;gap:14px;margin:12px 0;text-align:left"><span>${label}</span>${input}</label>`;
@@ -1178,7 +1227,7 @@ function menuHtml(): string {
     <div style="opacity:.75;margin-bottom:18px">${run ? `Endless ${contract.title} · run score ${run.score}` : `Contract ${contract.number}: ${contract.title}`}</div>
     <div style="display:flex;flex-direction:column;align-items:center">${btn('resume', 'Resume (Esc)', true)}${btn('restart', 'Restart contract')}${btn('settings', 'Settings')}${btn('quit', 'Quit to campaign map')}</div>`);
 }
-const inMenu = (): boolean => scene === 'title' || scene === 'map' || scene === 'settings' || scene === 'pause';
+const inMenu = (): boolean => scene === 'title' || scene === 'map' || scene === 'settings' || scene === 'record' || scene === 'pause';
 /** Applies a setting the moment it changes, and saves it. */
 function applySettings(): void {
   saveSettings();
@@ -1206,6 +1255,7 @@ menu.addEventListener('click', e => {
   else if (act === 'play') go(el!.getAttribute('data-id')!);
   else if (act === 'endless' && endlessOpen()) go('endless-new');
   else if (act === 'map') scene = 'map';
+  else if (act === 'record') scene = 'record';
   else if (act === 'settings') { settingsBack = scene === 'pause' ? 'pause' : 'title'; scene = 'settings'; }
   else if (act === 'back') scene = scene === 'settings' ? settingsBack : 'title';
   else if (act === 'resume') scene = 'play';
@@ -1228,7 +1278,7 @@ function drawMenu(): void {
   menu.style.display = inMenu() ? 'flex' : 'none';
   const key = `${scene}:${confirmReset}:${wallet.credits}`;
   if (inMenu() && key !== menuShown) { menu.innerHTML = menuHtml(); menuShown = key; }
-  const hide = scene === 'title' || scene === 'map' || (scene === 'settings' && settingsBack === 'title');
+  const hide = scene === 'title' || scene === 'map' || scene === 'record' || (scene === 'settings' && settingsBack === 'title');
   for (const el of [top, bar, hud]) el.style.visibility = hide ? 'hidden' : '';
 }
 
@@ -1634,7 +1684,7 @@ function play(dt: number): void {
   }));
   state.fadedWalls = faded;
 
-  if (state.lost) { endRunNight(false, 0); scene = 'review'; return; }
+  if (state.lost) { endRunNight(false, 0); logNight(false); scene = 'review'; return; }
   if (over()) { effects.update(); for (const o of household) o.v.update(dt, hour()); state.t += state.won ? dt : 0; return; }
   for (const a of abilities) if (pressed(a.key)) {
     // His face when a power will not go: a flinch on holy ground, a shrug otherwise.
@@ -1845,7 +1895,7 @@ let camY = 0, lastDraw = 0, shadowFrame = 0;
 let drawnScene = '';
 /** Screens that arrive with a wipe, and how: the full ink reveal, or a quick one between menus. */
 function sceneWipe(from: string, to: string): void {
-  const menuish = (x: string): boolean => x === 'title' || x === 'map' || x === 'settings';
+  const menuish = (x: string): boolean => x === 'title' || x === 'map' || x === 'settings' || x === 'record';
   if (!from) { wipe.reveal(); return; } // the page has just loaded: the ink draws back
   if (to === 'results' || to === 'review' || to === 'intro') wipe.reveal();
   else if (from === 'intro' && to === 'play') wipe.reveal();
@@ -1902,7 +1952,7 @@ function draw(): void {
 }
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------------
-let scene: 'play' | 'pause' | 'file' | 'trap' | 'death' | 'results' | 'review' | 'title' | 'map' | 'settings' | 'intro' = 'play';
+let scene: 'play' | 'pause' | 'file' | 'trap' | 'death' | 'results' | 'review' | 'title' | 'map' | 'settings' | 'record' | 'intro' = 'play';
 function step(): void {
   // Tab speeds up time between scares, but not in the witching hour (brief).
   const runs = scene === 'play' && down.has('Tab') && !state.witching && !over() ? v('timeSpeedUp') : 1;
@@ -1919,8 +1969,8 @@ function step(): void {
     if (pressed('KeyR') && !run) go(contract.id);
   }
   else if (scene === 'title') { state.orbit = { ...state.orbit, yaw: state.orbit.yaw + 4 * STEP }; if (pressed('Enter')) go(nextContract(contracts, stars()).id); }
-  else if (scene === 'map' || scene === 'settings') {
-    if (settingsBack === 'title' || scene === 'map') state.orbit = { ...state.orbit, yaw: state.orbit.yaw + 4 * STEP };
+  else if (scene === 'map' || scene === 'settings' || scene === 'record') {
+    if (settingsBack === 'title' || scene !== 'settings') state.orbit = { ...state.orbit, yaw: state.orbit.yaw + 4 * STEP };
     if (pressed('Escape')) { scene = scene === 'settings' ? settingsBack : 'title'; confirmReset = false; }
   }
   else if (scene === 'intro') { if (pressed('Enter') || pressed('Space')) { scene = 'play'; endLetter(); } }
@@ -2045,7 +2095,7 @@ install({
 if (params.get('scene') === 'pause') scene = 'pause';
 // The front end: a first visit (no contract named) opens on the title screen; ?menu=map opens the map.
 const menuParam = params.get('menu');
-if (menuParam === 'map' || menuParam === 'title') scene = menuParam;
+if (menuParam === 'map' || menuParam === 'title' || menuParam === 'record') scene = menuParam;
 else if (params.get('title') === '1' || (!manual && !params.has('contract') && !params.has('victim'))) scene = 'title';
 if (!settings.help) hud.style.display = 'none';
 // Contract 1 opens on Death Inc.'s recall notice to Mortimer (with the tutorial; tests ask with ?intro=1).

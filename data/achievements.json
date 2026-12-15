@@ -1,0 +1,26 @@
+{
+  "_comment": "Mortimer's employee record (src/game/record.ts). total: lifetime totals that must reach a value; lost: losses by reason; night: a feat in one night (won, why, contract, endless, maxScares, minPowers, minStars, maxSuspicion, beforeHour, minSouls, hell, heaven). Listed in this order on the record screen.",
+  "list": [
+    { "id": "back_to_work", "emoji": "🕯️", "name": "Back to Work", "text": "Finish your first contract since 1625.", "total": { "wins": 1 } },
+    { "id": "workplace_incident", "emoji": "📋", "name": "Workplace Incident", "text": "Fail a night. It happens. It's on file now.", "total": { "losses": 1 } },
+    { "id": "quota", "emoji": "💀", "name": "Quota Met", "text": "Collect 10 souls.", "total": { "souls": 10 } },
+    { "id": "first_name_terms", "emoji": "🤝", "name": "First-Name Terms", "text": "Collect 50 souls. The Reaper now calls you Morty.", "total": { "souls": 50 } },
+    { "id": "upstairs", "emoji": "☁️", "name": "Going Up", "text": "Send a soul upstairs.", "total": { "heaven": 1 } },
+    { "id": "downstairs", "emoji": "🔥", "name": "Going Down", "text": "Send a soul downstairs.", "total": { "hell": 1 } },
+    { "id": "buttons", "emoji": "🧸", "name": "Knows Your Buttons", "text": "Land 25 phobia scares.", "total": { "phobiaHits": 25 } },
+    { "id": "synergy", "emoji": "🔗", "name": "Synergy", "text": "Chain 20 combos. Management loves that word.", "total": { "combos": 20 } },
+    { "id": "less_is_more", "emoji": "🤏", "name": "Less Is More", "text": "Win a night with 6 scares or fewer.", "night": { "won": true, "maxScares": 6 } },
+    { "id": "repertoire", "emoji": "🎭", "name": "Full Repertoire", "text": "Use 8 different powers in one night and still win.", "night": { "won": true, "minPowers": 8 } },
+    { "id": "early_finish", "emoji": "⏰", "name": "Early Finish", "text": "Win a night before midnight.", "night": { "won": true, "beforeHour": 24 } },
+    { "id": "subtle", "emoji": "🤫", "name": "Nobody Suspected a Thing", "text": "Win a night with Suspicion under 10.", "night": { "won": true, "maxSuspicion": 10 } },
+    { "id": "employee_of_month", "emoji": "⭐", "name": "Employee of the Month", "text": "Earn three stars on a contract.", "night": { "won": true, "minStars": 3 } },
+    { "id": "sunrise", "emoji": "🌅", "name": "Sunrise Enthusiast", "text": "Lose to daybreak three times.", "lost": { "daybreak": 3 } },
+    { "id": "jarred", "emoji": "🫙", "name": "Jarred", "text": "Get caught by the ghost hunter.", "lost": { "trapped": 1 } },
+    { "id": "smudged", "emoji": "✝️", "name": "Briefly Exorcised", "text": "Get exorcised. Smell of incense lingers.", "lost": { "exorcised": 1 } },
+    { "id": "office", "emoji": "📞", "name": "Into the Office", "text": "Get recalled for reckless haunting.", "lost": { "recalled": 1 } },
+    { "id": "pip_passed", "emoji": "📈", "name": "Performance Improved", "text": "Pass the Performance Improvement Plan.", "night": { "won": true, "contract": "17_the_exit_interview" } },
+    { "id": "overtime", "emoji": "🌙", "name": "Overtime", "text": "Survive 5 nights in one endless run.", "total": { "bestRun": 5 } },
+    { "id": "unpaid_overtime", "emoji": "🧾", "name": "Unpaid Overtime", "text": "Survive 10 nights in one endless run.", "total": { "bestRun": 10 } },
+    { "id": "four_centuries", "emoji": "⌛", "name": "Four Hundred Years' Experience", "text": "Work 100 nights.", "total": { "nights": 100 } }
+  ]
+}

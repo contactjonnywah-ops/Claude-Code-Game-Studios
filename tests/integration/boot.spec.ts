@@ -1015,3 +1015,21 @@ test('Screen transitions: ink covers before a contract loads, then draws back', 
   await page.waitForFunction(() => window.game?.scene === 'play' || (window.game?.scene as string) === 'intro', null, { timeout: 10000 });
   expect(errors).toEqual([]);
 });
+
+test('Employee record: a won night adds to the stats and earns achievements, shown on the memo and the record screen', async ({ page }) => {
+  const errors = await open(page, 'manual=1&contract=01_nervous_accountant');
+  await dbg(page, 'localStorage.clear(); game.step(30)');
+  await dbg(page, 'debug.ghost(9.5, 4.5, 0); game.step(300); debug.fear(99); debug.energy(50, 50); debug.use("flicker"); game.step(60 * 9); debug.finishDeath(); game.step(2)');
+  expect(await dbg(page, 'game.scene')).toBe('results');
+  await expect(page.locator('text=Back to Work').first()).toBeVisible();
+  await page.screenshot({ path: 'production/qa/evidence/record-memo-achievement.png' });
+  const saved = JSON.parse((await dbg(page, "localStorage.getItem('scared-to-death.record')")) as string);
+  expect([saved.nights, saved.wins, saved.souls]).toEqual([1, 1, 1]);
+  expect(saved.earned).toContain('back_to_work');
+  await open(page, 'manual=1&menu=record');
+  await dbg(page, 'game.step(2)');
+  await expect(page.locator('text=Employee record').first()).toBeVisible();
+  await expect(page.locator('#menu')).toContainText(/Achievements [1-9]\d* \/ 21/);
+  await page.screenshot({ path: 'production/qa/evidence/record-screen.png' });
+  expect(errors).toEqual([]);
+});
