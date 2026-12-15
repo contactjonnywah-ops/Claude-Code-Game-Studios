@@ -34,3 +34,219 @@
   model: "ElevenLabs eleven_v4"
   date: 2026-12-14
   ships: true
+- path: assets/audio/voice/contracts/07_medium_and_husband-epilogue.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/contracts/12_the_audit-epilogue.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/contracts/17_the_exit_interview-epilogue.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/letters/act2-letter.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/letters/act3-letter.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/agnes_whitlow.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/barry_stubbs.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/bernard_crump.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/clive_hargreaves.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/derek_platt.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/doris_pemberton.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/edna_crump.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/gary_pickering.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/gerald_finch.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/jake_fenwick.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/kayden_vex.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/lorraine_pickering.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/maureen_doyle.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/mo_okafor.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/nigel_oddie.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/philippa_ashgrove.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/priya_nair.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/rupert_mortimer.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/sandra_hargreaves.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/simon_reece.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/terry_mudge.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/tom_baxter.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/wendy_oddie.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/reaper/zane_holloway.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/review/prudence-daybreak.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/review/prudence-deadline.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/review/prudence-exorcised.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/review/prudence-fled.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/review/prudence-recalled.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/review/prudence-spared.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/voice/review/prudence-trapped.mp3
+  origin: ai
+  tool: "ElevenLabs text to speech (made by Jonny); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
+  ships: true

@@ -24,7 +24,7 @@ Record each line and save it in `assets/audio/voice/` under exactly the file nam
 
 ## Letter (Eternal Holdings)
 
-- `letters/act2-letter.mp3`. Letter before contract 8.
+- `letters/act2-letter.mp3` (recorded). Letter before contract 8.
   > Dear Mr Mortimer (Contract Poltergeist, reinstated),
   >
   > We are delighted to announce that Death Incorporated has been acquired by Eternal Holdings. Nothing will change, except everything.
@@ -291,13 +291,13 @@ Record each line and save it in `assets/audio/voice/` under exactly the file nam
 
 ## Narrator
 
-- `contracts/07_medium_and_husband-epilogue.mp3`. Results memo after contract 7.
+- `contracts/07_medium_and_husband-epilogue.mp3` (recorded). Results memo after contract 7.
   > Act One complete. Management has noticed you. Management would like a meeting.
-- `contracts/12_the_audit-epilogue.mp3`. Results memo after contract 12.
+- `contracts/12_the_audit-epilogue.mp3` (recorded). Results memo after contract 12.
   > MEMO: Following her sudden passing, Ms Prudence Vale has accepted the post of Head of Continuous Improvement (Deceased). She will be your line manager, Mortimer. For eternity.
   > Her first note on your file: 'Showed initiative.'
   > Act Two complete. A meeting has been booked in your diary. It is titled 'Quick chat'.
-- `contracts/17_the_exit_interview-epilogue.mp3`. Results memo after contract 17.
+- `contracts/17_the_exit_interview-epilogue.mp3` (recorded). Results memo after contract 17.
   > MEMO from Prudence Vale, Head of Continuous Improvement (Deceased):
   > Performance Improvement Plan: PASSED. Your retirement request has been received and filed.
   > In other news, Mr Rupert Mortimer-Smythe has joined us as a Contract Poltergeist (trainee). You are his mentor. He has your nose, and, I'm told, your attitude.
@@ -305,7 +305,7 @@ Record each line and save it in `assets/audio/voice/` under exactly the file nam
 
 ## Prudence Vale
 
-- `letters/act3-letter.mp3`. Letter before contract 13.
+- `letters/act3-letter.mp3` (recorded). Letter before contract 13.
   > Hey Mortimer,
   >
   > So, I died. Whatever. Anyway, I got promoted, so I'm your line manager now. Surprise! I read your file. All four hundred years of it. Yikes.
@@ -319,70 +319,70 @@ Record each line and save it in `assets/audio/voice/` under exactly the file nam
 
 ## Prudence Vale (American mean girl)
 
-- `review/prudence-daybreak.mp3`. Performance review: daybreak (contract 8 on, and endless).
+- `review/prudence-daybreak.mp3` (recorded). Performance review: daybreak (contract 8 on, and endless).
   > Um, the sun came up? Like, the one deadline that's literally printed in the sky. Iconic. Not in a good way.
-- `review/prudence-deadline.mp3`. Performance review: deadline (contract 8 on, and endless).
+- `review/prudence-deadline.mp3` (recorded). Performance review: deadline (contract 8 on, and endless).
   > The client gave you a time. You heard a vibe. Totally different things, sweetie.
-- `review/prudence-spared.mp3`. Performance review: spared (contract 8 on, and endless).
+- `review/prudence-spared.mp3` (recorded). Performance review: spared (contract 8 on, and endless).
   > Okay, so that person was not on the list? You can't just scare people to death because you feel like it. That's, like, my job.
-- `review/prudence-fled.mp3`. Performance review: fled (contract 8 on, and endless).
+- `review/prudence-fled.mp3` (recorded). Performance review: fled (contract 8 on, and endless).
   > They left. The house. Because of you. Scare them to death, babe, not into a motel.
-- `review/prudence-exorcised.mp3`. Performance review: exorcised (contract 8 on, and endless).
+- `review/prudence-exorcised.mp3` (recorded). Performance review: exorcised (contract 8 on, and endless).
   > You got exorcised? By a priest? In this economy? I'm literally embarrassed for you.
-- `review/prudence-trapped.mp3`. Performance review: trapped (contract 8 on, and endless).
+- `review/prudence-trapped.mp3` (recorded). Performance review: trapped (contract 8 on, and endless).
   > Legal had to get you out of a jar. A jar, Mortimer. He's posting about it and honestly? Fair.
-- `review/prudence-recalled.mp3`. Performance review: recalled (contract 8 on, and endless).
+- `review/prudence-recalled.mp3` (recorded). Performance review: recalled (contract 8 on, and endless).
   > Boo, boo, boo, boo. That's not haunting, that's a toddler with a flashlight. Let the fright settle. Ugh.
 
 ## The Reaper
 
-- `reaper/agnes_whitlow.mp3`. Death scene: Agnes Whitlow.
+- `reaper/agnes_whitlow.mp3` (recorded). Death scene: Agnes Whitlow.
   > Three husbands, two vicars, one very good Victoria sponge. Up you go, Mrs Whitlow.
-- `reaper/barry_stubbs.mp3`. Death scene: Barry Stubbs.
+- `reaper/barry_stubbs.mp3` (recorded). Death scene: Barry Stubbs.
   > Air in the pipes, Barry? Air in the lungs, more like. Mostly not. Downstairs, cash only.
-- `reaper/bernard_crump.mp3`. Death scene: Bernard Crump.
+- `reaper/bernard_crump.mp3` (recorded). Death scene: Bernard Crump.
   > Kept the light on for forty years. Up you go, Mr Crump.
-- `reaper/clive_hargreaves.mp3`. Death scene: Clive Hargreaves.
+- `reaper/clive_hargreaves.mp3` (recorded). Death scene: Clive Hargreaves.
   > Mugs with jokes on. Every Christmas. Up you go, eventually.
-- `reaper/derek_platt.mp3`. Death scene: Derek Platt.
+- `reaper/derek_platt.mp3` (recorded). Death scene: Derek Platt.
   > Shouldn't be here yet, Derek. Off you pop.
-- `reaper/doris_pemberton.mp3`. Death scene: Doris Pemberton.
+- `reaper/doris_pemberton.mp3` (recorded). Death scene: Doris Pemberton.
   > Forty years of hymns, undone by bingo. Mind the step, Doris.
-- `reaper/edna_crump.mp3`. Death scene: Madame Edna Crump.
+- `reaper/edna_crump.mp3` (recorded). Death scene: Madame Edna Crump.
   > Read every palm in Little Snoring. Up you go, Madame. They're expecting you.
-- `reaper/gary_pickering.mp3`. Death scene: Gary Pickering.
+- `reaper/gary_pickering.mp3` (recorded). Death scene: Gary Pickering.
   > Never rattled in forty years of three-point turns. Well. Downstairs, Gary. Mirror, signal, manoeuvre.
-- `reaper/gerald_finch.mp3`. Death scene: Gerald Finch.
+- `reaper/gerald_finch.mp3` (recorded). Death scene: Gerald Finch.
   > Filed on time, every time. Up you go, Mr Finch. Mind the paperwork.
-- `reaper/jake_fenwick.mp3`. Death scene: Jake Fenwick.
+- `reaper/jake_fenwick.mp3` (recorded). Death scene: Jake Fenwick.
   > Ate everyone's labelled food. Downstairs, Jake.
-- `reaper/kayden_vex.mp3`. Death scene: Kayden Vex.
+- `reaper/kayden_vex.mp3` (recorded). Death scene: Kayden Vex.
   > Faked forty-one hauntings for the views. This one's real, Kayden. Downstairs.
-- `reaper/lorraine_pickering.mp3`. Death scene: Lorraine Pickering.
+- `reaper/lorraine_pickering.mp3` (recorded). Death scene: Lorraine Pickering.
   > Smells like smoke, Lorraine. Oh, you can't. Upstairs, love.
-- `reaper/maureen_doyle.mp3`. Death scene: Maureen Doyle.
+- `reaper/maureen_doyle.mp3` (recorded). Death scene: Maureen Doyle.
   > Six weeks of nights and you finally get one off. Rest now, Maureen. Upstairs. Properly, this time.
-- `reaper/mo_okafor.mp3`. Death scene: Mo Okafor.
+- `reaper/mo_okafor.mp3` (recorded). Death scene: Mo Okafor.
   > Forty-two episodes, nobody listened. Up you go, Mo.
-- `reaper/nigel_oddie.mp3`. Death scene: Nigel Oddie.
+- `reaper/nigel_oddie.mp3` (recorded). Death scene: Nigel Oddie.
   > Insurance on your wife, Nigel? Tsk. Downstairs. Mind the step.
-- `reaper/philippa_ashgrove.mp3`. Death scene: Philippa Ashgrove.
+- `reaper/philippa_ashgrove.mp3` (recorded). Death scene: Philippa Ashgrove.
   > Seventy-one years of strongly worded letters. Upstairs, m'lady. They have a complaints department.
-- `reaper/priya_nair.mp3`. Death scene: Priya Nair.
+- `reaper/priya_nair.mp3` (recorded). Death scene: Priya Nair.
   > Top of the year, kind to the cat next door. Up you go, Dr Nair.
 - `reaper/prudence_vale.mp3`. Death scene: Prudence Vale.
   > Ms Vale. You booked this yourself, I see. Very thorough. Upstairs: your new office is ready.
-- `reaper/rupert_mortimer.mp3`. Death scene: Rupert Mortimer-Smythe.
+- `reaper/rupert_mortimer.mp3` (recorded). Death scene: Rupert Mortimer-Smythe.
   > Family business, Rupert. Welcome to it. Your great-great... oh, whatever he is, will show you the ropes.
-- `reaper/sandra_hargreaves.mp3`. Death scene: Sandra Hargreaves.
+- `reaper/sandra_hargreaves.mp3` (recorded). Death scene: Sandra Hargreaves.
   > Fiddled the tombola for eleven years. Downstairs, Mrs Hargreaves.
-- `reaper/simon_reece.mp3`. Death scene: Simon Reece.
+- `reaper/simon_reece.mp3` (recorded). Death scene: Simon Reece.
   > Never late with the rent. Shame about the landlord. Upstairs, Simon: we have bigger rooms.
-- `reaper/terry_mudge.mp3`. Death scene: Terry Mudge.
+- `reaper/terry_mudge.mp3` (recorded). Death scene: Terry Mudge.
   > No such thing as an accident, Terry? Claim denied. Downstairs.
-- `reaper/tom_baxter.mp3`. Death scene: Tom Baxter.
+- `reaper/tom_baxter.mp3` (recorded). Death scene: Tom Baxter.
   > Never washed a single mug. Up you go anyway, Tom.
-- `reaper/wendy_oddie.mp3`. Death scene: Wendy Oddie.
+- `reaper/wendy_oddie.mp3` (recorded). Death scene: Wendy Oddie.
   > Not today, Mrs Oddie. Not for years. Off you go back to bed.
-- `reaper/zane_holloway.mp3`. Death scene: Zane Holloway.
+- `reaper/zane_holloway.mp3` (recorded). Death scene: Zane Holloway.
   > Ghosts without the ghosts, Zane? Death without the dying, then. No? Downstairs.
