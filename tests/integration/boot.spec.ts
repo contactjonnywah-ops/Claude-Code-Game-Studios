@@ -1089,5 +1089,11 @@ test('Sound effects: recorded scares, screams and house noises play once decoded
   await dbg(page, 'game.step(30); debug.ghost(9.5, 4.5, 0); game.step(60); debug.energy(50, 50); debug.use("knock"); game.step(5)');
   const played = await dbg(page, 'debug.sounds()') as Record<string, number>;
   expect(played['sample:scare/knock']).toBe(1);
+  // Screams rotate through several takes and never repeat one back to back.
+  for (const voice of ['low', 'high']) {
+    const picks = await dbg(page, `debug.screams(12, "${voice}")`) as string[];
+    expect(new Set(picks).size).toBeGreaterThanOrEqual(4);
+    picks.slice(1).forEach((p, i) => expect(p).not.toBe(picks[i]));
+  }
   expect(errors).toEqual([]);
 });

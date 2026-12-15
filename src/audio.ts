@@ -12,6 +12,12 @@ export interface BedDef {
   events: { sound: string; every: number }[];
 }
 
+/** Picks a take at random (r in [0,1)), never the one played last when there is another. */
+export function nextTake(takes: string[], last: string | undefined, r: number): string {
+  const pool = takes.length > 1 ? takes.filter(t => t !== last) : takes;
+  return pool[Math.min(pool.length - 1, Math.floor(r * pool.length))];
+}
+
 export class Sound {
   private master: GainNode;
   /** Mixer buses under the master: scares, footsteps and stings; the drone and the house's bed. */
@@ -39,17 +45,21 @@ export class Sound {
         .then(buf => { this.samples.set(key, buf); }).catch(() => { /* the recipe instead */ });
     }
   }
+  /** The take each key played last, so the next one differs. */
+  private lastTake = new Map<string, string>();
   /** How many recordings are ready (tests). */
   get samplesReady(): number { return this.samples.size; }
 
   /**
-   * Plays the recording for key (or its -2 take, at random) if one is decoded: after at seconds,
+   * Plays the recording for key (or one of its -2 to -9 takes, at random, never the last one twice running) if one is decoded: after at seconds,
    * at vol (times its data gain), pitched by rate, on the effects or ambience bus. False if none.
    */
   sample(key: string, o: { at?: number; vol?: number; rate?: number; bus?: 'fx' | 'amb' } = {}): boolean {
-    const takes = [key, `${key}-2`].filter(k => this.samples.has(k));
+    const takes = [key, ...Array.from({ length: 8 }, (_, i) => `${key}-${i + 2}`)].filter(k => this.samples.has(k));
     if (!takes.length) return false;
-    const pick = takes[Math.floor(Math.random() * takes.length)];
+    const pick = nextTake(takes, this.lastTake.get(key), Math.random());
+    this.lastTake.set(key, pick);
+    this.count(`take:${pick}`);
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
     src.buffer = this.samples.get(pick)!;
     src.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08); // a little variety each time

@@ -2211,6 +2211,17 @@ Object.assign(window, { debug: {
   sounds() { return sound ? { ...sound.played } : null; },
   /** How many recorded effects have been decoded (data/sfx.json). */
   samples() { return sound?.samplesReady ?? 0; },
+  /** Screams n times in a register and returns the takes picked, in order (tests). */
+  screams(n: number, voice: 'low' | 'high' = 'low') {
+    if (!sound) return [];
+    const picks: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const before = { ...sound.played };
+      sound.scream(0, 1, voice);
+      picks.push(Object.keys(sound.played).find(k => k.startsWith('take:') && sound!.played[k] !== before[k]) ?? '');
+    }
+    return picks;
+  },
   /** Final Destination prototype: the hazards, the sentence and how the death was judged. */
   hazards() { return hazardProps.map(h => ({ id: h.def.id, primed: h.primed, spent: h.spent, floor: h.def.floor, x: h.def.at[0], z: h.def.at[1], mark: h.mark.visible })); },
   fd() { return { on: fdMode, sentence: sentence?.id ?? null, result: fdResult, nerves: household.map(o => nerve(o)), residue: { ...residue } }; },

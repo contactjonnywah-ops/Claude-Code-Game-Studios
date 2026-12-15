@@ -557,6 +557,83 @@
   licence: {id: CC0-1.0}
   date: 2026-12-15
   ships: true
+- path: assets/audio/sfx/voice/scream-low-2.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "MrFossy (Freesound)", product: "Voice_AdultMale_DeathScream_09.wav", url: "https://freesound.org/people/MrFossy/sounds/547190/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-low-3.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "JohnsonBrandEditing (Freesound)", product: "human male scream 5", url: "https://freesound.org/people/JohnsonBrandEditing/sounds/243382/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-low-4.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "AlpacaGuy (Freesound)", product: "Man Screaming in Pain.wav", url: "https://freesound.org/people/AlpacaGuy/sounds/460036/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-low-5.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "scorpion67890 (Freesound)", product: "Male Death 4", url: "https://freesound.org/people/scorpion67890/sounds/396801/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-low-6.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "islandan (Freesound)", product: "male scream", url: "https://freesound.org/people/islandan/sounds/267480/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-high-2.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "CalGre (Freesound)", product: "Female Scream.wav", url: "https://freesound.org/people/CalGre/sounds/467126/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-high-3.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "tcrocker68 (Freesound)", product: "Girl_Scream.wav", url: "https://freesound.org/people/tcrocker68/sounds/235592/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-high-4.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "Yin_Yang_Jake007 (Freesound)", product: "Loud Female Scream.wav", url: "https://freesound.org/people/Yin_Yang_Jake007/sounds/406088/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-high-5.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "tomattka (Freesound)", product: "Girl Screaming_01.wav", url: "https://freesound.org/people/tomattka/sounds/400183/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-high-6.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "miguelab1998 (Freesound)", product: "33.Girl_Scream.wav", url: "https://freesound.org/people/miguelab1998/sounds/408607/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
+- path: assets/audio/sfx/voice/scream-high-7.mp3
+  origin: cc0
+  tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
+  source: {vendor: "Curly_Hikari_94 (Freesound)", product: "scream_girl1.wav", url: "https://freesound.org/people/Curly_Hikari_94/sounds/219650/"}
+  licence: {id: CC0-1.0}
+  date: 2026-12-15
+  ships: true
 - path: assets/audio/sfx/voice/gasp.mp3
   origin: cc0
   tool: "Freesound HQ preview, silence trimmed, loudness-normalised (-16 LUFS), 64 kbps mono with ffmpeg"
