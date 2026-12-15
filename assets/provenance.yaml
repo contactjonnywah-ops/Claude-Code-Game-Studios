@@ -30,9 +30,9 @@
   ships: true
 - path: assets/audio/hr-recall-letter.mp3
   origin: ai
-  tool: "ElevenLabs text to speech, voice 'Fjalar - Gruff Scottish Dwarf Warrior' (made by Jonny); Death Inc. HR reading Mortimer's recall notice"
-  model: "ElevenLabs eleven_v4"
-  date: 2026-12-14
+  tool: "ElevenLabs text to speech (made by Jonny); Death Inc. HR reading Mortimer's recall notice, re-recorded 2026-12-15 (sent as act1-letter); re-encoded to 64 kbps mono with ffmpeg"
+  model: "ElevenLabs"
+  date: 2026-12-15
   ships: true
 - path: assets/audio/voice/contracts/07_medium_and_husband-epilogue.mp3
   origin: ai
