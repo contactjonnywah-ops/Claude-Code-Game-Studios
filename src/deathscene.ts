@@ -8,6 +8,31 @@ import * as THREE from 'three';
 import { Effects } from './effects';
 import type { PersonModel } from './models';
 
+/**
+ * Makes a body ethereal, as a soul: its own colours washed pale blue, glowing, see-through
+ * (opacity 0 to start), casting no shadow. Returns the new materials, for fading them in. The
+ * load-time warm-up (main.ts warmDeath) uses it too, so their shaders are built before play.
+ */
+export function etherealise(form: THREE.Object3D): THREE.MeshStandardMaterial[] {
+  const pale = new THREE.Color('#cfe6ff'), mats: THREE.MeshStandardMaterial[] = [];
+  form.traverse(o => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = mesh.receiveShadow = false;
+    const ghostly = (m: THREE.Material): THREE.Material => {
+      const g = new THREE.MeshStandardMaterial({
+        map: (m as THREE.MeshStandardMaterial).map ?? null,
+        color: ((m as THREE.MeshStandardMaterial).color?.clone() ?? new THREE.Color('#ffffff')).lerp(pale, 0.55),
+        emissive: '#6fa8ff', emissiveIntensity: 0.55, roughness: 1, transparent: true, opacity: 0, depthWrite: false,
+      });
+      mats.push(g);
+      return g;
+    };
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(ghostly) : ghostly(mesh.material);
+  });
+  return mats;
+}
+
 export class DeathScene {
   time = 0;
   /** When the Reaper speaks; the verdict follows his line (its recording, or a short read). */
@@ -59,22 +84,7 @@ export class DeathScene {
       form.add(torso, head);
     }
     // Ethereal: their own colours washed pale blue, glowing, see-through, no shadow.
-    const pale = new THREE.Color('#cfe6ff');
-    form.traverse(o => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      mesh.castShadow = mesh.receiveShadow = false;
-      const ghostly = (m: THREE.Material): THREE.Material => {
-        const g = new THREE.MeshStandardMaterial({
-          map: (m as THREE.MeshStandardMaterial).map ?? null,
-          color: ((m as THREE.MeshStandardMaterial).color?.clone() ?? new THREE.Color('#ffffff')).lerp(pale, 0.55),
-          emissive: '#6fa8ff', emissiveIntensity: 0.55, roughness: 1, transparent: true, opacity: 0, depthWrite: false,
-        });
-        this.soulMats.push(g);
-        return g;
-      };
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(ghostly) : ghostly(mesh.material);
-    });
+    this.soulMats.push(...etherealise(form));
     form.visible = true;
     this.soul.add(form);
     this.soul.position.copy(at);

@@ -638,6 +638,22 @@ test('Telekinesis: a flurry of lifts and throws at the victim never gets Mortime
   expect(errors).toEqual([]);
 });
 
+test('Death by a thrown object: the soul and the Reaper need no new shaders (built at load; phones lost the GPU here)', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  const r = await dbg(page, `(() => { debug.energy(300, 30); debug.time(21.0); game.step(60 * 30, false); game.step(1);
+    const v = debug.victimAt(); debug.ghost(v.x - 1.5, v.z, 0); game.step(10); debug.use('telekinesis'); game.step(20);
+    const before = debug.gl().programs; debug.fear(99); debug.use('throw');
+    for (let i = 0; i < 90; i++) game.step(1, i % 10 === 9);
+    const dead = game.scene, atDeath = debug.gl().programs;
+    for (let i = 0; i < 60 * 3; i++) game.step(1, i % 10 === 9);
+    return { dead, before, atDeath, reaper: debug.gl().programs }; })()`) as { dead: string; before: number; atDeath: number; reaper: number };
+  expect(r.dead).toBe('death');
+  expect(r.atDeath).toBe(r.before);
+  expect(r.reaper - r.before).toBeLessThanOrEqual(1); // at most the Reaper's spoken words (a text sprite)
+  await page.screenshot({ path: 'production/qa/evidence/death-warm-reaper.png' });
+  expect(errors).toEqual([]);
+});
+
 test('Ragdoll: a fleeing victim staggers into the knocked-over clutter, then carries on', async ({ page }) => {
   const errors = await open(page, 'manual=1');
   // Knock the chair into the kitchen doorway path, then terrify Gerald so he runs for it.

@@ -26,7 +26,7 @@ import scoringData from '../data/scoring.json';
 import { scoreRound, verdict, type Score } from './game/score';
 import { addNight, readRecord, type Achievement, type EmployeeRecord } from './game/record';
 import achievementsData from '../data/achievements.json';
-import { DeathScene } from './deathscene';
+import { DeathScene, etherealise } from './deathscene';
 import upgradesData from '../data/upgrades.json';
 import { buy, effectsOf, newWallet, priceOf, type Upgrades, type Wallet } from './game/upgrades';
 import settingsData from '../data/settings.json';
@@ -1309,6 +1309,30 @@ function reaperSpot(): THREE.Vector3 {
   }
   return p.clone().add(new THREE.Vector3(1.3, 0, 0.3));
 }
+/** Copies of every soul and the Reaper, shown only while shaders compile at load (warmDeath). */
+const deathWarm = new THREE.Group();
+/**
+ * Builds the death scene's pieces once at load, far out of sight: each household member's soul
+ * (etherealised) and the Reaper, so renderer.compile builds their shaders and their textures go
+ * up to the GPU now, not all at once when someone dies.
+ */
+function warmDeath(): void {
+  for (const d of householdData) {
+    const pm = personModel(d.id);
+    if (pm) { etherealise(pm.root); deathWarm.add(pm.root); }
+  }
+  const rr = reaperModel();
+  if (rr) deathWarm.add(rr.root);
+  const sheetsUp = Effects.warmSheets(deathWarm);
+  deathWarm.position.set(0, -60, 0);
+  view.add(deathWarm);
+  for (const t of sheetsUp) renderer.initTexture(t);
+  deathWarm.traverse(o => {
+    for (const m of ([] as THREE.Material[]).concat((o as THREE.Mesh).material ?? [])) {
+      for (const v of Object.values(m)) if ((v as THREE.Texture)?.isTexture) renderer.initTexture(v as THREE.Texture);
+    }
+  });
+}
 function startDeathScene(): void {
   const v = verdict(scoringData, victimData.karma);
   // Their soul is them, made ethereal: a fresh copy of their model standing idle, or of the
@@ -2504,7 +2528,11 @@ else if (contract.brief && scene === 'play') { note(`Contract ${contract.number}
 addEventListener('resize', fit); fit();
 // Compile every floor's shaders now, behind the loading, not the first time a floor is shown.
 for (const lvl of levels) lvl.group.visible = true;
+// The death scene's soul, Reaper and their textures too: built mid-game, the moment someone died,
+// they lost the GPU on Jonny's phone (2026-12-16, "The spirits are restoring the picture").
+warmDeath();
 renderer.compile(view, camera);
+deathWarm.visible = false; // kept (not disposed) so the shaders and textures stay on the GPU
 // Phones: small furniture and props cast no shadow (people still do), and the moonlight's shadow
 // map is redrawn every other frame: fewer draw calls for the same look.
 if (touch) {

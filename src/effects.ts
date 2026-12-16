@@ -139,6 +139,26 @@ export class Effects {
     return sp;
   }
 
+  /**
+   * Adds to `into` one still sprite per flipbook sheet, plain and additive, so renderer.compile and
+   * initTexture build their shaders and upload the sheets at load (main.ts warmDeath), not the
+   * first time a puff or the hell fire plays.
+   */
+  static warmSheets(into: THREE.Object3D): THREE.Texture[] {
+    const texs: THREE.Texture[] = [];
+    for (const sh of sheets.values()) {
+      texs.push(sh.tex);
+      for (const blending of [THREE.NormalBlending, THREE.AdditiveBlending]) {
+        const mat = new THREE.ShaderMaterial({
+          vertexShader: FLIP_VERT, fragmentShader: FLIP_FRAG, transparent: true, depthWrite: false, blending,
+          uniforms: { uMap: { value: sh.tex }, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 }, uScale: { value: new THREE.Vector2(1, 1) }, uRot: { value: 0 }, uFrame: { value: new THREE.Vector4(0, 0, 1, 1) } },
+        });
+        into.add(new THREE.Sprite(mat as unknown as THREE.SpriteMaterial));
+      }
+    }
+    return texs;
+  }
+
   /** An expanding ring on the floor: a knock, a touch. */
   ripple(at: THREE.Vector3, color: string, dur: number, size = 2.5): void {
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32), new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide }));
