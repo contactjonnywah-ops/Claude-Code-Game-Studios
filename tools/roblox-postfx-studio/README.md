@@ -1,0 +1,34 @@
+# Roblox PostFX Studio
+
+Open `index.html` in a browser. Pick a look, change it, then download a file for Roblox.
+
+- **Looks**: 13 starting points, from anime and cel comic to noir.
+- **Light**: exposure, tone curve, eye adaptation, bloom, sun rays, time of day and air.
+- **Colour**: 13 film LUTs or your own (`.cube` or a strip picture), balance, curve and split toning.
+- **Cel**: colour bands with a shade colour, and outlines.
+- **Lens**: blur, depth of field, vignette, film bars, grain, scan lines, comic dots, paper.
+- **Moments**: short effects a game script sets off, such as Hit or Underwater.
+
+Views: Meadow, Shrine, Cave, or a screenshot of your own game. **Compare** shows the Roblox default beside your look.
+
+## Into Roblox
+
+1. Export tab, **Download for Roblox (.rbxmx)**.
+2. In Studio, right-click ReplicatedStorage, **Insert from File**.
+3. Press Play. The script changes Lighting on each player's device only while the game runs.
+
+From a LocalScript: `game.ReplicatedStorage.PostFX.Play:Fire("Hit")`. A second number sets how many seconds it holds; `0` ends it.
+Give objects the tag `Outline` to outline them. The nearest 60 are drawn.
+
+Attributes on the script: `UseLut` (off: the older colour sliders), `LutId` (your uploaded LUT picture), `FlipLut` (if colours look scrambled).
+
+## How it works, and limits
+
+- Roblox has no custom screen shaders. All colour work, cel bands included, is baked into one 1024 x 32 LUT for `ColorCorrectionEffect.ColorLutContent`. The preview draws through the same LUT.
+- That property is new. Where it is missing, the script falls back to the closest brightness, contrast, saturation and tint. **Without LUT** previews that.
+- A published game may need "Allow Mesh / Image APIs" switched on for the script to make its own pictures. Otherwise upload the LUT picture and set `LutId`.
+- Bands follow screen brightness, not the light on each object: Roblox does not offer that.
+- Roblox's exact bloom, tone curve and air are not public, so those are close, not identical.
+- Not yet run inside Roblox Studio. The script has been run in real Luau against a stand-in for Roblox.
+
+Tests: `node test.mjs`
