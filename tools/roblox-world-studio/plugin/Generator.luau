@@ -648,7 +648,8 @@ function Generator.material(g, x, y, z, up, hot)
 		return 7
 	end
 	local n = sin(x * 0.21 + sin(z * 0.17) * 2) * sin(z * 0.19 + sin(x * 0.13) * 2)
-	local soft = sst(0.6, 0.76, up + n * 0.05)
+	local lean = ((g.turf or 0.5) - 0.5) * 0.5 -- how steep grass may climb
+	local soft = sst(0.6 - lean, 0.76 - lean, up + n * 0.05)
 	local rock, water = 1 - soft, g.water / 4
 	local beach = if water > 1 then sst(water + 2.6 + n, water + 0.7 + n, y) else 0
 	local snow = if g.snow < 500 then sst(g.snow / 4 - 5 + n * 5, g.snow / 4 + 7 + n * 5, y) else 0

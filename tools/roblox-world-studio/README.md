@@ -33,12 +33,32 @@ Textures tab, PNG, JPEG or WebP. Pictures are scaled to 512 × 512 and saved ins
 - **Heightmap PNG** (Light tab), for Roblox's terrain importer. Overhangs are not kept.
 - **Save / Open**: the project as `.json`. Files from Terrain Studio and Flora Studio open too.
 
+## Studio plugin
+
+`plugin/WorldStudio.rbxmx` builds the same land in Studio's own terrain and plants it, grass on the cliffs included. It replaces the Terrain Studio plugin: delete `TerrainStudio.rbxmx` if you have it.
+
+1. In Studio, open the **Plugins** tab, choose **Plugins Folder**, copy `WorldStudio.rbxmx` into it and restart Studio.
+2. Click **World Studio**. In the **Land** tab, pick a landscape and press **Build terrain**. This replaces the terrain in the outlined square.
+3. In the **Plants** tab, press **Plant (preview)**. Change plants, colours or amounts and plant again as often as you like.
+4. When you like it, press **Upload and keep**.
+
+- **Preview or keep:** a preview uploads nothing, but is not saved and does not show in a play test. **Upload and keep** sends each mesh and picture (about 26 files) to your Roblox account, or to the group that owns the place, and says how many before it starts. Files are only uploaded once: changing a plant's shape or colours needs new ones, changing amounts or the arrangement does not.
+- **Browser projects:** press **Save** in the browser, then **Open project** in the plugin.
+- **After sculpting or moving land,** plant again. Building terrain removes the old plants of that map.
+- **Your own textures:** upload the picture to Roblox and enter its image id. Ground pictures are in the **Textures** tab, leaf, bark, blade and rock pictures in the **Plants** tab. Pictures inside a browser project cannot come across.
+- **In the game:** trees, bushes and rocks are in `Workspace.WorldStudio`. Grass and flowers are stored as text in `ReplicatedStorage.WorldStudio`, and a small script shows them around each player. **Shown within** sets how far; phones use 60% of it.
+- Turn off **Decoration** on Terrain if Roblox's own grass shows too.
+
 ## Limits
 
-- Loose grass and flowers are left out of the world download, because there are far too many to import as meshes.
+- The plugin has been tested against a stand-in for Studio, not in Studio itself. Frame rate on real devices has not been measured.
+
+- Loose grass and flowers are left out of the world download, because there are far too many to import as meshes. The Studio plugin does place them.
 - Ground in the world download uses vertex colours. Your ground pictures show there as their average colour, so apply the picture itself in Roblox as a `MaterialVariant`.
-- There is no Studio plugin for this combined tool yet. `../roblox-terrain-studio/plugin` still covers terrain only.
 
 ## Checks
 
-`node test.mjs`, or one part at a time: `plants`, `land`, `app`, `culling`, `pop`. Needs Playwright with Chromium.
+- `node test.mjs`, or one part at a time: `plants`, `land`, `app`, `culling`, `pop`. Needs Playwright with Chromium.
+- `node plugin/test.mjs` checks that the plugin makes the same land and plants (needs `npm install --no-save luau-web`).
+
+`plugin/*.luau` repeats the browser's code: change both together, then run `node plugin/build.mjs`.

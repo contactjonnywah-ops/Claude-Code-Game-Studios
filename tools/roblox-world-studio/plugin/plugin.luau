@@ -1,6 +1,6 @@
 --[[
-	Roblox Terrain Studio plugin: generates landscapes straight into Studio's terrain and sculpts them.
-	Built into TerrainStudio.rbxmx by build.mjs; edit this file, not that one.
+	Roblox World Studio plugin: generates landscapes straight into Studio's terrain, sculpts them, and plants them with grass,
+	flowers, trees and rocks. Built into WorldStudio.rbxmx by build.mjs; edit this file, not that one.
 ]]
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local CoreGui = game:GetService("CoreGui")
@@ -13,7 +13,10 @@ if RunService:IsRunning() then
 end
 
 local Generator = require(script:WaitForChild("Generator"))
-local Data = HttpService:JSONDecode(require(script:WaitForChild("Data"))) -- presets, landforms, ranges and biomes from the browser app
+local Planter = require(script:WaitForChild("Planter"))
+local Grass = require(script:WaitForChild("Grass"))
+local Kit = require(script:WaitForChild("Kit"))
+local Data = HttpService:JSONDecode(require(script:WaitForChild("Data"))) -- presets, landforms, plants, ranges and biomes from the browser app
 
 local CELL = 4 -- studs per voxel
 local HEIGHT = Generator.HEIGHT
@@ -31,7 +34,7 @@ local BIOME_MATERIALS = {
 	autumn = { M.LeafyGrass, M.Rock, M.Ground, M.Sand, M.Snow, M.Basalt, M.CrackedLava },
 	ash = { M.Ground, M.Rock, M.Mud, M.Sand, M.Snow, M.Basalt, M.CrackedLava },
 }
-local MATERIAL_NAMES = { "Soft ground", "Rock", "Bare earth", "Sand", "Snow", "Basalt", "Lava" }
+local MATERIAL_NAMES = { "Grass", "Rock", "Ground", "Sand", "Snow", "Basalt", "Lava" }
 local TOOLS = {
 	{ "raise", "Raise", "Hold to push the surface out." },
 	{ "lower", "Lower", "Hold to wear it away." },
@@ -42,6 +45,9 @@ local TOOLS = {
 	{ "paint", "Paint", "Covers the surface with one material." },
 }
 local HELD = { raise = true, lower = true, smooth = true } -- these keep working while the mouse is held still
+local HEX = "^#%x%x%x%x%x%x$"
+local REACH = { 50, 250, 10, 110 } -- how far grass is shown, in studs
+local TILE_SIZE = { 4, 96, 1, 24 }
 local DOWNWARD = { canyon = true, valley = true, basin = true }
 
 local terrain = workspace.Terrain
@@ -52,7 +58,10 @@ local brush = { r = 9, k = 0.5, mat = 1 }
 local job = nil -- the build in progress
 local status = ""
 local openChoice = nil
-local redraw, showGuides, build
+local tab = "land"
+local picked = 1 -- the plant shown in the Plants tab
+local uploads = {} -- what has been uploaded before, by what it looks like
+local redraw, showGuides, build, showGrass, widgetOpen
 
 ---------------------------------------------------------------- Project
 
@@ -88,9 +97,49 @@ local function conform(raw)
 		global = pick(Data.global, raw.global),
 		landforms = {},
 		strokes = {},
+		planting = if findIn(Data.plantings, raw.planting) then raw.planting else "",
+		seed = math.floor(number({ 0, 9999, 1, 7 }, raw.seed)),
+		wind = number({ 0, 1, 0.05, 0.5 }, raw.wind),
+		reach = number(REACH, raw.reach),
+		plants = {},
+		skins = {},
+		lost = 0, -- pictures inside a browser project, which a plugin cannot read
 	}
+	-- A picture is a Roblox image id here. The browser app keeps the picture itself, under a name that starts with a letter.
+	local function image(value)
+		if type(value) == "number" and value > 0 and value % 1 == 0 then
+			return value
+		end
+		out.lost += if type(value) == "string" then 1 else 0
+		return nil
+	end
+	local plants = if type(raw.plants) == "table" then raw.plants else findIn(Data.plantings, Data.suits[out.biome])[2]
+	for _, plant in plants do
+		local t = type(plant) == "table" and type(plant.type) == "string" and Data.types[plant.type]
+		if t and plant.type ~= "fringe" and #out.plants < 16 then
+			local copy = pick(Data.sliders, plant)
+			copy.type, copy.tex = plant.type, {}
+			copy.amount = number({ 0, 1, 0.05, 0.5 }, plant.amount)
+			copy.vary = math.floor(number({ 0, 99, 1, 1 }, plant.vary))
+			for _, colour in { "light", "dark", "accent", "bark" } do
+				local hex = plant[colour]
+				copy[colour] = if type(hex) == "string" and string.match(hex, HEX) then string.lower(hex) else t.size[colour]
+			end
+			for _, slot in t.slots do
+				copy.tex[slot[1]] = image(type(plant.tex) == "table" and plant.tex[slot[1]] or nil)
+			end
+			table.insert(out.plants, copy)
+		end
+	end
+	for i = 1, 7 do
+		local skin = type(raw.skins) == "table" and (raw.skins[i] or raw.skins[tostring(i)])
+		local id = type(skin) == "table" and image(skin.id)
+		if id then
+			out.skins[tostring(i)] = { id = id, size = number(TILE_SIZE, skin.size) } -- text keys, because saving drops gaps in a list
+		end
+	end
 	for _, form in raw.landforms do
-		if type(form) == "table" and findIn(Data.forms, form.type) and #out.landforms < 24 then
+		if type(form) == "table" and type(form.type) == "string" and findIn(Data.forms, form.type) and #out.landforms < 24 then
 			local copy = pick(Data.form, form)
 			copy.type = form.type
 			table.insert(out.landforms, copy)
@@ -190,15 +239,16 @@ local function viewMap()
 	camera.Focus = CFrame.new(centre)
 end
 
-function build()
+-- Runs long work in the background with a Cancel button. run(pause, plan) gets a copy of the project, so later slider changes
+-- cannot reach it, and returns the message to show at the end.
+local function work(label, run)
 	local mine = { cancelled = false }
 	job = mine
-	local plan = conform(project) -- a copy, so later slider changes cannot reach a build in progress
-	local x0, y0, z0 = corner()
+	local plan = conform(project)
 	local slept = os.clock()
-	local function pause(done)
+	local function pause(done, detail)
 		if os.clock() - slept > 0.04 then
-			setStatus(`Building {math.floor(done * 100)}%`)
+			setStatus(`{label} {math.floor(done * 100)}%{if detail then `: {detail}` else ""}`)
 			task.wait()
 			slept = os.clock()
 		end
@@ -206,14 +256,34 @@ function build()
 			error("cancelled", 0)
 		end
 	end
-	setStatus("Building 0%")
+	setStatus(`{label} 0%`)
 	task.spawn(function()
-		local ok, result = pcall(Generator.build, plan, function(done)
-			pause(done * 0.7)
-		end)
+		local ok, result = pcall(run, pause, plan)
+		job = nil
 		if ok then
-			local map, palette = result, paletteFor(plan.biome)
-			ok, result = record("Generate terrain", function()
+			setStatus(result)
+		elseif result == "cancelled" then
+			setStatus("Cancelled. Nothing was changed.")
+		else
+			setStatus(`Nothing was changed: {result}`)
+		end
+	end)
+end
+
+local function mapName()
+	return `Map {place.x} {place.z}`
+end
+
+function build()
+	local x0, y0, z0 = corner()
+	local name = mapName()
+	work("Building", function(pause, plan)
+		do
+			local map, palette = Generator.build(plan, function(done)
+				pause(done * 0.7)
+			end), paletteFor(plan.biome)
+			local hadPlants = Kit.has(name)
+			local ok, result = record("Generate terrain", function()
 				local function empty(x, y, z, size)
 					for a = 0, size - 1, 64 do
 						for b = 0, size - 1, 64 do
@@ -236,32 +306,119 @@ function build()
 					end
 				end
 				terrain:SetAttribute(MAP_ATTRIBUTE, HttpService:JSONEncode({
-					x = x0, y = y0, z = z0, size = plan.size, biome = plan.biome, water = plan.global.water, snow = plan.global.snow,
+					x = x0, y = y0, z = z0, size = plan.size, biome = plan.biome, water = plan.global.water, snow = plan.global.snow, turf = plan.global.turf,
 				}))
+				Kit.clear(name) -- they would be left standing in the air
+				if plugin:GetSetting("colours") ~= false then
+					applyColours(plan.biome)
+				end
 			end)
-		end
-		job = nil
-		if ok then
-			if plugin:GetSetting("colours") ~= false then
-				applyColours(plan.biome)
+			if not ok then
+				error(result, 0)
 			end
+			showGrass()
 			local eye = workspace.CurrentCamera.CFrame.Position / CELL - Vector3.new(x0, y0, z0)
 			if eye.X > 0 and eye.Z > 0 and eye.X < plan.size and eye.Z < plan.size and eye.Y < HEIGHT then
 				viewMap() -- the camera would be inside the rock
 			end
-			setStatus("Done. Undo removes it.")
-		elseif result == "cancelled" then
-			setStatus("Cancelled. Nothing was changed.")
-		else
-			setStatus(`Nothing was changed: {result}`)
+			return if hadPlants then "Done. The old plants were removed with the old ground: plant again in the Plants tab." else "Done. Undo removes it. Add plants in the Plants tab."
 		end
+	end)
+end
+
+---------------------------------------------------------------- Planting
+
+local plantRay = RaycastParams.new()
+plantRay.FilterType = Enum.RaycastFilterType.Include
+plantRay.FilterDescendantsInstances = { terrain }
+plantRay.IgnoreWater = false -- nothing is planted under water
+
+local function plant(upload)
+	local x, y, z = corner()
+	local name, map = mapName(), lastMap()
+	work(if upload then "Uploading" else "Planting", function(pause, plan)
+		local kinds = Planter.kinds(plan, Data.types)
+		if #kinds == 0 then
+			return "There are no plants in the list. Add one first."
+		end
+		local keep = upload or Kit.missing(kinds, Data.types, uploads) == 0
+		local soft = BIOME_MATERIALS[if map and BIOME_MATERIALS[map.biome] then map.biome else plan.biome][1]
+		local function look(px, py, pz, depth)
+			local hit = workspace:Raycast(Vector3.new(px, py, pz), Vector3.new(0, -depth, 0), plantRay)
+			if not hit or hit.Material == M.Water or hit.Material == M.CrackedLava then
+				return nil
+			end
+			local ground = Planter.OTHER
+			if hit.Material == soft or hit.Material == M.Grass or hit.Material == M.LeafyGrass then
+				ground = Planter.SOFT
+			elseif hit.Material == M.Sand then
+				ground = Planter.SAND
+			end
+			return hit.Position.Y, hit.Normal, ground
+		end
+		local made = Kit.make(kinds, Data.types, keep, uploads, function()
+			pcall(plugin.SetSetting, plugin, "uploads", uploads)
+		end, function(done, detail)
+			pause(done * 0.6, detail)
+		end)
+		local area = { x = x * CELL, z = z * CELL, size = plan.size * CELL, top = (y + HEIGHT) * CELL + 50 }
+		local layout = Planter.plan(plan, Data.types, kinds, area, look, function(done)
+			pause(0.6 + done * 0.35)
+		end)
+		if #layout.singles + layout.patches == 0 then
+			return "Nothing could grow there. Plants need grass or soft ground above water, inside the outlined square."
+		end
+		local ok, message = record("Plant the map", function()
+			Kit.place(name, plan, Data.types, kinds, made, layout, keep, pause)
+			local lawn = kinds[1].use == "lawn" and kinds[1].plant
+			if lawn and (soft == M.Grass or soft == M.LeafyGrass) and plugin:GetSetting("colours") ~= false then -- ground the colour of the grass hides the gaps between blades
+				terrain:SetMaterialColor(soft, Color3.fromHex(lawn.dark):Lerp(Color3.fromHex(lawn.light), 0.45))
+			end
+		end)
+		for _, items in made do
+			for _, item in items do
+				item.part:Destroy()
+			end
+		end
+		if not ok then
+			error(message, 0)
+		end
+		showGrass()
+		local count = `{#layout.singles} trees, bushes and rocks, and {layout.patches} patches of grass and flowers.`
+		return if keep then `{count} They are saved with the place.` else `{count} This is a preview: it is not saved and does not show in a play test until you press Upload and keep.`
+	end)
+end
+
+---------------------------------------------------------------- Grass in the editor
+
+local grassParts, stopGrass = nil, nil
+-- Shows the planted grass around the camera while the window is open, the same way the game will
+function showGrass()
+	if stopGrass then
+		stopGrass()
+		grassParts:Destroy()
+		stopGrass = nil
+	end
+	local root = Kit.root()
+	if root and widgetOpen() and #root:GetChildren() > 0 then
+		grassParts = Instance.new("Folder")
+		grassParts.Name = "WorldStudioGrassPreview"
+		grassParts.Archivable = false
+		grassParts.Parent = workspace
+		stopGrass = Grass.run(root, grassParts)
+	end
+end
+
+for _, event in { ChangeHistoryService.OnUndo, ChangeHistoryService.OnRedo } do
+	event:Connect(function()
+		showGrass()
 	end)
 end
 
 ---------------------------------------------------------------- Guides in the 3D view
 
 local guides = Instance.new("Folder")
-guides.Name = "TerrainStudioGuides"
+guides.Name = "WorldStudioGuides"
 guides.Archivable = false
 guides.Parent = CoreGui
 local frame = Instance.new("WireframeHandleAdornment")
@@ -442,6 +599,8 @@ local function paintStroke()
 	stroking = false
 	if not ok then
 		setStatus(`That stroke was not applied: {message}`)
+	elseif Kit.has(mapName()) then
+		setStatus("When you are done sculpting, plant again to fit the plants to the new ground.")
 	end
 end
 
@@ -484,13 +643,16 @@ end)
 
 ---------------------------------------------------------------- Window
 
-local toolbar = plugin:CreateToolbar("Terrain Studio")
-local button = toolbar:CreateButton("TerrainStudioWindow", "Generate and sculpt terrain", "", "Terrain Studio")
+local toolbar = plugin:CreateToolbar("World Studio")
+local button = toolbar:CreateButton("WorldStudioWindow", "Generate, sculpt and plant terrain", "", "World Studio")
 local widget = plugin:CreateDockWidgetPluginGui(
-	"TerrainStudio",
+	"WorldStudio",
 	DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 340, 700, 280, 360)
 )
-widget.Name, widget.Title = "TerrainStudio", "Terrain Studio"
+widget.Name, widget.Title = "WorldStudio", "World Studio"
+function widgetOpen()
+	return widget.Enabled
+end
 
 local head, body, statusLabel
 local order = 0
@@ -665,7 +827,7 @@ local function slider(holder, key, name, range, show, onChange)
 	end)
 end
 
-local function drawBody()
+local function drawLand()
 	local g = project.global
 	local function global(key, name, show)
 		slider(g, key, name, Data.global[key], show, changed)
@@ -676,10 +838,10 @@ local function drawBody()
 		table.insert(presets, { preset[1], preset[1] })
 	end
 	choice("Start from", if project.name ~= "" then project.name else nil, presets, function(name)
-		local size, seed = project.size, g.seed
+		local size, seed, reach, skins = project.size, g.seed, project.reach, project.skins
 		project = conform(findIn(Data.presets, name)[2])
-		project.size, project.global.seed = size, seed
-		selected = 1
+		project.size, project.global.seed, project.reach, project.skins = size, seed, reach, skins
+		selected, picked = 1, 1
 	end)
 	choice("Map size", project.size, { { 128, "512 studs" }, { 192, "768 studs" }, { 256, "1,024 studs" } }, function(size)
 		project.size = size
@@ -697,12 +859,12 @@ local function drawBody()
 			end
 			local opened = decode(file:GetBinaryContents())
 			if opened then
-				project, selected = opened, 1
+				project, selected, picked = opened, 1, 1
 				changed()
 				redraw()
-				setStatus("Project opened. Press Build.")
+				setStatus(if opened.lost > 0 then `Project opened. {opened.lost} of your own pictures could not come along: upload them to Roblox and enter their ids in the Textures and Plants tabs.` else "Project opened. Press Build.")
 			else
-				setStatus("That is not a Terrain Studio project. Use Save in the browser app to make one.")
+				setStatus("That is not a World Studio project. Use Save in the browser app to make one.")
 			end
 		end },
 		{ "Centre on view", false, function()
@@ -797,6 +959,7 @@ local function drawBody()
 	choice("Biome", project.biome, biomes, function(biome)
 		project.biome = biome
 	end)
+	global("turf", "Grass climbs", "%")
 	global("water", "Water level", function(value)
 		return if value < 4 then "Off" else tostring(value)
 	end)
@@ -809,6 +972,191 @@ local function drawBody()
 		redraw()
 	end)
 	label("Material colours apply to all terrain in the place, not just this map.", body, "dim")
+end
+
+-- A row with a name and a text box. check(text) returns what to show, or nil to put the old text back.
+local function field(name, value, check, swatch)
+	local row = make("Frame", { LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1 }, body)
+	make("TextLabel", {
+		Text = name,
+		Size = UDim2.new(0, 130, 1, 0),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.SourceSans,
+		TextSize = 16,
+		TextColor3 = color("MainText"),
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+	local chip = swatch and make("Frame", {
+		Position = UDim2.fromOffset(134, 4),
+		Size = UDim2.fromOffset(20, 20),
+		BackgroundColor3 = Color3.fromHex(value),
+		BorderColor3 = color("InputFieldBorder"),
+	}, row)
+	local box = make("TextBox", {
+		Text = value,
+		PlaceholderText = if swatch then "#rrggbb" else "Image id",
+		Position = UDim2.fromOffset(if swatch then 160 else 134, 0),
+		Size = UDim2.new(1, if swatch then -160 else -134, 1, 0),
+		ClearTextOnFocus = false,
+		BackgroundColor3 = color("InputFieldBackground"),
+		BorderColor3 = color("InputFieldBorder"),
+		TextColor3 = color("MainText"),
+		Font = Enum.Font.SourceSans,
+		TextSize = 16,
+	}, row)
+	box.FocusLost:Connect(function()
+		local good = check(box.Text)
+		if good then
+			value = good
+			if chip then
+				chip.BackgroundColor3 = Color3.fromHex(good)
+			end
+			changed()
+			redraw(true)
+		end
+		box.Text = value
+	end)
+end
+
+local function imageField(name, id, set)
+	field(name, if id then tostring(id) else "", function(text)
+		local digits = string.match(text, "%d+")
+		if text ~= "" and not digits then
+			return nil
+		end
+		set(tonumber(digits))
+		return digits or ""
+	end)
+end
+
+local function drawPlants()
+	label("Plants", body, "title")
+	local plantings = {}
+	for _, planting in Data.plantings do
+		table.insert(plantings, { planting[1], planting[1] })
+	end
+	choice("Start from", if project.planting ~= "" then project.planting else nil, plantings, function(name)
+		local fresh = conform({ landforms = {}, plants = findIn(Data.plantings, name)[2] })
+		project.plants, project.planting, picked = fresh.plants, name, 1
+	end)
+	local list = {}
+	for i, item in project.plants do
+		table.insert(list, { Data.types[item.type].label, i == picked, function()
+			picked = i
+			redraw()
+		end })
+	end
+	if #list > 0 then
+		buttonGrid(list, 2, body)
+	end
+	if #project.plants < 16 then
+		local types = {}
+		for _, name in Data.typeOrder do
+			table.insert(types, { name, Data.types[name].label })
+		end
+		choice("Add plant", nil, types, function(name)
+			table.insert(project.plants, conform({ landforms = {}, plants = { { type = name } } }).plants[1])
+			picked = #project.plants
+		end)
+	end
+	local item = project.plants[picked]
+	if item then
+		local t = Data.types[item.type]
+		label(t.label, body, "title")
+		slider(item, "amount", "Amount", { 0, 1, 0.05 }, "%", changed)
+		for _, entry in t.sliders do
+			slider(item, entry[1], entry[2], Data.sliders[entry[1]], "%", changed)
+		end
+		for _, entry in t.colours do
+			field(entry[2], item[entry[1]], function(text)
+				local hex = "#" .. string.lower((string.gsub(text, "[#%s]", "")))
+				if not string.match(hex, HEX) then
+					return nil
+				end
+				item[entry[1]] = hex
+				return hex
+			end, true)
+		end
+		for _, entry in t.slots do
+			imageField(entry[2], item.tex[entry[1]], function(id)
+				item.tex[entry[1]] = id
+			end)
+		end
+		buttonGrid({
+			{ "New shape", false, function()
+				item.vary = (item.vary + 1) % 100
+				changed()
+				redraw(true)
+				setStatus("Plant again to see the new shape.")
+			end },
+			{ "Duplicate", false, function()
+				if #project.plants < 16 then
+					local copy = table.clone(item)
+					copy.tex, copy.vary = table.clone(item.tex), (item.vary + 1) % 100
+					table.insert(project.plants, picked + 1, copy)
+					picked += 1
+					changed()
+					redraw()
+				end
+			end },
+			{ "Remove", false, function()
+				table.remove(project.plants, picked)
+				picked = math.max(1, picked - 1)
+				changed()
+				redraw()
+			end },
+		}, 3, body)
+	end
+
+	label("Grass and flowers", body, "title")
+	local function tuned()
+		changed()
+		Kit.tune(project)
+	end
+	slider(project, "reach", "Shown within", REACH, nil, tuned)
+	slider(project, "wind", "Wind", { 0, 1, 0.05 }, "%", tuned)
+	slider(project.global, "edge", "Cliff edge", Data.global.edge, "%", changed)
+	buttonGrid({
+		{ "Rearrange", false, function()
+			project.seed = math.random(0, 9999)
+			changed()
+			setStatus("Plant again to see the new arrangement.")
+		end },
+		{ "Remove from map", false, function()
+			local ok, message = record("Remove plants", function()
+				Kit.clear(mapName())
+			end)
+			showGrass()
+			setStatus(if ok then "The plants of this map were removed." else message)
+		end },
+	}, 2, body)
+	label("Roblox has grass of its own. To see only this grass, select Terrain and turn off Decoration.", body, "dim")
+end
+
+local function drawTextures()
+	label("Ground pictures", body, "title")
+	label("Upload a seamless picture to Roblox, then enter its image id. Leaf, bark, blade and rock pictures are in the Plants tab.", body, "dim")
+	for i, name in MATERIAL_NAMES do
+		local key = tostring(i)
+		imageField(name, project.skins[key] and project.skins[key].id, function(id)
+			project.skins[key] = if id then { id = id, size = if project.skins[key] then project.skins[key].size else 24 } else nil
+			task.defer(redraw) -- shows or hides its size
+		end)
+		if project.skins[key] then
+			slider(project.skins[key], "size", "Repeats every", TILE_SIZE, nil, changed)
+		end
+	end
+	textButton("Use on the ground", body, true, function()
+		local skins = {}
+		for key, skin in project.skins do
+			skins[tonumber(key)] = skin
+		end
+		local ok, message = record("Ground pictures", function()
+			Kit.ground(skins, BIOME_MATERIALS[project.biome])
+		end)
+		setStatus(if ok then "Done. Empty boxes went back to Roblox's own pictures." else message)
+	end)
+	label("This changes these materials everywhere in the place, also on parts.", body, "dim")
 end
 
 local function drawTools()
@@ -867,6 +1215,25 @@ local function drawHead()
 				job.cancelled = true
 			end
 		end)
+	elseif tab ~= "land" then
+		local missing = Kit.missing(Planter.kinds(project, Data.types), Data.types, uploads)
+		buttonGrid({
+			{ if missing > 0 then "Plant (preview)" else "Plant", true, function()
+				confirming = false
+				setTool(nil)
+				plant(false)
+			end },
+			{ if confirming then `Upload {missing} files` else "Upload and keep", confirming, function()
+				if missing > 0 and not confirming then
+					confirming = true
+					setStatus(`This uploads {missing} meshes and pictures to your Roblox account{if game.CreatorType == Enum.CreatorType.Group then "'s group" else ""}. Press again to go ahead.`)
+					return
+				end
+				confirming = false
+				setTool(nil)
+				plant(true)
+			end },
+		}, 2, head)
 	else
 		textButton(if confirming then "Build and lose sculpting" else "Build terrain", head, true, function()
 			local x, _, z = corner()
@@ -905,8 +1272,26 @@ function redraw(headOnly)
 	local scroll = body.CanvasPosition
 	clear(body)
 	order = 0
-	drawTools()
-	drawBody()
+	local tabs = {}
+	for _, entry in { { "land", "Land" }, { "plants", "Plants" }, { "textures", "Textures" } } do
+		table.insert(tabs, { entry[2], tab == entry[1], function()
+			tab = entry[1]
+			openChoice = nil
+			if tab ~= "land" then
+				setTool(nil)
+			end
+			redraw()
+		end })
+	end
+	buttonGrid(tabs, 3, body)
+	if tab == "land" then
+		drawTools()
+		drawLand()
+	elseif tab == "plants" then
+		drawPlants()
+	else
+		drawTextures()
+	end
 	body.CanvasPosition = scroll
 end
 
@@ -919,10 +1304,10 @@ local function open()
 		PaddingTop = UDim.new(0, 8),
 		PaddingBottom = UDim.new(0, 8),
 	}, root)
-	head = make("Frame", { Size = UDim2.new(1, 0, 0, 72), BackgroundTransparency = 1 }, root)
+	head = make("Frame", { Size = UDim2.new(1, 0, 0, 104), BackgroundTransparency = 1 }, root)
 	body = make("ScrollingFrame", {
-		Position = UDim2.fromOffset(0, 76),
-		Size = UDim2.new(1, 0, 1, -76),
+		Position = UDim2.fromOffset(0, 108),
+		Size = UDim2.new(1, 0, 1, -108),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 8,
@@ -947,10 +1332,12 @@ local function refresh()
 	else
 		setTool(nil)
 	end
+	showGrass()
 end
 
 project = decode(plugin:GetSetting("project") or "") or conform(Data.presets[1][2])
 place = plugin:GetSetting("place") or { x = 0, z = 0 }
+uploads = plugin:GetSetting("uploads") or {}
 status = "Building fills the outlined square and replaces any terrain inside it."
 button.Click:Connect(function()
 	widget.Enabled = not widget.Enabled
@@ -966,6 +1353,10 @@ plugin.Unloading:Connect(function()
 		job.cancelled = true
 	end
 	stroking = false
+	if stopGrass then
+		stopGrass()
+		grassParts:Destroy()
+	end
 	guides:Destroy()
 end)
 refresh()

@@ -24,24 +24,8 @@ To get terrain with Roblox's own materials and water, use the Studio plugin.
 
 ## Studio plugin
 
-`plugin/TerrainStudio.rbxmx` generates the same landscapes straight into Studio's terrain, overhangs and caves included.
-
-1. In Studio, open the **Plugins** tab and choose **Plugins Folder**.
-2. Copy `TerrainStudio.rbxmx` into that folder, then restart Studio.
-3. Click **Terrain Studio** in the **Plugins** tab, pick a landscape and press **Build terrain**.
-
-- **It replaces terrain:** building clears everything inside the outlined square first. Undo brings it back.
-- **Bring in a browser project:** press **Save** in the browser app, then **Open project** in the plugin. Landforms, settings and hand sculpting come across.
-- **Move landforms:** select one, press **Move**, then click in the 3D view.
-- **Sculpt:** the brushes work on any terrain in the place. Building again replaces brush work on that map, and the plugin asks first.
-- **Larger worlds:** **Centre on view** moves the outline, so you can build several maps in one place. Neighbouring maps do not join up by themselves.
-- **Material colours** are a setting of the whole place. Turn **Set material colours** off to keep yours.
-
-The sun controls exist only in the browser app.
+The plugin is now part of World Studio, which also plants the land: see `../roblox-world-studio/README.md`. It opens projects saved here.
 
 ## Change it
 
-`Generator.luau` is a port of the generator in `index.html`: change both together, then run `node plugin/build.mjs`.
-
-- `node test.mjs` checks the browser app and that the plugin file is up to date (needs Playwright).
-- `node plugin/test.mjs` checks that both generators make the same land (needs `npm install --no-save luau-web`).
+`node test.mjs` checks the browser app (needs Playwright).

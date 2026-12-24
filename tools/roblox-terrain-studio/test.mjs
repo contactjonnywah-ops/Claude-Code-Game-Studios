@@ -31,6 +31,5 @@ const phone = async () => { const page = await open({ viewport: { width: 390, he
   await run('fits a phone and the preview stays on screen', async () => { const r = await page.evaluate(() => { scrollTo(0, 900); return { wide:document.documentElement.scrollWidth, top:document.getElementById('gl').getBoundingClientRect().top }; }); assert.ok(r.wide <= 390, `width ${r.wide}`); assert.ok(r.top >= 0 && r.top < 120); }); };
 
 await Promise.all([generator(), sculpt(), mesh(), phone()].map(p => p.catch(e => { failed++; console.log('FAIL', String(e.message).slice(0, 300)); })));
-await run('built plugin matches its source files', () => { const read = f => readFileSync(new URL(f, import.meta.url), 'utf8'), built = read('plugin/TerrainStudio.rbxmx'); for (const f of ['plugin/plugin.luau', 'plugin/Generator.luau']) assert.ok(built.includes(read(f)), `${f} changed: run node plugin/build.mjs`); });
 await run('no script errors', async () => assert.deepEqual(errors, []));
 await browser.close(); process.exit(failed ? 1 : 0);
