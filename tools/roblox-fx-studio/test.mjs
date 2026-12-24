@@ -43,10 +43,39 @@ await run('export is valid XML within Roblox limits', async () => {
   assert.equal(r.bad, undefined); assert.ok(r.seqs.length > 50 && r.seqs.every(Boolean)); assert.ok(r.refs); assert.equal(r.url, 'rbxassetid://123'); assert.equal(r.effects, 1);
 });
 
-await run('every sound renders to an audible, unclipped WAV', async () => {
-  const r = await page.evaluate(async () => { const out = []; for (const [n, p] of Object.entries(FX.project.sounds)) { const w = FX.wav(await FX.renderPatch(p)), v = new DataView(w.buffer); let pk = 0; for (let i = 44; i < w.length; i += 2) pk = Math.max(pk, Math.abs(v.getInt16(i, true))); out.push([n, String.fromCharCode(...w.slice(0, 4)), v.getUint32(24, true), v.getUint32(40, true) === w.length - 44, pk]); } return out; });
-  assert.ok(r.length >= 20);
-  for (const [n, riff, rate, size, pk] of r) { assert.equal(riff, 'RIFF'); assert.equal(rate, 44100); assert.ok(size); assert.ok(pk > 25000 && pk < 32767, `${n} peak ${pk}`); }
+await run('every sound renders to clean, mastered 48 kHz stereo', async () => {
+  const r = await page.evaluate(async () => Promise.all(Object.entries(FX.presets().sounds).map(async ([n, p]) => {
+    const b = await FX.renderPatch(p), L = b.getChannelData(0), N = L.length, v = new DataView(FX.wav(b).buffer); let bad = 0, step = 0, pk = 0;
+    for (let i = 0; i < N; i++) { if (!Number.isFinite(L[i])) bad++; if (i) step = Math.max(step, Math.abs(L[i] - L[i - 1])); }
+    for (let i = 44; i < v.byteLength; i += 2) pk = Math.max(pk, Math.abs(v.getInt16(i, true)));
+    return { n, loop: p.loop, bad, pk, rate: v.getUint32(24, true), channels: v.getUint16(22, true), size: v.getUint32(40, true) === v.byteLength - 44, ...b.stats, target: p.loud, seam: Math.abs(L[0] - L[N - 1]) / step, end: Math.abs(L[N - 1]) };
+  })));
+  assert.ok(r.length >= 40);
+  for (const s of r) { assert.equal(s.bad, 0, s.n); assert.equal(s.rate, 48000); assert.equal(s.channels, 2); assert.ok(s.size); assert.ok(s.pk > 1000 && s.pk < 32000, `${s.n} peak ${s.pk}`); assert.ok(s.peak <= -.99, `${s.n} true peak ${s.peak}`);
+    assert.ok(s.lufs > s.target - 5.5 && s.lufs < s.target + 1, `${s.n} ${s.lufs} LUFS, wanted ${s.target}`); assert.ok(s.mono > -4, `${s.n} mono ${s.mono}`); assert.ok(s.loop ? s.seam < 1 : s.end < .001, `${s.n} clicks at the ${s.loop ? 'loop' : 'end'}`); }
+});
+
+await run('takes differ, and the same take always renders the same', async () => {
+  const [a, b, c] = await page.evaluate(async () => { const p = FX.presets().sounds.Punch, d = async (q, v) => FX.wav(await FX.renderPatch(q, v)).join(); return [await d(p, 0), await d({ ...p, group: 'x' }, 0), await d(p, 1)]; });
+  assert.ok(a === b); assert.ok(a !== c);
+});
+
+await run('old projects get remastered sounds but keep edited and uploaded ones', async () => {
+  const r = await page.evaluate(() => {
+    const old = { dur: .6, drive: 1, reverb: 0, room: .1, layers: [['square', .5, .3, 880, 110, 18000, 18000, 0], ['square', .35, .25, 440, 60, 18000, 18000, .05], ['noise', .6, .35, 200, 60, 6000, 700, 0]].map(([wave, gain, decay, f0, f1, c0, c1, delay]) => ({ wave, gain, delay, attack: .002, decay, f0, f1, filter: 'lowpass', c0, c1, q: .7, vib: 0, vibRate: 6 })) };
+    const open = (p, ids) => { const q = FX.conformProject({ v: 2, effects: [{ name: 'a', layers: [] }], sounds: { Retro: p }, ids: { snd: ids } }); return [q.sounds.Retro.loud, !!q.sounds.Gunshot]; };
+    return { fresh: open(old, {}), edited: open({ ...old, drive: 2 }, {}), uploaded: open(old, { Retro: '5' }) };
+  });
+  assert.deepEqual(r, { fresh: [-17, true], edited: [-14, true], uploaded: [-14, true] });
+});
+
+await run('export carries every uploaded take and the loop settings', async () => {
+  const r = await page.evaluate(() => {
+    const keep = FX.project, p = FX.presets(); p.ids.snd = { Slash: '11', 'Slash take 3': '13' }; FX.project = p;
+    const d = new DOMParser().parseFromString(FX.rbxmx([p.effects[0], p.effects[3]]), 'application/xml'), snd = [...d.querySelectorAll('Item[class=Sound]')], a = snd.map(s => atob(s.parentElement.querySelector('[name=AttributesSerialize]').textContent));
+    FX.project = keep; return { urls: snd.map(s => s.querySelector('url')?.textContent ?? null), loop: a.map(t => t.includes('Looped') && t.includes('Vary') && t.includes('Far')) };
+  });
+  assert.deepEqual(r.urls, ['rbxassetid://11', 'rbxassetid://13', 'rbxassetid://11', 'rbxassetid://13', null]); assert.ok(r.loop.every(Boolean));
 });
 
 await run('PNG decodes and keeps colour under transparent pixels', async () => {

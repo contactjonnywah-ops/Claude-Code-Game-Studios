@@ -68,7 +68,8 @@ h2{font-size:13px;font-weight:600;margin:0}
 .tile canvas{width:100%;aspect-ratio:1;display:block;border-radius:3px}
 .tile[aria-pressed=true]{background:var(--raise)}
 .big{width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:5px;background:#141517;margin-bottom:10px;display:block}
-.wave{width:100%;height:70px;background:#141517;border:1px solid var(--line);border-radius:5px;margin-bottom:8px;display:block}
+.sndlib{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:5px;padding:0 8px 8px;margin-bottom:10px}.sndlib h3{font-size:12px;font-weight:400;color:var(--dim);margin:9px 0 5px}.sndlib div{display:flex;flex-wrap:wrap;gap:4px}.sndlib button{padding:3px 8px;font-size:12px}
+.wave{width:100%;height:150px;background:#141517;border:1px solid var(--line);border-radius:5px;margin-bottom:8px;display:block}
 .bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .note{color:var(--dim);margin:0 0 10px}
 .warnbox{border:1px solid #6b5a2a;background:#2b2618;border-radius:5px;padding:8px 10px;margin-bottom:10px}
@@ -128,22 +129,30 @@ button,select,input:not([type=checkbox]):not([type=range]){min-height:36px}input
 	FX.play("Heavy Impact", CFrame.new(0, 5, 0))  -- fixed position
 	local aura = FX.play("Aura Charge", character.HumanoidRootPart)  -- follows a part
 	aura:stop()                                   -- looping effects run until stopped
+	FX.play("UI Click")                           -- effects made only of 2D sounds need no position
 ]]
 local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 
 local FXPlayer = {
 	--- Particle density, 0 to 1. Use about 0.5 on phones.
 	quality = 1,
 	--- Set true to drop full-screen flashes, shake and FOV punch (photosensitivity).
 	reduceFlashes = false,
+	--- Loudness of every effect sound, 0 to 1. Tie this to your settings menu.
+	volume = 1,
+	--- Most sounds heard at once. The oldest one-shot stops to make room.
+	maxSounds = 24,
 }
 
 local STEP_NAME = "FXPlayerStep"
 local RESTORE_NAME = "FXPlayerRestore"
 local SCREEN_NEAR, SCREEN_FAR = 40, 120 -- studs over which screen effects fade out
 local POOL_LIMIT = 8 -- idle copies kept per effect
+local LOOP_FADE = 0.2 -- seconds a looping sound takes to fade in or out
+local MUFFLE_DB = -26 -- treble lost by a sound at its far distance
 
 local effects = script:WaitForChild("Effects")
 local pools = {}
@@ -151,6 +160,9 @@ local active = {}
 local running = false
 local correction = nil
 local baseFov, shaken, unshaken = nil, nil, nil
+local bus = nil
+local voices = {} -- sounds now playing, oldest first
+local lastTake = {} -- effect and layer name -> index of the take played last
 
 local function parseCurve(text)
 	local keys = {}
@@ -171,6 +183,47 @@ local function sample(keys, u)
 		previous = key
 	end
 	return previous[2]
+end
+
+-- All sounds share one group. Its compressor keeps stacked effects from distorting.
+local function soundBus()
+	if not bus then
+		bus = Instance.new("SoundGroup")
+		bus.Name = "FXPlayer"
+		local compressor = Instance.new("CompressorSoundEffect")
+		compressor.Threshold = -9
+		compressor.Ratio = 5
+		compressor.Attack = 0.004
+		compressor.Release = 0.15
+		compressor.GainMakeup = 0
+		compressor.Parent = bus
+		bus.Parent = SoundService
+	end
+	return bus
+end
+
+-- Prepares every take of a sound layer. 2D sounds move out of the part so they play at full volume anywhere.
+local function buildSound(layer, folder, name)
+	local a = layer.a
+	layer.takes, layer.key = {}, name .. "/" .. layer.part.Name
+	for _, sound in ipairs(layer.part:GetChildren()) do
+		if sound:IsA("Sound") then
+			sound.SoundGroup = soundBus()
+			sound.Looped = a.Looped
+			sound.RollOffMode = Enum.RollOffMode.InverseTapered
+			sound.RollOffMinDistance = a.Near
+			sound.RollOffMaxDistance = a.Far
+			if a.Flat then
+				sound.Parent = folder
+			else
+				local muffle = Instance.new("EqualizerSoundEffect")
+				muffle.Name = "Muffle"
+				muffle.LowGain, muffle.MidGain, muffle.HighGain = 0, 0, 0
+				muffle.Parent = sound
+			end
+			table.insert(layer.takes, sound)
+		end
+	end
 end
 
 local function build(name)
@@ -194,6 +247,9 @@ local function build(name)
 			layer.a0, layer.a1 = part.A0, part.A1
 			layer.from, layer.to = part.A0.Position, part.A1.Position
 		end
+		if a.Kind == "sound" then
+			buildSound(layer, folder, name)
+		end
 		table.insert(layers, layer)
 	end
 	return { name = name, folder = folder, layers = layers }
@@ -212,7 +268,10 @@ local function release(fx)
 	silence(fx)
 	for _, layer in ipairs(fx.layers) do
 		if layer.a.Kind == "sound" then
-			layer.object:Stop()
+			layer.voice = nil
+			for _, sound in ipairs(layer.takes) do
+				sound:Stop()
+			end
 		end
 	end
 	fx.done = true
@@ -222,6 +281,73 @@ local function release(fx)
 		table.insert(pool, { name = fx.name, folder = fx.folder, layers = fx.layers })
 	else
 		fx.folder:Destroy()
+	end
+end
+
+local function listenerDistance(cf)
+	return (workspace.CurrentCamera.CFrame.Position - cf.Position).Magnitude
+end
+
+-- Distant sounds lose treble, the way air absorbs it.
+local function muffle(layer, cf)
+	local effect = layer.voice:FindFirstChild("Muffle")
+	if effect then
+		local a = layer.a
+		local far = math.clamp((listenerDistance(cf) - a.Near) / math.max(a.Far - a.Near, 1), 0, 1)
+		effect.HighGain = MUFFLE_DB * math.sqrt(far)
+		effect.MidGain = MUFFLE_DB * 0.35 * far
+	end
+end
+
+-- Never repeats the previous take, and varies pitch and level a little each time.
+local function startSound(layer, cf)
+	local a, takes = layer.a, layer.takes
+	if #takes == 0 or (not a.Flat and not a.Looped and listenerDistance(cf) > a.Far) then
+		return
+	end
+	for i = #voices, 1, -1 do
+		if not voices[i].IsPlaying then
+			table.remove(voices, i)
+		end
+	end
+	if #voices >= FXPlayer.maxSounds then
+		for i, sound in ipairs(voices) do
+			if not sound.Looped then
+				sound:Stop()
+				table.remove(voices, i)
+				break
+			end
+		end
+	end
+	local index = math.random(#takes)
+	if index == lastTake[layer.key] then
+		index = index % #takes + 1
+	end
+	lastTake[layer.key] = index
+	local sound = takes[index]
+	layer.voice = sound
+	layer.level = a.Volume * (1 - math.random() * a.Vary * 2)
+	sound.PlaybackSpeed = a.Pitch * (1 + (math.random() * 2 - 1) * a.Vary)
+	sound.Volume = if a.Looped then 0 else layer.level
+	sound.TimePosition = 0
+	muffle(layer, cf)
+	sound:Play()
+	table.insert(voices, sound)
+end
+
+local function stepSound(fx, layer, t, cf, starting)
+	local a = layer.a
+	if starting and not (a.Looped and layer.voice) then
+		startSound(layer, cf)
+		layer.began = os.clock()
+	end
+	if layer.voice and a.Looped then
+		local gain = math.min((os.clock() - layer.began) / LOOP_FADE, 1)
+		if not fx.loop then
+			gain = math.min(gain, math.clamp((a.Start + a.Dur + LOOP_FADE - t) / LOOP_FADE, 0, 1))
+		end
+		layer.voice.Volume = layer.level * gain
+		muffle(layer, cf)
 	end
 end
 
@@ -269,11 +395,9 @@ local function stepLayer(fx, layer, t, cf)
 			object.Brightness = a.Peak * sample(layer.curve, u)
 		end
 	elseif a.Kind == "sound" then
-		if starting then
-			object:Play()
-		end
+		stepSound(fx, layer, t, cf, starting)
 	elseif a.Kind == "screen" and inside and not FXPlayer.reduceFlashes then
-		local distance = (workspace.CurrentCamera.CFrame.Position - cf.Position).Magnitude
+		local distance = listenerDistance(cf)
 		local fade = 1 - math.clamp((distance - SCREEN_NEAR) / (SCREEN_FAR - SCREEN_NEAR), 0, 1)
 		local k = sample(layer.curve, u) * fade
 		screen.brightness += a.Brightness * k
@@ -346,6 +470,11 @@ local function stepEffect(fx, dt)
 	end
 	if fx.fading then
 		fx.fading -= dt
+		for _, layer in ipairs(fx.layers) do
+			if layer.voice and layer.a.Looped then
+				layer.voice.Volume = layer.level * math.clamp(fx.fading / fx.tail, 0, 1)
+			end
+		end
 		return fx.fading > 0
 	end
 	for _, layer in ipairs(fx.layers) do
@@ -367,6 +496,9 @@ end
 
 local function step(dt)
 	clearScreen()
+	if bus then
+		bus.Volume = FXPlayer.volume
+	end
 	for i = #active, 1, -1 do
 		local fx = active[i]
 		if not stepEffect(fx, dt) then
@@ -393,7 +525,7 @@ local function stop(fx)
 end
 
 --- Plays an effect at a CFrame, or attached to a BasePart or Attachment. Returns a handle with :stop().
-function FXPlayer.play(name: string, target: any)
+function FXPlayer.play(name: string, target: any?)
 	pools[name] = pools[name] or {}
 	local instance = table.remove(pools[name]) or build(name)
 	if not instance then
@@ -452,7 +584,7 @@ const TYPES = {
     tex:'Streak', inner:3, outer:7, arc0:-120, arc1:120, life:.18, color:[[0,'#ffffff'],[1,'#ffffff']], trans:[[0,0],[1,1]], width:[[0,1],[1,.6]], le:1, bright:1 },
   light: { type:'light', name:'Light', on:true, start:0, dur:.3, offset:[0,0,0], rot:[0,0,0], hue:'#ffffff', range:20, peak:6, curve:[[0,1],[1,0]] },
   screen: { type:'screen', name:'Screen', on:true, start:0, dur:.2, offset:[0,0,0], rot:[0,0,0], curve:[[0,1],[1,0]], tint:'#ffffff', cbright:0, contrast:0, sat:0, shake:0, fov:0 },
-  sound: { type:'sound', name:'Sound', on:true, start:0, dur:.1, offset:[0,0,0], rot:[0,0,0], sound:'Impact', volume:1, pitch:1 },
+  sound: { type:'sound', name:'Sound', on:true, start:0, dur:.1, offset:[0,0,0], rot:[0,0,0], sound:'Impact', volume:1, pitch:1, vary:.04, near:14, far:300, flat:false },
 };
 const ENUM = {
   orient:['FacingCamera','FacingCameraWorldUp','VelocityParallel','VelocityPerpendicular'],
@@ -460,10 +592,10 @@ const ENUM = {
   flip:['Loop','OneShot','PingPong','Random'],
   gen:['glow','flare','ring','slash','bolt','arcs','lines','burst','smoke','fire','shard','spark','crack','rune','energy','streak','swirl','crystal','leaf','splash','hex','bubble','twinkle','plus'],
   finish:['clean','painterly','cel','ink','pixel','radiant','gritty','halftone'],
-  wave:['sine','triangle','square','sawtooth','noise'], filter:['lowpass','bandpass','highpass'],
+  wave:['sine','triangle','square','sawtooth','fm','noise','pink','brown','crackle','modal','debris'], material:['metal','glass','ice','wood','stone','drum','bell'], filter:['lowpass','bandpass','highpass'],
 };
 const TEX = { gen:'glow', finish:'clean', grid:1, size:512, seed:1, thick:.5, detail:.5, sharp:.5 };
-const PATCH = { dur:1, drive:1, reverb:.15, room:.6, layers:[{ wave:'sine', gain:1, delay:0, attack:.002, decay:.3, f0:200, f1:60, filter:'lowpass', c0:18000, c1:18000, q:.7, vib:0, vibRate:6 }] };
+const PATCH = { dur:1, loop:false, loud:-14, variations:1, scale:0, punch:.2, drive:1, glue:.2, body:0, air:0, reverb:.15, room:.6, group:'My sounds', layers:[{ wave:'sine', material:'metal', gain:1, delay:0, attack:.002, hold:0, decay:.3, f0:200, f1:60, sweep:1, uni:1, detune:15, ratio:2, index:3, tone:.6, density:60, vib:0, vibRate:6, drift:0, filter:'lowpass', c0:18000, c1:18000, q:.7, steep:false, bite:1, wide:0, pan0:0, pan1:0, send:1 }] };
 
 const N = { // [min, max, step] by key; anything not listed is a plain number
   start:[0,30,.01], dur:[.01,30,.01], count:[0,400,1], rate:[0,400,1], life:[.03,20,.01], speed:[0,400,.5], spread:[-180,180,1], area:[.05,200,.1],
@@ -471,7 +603,8 @@ const N = { // [min, max, step] by key; anything not listed is a plain number
   width0:[0,100,.1], width1:[0,100,.1], curve0:[-100,100,.2], curve1:[-100,100,.2], segments:[1,60,1], texLength:[.1,200,.5], texSpeed:[-20,20,.1], grow:[0,10,.01], jitter:[0,30,.1],
   inner:[0,60,.1], outer:[.1,60,.1], arc0:[-1080,1080,5], arc1:[-1080,1080,5], range:[0,60,1], peak:[0,40,.5],
   cbright:[-1,1,.05], contrast:[-1,2,.05], sat:[-1,2,.05], shake:[0,15,.1], fov:[-50,50,1], volume:[0,4,.05], pitch:[.2,4,.01], offset:[-200,200,.1], rot:[-360,360,5], to:[-500,500,.5],
-  seed:[0,999,1], thick:[0,1,.01], detail:[0,1,.01], sharp:[0,1,.01], drive:[1,30,.1], reverb:[0,1,.01], room:[.05,4,.05],
+  seed:[0,999,1], thick:[0,1,.01], detail:[0,1,.01], sharp:[0,1,.01], drive:[1,30,.1], reverb:[0,1,.01], room:[.05,4,.05], loud:[-36,-8,.5], variations:[1,6,1], scale:[-2,2,.05], punch:[0,1,.01], glue:[0,1,.01], body:[-12,12,.5], air:[-12,12,.5], vary:[0,.3,.01], near:[1,500,1], far:[5,5000,5],
+  hold:[0,8,.01], sweep:[.02,4,.01], uni:[1,9,1], detune:[0,100,1], ratio:[.1,12,.01], index:[0,20,.1], tone:[0,1,.01], density:[1,3000,1], drift:[0,1,.01], bite:[1,20,.1], wide:[0,1,.01], pan0:[-1,1,.05], pan1:[-1,1,.05], send:[0,2,.05],
   gain:[0,2,.01], delay:[0,5,.01], attack:[.001,3,.005], decay:[.01,6,.01], f0:[20,12000,1], f1:[20,12000,1], c0:[20,20000,10], c1:[20,20000,10], q:[.1,25,.1], vib:[0,1,.01], vibRate:[0,60,.5],
 };
 const CURVES = { size:[0,60], squash:[-3,3], trans:[0,1], curve:[0,2], width:[0,1] };
@@ -503,23 +636,28 @@ function conform(def, val) {
 }
 const L = (type, name, o) => conform(TYPES[type], { ...o, name });
 function conformPatch(p) {
-  const out = { ...conform({ dur:1, drive:1, reverb:0, room:.5 }, p), layers:[] };
+  const { layers, ...master } = PATCH, out = { ...conform(master, p), layers:[] }; out.variations = Math.round(out.variations);
   out.dur = clamp(out.dur,.05,8);
-  for (const l of (Array.isArray(p && p.layers) ? p.layers : []).slice(0,6)) out.layers.push(conform(PATCH.layers[0], l));
+  for (const l of (Array.isArray(p && p.layers) ? p.layers : []).slice(0,12)) out.layers.push(conform(PATCH.layers[0], l));
   if (!out.layers.length) out.layers = clone(PATCH.layers);
   return out;
 }
 function conformTex(t) { const o = conform(TEX, t); if (![1,2,4,8].includes(o.grid)) o.grid = 1; if (![256,512,1024].includes(o.size)) o.size = 512; return o; }
 function unique(name, taken) { let n = name, i = 2; while (taken.includes(n)) n = `${name} ${i++}`; return n; }
+/* Every take of a sound is its own upload. The first keeps the plain name. */
+const takes = (p, name) => Array.from({ length:p.sounds[name].variations }, (_,i) => i ? `${name} take ${i+1}` : name);
+const textHash = t => { let h = 0; for (const c of t) h = Math.imul(h,31)+c.charCodeAt(0)|0; return h; };
+const V2_SOUNDS = {"Slash":528589413,"Impact":303926022,"Slam":972806925,"Charge":-1517620178,"Thunder":1652227497,"Beam":2146808577,"Dash":1979558592,"Black Flash":-36533415,"Explosion":-1649494392,"Domain":-1870804244,"Wind":-2019560892,"Chime":-674143561,"Ice":-1450402156,"Splash":1168415279,"Pop":-435374444,"Brush":-1416676724,"Retro":1070008881,"Retro Up":-1952303707,"Soul":-1001348221,"Shield":-758749714};
 function conformProject(p) {
   if (!p || !Array.isArray(p.effects)) throw new Error('This file is not an FX Studio project.');
-  const out = { v:2, effects:[], textures:{}, sounds:{}, ids:{ tex:{}, snd:{} }, turnStrips: p.turnStrips === true };
+  const out = { v:3, effects:[], textures:{}, sounds:{}, ids:{ tex:{}, snd:{} }, turnStrips: p.turnStrips === true };
   const lib = presets();
   for (const [k,f,src] of [['textures',conformTex,p.textures],['sounds',conformPatch,p.sounds]]) {
     for (const n of Object.keys(src || {}).slice(0,2000)) if (nameOk(n,'') === n) out[k][n] = f(src[n]);
     if (!Object.keys(out[k]).length) out[k] = lib[k];
   }
-  for (const [k,own] of [['tex','textures'],['snd','sounds']]) for (const n in out[own]) { const id = String(((p.ids||{})[k]||{})[n] || ''); if (/^\d{1,20}$/.test(id)) out.ids[k][n] = id; }
+  if (p.sounds && !(p.v >= 3)) for (const n in lib.sounds) { const old = p.sounds[n]; if (!old || (V2_SOUNDS[n] === textHash(JSON.stringify(old)) && !(p.ids && p.ids.snd && p.ids.snd[n]))) out.sounds[n] = lib.sounds[n]; } // untouched, not yet uploaded: use the remastered version
+  for (const [k,names] of [['tex',Object.keys(out.textures)],['snd',Object.keys(out.sounds).flatMap(n => takes(out,n))]]) for (const n of names) { const id = String(((p.ids||{})[k]||{})[n] || ''); if (/^\d{1,20}$/.test(id)) out.ids[k][n] = id; }
   for (const e of p.effects.slice(0,200)) {
     if (!e || typeof e !== 'object') continue;
     const fx = { name:unique(nameOk(e.name,'Effect'), out.effects.map(x=>x.name)), group:nameOk(e.group,'My effects'), duration:num('dur',e.duration,1), loop:e.loop === true, layers:[] };
@@ -537,7 +675,7 @@ function conformProject(p) {
 
 /* ---------- Presets ---------- */
 function presets() {
-  const T = o => conformTex(o), P = (dur,drive,reverb,room,...layers) => conformPatch({ dur, drive, reverb, room, layers });
+  const T = o => conformTex(o);
   const E = (name,tex,o) => L('emitter',name,{ tex, ...o });
   const G = (...c) => c.map((h,i) => [i/(c.length-1), h]);
   const flat = { orient:'VelocityPerpendicular', speed:[.02,.02], dir:'Top' }; // lies on the ground
@@ -551,17 +689,64 @@ function presets() {
     Spark:T({gen:'spark',size:256,thick:.35,sharp:.7}), Crack:T({gen:'crack',size:1024,thick:.45,detail:.6,sharp:.9,seed:6}),
     Rune:T({gen:'rune',size:1024,thick:.4,detail:.6,sharp:.9,seed:12}), Energy:T({gen:'energy',size:512,thick:.5,detail:.6,sharp:.7,seed:14}), Streak:T({gen:'streak',size:512,thick:.5,detail:.6,sharp:.8,seed:15}),
   };
+  /* Each sound is built like a studio layer stack: transient, body, sub, detail, tail */
+  const V = (wave,gain,o) => ({ wave, gain, ...o }), SND = (group,dur,o,...layers) => conformPatch({ group, dur, ...o, layers });
+  const sub = (gain,f0,f1,decay,o) => V('sine',gain,{ f0, f1, decay, sweep:.35, send:.1, ...o }), click = (gain,o) => V('noise',gain,{ attack:.0005, decay:.012, filter:'highpass', c0:2500, c1:2500, send:.3, ...o });
+  const air = (gain,c0,c1,attack,decay,o) => V('pink',gain,{ attack, decay, filter:'bandpass', c0, c1, q:1.2, wide:.7, ...o }), hit = (gain,material,f0,decay,o) => V('modal',gain,{ material, f0, f1:f0, decay, attack:.0005, wide:.5, ...o });
+  const grit = (gain,material,f0,density,decay,o) => V('debris',gain,{ material, f0, f1:f0, density, decay, wide:.9, ...o }), hum = (wave,gain,f,o) => V(wave,gain,{ f0:f, f1:f, attack:.05, hold:1, decay:.3, ...o });
+  const loop = { loop:true, loud:-22, glue:.15, punch:0 };
   const sounds = {
-    Slash:P(.5,1.6,.12,.4, {wave:'noise',gain:1,attack:.03,decay:.2,filter:'bandpass',c0:1400,c1:7500,q:1.6}, {wave:'noise',gain:.5,delay:.05,attack:.01,decay:.16,filter:'highpass',c0:6000,c1:9000}, {wave:'triangle',gain:.22,delay:.06,decay:.32,f0:3400,f1:2700,filter:'highpass',c0:1500,c1:1500}),
-    Impact:P(.9,3.2,.18,.5, {wave:'sine',gain:1.2,decay:.34,f0:210,f1:38}, {wave:'noise',gain:.8,decay:.12,filter:'lowpass',c0:9000,c1:500}, {wave:'square',gain:.25,decay:.07,f0:420,f1:80,c0:3000,c1:400}, {wave:'noise',gain:.3,delay:.03,decay:.4,filter:'bandpass',c0:700,c1:160,q:.8}),
-    Slam:P(1.6,3.6,.28,1, {wave:'sine',gain:1.3,decay:.7,f0:130,f1:28}, {wave:'noise',gain:.9,decay:.35,filter:'lowpass',c0:3500,c1:120}, {wave:'noise',gain:.4,delay:.08,attack:.05,decay:.9,filter:'bandpass',c0:900,c1:250,q:.6}),
-    Charge:P(2,1.8,.25,.8, {wave:'sawtooth',gain:.35,attack:.5,decay:2,f0:70,f1:92,filter:'lowpass',c0:260,c1:900,q:5,vib:.05,vibRate:9}, {wave:'noise',gain:.4,attack:.4,decay:1.9,filter:'bandpass',c0:500,c1:1700,q:2.5}, {wave:'sine',gain:.28,attack:.6,decay:1.8,f0:310,f1:470,vib:.03,vibRate:14}),
-    Thunder:P(2.2,6,.35,1.5, {wave:'noise',gain:1.2,decay:.1,filter:'highpass',c0:2500,c1:900}, {wave:'noise',gain:.9,delay:.05,decay:.18,filter:'bandpass',c0:4200,c1:700,q:1}, {wave:'noise',gain:1,delay:.08,attack:.02,decay:1.7,filter:'lowpass',c0:1400,c1:70}, {wave:'sine',gain:.8,delay:.05,decay:.8,f0:95,f1:30}),
-    Beam:P(1.8,3,.22,.8, {wave:'sawtooth',gain:.5,attack:.04,decay:2.6,f0:150,f1:110,filter:'lowpass',c0:4500,c1:900,q:4,vib:.04,vibRate:26}, {wave:'sawtooth',gain:.4,attack:.04,decay:2.4,f0:302,f1:219,filter:'lowpass',c0:6000,c1:1200,q:2}, {wave:'noise',gain:.45,attack:.03,decay:2,filter:'bandpass',c0:3200,c1:1100,q:.9}, {wave:'sine',gain:.9,decay:.5,f0:160,f1:42}),
-    Dash:P(.5,1.3,.1,.3, {wave:'noise',gain:1,attack:.05,decay:.26,filter:'bandpass',c0:500,c1:3800,q:1.2}, {wave:'sine',gain:.5,decay:.16,f0:240,f1:70}),
-    'Black Flash':P(1.8,9,.32,1.1, {wave:'sine',gain:1.3,delay:.1,decay:.8,f0:180,f1:26}, {wave:'noise',gain:.55,attack:.09,decay:.1,filter:'highpass',c0:1200,c1:8000}, {wave:'noise',gain:1,delay:.1,decay:.22,filter:'lowpass',c0:12000,c1:300}, {wave:'square',gain:.4,delay:.1,decay:.5,f0:74,f1:36,c0:2200,c1:120,q:6}, {wave:'noise',gain:.4,delay:.16,decay:.7,filter:'bandpass',c0:5200,c1:900,q:7}),
-    Explosion:P(2.4,5,.3,1.4, {wave:'noise',gain:1.2,decay:.5,filter:'lowpass',c0:6500,c1:140}, {wave:'sine',gain:1.3,decay:.9,f0:115,f1:24}, {wave:'noise',gain:.6,delay:.1,attack:.05,decay:1.9,filter:'lowpass',c0:900,c1:60}, {wave:'noise',gain:.25,delay:.12,decay:.9,filter:'bandpass',c0:3000,c1:1000,q:.6}),
-    Domain:P(3,2.4,.5,2.4, {wave:'sine',gain:1.1,attack:.01,decay:2.4,f0:62,f1:41,vib:.03,vibRate:4}, {wave:'triangle',gain:.4,delay:.02,decay:2.6,f0:392,f1:388}, {wave:'triangle',gain:.3,delay:.02,decay:2.2,f0:586,f1:581}, {wave:'sine',gain:.22,delay:.02,decay:1.8,f0:931,f1:925}, {wave:'noise',gain:.4,attack:.6,decay:1.4,filter:'bandpass',c0:300,c1:2400,q:2}),
+    Slash:SND('Combat',.9,{ punch:.35, reverb:.14, room:.5, air:2, variations:3 }, air(1.1,900,6500,.05,.2,{ q:1.6, pan0:-.6, pan1:.6 }), air(.7,3500,11000,.06,.16,{ delay:.015, q:2.2, pan0:-.8, pan1:.7 }), V('brown',.5,{ attack:.04, decay:.2, filter:'lowpass', c0:500, c1:160 }), hit(.3,'metal',2350,.55,{ delay:.075, tone:.75, attack:.006, send:1.4 }), hit(.14,'metal',3870,.4,{ delay:.08, tone:.8, attack:.01 }), click(.25,{ delay:.07, c0:7000, c1:9000, decay:.03, wide:.5 })),
+    Impact:SND('Combat',1.3,{ punch:.75, drive:2.4, reverb:.18, room:.6, glue:.4, body:2, loud:-11, variations:3 }, click(.9), sub(1.4,190,44,.42), V('sine',.7,{ f0:420, f1:95, sweep:.2, decay:.12, bite:4 }), V('noise',.8,{ attack:.0005, decay:.13, filter:'lowpass', c0:9000, c1:350, steep:true, wide:.4 }), hit(.7,'drum',92,.3,{ tone:.6, bite:2 }), V('pink',.45,{ delay:.012, decay:.4, filter:'bandpass', c0:900, c1:220, q:.8, wide:.9 }), grit(.22,'stone',1700,70,.45,{ delay:.03 })),
+    Slam:SND('Combat',2.8,{ punch:.7, drive:2.8, reverb:.3, room:1.5, glue:.5, body:3, loud:-10, variations:2 }, click(.8,{ decay:.02 }), sub(1.6,140,29,.95), V('sine',.8,{ f0:310, f1:62, sweep:.15, decay:.22, bite:5 }), V('brown',1.1,{ attack:.001, decay:.6, filter:'lowpass', c0:2600, c1:90, steep:true, wide:.5 }), hit(.8,'stone',118,.34,{ tone:.7, bite:3 }), grit(.55,'stone',620,85,1.3,{ delay:.05, tone:.6 }), grit(.3,'stone',2100,60,1.5,{ delay:.12, tone:.55 }), V('pink',.4,{ delay:.06, attack:.08, decay:1.4, filter:'lowpass', c0:1500, c1:140, wide:1, drift:.5 })),
+    'Black Flash':SND('Combat',2.6,{ punch:.6, drive:3.4, reverb:.34, room:1.6, glue:.45, body:3, loud:-10 }, air(.9,300,9000,.11,.025,{ q:1.4 }), V('fm',.35,{ f0:90, f1:1400, sweep:1, attack:.1, decay:.02, ratio:1.41, index:5 }), click(1,{ delay:.125 }), sub(1.6,210,27,1.1,{ delay:.125 }), V('noise',1,{ delay:.125, attack:.0005, decay:.2, filter:'lowpass', c0:14000, c1:260, steep:true, wide:.6 }), V('fm',.55,{ delay:.127, f0:310, f1:52, sweep:.4, decay:.55, ratio:2.76, index:7, bite:3, uni:3, detune:25, wide:.7 }), V('crackle',.7,{ delay:.15, attack:.01, hold:.1, decay:.8, density:420, filter:'bandpass', c0:5200, c1:2200, q:1.2, wide:1, bite:3 }), hit(.28,'metal',138,1.6,{ delay:.13, tone:.72, wide:.9 })),
+    Dash:SND('Combat',.8,{ punch:.3, reverb:.1, room:.4, variations:3, loud:-15 }, air(1.1,420,3600,.045,.24,{ pan0:.5, pan1:-.5 }), air(.5,2400,9000,.03,.18,{ q:2, pan0:.7, pan1:-.7 }), sub(.7,150,52,.16), V('brown',.5,{ attack:.02, decay:.25, filter:'lowpass', c0:700, c1:180 })),
+    Punch:SND('Combat',.7,{ punch:.8, drive:2, reverb:.08, room:.35, glue:.3, loud:-13, variations:4 }, click(.5,{ c0:1800 }), sub(1.2,170,58,.16), hit(.8,'drum',128,.13,{ tone:.5 }), V('pink',.7,{ attack:.0008, decay:.07, filter:'bandpass', c0:1500, c1:500, q:.7, wide:.3 }), V('noise',.3,{ attack:.001, decay:.035, filter:'bandpass', c0:3200, c1:1800, q:1 })),
+    'Sword Clash':SND('Combat',2,{ punch:.6, reverb:.2, room:.9, air:2, variations:3 }, click(.9,{ c0:4500, c1:5000 }), hit(1,'metal',1130,1.1,{ tone:.86, wide:.7 }), hit(.6,'metal',1710,.8,{ delay:.006, tone:.88, wide:.8 }), hit(.35,'metal',2890,.5,{ delay:.011, tone:.9 }), V('noise',.4,{ attack:.001, decay:.09, filter:'highpass', c0:5000, c1:7000, wide:.8 }), sub(.4,240,110,.07), grit(.16,'metal',4300,70,.4,{ delay:.02, tone:.8 })),
+    'Shield Block':SND('Combat',1.4,{ punch:.7, drive:1.8, reverb:.16, room:.7, body:1, variations:3 }, click(.7), sub(1,180,70,.2), hit(1,'metal',240,.6,{ tone:.66 }), hit(.7,'wood',190,.35,{ tone:.7 }), hit(.3,'metal',930,.45,{ tone:.75 }), V('pink',.4,{ attack:.001, decay:.1, filter:'bandpass', c0:1800, c1:600 })),
+    Arrow:SND('Combat',.8,{ punch:.4, reverb:.08, room:.4, loud:-16, variations:3 }, V('triangle',.7,{ f0:210, f1:170, decay:.16, vib:.03, vibRate:38 }), click(.5,{ c0:1500 }), air(.8,1500,5200,.03,.3,{ delay:.02, q:3, pan0:-.2, pan1:.8 }), V('noise',.18,{ delay:.03, attack:.03, decay:.24, filter:'highpass', c0:7000, c1:5000, vib:0, drift:1 })),
+    Gunshot:SND('Combat',1.8,{ punch:.9, drive:4.5, reverb:.26, room:1.1, glue:.5, body:2, loud:-10, variations:3 }, click(1,{ c0:1200, decay:.006 }), V('noise',1.2,{ attack:.0003, decay:.07, filter:'lowpass', c0:16000, c1:900 }), sub(1.2,260,48,.18), V('pink',.6,{ delay:.01, decay:.5, filter:'lowpass', c0:3800, c1:260, wide:.9 }), hit(.18,'metal',1850,.09,{ delay:.045, tone:.8 }), hit(.12,'metal',2600,.06,{ delay:.085, tone:.8 })),
+
+    Thunder:SND('Elements',4,{ punch:.5, drive:2.6, reverb:.36, room:2.6, glue:.45, body:3, loud:-11, variations:2 }, V('crackle',1.2,{ hold:.03, decay:.16, density:2600, filter:'highpass', c0:1800, c1:900, wide:.8, bite:4 }), click(1,{ decay:.02, c0:1200 }), V('noise',.9,{ delay:.03, attack:.002, decay:.22, filter:'bandpass', c0:5200, c1:700, q:.7, wide:.9, drift:.8 }), sub(1.1,110,30,1.1,{ delay:.03 }), V('brown',1.3,{ delay:.06, attack:.02, hold:.15, decay:3, filter:'lowpass', c0:1300, c1:60, steep:true, wide:.9, drift:1 }), V('brown',.8,{ delay:.55, attack:.25, decay:2.4, filter:'lowpass', c0:420, c1:70, wide:1, drift:1 })),
+    Explosion:SND('Elements',4,{ punch:.65, drive:3.2, reverb:.32, room:2.2, glue:.55, body:3, loud:-9.5, variations:2 }, click(1,{ decay:.018, c0:900 }), sub(1.6,150,25,1.3), V('noise',1.1,{ attack:.0008, decay:.28, filter:'lowpass', c0:15000, c1:420, steep:true, wide:.5 }), V('brown',1.5,{ attack:.004, hold:.05, decay:1.7, filter:'lowpass', c0:3000, c1:70, steep:true, wide:.8, drift:.7, bite:2.5 }), V('sine',.7,{ f0:380, f1:55, sweep:.12, decay:.3, bite:6 }), V('pink',.5,{ delay:.12, attack:.12, decay:2.4, filter:'bandpass', c0:1100, c1:180, q:.6, wide:1, drift:.9 }), grit(.4,'stone',900,55,2,{ delay:.18, tone:.6 }), grit(.2,'metal',2300,22,2.2,{ delay:.3, tone:.7 })),
+    Ice:SND('Elements',2.2,{ punch:.5, reverb:.28, room:1.4, air:3, variations:2 }, click(.7,{ c0:6000, c1:4000 }), hit(.8,'ice',1480,.7,{ tone:.85, wide:.8 }), hit(.5,'glass',2650,.9,{ delay:.03, tone:.82, wide:.9 }), grit(.6,'ice',2900,110,.9,{ delay:.02, tone:.85 }), V('noise',.35,{ delay:.01, attack:.02, decay:.7, filter:'highpass', c0:6500, c1:3500, wide:1, drift:.6 }), sub(.8,190,64,.22), V('crackle',.4,{ delay:.05, hold:.05, decay:.6, density:260, filter:'bandpass', c0:3800, c1:2400, q:2, wide:.9 })),
+    Splash:SND('Elements',1.9,{ punch:.4, reverb:.18, room:.8, variations:3, loud:-15 }, V('pink',1.1,{ attack:.006, decay:.35, filter:'lowpass', c0:7500, c1:600, wide:.8 }), V('noise',.5,{ delay:.05, attack:.06, decay:.8, filter:'bandpass', c0:4200, c1:1500, q:.7, wide:1, drift:1 }), sub(.6,160,75,.15), ...[0,.09,.17,.24,.36,.5].map((d,i) => V('sine',.32-.035*i,{ delay:d+.03, f0:330+i*90, f1:900+i*170, sweep:.8, attack:.004, decay:.07+.01*i, pan0:(i%2 ? .5 : -.5), pan1:(i%2 ? .5 : -.5) }))),
+    Wind:SND('Elements',1.6,{ reverb:.16, room:.9, loud:-17, variations:2 }, air(1.1,320,2300,.18,.7,{ q:1.6, drift:.8, pan0:-.7, pan1:.7 }), air(.6,900,5200,.22,.5,{ q:3.4, drift:1, pan0:-.8, pan1:.8 }), V('brown',.6,{ attack:.15, decay:.8, filter:'lowpass', c0:420, c1:150, wide:.6 })),
+    'Rock Fall':SND('Elements',3,{ punch:.5, drive:1.8, reverb:.2, room:1.2, body:2, variations:2 }, grit(1,'stone',310,34,2.2,{ tone:.65, attack:.05 }), grit(.7,'stone',820,60,2.3,{ delay:.08, tone:.6 }), grit(.3,'stone',2400,80,2.4,{ delay:.15, tone:.5 }), V('brown',.9,{ attack:.06, decay:1.9, filter:'lowpass', c0:900, c1:80, wide:.8, drift:.9 }), sub(.7,90,38,.6)),
+
+    Beam:SND('Magic',2.6,{ punch:.35, drive:2.6, reverb:.24, room:1.2, glue:.4, body:2, loud:-12 }, sub(1.1,190,41,.6), V('sawtooth',.6,{ attack:.02, hold:.9, decay:.9, f0:112, f1:104, uni:7, detune:28, wide:.9, filter:'lowpass', c0:5200, c1:700, q:2.2, steep:true }), V('fm',.4,{ attack:.02, hold:.8, decay:.9, f0:224, f1:208, ratio:3.01, index:4, vib:.012, vibRate:31, wide:.6, uni:3, detune:14 }), V('pink',.6,{ attack:.01, hold:.8, decay:.9, filter:'bandpass', c0:3600, c1:1200, q:.9, wide:1, drift:.6 }), V('crackle',.35,{ hold:.9, decay:.6, density:320, filter:'highpass', c0:3500, c1:3500, wide:1 }), click(.7,{ decay:.02 })),
+    Domain:SND('Magic',4.5,{ punch:.4, drive:1.7, reverb:.5, room:3.2, glue:.3, body:3, loud:-12 }, sub(1.4,98,33,2.2,{ sweep:.2 }), hit(.8,'bell',131,3.6,{ tone:.72, wide:.9 }), hit(.4,'bell',196,3,{ delay:.02, tone:.7, wide:.9 }), V('sawtooth',.3,{ attack:.25, hold:.6, decay:2.4, f0:65.4, f1:65.4, uni:7, detune:22, wide:1, filter:'lowpass', c0:350, c1:1600, q:1.4 }), air(.5,260,3200,.7,1.6,{ q:1.6, drift:.6, wide:1 }), V('triangle',.18,{ attack:.3, hold:.5, decay:2.4, f0:392, f1:392, uni:5, detune:16, wide:1, vib:.004, vibRate:5 }), click(.5,{ decay:.03 })),
+    Chime:SND('Magic',2.8,{ reverb:.42, room:2, air:2, loud:-17, punch:.2 }, ...[1046.5,1318.5,1568,2093].map((f,i) => hit(.62-.06*i,'bell',f,1.5,{ delay:i*.085, tone:.55, attack:.002, wide:.7 })), ...[1046.5,2093].map((f,i) => V('sine',.2,{ delay:i*.255, f0:f, f1:f, attack:.01, decay:1.4, uni:3, detune:7, wide:.8 })), grit(.12,'glass',5200,26,1.4,{ delay:.2, tone:.7 })),
+    Shield:SND('Magic',2,{ punch:.3, reverb:.3, room:1.3, drive:1.4, loud:-15 }, V('fm',.7,{ f0:165, f1:330, sweep:.5, attack:.01, decay:1.1, ratio:1.5, index:3, uni:3, detune:10, wide:.8 }), sub(.8,90,150,.35), air(.5,700,6200,.05,.5,{ q:2.4, wide:1 }), hit(.35,'glass',1320,1.1,{ delay:.05, tone:.7, attack:.006, wide:.9 }), V('sawtooth',.2,{ f0:330, f1:660, sweep:.4, attack:.02, decay:.8, uni:5, detune:18, wide:1, filter:'lowpass', c0:900, c1:5200, q:2 })),
+    'Magic Cast':SND('Magic',2,{ punch:.4, reverb:.34, room:1.5, air:2, loud:-14, variations:2 }, air(.8,500,7500,.14,.35,{ q:2, wide:1, pan0:-.4, pan1:.4 }), V('fm',.5,{ f0:220, f1:880, sweep:.7, attack:.08, decay:.5, ratio:2, index:3, uni:3, detune:12, wide:.8 }), hit(.6,'bell',880,1.2,{ delay:.14, tone:.62, wide:.8 }), hit(.35,'glass',1760,.9,{ delay:.17, tone:.7, wide:.9 }), grit(.3,'glass',4200,60,.9,{ delay:.14, tone:.8 }), sub(.8,170,60,.3,{ delay:.14 })),
+    Teleport:SND('Magic',1.8,{ punch:.35, reverb:.34, room:1.6, loud:-14 }, V('fm',.6,{ f0:1400, f1:90, sweep:.5, attack:.004, decay:.5, ratio:1.99, index:5, uni:3, detune:20, wide:.9 }), air(.8,6000,400,.01,.5,{ q:2.4, wide:1 }), sub(1,60,190,.3,{ delay:.16, sweep:.7 }), air(.6,600,8000,.12,.12,{ delay:.2, q:2 }), grit(.25,'glass',3600,70,.7,{ delay:.25, tone:.8 })),
+    'Power Up':SND('Magic',2.4,{ punch:.35, drive:1.8, reverb:.3, room:1.4, glue:.3, loud:-13 }, V('sawtooth',.5,{ f0:110, f1:440, sweep:1.6, attack:.5, hold:.2, decay:.8, uni:7, detune:24, wide:1, filter:'lowpass', c0:300, c1:9000, q:2, steep:true }), air(.6,300,7000,.8,.3,{ q:2, wide:1 }), sub(1,55,110,1.1,{ attack:.4, sweep:1 }), ...[440,554,659,880].map((f,i) => hit(.35,'bell',f,1.4,{ delay:.72+i*.02, tone:.6, wide:.9 })), click(.4,{ delay:.72 })),
+    Curse:SND('Magic',3,{ punch:.2, drive:2.2, reverb:.45, room:2.6, body:2, loud:-14 }, V('fm',.7,{ f0:98, f1:61, attack:.12, hold:.3, decay:1.8, ratio:1.414, index:6, uni:5, detune:34, wide:1, drift:.7 }), V('sawtooth',.35,{ f0:233, f1:138, attack:.15, decay:1.8, uni:5, detune:45, wide:1, filter:'lowpass', c0:1800, c1:260, q:3, drift:1 }), air(.6,1900,260,.2,1.6,{ q:4, drift:1, wide:1 }), sub(1,70,31,1.5,{ attack:.05 }), hit(.3,'metal',173,2.2,{ tone:.7, attack:.03, wide:1 })),
+
+    Pop:SND('Stylised',.9,{ punch:.6, reverb:.12, room:.4, drive:1.6, loud:-13, variations:3 }, sub(1.2,460,62,.24,{ sweep:.3 }), V('noise',.6,{ attack:.001, decay:.12, filter:'lowpass', c0:5200, c1:500, wide:.6 }), V('triangle',.45,{ delay:.03, f0:620, f1:1500, sweep:.8, decay:.1 }), hit(.4,'wood',330,.16,{ tone:.6 }), V('pink',.25,{ delay:.05, attack:.03, decay:.3, filter:'bandpass', c0:1600, c1:600, wide:.9 })),
+    Brush:SND('Stylised',1,{ punch:.2, reverb:.18, room:.6, loud:-16, variations:3 }, air(1,2800,620,.06,.34,{ q:.8, drift:.9, pan0:-.6, pan1:.6 }), V('noise',.4,{ attack:.05, decay:.26, filter:'highpass', c0:5200, c1:3200, drift:1, wide:.7, pan0:-.6, pan1:.6 }), sub(.7,130,52,.26,{ delay:.05 }), hit(.3,'drum',86,.4,{ delay:.05, tone:.4 })),
+    Retro:SND('Stylised',.7,{ loud:-17, punch:.2 }, V('square',.6,{ f0:880, f1:98, decay:.3, sweep:.6 }), V('square',.35,{ delay:.05, f0:440, f1:55, decay:.25, sweep:.6 }), V('noise',.6,{ decay:.34, filter:'lowpass', c0:7000, c1:700 }), sub(.6,150,45,.2)),
+    'Retro Up':SND('Stylised',.9,{ loud:-18, reverb:.06, room:.5 }, ...[523.25,659.25,784,1046.5].map((f,i) => V('square',.5,{ delay:i*.08, f0:f, f1:f, decay:i === 3 ? .45 : .11 })), ...[523.25,659.25,784,1046.5].map((f,i) => V('triangle',.35,{ delay:i*.08, f0:f/2, f1:f/2, decay:i === 3 ? .45 : .11 }))),
+
+    'Footstep Stone':SND('World',.5,{ punch:.5, reverb:.12, room:.6, loud:-20, variations:4 }, hit(.8,'stone',170,.07,{ tone:.55 }), sub(.6,120,62,.07), V('pink',.6,{ attack:.001, decay:.05, filter:'bandpass', c0:2200, c1:900, q:.8, wide:.3 }), grit(.35,'stone',2600,130,.14,{ delay:.012, tone:.5, wide:.4 })),
+    'Glass Break':SND('World',2.4,{ punch:.6, reverb:.18, room:.8, air:2, variations:2 }, click(.9,{ c0:3500 }), hit(.7,'glass',1250,.4,{ tone:.85, wide:.7 }), grit(1,'glass',3100,150,.8,{ tone:.85 }), grit(.55,'glass',5600,90,1.7,{ delay:.12, tone:.8 }), V('noise',.4,{ attack:.001, decay:.16, filter:'highpass', c0:5000, c1:6500, wide:.8 }), sub(.4,190,90,.09)),
+    'Wood Smash':SND('World',1.6,{ punch:.7, drive:2, reverb:.16, room:.7, body:2, variations:3 }, click(.6,{ c0:1500 }), hit(1,'wood',145,.28,{ tone:.75, bite:2 }), hit(.6,'wood',260,.2,{ delay:.02, tone:.75 }), grit(.75,'wood',620,75,.7,{ delay:.015, tone:.8 }), V('crackle',.7,{ hold:.04, decay:.3, density:300, filter:'bandpass', c0:2600, c1:1200, q:1.4, wide:.7 }), sub(1,150,55,.22)),
+    Coin:SND('World',1.2,{ reverb:.14, room:.6, loud:-19, air:2, variations:3 }, hit(.8,'metal',2480,.5,{ tone:.72, wide:.4 }), hit(.7,'metal',3310,.75,{ delay:.07, tone:.74, wide:.5 }), V('sine',.25,{ delay:.07, f0:3310, f1:3310, decay:.5 }), click(.2,{ c0:6000 })),
+    'Door Slam':SND('World',1.8,{ punch:.6, drive:1.8, reverb:.3, room:1.3, body:2, variations:2 }, click(.5,{ c0:900 }), hit(1,'wood',88,.35,{ tone:.7, bite:2 }), sub(1.1,120,48,.28), V('brown',.7,{ attack:.001, decay:.25, filter:'lowpass', c0:1800, c1:200, wide:.4 }), hit(.3,'metal',640,.18,{ delay:.05, tone:.7 }), hit(.22,'metal',910,.12,{ delay:.09, tone:.7 })),
+
+    'UI Click':SND('Interface',.2,{ loud:-24, punch:.3 }, V('sine',.8,{ f0:1900, f1:1100, decay:.03, sweep:.4 }), click(.4,{ c0:4000, decay:.006 }), hit(.3,'wood',900,.03,{ tone:.5, wide:0 })),
+    'UI Hover':SND('Interface',.2,{ loud:-28 }, V('sine',.7,{ f0:1250, f1:1450, attack:.004, decay:.05 }), V('noise',.12,{ attack:.004, decay:.03, filter:'highpass', c0:7000, c1:7000 })),
+    'UI Confirm':SND('Interface',1.1,{ loud:-21, reverb:.18, room:.8, air:1 }, hit(.6,'bell',784,.5,{ tone:.45, wide:.4 }), hit(.6,'bell',1174.7,.8,{ delay:.085, tone:.45, wide:.5 }), V('sine',.4,{ f0:392, f1:392, decay:.2 }), V('sine',.4,{ delay:.085, f0:587.3, f1:587.3, decay:.45, uni:3, detune:6, wide:.6 })),
+    'UI Error':SND('Interface',.6,{ loud:-22, reverb:.06, room:.4 }, ...[0,.11].flatMap(d => [V('triangle',.7,{ delay:d, f0:185, f1:175, decay:.12, hold:.03 }), V('square',.2,{ delay:d, f0:92.5, f1:87, decay:.12, hold:.03, filter:'lowpass', c0:900, c1:400 })])),
+
+    Charge:SND('Loops',4,{ ...loop, drive:2, body:2, loud:-19 }, hum('sawtooth',.5,55,{ uni:7, detune:24, wide:.9, filter:'lowpass', c0:900, c1:900, q:2.4, steep:true, drift:.5 }), hum('sine',.8,55,{ drift:.2, send:.1 }), hum('fm',.3,220,{ ratio:1.5, index:3, vib:.01, vibRate:7, uni:3, detune:15, wide:.9, drift:.6 }), hum('pink',.5,100,{ filter:'bandpass', c0:1300, c1:1300, q:1.4, wide:1, drift:1 }), hum('crackle',.4,100,{ density:120, filter:'highpass', c0:3000, c1:3000, wide:1 })),
+    Soul:SND('Loops',5,{ ...loop, reverb:.4, room:2.6, loud:-22 }, hum('pink',.8,100,{ filter:'bandpass', c0:620, c1:620, q:7, wide:.9, drift:1 }), hum('pink',.5,100,{ filter:'bandpass', c0:1150, c1:1150, q:9, wide:1, drift:1 }), hum('triangle',.3,207,{ uni:5, detune:30, wide:1, vib:.02, vibRate:4.5, drift:1 }), hum('sine',.5,52,{ drift:.6 }), hum('fm',.2,311,{ ratio:1.01, index:2, vib:.03, vibRate:3.1, drift:1, wide:.9, uni:3 })),
+    'Wind Loop':SND('Loops',6,{ ...loop, loud:-25 }, hum('pink',1,100,{ filter:'bandpass', c0:480, c1:480, q:1.2, wide:.9, drift:1 }), hum('pink',.4,100,{ filter:'bandpass', c0:1500, c1:1500, q:4, wide:1, drift:1 }), hum('brown',.7,100,{ filter:'lowpass', c0:260, c1:260, wide:.7, drift:.8 })),
+    'Fire Loop':SND('Loops',5,{ ...loop, body:2, loud:-23 }, hum('brown',1,100,{ filter:'lowpass', c0:520, c1:520, wide:.7, drift:1 }), hum('pink',.35,100,{ filter:'bandpass', c0:1600, c1:1600, q:.7, wide:1, drift:1 }), hum('crackle',1,100,{ density:26, filter:'bandpass', c0:2300, c1:2300, q:1.6, wide:.9, bite:2 }), hum('debris',.35,520,{ material:'wood', density:9, tone:.7, wide:.8 })),
+    'Energy Hum':SND('Loops',4,{ ...loop, loud:-25 }, hum('sine',.9,110,{ drift:.1 }), hum('sawtooth',.25,110,{ uni:5, detune:9, wide:.9, filter:'lowpass', c0:1100, c1:1100, q:3, drift:.3 }), hum('fm',.2,440,{ ratio:2.01, index:1.4, vib:.004, vibRate:6, wide:.8, uni:3, detune:8 }), hum('pink',.2,100,{ filter:'bandpass', c0:4200, c1:4200, q:3, wide:1, drift:1 })),
+    'Portal Loop':SND('Loops',5,{ ...loop, reverb:.35, room:2.2, body:2, loud:-21 }, hum('fm',.6,73,{ ratio:1.414, index:4, uni:5, detune:26, wide:1, drift:.9 }), hum('pink',.7,100,{ filter:'bandpass', c0:760, c1:760, q:3, wide:1, drift:1 }), hum('sine',.8,41,{ drift:.4 }), hum('triangle',.18,587,{ uni:5, detune:38, wide:1, vib:.02, vibRate:2.3, drift:1 })),
+    'Bubbling Loop':SND('Loops',5,{ ...loop, reverb:.12, room:.7, loud:-23 }, ...Array.from({ length:7 }, (_,i) => V('sine',.5-.04*(i%4),{ delay:.05+i*.62+(i*37%11)*.03, f0:150+(i*53%7)*45, f1:480+(i*71%9)*85, attack:.012, decay:.09+(i%3)*.03, sweep:.9, pan0:((i*5%7)/3.5-1)*.7, pan1:((i*5%7)/3.5-1)*.7 })), hum('brown',.5,100,{ filter:'lowpass', c0:340, c1:340, wide:.6, drift:1 }), hum('crackle',.4,100,{ density:16, filter:'bandpass', c0:700, c1:700, q:6, wide:.9 })),
+    'Electric Loop':SND('Loops',4,{ ...loop, drive:2, loud:-21 }, hum('sawtooth',.5,60,{ filter:'bandpass', c0:1900, c1:1900, q:.8, uni:3, detune:6, wide:.6, drift:.7 }), hum('sine',.5,60), hum('crackle',1,100,{ density:240, filter:'highpass', c0:2400, c1:2400, wide:1, bite:3, drift:1 }), hum('noise',.15,100,{ filter:'bandpass', c0:5200, c1:5200, q:2, wide:1, drift:1 })),
   };
   const slash = (t,rot,flipped) => [
     L('trail',`Arc ${t ? 2 : 1}`,{ start:t, dur:.13, rot, inner:3.4, outer:7.4, arc0:flipped?125:-125, arc1:flipped?-125:125, life:.16, color:G('#ffffff','#8fe9ff','#1f6dff'), trans:[[0,0],[.5,.15],[1,1]], bright:1.42 }),
@@ -600,7 +785,7 @@ function presets() {
       E('Arcs','Arcs',{ dur:2, count:0, rate:7, life:[.12,.2], area:[2.5,4,2.5], size:[[0,4],[1,5]], color:G('#ffffff','#ffe27a'), bright:1.49, zoff:1.5, trans:[[0,0],[1,.3]] }),
       E('Body glow','Glow',{ dur:2, count:0, rate:6, life:[.5,.5], size:[[0,9],[1,12]], color:G('#ffb52e','#ff6a12'), trans:[[0,1],[.5,.72],[1,1]], locked:true, zoff:-2 }),
       E('Lifted grit','Shard',{ dur:2, count:0, rate:9, offset:[0,-2.8,0], life:[.6,1.1], speed:[4,10], area:[9,.1,9], size:[[0,.2],[.2,.6],[1,0]], color:G('#ab9a86','#ab9a86'), le:0, rotSpeed:[-250,250], trans:[[0,0],[1,0]], flip:'Random' }),
-      L('light','Aura light',{ dur:2, hue:'#ffb63d', range:20, peak:3.5, curve:[[0,.7],[.25,1],[.5,.7],[.75,1],[1,.7]] }), L('sound','Charge',{ sound:'Charge', volume:.6 })),
+      L('light','Aura light',{ dur:2, hue:'#ffb63d', range:20, peak:3.5, curve:[[0,.7],[.25,1],[.5,.7],[.75,1],[1,.7]] }), L('sound','Charge',{ sound:'Charge', dur:2 })),
     fx('Lightning Strike',1.2,false,
       L('beam','Main bolt',{ rot:[-90,0,0], offset:[0,37,0], to:[0,0,-40], dur:.24, tex:'Bolt', width0:9, width1:9, texLength:22, texSpeed:0, jitter:5, segments:10, curve:[[0,1],[.4,1],[1,.2]], color:G('#ffffff','#f0eaff'), bright:1.7 }),
       L('beam','Bolt glow',{ rot:[-90,0,0], offset:[0,37,0], to:[0,0,-40], dur:.34, tex:'Energy', width0:7, width1:5, texLength:20, texSpeed:0, color:G('#7a4dff','#6a5cff'), trans:[[0,.5],[1,.4]], curve:[[0,1],[.3,.7],[1,0]] }),
@@ -658,18 +843,6 @@ function presets() {
     Swirl:T({gen:'swirl',size:512,thick:.5,detail:.5,sharp:.85}), Crystal:T({gen:'crystal',grid:2,size:512,thick:.5,detail:.5,sharp:.9,seed:4}), Leaf:T({gen:'leaf',grid:2,size:256,thick:.5,detail:.5,sharp:.85}),
     Splash:T({gen:'splash',grid:4,size:1024,thick:.5,detail:.6,sharp:.85,seed:3}), Hex:T({gen:'hex',size:1024,thick:.35,detail:.5,sharp:.85}), Bubble:T({gen:'bubble',size:256,thick:.4,sharp:.8}),
     Twinkle:T({gen:'twinkle',size:256,thick:.5,sharp:.85}), Plus:T({gen:'plus',size:256,thick:.5,sharp:.85}) });
-  Object.assign(sounds,{
-    Wind:P(1,1.4,.15,.6, {wave:'noise',gain:1,attack:.12,decay:.6,filter:'bandpass',c0:400,c1:2600,q:2.2}, {wave:'noise',gain:.5,delay:.18,attack:.12,decay:.5,filter:'bandpass',c0:1800,c1:600,q:3}),
-    Chime:P(2,1,.4,1.4, ...[1047,1319,1568,2093].map((f,i) => ({wave:'sine',gain:.6-.08*i,delay:i*.09,attack:.004,decay:1.1,f0:f,f1:f}))),
-    Ice:P(1.4,1.5,.3,.9, {wave:'noise',gain:.8,decay:.09,filter:'highpass',c0:5000,c1:3000}, {wave:'triangle',gain:.5,decay:.5,f0:2900,f1:2500,vib:.02,vibRate:31}, {wave:'triangle',gain:.4,delay:.05,decay:.6,f0:4100,f1:3900}, {wave:'noise',gain:.4,delay:.06,decay:.5,filter:'bandpass',c0:7000,c1:3500,q:8}, {wave:'sine',gain:.7,decay:.2,f0:260,f1:80}),
-    Splash:P(1.2,1.4,.2,.7, {wave:'noise',gain:1,attack:.01,decay:.45,filter:'lowpass',c0:5200,c1:500}, {wave:'sine',gain:.5,decay:.12,f0:300,f1:900}, {wave:'sine',gain:.3,delay:.16,decay:.1,f0:500,f1:1300}, {wave:'noise',gain:.35,delay:.12,attack:.05,decay:.6,filter:'bandpass',c0:2400,c1:900,q:1.5}),
-    Pop:P(.7,2.2,.12,.35, {wave:'sine',gain:1.2,decay:.22,f0:420,f1:55}, {wave:'noise',gain:.7,decay:.14,filter:'lowpass',c0:4200,c1:400}, {wave:'triangle',gain:.3,delay:.03,decay:.12,f0:700,f1:1500}),
-    Brush:P(.6,1.3,.14,.4, {wave:'noise',gain:1,attack:.06,decay:.28,filter:'bandpass',c0:2600,c1:700,q:.8}, {wave:'noise',gain:.4,delay:.1,decay:.14,filter:'highpass',c0:3800,c1:5200}, {wave:'sine',gain:.5,delay:.08,decay:.2,f0:120,f1:55}),
-    Retro:P(.6,1,0,.1, {wave:'square',gain:.5,decay:.3,f0:880,f1:110}, {wave:'square',gain:.35,delay:.05,decay:.25,f0:440,f1:60}, {wave:'noise',gain:.6,decay:.35,filter:'lowpass',c0:6000,c1:700}),
-    'Retro Up':P(.7,1,0,.1, ...[523,659,784,1047].map((f,i) => ({wave:'square',gain:.5,delay:i*.08,decay:i === 3 ? .35 : .1,f0:f,f1:f}))),
-    Soul:P(2,2,.45,1.8, {wave:'sine',gain:.8,attack:.2,decay:1.5,f0:180,f1:68,vib:.05,vibRate:5}, {wave:'noise',gain:.6,attack:.3,decay:1.3,filter:'bandpass',c0:1600,c1:300,q:5}, {wave:'triangle',gain:.3,attack:.15,decay:1.4,f0:415,f1:196,vib:.03,vibRate:6}),
-    Shield:P(1.2,1.6,.25,.7, {wave:'sine',gain:.8,attack:.01,decay:.8,f0:220,f1:440}, {wave:'triangle',gain:.4,attack:.03,decay:.8,f0:660,f1:880,vib:.02,vibRate:18}, {wave:'noise',gain:.3,decay:.3,filter:'bandpass',c0:900,c1:4500,q:4}),
-  });
   const st = (tex,style) => styledTex(textures,tex,style), up = { offset:[0,-2.8,0] }, tw = (name,color,o) => E(name,st('Twinkle','crystal'),{ count:14, life:[.35,.8], speed:[4,14], shape:'Sphere', area:[3,3,3], drag:2, size:[[0,0],[.25,1.3],[.6,.5],[.75,1],[1,0]], color, bright:1.5, rotation:[0,0], trans:[[0,0],[1,0]], zoff:2, ...o });
 
   group = 'Storybook cel'; effects.push(
@@ -703,7 +876,7 @@ function presets() {
     fx('Updraft',2,true,
       E('Air curls',st('Swirl','ruins'),{ ...flat, dur:2, count:0, rate:5, ...up, speed:[9,12], life:[.9,1.1], size:[[0,8],[.6,13],[1,15]], rotSpeed:[-320,-260], color:G('#ffffff','#8ff0d0'), le:.6, bright:1.4, trans:[[0,1],[.2,0],[.7,.2],[1,1]] }),
       E('Wind lines',st('Spark','ruins'),{ ...fly, dur:2, count:0, rate:22, ...up, shape:'Box', area:[9,.1,9], life:[.5,.8], speed:[24,40], size:[[0,1],[.4,3],[1,0]], squash:[[0,1.6],[1,2.2]], color:G('#ffffff','#bdf7e4'), le:.6, trans:[[0,.3],[1,.3]] }),
-      E('Leaves',st('Leaf','ruins'),{ dur:2, count:0, rate:8, ...up, area:[8,.1,8], life:[.9,1.4], speed:[14,24], spread:[10,10], size:[[0,.8],[.85,.8],[1,0]], color:G('#8fd18a','#e0a640'), le:0, rotSpeed:[-300,300], trans:[[0,0],[1,0]], flip:'Random' }), L('sound','Wind',{ sound:'Wind', volume:.4, pitch:.7 })));
+      E('Leaves',st('Leaf','ruins'),{ dur:2, count:0, rate:8, ...up, area:[8,.1,8], life:[.9,1.4], speed:[14,24], spread:[10,10], size:[[0,.8],[.85,.8],[1,0]], color:G('#8fd18a','#e0a640'), le:0, rotSpeed:[-300,300], trans:[[0,0],[1,0]], flip:'Random' }), L('sound','Wind',{ sound:'Wind Loop', dur:2 })));
 
   group = 'Crystal summon'; const cr = n => st(n,'crystal'), ice = G('#ffffff','#a9ecff','#4a9dff'); effects.push(
     fx('Ice Bloom',1.6,false,
@@ -747,7 +920,7 @@ function presets() {
       E('Ripples',pt('Ring'),{ ...flat, dur:.3, count:1, rate:7, offset:[0,-2.85,0], life:[.8,.8], size:[[0,3],[1,24]], color:G('#e8fbff','#3f93c4'), le:0, trans:[[0,.1],[1,1]] }), L('sound','Splash',{ sound:'Splash' })),
     fx('Autumn Gust',2,true,
       E('Leaves',pt('Leaf'),{ dur:2, count:0, rate:26, offset:[9,1,0], dir:'Left', area:[.5,7,8], life:[1,1.5], speed:[12,22], spread:[14,14], accel:[0,-3,0], size:[[0,0],[.1,1.5],[.9,1.4],[1,0]], color:G('#e8a33d','#b8442c'), le:0, rotSpeed:[-260,260], trans:[[0,0],[1,0]], flip:'Random' }),
-      E('Gust strokes',pt('Spark'),{ ...fly, dur:2, count:0, rate:9, offset:[9,1,0], dir:'Left', area:[.5,7,8], life:[.6,.9], speed:[26,38], size:[[0,2],[.4,4],[1,2]], squash:[[0,1.2],[1,1.6]], color:G('#fff4dc','#e6c9a0'), le:.1, trans:[[0,1],[.3,.5],[1,1]] }), L('sound','Gust',{ sound:'Wind', volume:.4, pitch:.6 })));
+      E('Gust strokes',pt('Spark'),{ ...fly, dur:2, count:0, rate:9, offset:[9,1,0], dir:'Left', area:[.5,7,8], life:[.6,.9], speed:[26,38], size:[[0,2],[.4,4],[1,2]], squash:[[0,1.2],[1,1.6]], color:G('#fff4dc','#e6c9a0'), le:.1, trans:[[0,1],[.3,.5],[1,1]] }), L('sound','Gust',{ sound:'Wind Loop', dur:2, pitch:.85 })));
 
   group = 'Ink wash'; const ik = n => st(n,'ink'); effects.push(
     fx('Ink Slash',1.1,false,
@@ -775,7 +948,7 @@ function presets() {
     fx('Soul Drain',2,true,
       E('Souls',dk('Spark'),{ ...fly, dur:2, count:0, rate:26, shape:'Sphere', style:'Surface', inout:'Inward', area:[20,14,20], life:[.6,.8], speed:[9,13], size:[[0,0],[.4,5],[1,2]], squash:[[0,.6],[1,1]], color:G('#6fa3bb','#e6f8ff'), le:.8, bright:1.5, trans:[[0,.6],[.6,.1],[1,1]] }),
       E('Shroud',dk('Smoke'),{ dur:2, count:0, rate:10, life:[.8,1.2], speed:[2,5], spread:[30,30], area:[3,4,3], size:[[0,3],[.5,6],[1,7]], color:G('#1c2126','#0c0e12'), le:0, trans:[[0,1],[.3,.35],[1,1]], zoff:-1 }),
-      E('Wisps',dk('Fire'),{ dur:2, count:0, rate:14, offset:[0,-1,0], life:[.5,.8], speed:[4,9], area:[3,2,3], size:[[0,2],[.4,4.5],[1,2]], squash:[[0,.2],[1,.6]], color:G('#dff6ff','#6f9fb5','#25404e'), le:.6, rotation:[-8,8], trans:[[0,.6],[.3,.4],[1,1]] }), L('light','Cold light',{ dur:2, hue:'#9fd0e6', range:18, peak:2.5, curve:[[0,.8],[.5,1],[1,.8]] }), L('sound','Soul',{ sound:'Soul', volume:.5 })),
+      E('Wisps',dk('Fire'),{ dur:2, count:0, rate:14, offset:[0,-1,0], life:[.5,.8], speed:[4,9], area:[3,2,3], size:[[0,2],[.4,4.5],[1,2]], squash:[[0,.2],[1,.6]], color:G('#dff6ff','#6f9fb5','#25404e'), le:.6, rotation:[-8,8], trans:[[0,.6],[.3,.4],[1,1]] }), L('light','Cold light',{ dur:2, hue:'#9fd0e6', range:18, peak:2.5, curve:[[0,.8],[.5,1],[1,.8]] }), L('sound','Soul',{ sound:'Soul', dur:2 })),
     fx('Ember Nova',1.8,false,
       E('Ash cloud',dk('Smoke'),{ start:.04, count:18, offset:[0,-1,0], life:[.9,1.6], speed:[20,42], shape:'Sphere', drag:4, accel:[0,4,0], size:[[0,3],[.3,9],[1,13]], color:G('#5a3426','#2a201e','#141214'), le:0, trans:[[0,.2],[.5,.4],[1,1]] }),
       E('Molten burst',dk('Fire'),{ count:14, life:[.4,.8], speed:[18,40], shape:'Sphere', drag:4, orient:'VelocityParallel', rotation:[0,0], size:[[0,4],[.4,8],[1,5]], color:G('#ffe2a0','#ff7a1f','#7a1c08'), le:.8, bright:1.3, trans:[[0,0],[.6,.2],[1,1]], zoff:1 }),
@@ -804,7 +977,11 @@ function presets() {
     fx('Poison Cloud',2,true,
       E('Fumes','Smoke',{ dur:2, count:0, rate:13, offset:[0,-1.6,0], area:[10,1.5,10], life:[1,1.6], speed:[1,4], size:[[0,2],[.4,5.5],[1,7]], color:G('#a6e04a','#4a8a2e','#3a2a5a'), le:0, rotSpeed:[-25,25], trans:[[0,1],[.25,.3],[1,1]] }),
       E('Bubbles','Bubble',{ dur:2, count:0, rate:14, offset:[0,-2.5,0], area:[9,.3,9], life:[.7,1.2], speed:[3,8], size:[[0,.2],[.8,1.3],[1,1.7]], rotation:[0,0], color:G('#e4ff8a','#a6f03a'), le:.5, trans:[[0,0],[.85,.1],[1,1]], zoff:1 }), L('light','Toxic light',{ dur:2, hue:'#a8f04a', range:16, peak:2, curve:[[0,.8],[.5,1],[1,.8]] })));
-  return { v:2, effects, textures, sounds, ids:{ tex:{}, snd:{} }, turnStrips:false };
+  const S = (fx, sound, o) => effects.find(e => e.name === fx).layers.push(L('sound',(o && o.name) || sound,{ dur:2, sound, ...o }));
+  S('Portal','Portal Loop'); S('Force Shield','Energy Hum'); S('Painted Flame','Fire Loop'); S('Poison Cloud','Bubbling Loop'); S('Heavy Impact','Punch',{ volume:.7 }); S('Ground Slam','Rock Fall',{ start:.08, volume:.6 }); S('Explosion','Rock Fall',{ start:.25, volume:.45 });
+  S('Lightning Strike','Electric Loop',{ start:.05, dur:.5, volume:.6 }); S('Black Flash','Electric Loop',{ start:.14, dur:.5, volume:.6 }); S('Soul Drain','Curse',{ volume:.35 }); S('Ember Nova','Curse',{ volume:.5 }); S('Comic Smash','Pop',{ volume:.7 });
+  S('Healing Light','Magic Cast',{ volume:.6 }); S('Summoning Gate','Power Up',{ start:.9, volume:.6 }); S('Ancient Awakening','Teleport',{ volume:.5 }); S('Falling Star','Teleport',{ volume:.6 }); S('Water Burst','Splash',{ start:.18, volume:.5, pitch:.8 });
+  return { v:3, effects, textures, sounds, ids:{ tex:{}, snd:{} }, turnStrips:false };
 }
 
 /* ---------- Styles: a texture finish plus colour and blending rules, applied to a copy of any effect ---------- */
@@ -996,7 +1173,8 @@ const norm = a => { const l = Math.hypot(...a); return l > 1e-6 ? sc(a,1/l) : [0
 const spin = (v,k,d) => { const c = Math.cos(d*rad), s = Math.sin(d*rad); return add(add(sc(v,c),sc(cross(k,v),s)),sc(k,dot(k,v)*(1-c))); };
 const DIRS = { Right:[1,0,0], Top:[0,1,0], Back:[0,0,1], Left:[-1,0,0], Bottom:[0,-1,0], Front:[0,0,-1] };
 
-const layerEnd = l => l.type === 'emitter' ? (l.rate > 0 ? l.start+l.dur : l.start)+l.life[1] : l.type === 'trail' ? l.start+l.dur+l.life : l.type === 'sound' ? l.start+project.sounds[l.sound].dur/l.pitch : l.start+l.dur;
+const sndLen = p => p.loop ? p.dur : p.dur*2**(Math.max(0,p.scale)*.55);
+const layerEnd = l => l.type === 'emitter' ? (l.rate > 0 ? l.start+l.dur : l.start)+l.life[1] : l.type === 'trail' ? l.start+l.dur+l.life : l.type === 'sound' ? l.start+(project.sounds[l.sound].loop ? l.dur+.2 : sndLen(project.sounds[l.sound])/(l.pitch*(1-l.vary))) : l.start+l.dur;
 const fxEnd = fx => Math.max(.05, ...fx.layers.filter(l => l.on).map(layerEnd));
 let density = 1;
 /* Calls cb(random, age, life, index) for each particle of emitter `l` alive at local time t */
@@ -1158,42 +1336,132 @@ function render(fx, T) {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,tg.all[1].t); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,tg.all[0].t); fullscreen();
 }
 
-/* ---------- SFX synth ---------- */
-const RATE = 44100, sndCache = new Map();
-async function renderPatch(p) {
-  const key = JSON.stringify(p); if (sndCache.has(key)) return sndCache.get(key);
-  const len = Math.ceil(p.dur*RATE), ctx = new OfflineAudioContext(1,len,RATE), bus = ctx.createGain(), out = ctx.createGain();
-  const drive = ctx.createWaveShaper(), curve = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i/512-1; curve[i] = p.drive > 1.01 ? Math.tanh(x*p.drive)/Math.tanh(p.drive) : x; } drive.curve = curve; drive.oversample = '4x';
-  bus.gain.value = .5; bus.connect(drive); drive.connect(out);
-  if (p.reverb > 0) { const n = Math.ceil(p.room*RATE), ir = ctx.createBuffer(1,n,RATE), d = ir.getChannelData(0), r = rng(77); let y = 0; for (let i = 0; i < n; i++) { const t = i/n; y += (r()*2-1-y)*lerp(.9,.15,t); d[i] = y*(1-t)**2.5; }
-    const cv = ctx.createConvolver(), wet = ctx.createGain(); cv.buffer = ir; wet.gain.value = p.reverb; drive.connect(cv); cv.connect(wet); wet.connect(out); }
-  p.layers.forEach((l,i) => {
-    const t0 = l.delay, t1 = t0+l.attack+l.decay; let src;
-    if (l.wave === 'noise') { const b = ctx.createBuffer(1,len,RATE), d = b.getChannelData(0), r = rng(i*991+3); for (let j = 0; j < len; j++) d[j] = r()*2-1; src = ctx.createBufferSource(); src.buffer = b; }
-    else { src = ctx.createOscillator(); src.type = l.wave; src.frequency.setValueAtTime(l.f0,t0); src.frequency.exponentialRampToValueAtTime(l.f1,t1);
-      if (l.vib > 0) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = l.vibRate; g.gain.value = l.vib*l.f0; o.connect(g); g.connect(src.frequency); o.start(0); } }
-    const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = l.filter; f.Q.value = l.q; f.frequency.setValueAtTime(l.c0,t0); f.frequency.exponentialRampToValueAtTime(l.c1,t1);
-    g.gain.setValueAtTime(0,0); g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(l.gain,t0+l.attack); g.gain.exponentialRampToValueAtTime(.0005,t1); g.gain.linearRampToValueAtTime(0,t1+.005);
-    src.connect(f); f.connect(g); g.connect(bus); src.start(t0); src.stop(t1+.01);
-  });
-  out.connect(ctx.destination);
-  const buf = await ctx.startRendering(), d = buf.getChannelData(0); let pk = 0; for (const v of d) pk = Math.max(pk,Math.abs(v));
-  const fade = Math.min(len,RATE*.03|0); for (let i = 0; i < len; i++) d[i] = d[i]*(pk > 1e-5 ? .89/pk : 0)*Math.min(1,(len-1-i)/fade);
-  if (sndCache.size > 80) sndCache.delete(sndCache.keys().next().value);
-  sndCache.set(key,buf); return buf;
+/* ---------- Sound engine: self-contained so it can run in a worker. 48 kHz stereo, deterministic. ---------- */
+function dsp() {
+  const SR = 48000, TAU = Math.PI*2, clamp = (v,a,b) => Math.min(b,Math.max(a,v)), dB = v => 10**(v/20);
+  const rng = s => () => { s = s+0x6D2B79F5|0; let t = Math.imul(s^s>>>15,1|s); t = t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+  /* Struck materials: partial ratios, and how much faster high partials die */
+  const MODES = {
+    metal:[[1,1.483,2.011,2.716,3.214,3.978,4.712,5.63,6.91,8.22,9.87,11.6],.1], glass:[[1,2.32,4.25,6.63,9.38,12.2,15.1],.12], ice:[[1,1.92,3.14,4.77,6.9,8.3,11.2],.3],
+    wood:[[1,2.57,3.9,5.2,7.1],.7], stone:[[1,1.31,1.77,2.23,2.9,3.61,4.4,5.7],.4], drum:[[1,1.593,2.135,2.295,2.653,2.917,3.5],.8], bell:[[.5,1,1.183,1.506,2,2.514,2.662,3.011,4.166,5.433,6.796],.2],
+  };
+  function strike(L, R, at, f, decay, amp, mat, tone, wide, attack, r) {
+    const [ratios,damp] = MODES[mat], N = L.length, i0 = Math.round(at*SR), a = Math.max(1,attack*SR);
+    ratios.forEach((q,i) => { const fr = f*q*(1+(r()-.5)*.02); if (fr > 20000) { r(); r(); return; } const T = decay/(1+damp*(q-1)*2.2*(1.35-tone)), g = Math.exp(-6.9/(T*SR)), c = Math.cos(TAU*fr/SR)*g, s = Math.sin(TAU*fr/SR)*g, pan = (r()*2-1)*wide, A = amp*(.35+.65*r())*tone**(i*.55)/Math.sqrt(ratios.length)*1.6, gl = A*Math.sqrt((1-pan)/2)*1.414, gr = A*Math.sqrt((1+pan)/2)*1.414;
+      let x = 0, y = 1; const end = Math.min(N,i0+Math.ceil(T*1.15*SR)); for (let n = Math.max(0,i0); n < end; n++) { const k = n-i0 < a ? (n-i0)/a : 1, v = x*k; L[n] += v*gl; R[n] += v*gr; const nx = y*s+x*c; y = y*c-x*s; x = nx; } });
+  }
+  /* Band-limited saw and square: one table per third of an octave, holding only harmonics below 21 kHz */
+  const tables = {}, TS = 8192; const table = (wave, f) => { const b = Math.max(0,Math.ceil(Math.log2(Math.max(f,20)/20)*3)); return tables[wave+b] ||= (() => { const H = Math.min(600,Math.floor(21000/(20*2**(b/3)))), t = new Float32Array(TS+1), odd = wave === 'square'; for (let k = 1; k <= Math.max(1,H); k += odd ? 2 : 1) { const w = TAU*k/TS, c = Math.cos(w), s = Math.sin(w), a = (odd ? 1.273*.6 : -.637*.7)/k*(H > 1 ? Math.cos(Math.PI/2*k/(H+1))**.25 : 1); let x = 0, y = 1; for (let i = 0; i <= TS; i++) { t[i] += a*x; const n = x*c+y*s; y = y*c-x*s; x = n; } } return t; })(); };
+  /* Zero-latency oversampled saturation. Slight asymmetry adds even harmonics. */
+  const firs = {}; const fir = M => firs[M] ||= (() => { const T = M*24+1, c = (T-1)/2, h = new Float64Array(T); let s = 0; for (let i = 0; i < T; i++) { const x = (i-c)/M*.92, w = .42+.5*Math.cos(Math.PI*(i-c)/c)+.08*Math.cos(TAU*(i-c)/c); h[i] = (x === 0 ? 1 : Math.sin(Math.PI*x)/(Math.PI*x))*w; s += h[i]; } return h.map(v => v/s); })();
+  function upsample(x, M) { const h = fir(M), c = (h.length-1)/2, N = x.length, y = new Float32Array(N*M); for (let m = 0; m < N*M; m++) { const lo = Math.max(0,Math.ceil((m-c)/M)), hi = Math.min(N-1,Math.floor((m+c)/M)); let v = 0; for (let i = lo; i <= hi; i++) v += x[i]*h[m-i*M+c]; y[m] = v*M; } return y; }
+  function shape(x, M, fn) { const y = upsample(x,M), h = fir(M), c = (h.length-1)/2; for (let i = 0; i < y.length; i++) y[i] = fn(y[i]); for (let n = 0; n < x.length; n++) { let v = 0; const m0 = Math.max(0,n*M-c), m1 = Math.min(y.length-1,n*M+c); for (let m = m0; m <= m1; m++) v += y[m]*h[n*M-m+c]; x[n] = v; } }
+  function saturate(x, drive, M) { const b = .12*(1-1/drive), o = Math.tanh(b), k = 1/Math.tanh(drive); shape(x,M,v => (Math.tanh(v*drive+b)-o)*k); }
+  /* Rounds off stray peaks above `top` so one click cannot hold down the level of the whole sound */
+  function softClip(x, top) { const k = top*.55, w = top-k; shape(x,4,v => { const a = Math.abs(v); return a <= k ? v : Math.sign(v)*(k+w*Math.tanh((a-k)/w)); }); }
+  function biquad(x, b0, b1, b2, a1, a2) { let p = 0, q = 0; for (let i = 0; i < x.length; i++) { const v = x[i], y = b0*v+p; p = b1*v-a1*y+q; q = b2*v-a2*y; x[i] = y; } }
+  function shelf(x, f, gain, high) { if (Math.abs(gain) < .05) return; const A = 10**(gain/40), w = TAU*f/SR, c = Math.cos(w)*(high ? -1 : 1), al = Math.sin(w)/2*Math.SQRT2, q = 2*Math.sqrt(A)*al, s = high ? -1 : 1, a0 = (A+1)+(A-1)*c+q; biquad(x,A*((A+1)-(A-1)*c+q)/a0,s*2*A*((A-1)-(A+1)*c)/a0,A*((A+1)-(A-1)*c-q)/a0,s*-2*((A-1)+(A+1)*c)/a0,((A+1)+(A-1)*c-q)/a0); }
+  function highpass(x, f) { const w = TAU*f/SR, c = Math.cos(w), al = Math.sin(w)/1.414, a0 = 1+al; biquad(x,(1+c)/2/a0,-(1+c)/a0,(1+c)/2/a0,-2*c/a0,(1-al)/a0); }
+  const peakOf = (...xs) => { let p = 0; for (const x of xs) for (let i = 0; i < x.length; i++) { const v = Math.abs(x[i]); if (v > p) p = v; } return p; };
+  const scale = (g, ...xs) => { for (const x of xs) for (let i = 0; i < x.length; i++) x[i] *= g; };
+  /* ITU-R BS.1770 K-weighted loudness, loudest 400 ms */
+  function loudness(L, R) { const w = Math.round(.4*SR), n = L.length, e = new Float64Array(n+1), ch = [L,R].map(x => { const y = Float64Array.from(x); biquad(y,1.53512485958697,-2.69169618940638,1.19839281085285,-1.69065929318241,.73248077421585); biquad(y,1,-2,1,-1.99004745483398,.99007225036621); return y; }); for (let i = 0; i < n; i++) e[i+1] = e[i]+ch[0][i]**2+ch[1][i]**2; let m = 0; for (let i = 0; i < n; i += 480) m = Math.max(m,e[Math.min(n,i+w)]-e[i]); return -.691+10*Math.log10(Math.max(1e-12,m/w)); }
+  /* Look-ahead limiter that watches 4x oversampled peaks */
+  function limit(L, R, ceil) { const n = L.length, a = upsample(L,4), b = upsample(R,4), g = new Float32Array(n), W = 144, H = W/2; for (let i = 0; i < n; i++) { let p = 0; for (let k = -2; k < 3; k++) { const j = clamp(i*4+k,0,n*4-1); p = Math.max(p,Math.abs(a[j]),Math.abs(b[j])); } g[i] = p > ceil ? ceil/p : 1; }
+    const m = new Float32Array(n), dq = new Int32Array(n); let h = 0, t = 0, j = 0; for (let i = 0; i < n; i++) { while (j < n && j <= i+W) { while (t > h && g[dq[t-1]] >= g[j]) t--; dq[t++] = j++; } while (dq[h] < i-W) h++; m[i] = g[dq[h]]; }
+    const rel = 1-Math.exp(-1/(.06*SR)); let s = 1; for (let i = 0; i < n; i++) { s = m[i] < s ? m[i] : s+(m[i]-s)*rel; m[i] = s; }
+    let acc = 0; for (let i = -H; i <= H; i++) acc += m[clamp(i,0,n-1)]; for (let i = 0; i < n; i++) { const q = acc/(2*H+1); L[i] *= q; R[i] *= q; acc += m[Math.min(n-1,i+H+1)]-m[Math.max(0,i-H)]; } }
+  /* Stereo reverb: early reflections into an 8-line feedback delay network with high damping */
+  function reverb(L, R, room, mix, OL, OR) {
+    const n = L.length, sz = clamp(.42+room*.33,.42,1.5), D = [1433,1601,1867,2053,2251,2399,2617,2797].map(d => Math.round(d*sz)), buf = D.map(d => new Float32Array(d)), pos = D.map(() => 0), g = D.map(d => 10**(-3*d/(room*SR))), lp = new Float64Array(8), out = new Float64Array(8), damp = clamp(.22+room*.09,.2,.55);
+    const pre = Math.round((.006+room*.006)*SR), taps = [[.0071,.8,0],[.0113,.7,1],[.0179,.62,0],[.0237,.55,1],[.0311,.45,0],[.0397,.4,1]].map(([t,a,c]) => [Math.round(t*sz*SR),a,c]), wl = new Float32Array(n), wr = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const xl = i >= pre ? L[i-pre] : 0, xr = i >= pre ? R[i-pre] : 0; let s = 0; for (let k = 0; k < 8; k++) { const v = buf[k][pos[k]]; lp[k] += (v-lp[k])*(1-damp); out[k] = lp[k]*g[k]; s += out[k]; } s *= .25;
+      for (let k = 0; k < 8; k++) { buf[k][pos[k]] = out[k]-s+(k&1 ? xr : xl)*.5; if (++pos[k] === D[k]) pos[k] = 0; }
+      let el = 0, er = 0; for (const [t,a,c] of taps) if (i >= t) { if (c) er += L[i-t]*a; else el += R[i-t]*a; }
+      wl[i] = (out[0]-out[2]+out[4]-out[6])*.8+el*.3; wr[i] = (out[1]-out[3]+out[5]-out[7])*.8+er*.3; }
+    highpass(wl,170); highpass(wr,170); for (let i = 0; i < n; i++) { OL[i] += wl[i]*mix; OR[i] += wr[i]*mix; }
+  }
+  function voice(l, p, n, r, vi) {
+    const L = new Float32Array(n), R = new Float32Array(n), big = 2**(-p.scale*.75), long = 2**(p.scale*.55), jit = vi ? 2**((r()*2-1)*.09) : (r(),1), shift = vi ? r()*.012 : (r(),0), amp = l.gain*(vi ? dB((r()*2-1)*1.5) : (r(),1));
+    const f0 = l.f0*big*jit, f1 = l.f1*big*jit, at = l.delay+shift, decay = l.decay*long, hold = l.hold*long, total = l.attack+hold+decay, i0 = Math.round(at*SR), end = Math.min(n,i0+Math.ceil(total*SR));
+    if (l.wave === 'modal') strike(L,R,at,f0,decay,amp,l.material,l.tone,l.wide,l.attack,r);
+    else if (l.wave === 'debris') { const m = Math.min(400,Math.round(l.density*(hold+decay))); for (let i = 0; i < m; i++) { const u = r(), t = hold > 0 ? u*(hold+decay) : -Math.log(1-u*.98)*decay*.28, fade = hold > 0 ? 1 : Math.exp(-2.2*t/decay); strike(L,R,at+l.attack*r()+t,f0*2**((r()*2-1)*1.1),.012+.09*r()*(1+l.tone),amp*fade*(.15+.85*r()**2)*.8,l.material,l.tone,l.wide,.0006,r); } }
+    else {
+      const U = ['sine','triangle','square','sawtooth','fm'].includes(l.wave) ? Math.round(l.uni) : 1, us = Array.from({ length:U }, (_,k) => { const s = U > 1 ? k/(U-1)*2-1 : 0, pan = s*l.wide; return { ph:U > 1 ? r() : 0, m:0, det:2**(s*l.detune/1200), gl:Math.sqrt((1-pan)/2)*1.414/Math.sqrt(U), gr:Math.sqrt((1+pan)/2)*1.414/Math.sqrt(U) }; });
+      const pk = Float64Array.of(0,0,0,0,0,0,0,0), nz = (o) => { const w = r()*2-1; if (l.wave === 'noise') return w; if (l.wave === 'pink') { pk[o] = .99765*pk[o]+w*.099046; pk[o+1] = .963*pk[o+1]+w*.2965164; pk[o+2] = .57*pk[o+2]+w*1.0526913; return (pk[o]+pk[o+1]+pk[o+2]+w*.1848)*.3; } pk[o] = (pk[o]+w*.03)/1.015; return pk[o]*5; };
+      const wt = l.wave === 'sawtooth' || l.wave === 'square', noisy = ['noise','pink','brown'].includes(l.wave), mid = Math.sqrt(1-l.wide*.5), side = Math.sqrt(l.wide*.5);
+      let dr = 0, dt = 0, tb = null; const rate = l.density/SR;
+      for (let i = i0, j = 0; i < end; i++, j++) {
+        const t = j/SR, e = t < l.attack ? (t/l.attack)**1.6 : t < l.attack+hold ? 1 : Math.exp(-6.9*(t-l.attack-hold)/decay)*Math.min(1,(total-t)/.004);
+        if (l.drift > 0) { if (j%2400 === 0) dt = r()*2-1; dr += (dt-dr)*.0012; }
+        const a = amp*e*(1+dr*l.drift*1.3); let x = 0, y = 0;
+        if (noisy) { const m = nz(0), s = l.wide > 0 ? nz(4) : 0; x = m*mid+s*side; y = m*mid-s*side; }
+        else if (l.wave === 'crackle') { if (r() < rate*(.3+.7*e)) { const v = (r()*2-1)*(.3+r()*2.5), pn = (r()*2-1)*l.wide; x = v*(1-pn)*3; y = v*(1+pn)*3; } }
+        else { const f = (f1+(f0-f1)*Math.exp(-5*t/Math.max(.001,l.sweep*(l.attack+hold+decay))))*(1+l.vib*Math.sin(TAU*l.vibRate*t)+dr*l.drift*.12);
+          if (wt && j%32 === 0) tb = table(l.wave,Math.abs(f)*2**(l.detune/1200));
+          for (const u of us) { const d = clamp(f*u.det/SR,0,.45); u.ph += d; if (u.ph >= 1) u.ph -= 1; let v; const h = u.ph;
+            if (l.wave === 'sine') v = Math.sin(TAU*h); else if (l.wave === 'triangle') v = 1-4*Math.abs(h-.5); else if (wt) { const q = h*TS, z = q|0; v = tb[z]+(tb[z+1]-tb[z])*(q-z); }
+            else { u.m += d*l.ratio; if (u.m >= 1) u.m -= Math.floor(u.m); v = Math.sin(TAU*h+l.index*(.15+.85*e)*Math.sin(TAU*u.m)); }
+            x += v*u.gl; y += v*u.gr; } }
+        L[i] = x*a; R[i] = y*a;
+      }
+    }
+    if (l.filter !== 'lowpass' || l.c0 < 17000 || l.c1 < 17000) for (const x of [L,R]) for (let pass = l.steep ? 2 : 1; pass--;) { let s1 = 0, s2 = 0, g = 0, a1 = 0, a2 = 0, a3 = 0; const k = 1/(pass ? .8 : l.q), stop = l.wave === 'modal' || l.wave === 'debris' ? n : Math.min(n,end+2400);
+      for (let i = Math.max(0,i0), j = 0; i < stop; i++, j++) { if (j%16 === 0) { const u = Math.min(1,j/SR/total); g = Math.tan(Math.PI*clamp(l.c0*(l.c1/l.c0)**u*Math.sqrt(big),20,20000)/SR); a1 = 1/(1+g*(g+k)); a2 = g*a1; a3 = g*a2; } const v3 = x[i]-s2, v1 = a1*s1+a2*v3, v2 = s2+a2*s1+a3*v3; s1 = 2*v1-s1; s2 = 2*v2-s2; x[i] = l.filter === 'lowpass' ? v2 : l.filter === 'bandpass' ? v1*k*1.4 : x[i]-k*v1-v2; } }
+    if (l.bite > 1.01) { const pk = peakOf(L,R); if (pk > 1e-6) { scale(1/pk,L,R); saturate(L,l.bite,4); saturate(R,l.bite,4); scale(pk*.9,L,R); } }
+    if (l.pan0 || l.pan1) for (let i = Math.max(0,i0), j = 0; i < n; i++, j++) { const q = l.pan0+(l.pan1-l.pan0)*Math.min(1,j/SR/total); L[i] *= Math.sqrt((1-q)/2)*1.414; R[i] *= Math.sqrt((1+q)/2)*1.414; }
+    return [L,R];
+  }
+  function render(p, vi = 0) {
+    const n0 = Math.ceil((p.loop ? p.dur : p.dur*2**(Math.max(0,p.scale)*.55))*SR), xf = p.loop ? Math.min(Math.round(.35*SR),n0>>1) : 0, n = n0+xf; let L = new Float32Array(n), R = new Float32Array(n); const SL = new Float32Array(n), SR_ = new Float32Array(n);
+    p.layers.forEach((l,i) => { if (l.gain <= 0) return; const [a,b] = voice(p.loop && l.hold > 0 && l.delay < .02 ? { ...l, hold:p.dur*2+2 } : l,p,n,rng(i*991+vi*7717+3),vi); for (let j = 0; j < n; j++) { L[j] += a[j]; R[j] += b[j]; SL[j] += a[j]*l.send; SR_[j] += b[j]*l.send; } });
+    const pre = peakOf(L,R); if (pre < 1e-6) return { L:L.slice(0,n0), R:R.slice(0,n0), peak:-120, lufs:-120, mono:0 };
+    scale(1/pre,L,R,SL,SR_);
+    if (p.punch > 0) { let f = 0, s = 0; const fr = Math.exp(-1/(.03*SR)), sa = 1-Math.exp(-1/(.03*SR)); for (let i = 0; i < n; i++) { const v = Math.max(Math.abs(L[i]),Math.abs(R[i])); f = v > f ? f+(v-f)*.12 : f*fr; s += (f-s)*sa; const g = 1+p.punch*1.6*Math.max(0,(f-s)/(f+.02)); L[i] *= g; R[i] *= g; } }
+    if (p.drive > 1.01) { const pk = peakOf(L,R); scale(1/pk,L,R); saturate(L,p.drive,4); saturate(R,p.drive,4); }
+    if (p.reverb > 0) reverb(SL,SR_,p.room*2**(p.scale*.4),p.reverb*1.5,L,R);
+    for (const x of [L,R]) { highpass(x,24); shelf(x,120,p.body,false); shelf(x,6500,p.air,true); }
+    if (p.glue > 0) { scale(1/peakOf(L,R),L,R); let e = 0; const at = 1-Math.exp(-1/(.012*SR)), re = 1-Math.exp(-1/(.14*SR)), th = -20, sl = p.glue*.65; for (let i = 0; i < n; i++) { const v = L[i]*L[i]+R[i]*R[i]; e += (v-e)*(v > e ? at : re); const o = 10*Math.log10(e+1e-9)-th, g = o > 0 ? dB(-o*sl) : 1; L[i] *= g; R[i] *= g; } }
+    if (p.loop) { const lp = x => { const y = x.slice(0,n0); for (let i = 0; i < xf; i++) { const k = i/xf*Math.PI/2; y[i] = x[i]*Math.sin(k)+x[n0+i]*Math.cos(k); } return y; }; L = lp(L); R = lp(R); }
+    const ceil = dB(-1.2); let gain = dB(p.loud-loudness(L,R)); const pk = peakOf(L,R); gain = Math.min(gain,ceil/pk*dB(13)); scale(gain,L,R); // at most 13 dB over: soft clip to 3 dB over, then limit, so transients survive
+    if (gain*pk > ceil*dB(3)) { softClip(L,ceil*dB(3)); softClip(R,ceil*dB(3)); const more = clamp(dB(p.loud-loudness(L,R)),1,dB(2.5)); scale(more,L,R); }
+    if (p.loop) { const dbl = x => { const y = new Float32Array(x.length*2); y.set(x); y.set(x,x.length); return y; }, a = dbl(L), b = dbl(R); limit(a,b,ceil); L = a.slice(n0>>1,(n0>>1)+n0); R = b.slice(n0>>1,(n0>>1)+n0); }
+    else { limit(L,R,ceil); let last = L.length-1; while (last > SR*.05 && Math.max(Math.abs(L[last]),Math.abs(R[last])) < 4e-4) last--; const m = last+1, fade = Math.min(m>>2,Math.round(.03*SR)); L = L.slice(0,m); R = R.slice(0,m); for (let i = 0; i < fade; i++) { const k = i/fade; L[m-1-i] *= k; R[m-1-i] *= k; } }
+    let tp = peakOf(upsample(L,4),upsample(R,4)); if (tp > dB(-1)) { scale(dB(-1)/tp,L,R); tp = dB(-1); }
+    let st = 0, mo = 0; for (let i = 0; i < L.length; i++) { st += (L[i]**2+R[i]**2)/2; mo += ((L[i]+R[i])/2)**2; }
+    return { L, R, peak:20*Math.log10(tp), lufs:loudness(L,R), mono:10*Math.log10((mo+1e-12)/(st+1e-12)) };
+  }
+  return { render, SR };
 }
+const RATE = 48000, sndCache = new Map(), jobs = new Map(); let dspWorker = null, jobId = 0, dspLocal = null;
+try { dspWorker = new Worker(URL.createObjectURL(new Blob([`const D=(${dsp})();onmessage=e=>{const [id,p,v]=e.data;try{const r=D.render(p,v);postMessage([id,r],[r.L.buffer,r.R.buffer])}catch(x){postMessage([id,null,String(x)])}}`],{ type:'text/javascript' })));
+  dspWorker.onmessage = ({ data:[id,r,err] }) => { const j = jobs.get(id); jobs.delete(id); r ? j[0](r) : j[1](new Error(err)); };
+  dspWorker.onerror = () => { dspWorker = null; jobs.forEach(([ok,,p,v]) => ok((dspLocal ??= dsp()).render(p,v))); jobs.clear(); };
+} catch { dspWorker = null; }
+/* Resolves to a stereo AudioBuffer with .stats { peak, lufs, mono }. `variant` 1 and up are round-robin takes. */
+function renderPatch(p, variant = 0) {
+  const key = JSON.stringify(p)+'|'+variant; let hit = sndCache.get(key);
+  if (!hit) { const q = clone(p); hit = (dspWorker ? new Promise((ok,no) => { const id = ++jobId; jobs.set(id,[ok,no,q,variant]); dspWorker.postMessage([id,q,variant]); }) : Promise.resolve().then(() => (dspLocal ??= dsp()).render(q,variant)))
+    .then(r => { const b = new AudioBuffer({ length:r.L.length, numberOfChannels:2, sampleRate:RATE }); b.copyToChannel(r.L,0); b.copyToChannel(r.R,1); b.stats = { peak:r.peak, lufs:r.lufs, mono:r.mono }; b.loops = p.loop; return b; }); hit.catch(() => sndCache.delete(key)); if (sndCache.size > 70) sndCache.delete(sndCache.keys().next().value); sndCache.set(key,hit); }
+  return hit;
+}
+/* 16-bit stereo WAV with triangular dither */
 function wav(buf) {
-  const d = buf.getChannelData(0), v = new DataView(new ArrayBuffer(44+d.length*2)), s = (o,t) => [...t].forEach((c,i) => v.setUint8(o+i,c.charCodeAt(0)));
-  s(0,'RIFF'); v.setUint32(4,36+d.length*2,true); s(8,'WAVEfmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true); v.setUint32(24,RATE,true); v.setUint32(28,RATE*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); s(36,'data'); v.setUint32(40,d.length*2,true);
-  for (let i = 0; i < d.length; i++) v.setInt16(44+i*2,clamp(d[i],-1,1)*32767,true);
+  const L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length, v = new DataView(new ArrayBuffer(44+n*4)), s = (o,t) => [...t].forEach((c,i) => v.setUint8(o+i,c.charCodeAt(0))), r = rng(5);
+  s(0,'RIFF'); v.setUint32(4,36+n*4,true); s(8,'WAVEfmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,2,true); v.setUint32(24,RATE,true); v.setUint32(28,RATE*4,true); v.setUint16(32,4,true); v.setUint16(34,16,true); s(36,'data'); v.setUint32(40,n*4,true);
+  for (let i = 0; i < n; i++) { v.setInt16(44+i*4,clamp(Math.round(L[i]*32767+r()-r()),-32768,32767),true); v.setInt16(46+i*4,clamp(Math.round(R[i]*32767+r()-r()),-32768,32767),true); }
   return new Uint8Array(v.buffer);
 }
 let actx = null; const voices = new Set();
-function playBuf(buf, vol, pitch, offset = 0) {
-  if (ui.mute || navigator.userActivation?.hasBeenActive === false || offset*pitch >= buf.duration) return; actx ??= new AudioContext(); if (actx.state === 'suspended') actx.resume();
-  const s = actx.createBufferSource(), g = actx.createGain(); s.buffer = buf; s.playbackRate.value = pitch; g.gain.value = vol*.7; s.connect(g); g.connect(actx.destination); s.start(0,offset*pitch); voices.add(s); s.onended = () => voices.delete(s);
+function playBuf(buf, vol, pitch, offset = 0, length = 0) { // length: seconds to hold a looping sound, 0 = until stopped
+  if (ui.mute || navigator.userActivation?.hasBeenActive === false || (!buf.loops && offset*pitch >= buf.duration)) return null; actx ??= new AudioContext({ latencyHint:'interactive' }); if (actx.state === 'suspended') actx.resume();
+  const s = actx.createBufferSource(), g = actx.createGain(), t = actx.currentTime; s.buffer = buf; s.loop = buf.loops; s.playbackRate.value = pitch; g.gain.value = Math.min(1,vol); s.connect(g); g.connect(actx.destination); s.start(0,Math.max(0,offset)*pitch%buf.duration);
+  if (buf.loops) { g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(Math.min(1,vol),t+.08); if (length) { g.gain.setValueAtTime(Math.min(1,vol),t+Math.max(.09,length)); g.gain.linearRampToValueAtTime(0,t+length+.2); s.stop(t+length+.22); } }
+  const v = { s, g }; voices.add(v); s.onended = () => voices.delete(v); return v;
 }
-const hush = () => { voices.forEach(s => s.stop()); voices.clear(); };
+const fadeVoice = v => { if (!v) return; const t = actx.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0,t,.012); v.s.stop(t+.08); voices.delete(v); };
+const hush = () => { voices.forEach(fadeVoice); loops.clear(); };
+const loops = new Map(); // looping sound layers currently held by the preview
 
 /* ---------- Files ---------- */
 const CRC = Uint32Array.from({ length:256 }, (_,n) => { for (let k = 0; k < 8; k++) n = n&1 ? 0xEDB88320^(n>>>1) : n>>>1; return n>>>0; });
@@ -1220,7 +1488,7 @@ function zip(files) { // store only: PNG is already compressed
   return new Blob([...parts,...dir,e.buffer],{ type:'application/zip' });
 }
 function download(name, data, type = 'application/octet-stream') { const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data],{ type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href),4000); }
-function usedAssets(list = project.effects) { const tex = new Set(), snd = new Set(); list.forEach(f => f.layers.forEach(l => { if (!l.on) return; if (l.tex) tex.add(l.tex); if (l.sound) snd.add(l.sound); })); return { tex:[...tex], snd:[...snd] }; }
+function usedAssets(list = project.effects) { const tex = new Set(), snd = new Set(); list.forEach(f => f.layers.forEach(l => { if (!l.on) return; if (l.tex) tex.add(l.tex); if (l.sound) snd.add(l.sound); })); return { tex:[...tex], snd:[...snd], takes:[...snd].flatMap(n => takes(project,n).map((id,v) => ({ id, name:n, v }))) }; }
 
 /* ---------- .rbxmx export ---------- */
 const LUAU = document.getElementById('luau').textContent;
@@ -1252,7 +1520,7 @@ function rbxmx(effects) {
     else if (l.type === 'trail') { Object.assign(a,{ Arc0:l.arc0, Arc1:l.arc1 }); const [x0,r0] = att('A0',[0,0,-l.outer]), [x1,r1] = att('A1',[0,0,-l.inner]);
       kids = x0+x1+item('Trail',look()+P('Ref','Attachment0',r0)+P('Ref','Attachment1',r1)+F('Lifetime',l.life)+NS('WidthScale',l.width)+F('MinLength',.05)+T('TextureMode',0)+F('TextureLength',1)+B('FaceCamera',false)); }
     else if (l.type === 'light') { Object.assign(a,{ Peak:l.peak, Curve:keyText(l.curve) }); const [r,g,b] = rgb(l.hue).map(v => Math.round(v*255)); kids = item('PointLight',S('Name','FX')+B('Enabled',false)+P('Color3','Color',`<R>${f4(r/255)}</R><G>${f4(g/255)}</G><B>${f4(b/255)}</B>`)+F('Range',l.range)+F('Brightness',l.peak)+B('Shadows',false)); }
-    else if (l.type === 'sound') kids = item('Sound',S('Name','FX')+C('SoundId',project.ids.snd[l.sound])+F('Volume',l.volume)+F('PlaybackSpeed',l.pitch));
+    else if (l.type === 'sound') { Object.assign(a,{ Looped:project.sounds[l.sound].loop, Flat:l.flat, Volume:l.volume, Pitch:l.pitch, Vary:l.vary, Near:l.near, Far:Math.max(l.near+1,l.far) }); const ids = takes(project,l.sound).map(n => project.ids.snd[n]).filter(Boolean); kids = (ids.length ? ids : [undefined]).map((id,i) => item('Sound',S('Name',i ? `FX${i+1}` : 'FX')+C('SoundId',id)+F('Volume',l.volume)+F('PlaybackSpeed',l.pitch))).join(''); }
     else Object.assign(a,{ Curve:keyText(l.curve), Tint:l.tint, Brightness:l.cbright, Contrast:l.contrast, Saturation:l.sat, Shake:l.shake, Fov:l.fov });
     return item('Part',S('Name',l.name)+B('Anchored',true)+B('CanCollide',false)+B('CanQuery',false)+B('CanTouch',false)+B('CastShadow',false)+B('Massless',true)+F('Transparency',1)+V('size',size)+CF('CFrame',l.offset,rotM(l.rot))+A(a),kids);
   };
@@ -1291,7 +1559,7 @@ const num1 = (o,k,label) => row(label,numField(k,() => o[k],v => o[k] = v,label)
 const numN = (o,k,label,names) => row(label,...o[k].map((_,i) => numField(k,() => o[k][i],v => o[k][i] = v,`${label} ${names[i]}`)));
 const slider = (o,k,label,after) => { const [a,b,s] = N[k]; const n = h('span',{ style:'width:44px;text-align:right' },String(+o[k].toFixed(3))); return row(label,h('input',{ type:'range', min:a, max:b, step:s, value:o[k], 'aria-label':label, oninput:e => { o[k] = +e.target.value; n.textContent = String(+o[k].toFixed(3)); after && after(); live(); }, onchange:() => commit(false) }),n); };
 const pick = (o,k,label,opts,done) => row(label,h('select',{ 'aria-label':label, onchange:e => { o[k] = typeof o[k] === 'number' ? +e.target.value : e.target.value; done && done(); commit(); live(); } },opts.map(v => { const [val,txt] = Array.isArray(v) ? v : [v,v]; return h('option',{ value:val, selected:val === o[k] },String(txt)); })));
-const check = (o,k,label) => row(label,h('input',{ type:'checkbox', checked:o[k], 'aria-label':label, onchange:e => { o[k] = e.target.checked; commit(false); live(); } }));
+const check = (o,k,label) => row(label,h('input',{ type:'checkbox', checked:o[k], 'aria-label':label, onchange:e => { o[k] = e.target.checked; commit(k === 'flat' || k === 'loop'); live(); } }));
 const colour = (get,set,label) => h('input',{ type:'color', value:get(), 'aria-label':label, oninput:e => { set(e.target.value); live(); }, onchange:() => commit(false) });
 const group = t => h('h2',{ className:'group' },t);
 const NSV = 'http://www.w3.org/2000/svg', svg = (t,a) => { const e = document.createElementNS(NSV,t); for (const k in a) e.setAttribute(k,a[k]); return e; };
@@ -1335,13 +1603,13 @@ function layerPanel() {
   else if (l.type === 'trail') out.push(num1(l,'dur','Swing time (s)'),...texRow(),num1(l,'life','Lifetime'),num1(l,'arc0','Arc from (deg)'),num1(l,'arc1','Arc to (deg)'),num1(l,'inner','Inner radius'),num1(l,'outer','Outer radius'),curveField(l,'width','WidthScale'),...look(),curveField(l,'trans','Transparency'));
   else if (l.type === 'light') out.push(num1(l,'dur','Duration (s)'),row('Color',colour(() => l.hue,v => l.hue = v,'Color')),num1(l,'range','Range'),num1(l,'peak','Brightness'),curveField(l,'curve','Brightness over time'));
   else if (l.type === 'screen') out.push(num1(l,'dur','Duration (s)'),curveField(l,'curve','Strength over time'),group('Colour'),row('TintColor',colour(() => l.tint,v => l.tint = v,'TintColor')),slider(l,'cbright','Brightness'),slider(l,'contrast','Contrast'),slider(l,'sat','Saturation'),group('Camera'),num1(l,'shake','Shake (deg)'),num1(l,'fov','FOV change (deg)'));
-  else out.push(pick(l,'sound','Sound',Object.keys(project.sounds)),row('',h('button',{ onclick:() => { ui.snd = l.sound; ui.tab = 'sounds'; drawAll(); } },'Edit sound')),slider(l,'volume','Volume'),slider(l,'pitch','PlaybackSpeed'));
+  else out.push(soundPick(l),row('',h('button',{ onclick:() => { ui.snd = l.sound; ui.tab = 'sounds'; drawAll(); } },'Edit sound')),slider(l,'volume','Volume'),slider(l,'pitch','PlaybackSpeed'),slider(l,'vary','Random variation'),...(project.sounds[l.sound].loop ? [num1(l,'dur','Play for (s)')] : []),check(l,'flat','2D (no position)'),...(l.flat ? [] : [num1(l,'near','Full volume (studs)'),num1(l,'far','Silent at (studs)')]));
   if (l.type !== 'screen') out.push(group('Placement'),numN(l,'offset','Offset',XYZ),...(l.type === 'light' || l.type === 'sound' ? [] : [numN(l,'rot','Tilt (deg)',XYZ)]));
   return out;
 }
 const idField = (kind, name) => row('Roblox asset ID',h('input',{ value:project.ids[kind][name] || '', placeholder:'e.g. 1234567890', 'aria-label':`Asset ID for ${name}`, onchange:e => { const m = e.target.value.trim(); if (m === '') delete project.ids[kind][name]; else { const id = /^(?:rbxassetid:\/\/)?(\d{1,20})$/.exec(m); if (!id) { toast('An asset ID is a number, such as 1234567890.'); e.target.value = project.ids[kind][name] || ''; return; } project.ids[kind][name] = id[1]; e.target.value = id[1]; } commit(false); } }));
-function rename(kind, idKind, old, wanted, field) { const n = nameOk(wanted,old); if (n === old) return old; const nn = unique(n,Object.keys(project[kind])), swap = o => Object.fromEntries(Object.entries(o).map(([k,v]) => [k === old ? nn : k,v])); project[kind] = swap(project[kind]); project.ids[idKind] = swap(project.ids[idKind]); project.effects.forEach(f => f.layers.forEach(l => { if (l[field] === old) l[field] = nn; })); return nn; }
-function dropAsset(kind, name, field) { if (project.effects.some(f => f.layers.some(l => l[field] === name))) return toast(`${name} is used by an effect, so it was kept.`); delete project[kind][name]; delete project.ids[field === 'tex' ? 'tex' : 'snd'][name]; fixSelection(); commit(); }
+function rename(kind, idKind, old, wanted, field) { const n = nameOk(wanted,old); if (n === old) return old; const nn = unique(n,Object.keys(project[kind])), swap = o => Object.fromEntries(Object.entries(o).map(([k,v]) => [k === old ? nn : kind === 'sounds' && k.startsWith(old+' take ') ? nn+k.slice(old.length) : k,v])); project[kind] = swap(project[kind]); project.ids[idKind] = swap(project.ids[idKind]); project.effects.forEach(f => f.layers.forEach(l => { if (l[field] === old) l[field] = nn; })); return nn; }
+function dropAsset(kind, name, field) { if (project.effects.some(f => f.layers.some(l => l[field] === name))) return toast(`${name} is used by an effect, so it was kept.`); if (kind === 'sounds') takes(project,name).forEach(n => delete project.ids.snd[n]); else delete project.ids.tex[name]; delete project[kind][name]; fixSelection(); commit(); }
 function paintTex(c, def, size, frame) { c.width = c.height = size; const px = texPixels(def,size); c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer),size,size),0,0); }
 const thumbs = new Map();
 function thumb(name) { const def = project.textures[name], key = JSON.stringify(def); let c = thumbs.get(key); if (!c) { c = h('canvas',{}); paintTex(c,{ ...def, grid:1, ...(def.grid > 1 ? { seed:def.seed } : {}) },128); if (thumbs.size > 200) thumbs.clear(); thumbs.set(key,c); } const d = h('canvas',{ width:128, height:128 }); d.getContext('2d').drawImage(c,0,0); return d; }
@@ -1354,30 +1622,57 @@ function texturePanel() {
     pick(def,'gen','Shape',ENUM.gen), pick(def,'finish','Finish',ENUM.finish), pick(def,'size','Resolution',[256,512,1024].map(v => [v,`${v} px`])), pick(def,'grid','Flipbook',[[1,'None'],[2,'2×2'],[4,'4×4'],[8,'8×8']],() => { if (def.grid > 1 && project.effects.some(f => f.layers.some(l => l.tex === ui.tex && l.type !== 'emitter'))) { def.grid = 1; toast('Beams and trails cannot use flipbooks, and one uses this texture.'); } }),
     h('p',{ className:'note' },dims), slider(def,'seed','Seed',paint), slider(def,'thick','Thickness',paint), slider(def,'detail','Detail',paint), slider(def,'sharp','Sharpness',paint), idField('tex',ui.tex)];
 }
-function drawWave(c, buf) { const d = buf.getChannelData(0), g = c.getContext('2d'), w = c.width = 620, hh = c.height = 140; g.fillStyle = '#9aa8f5'; for (let x = 0; x < w; x += 2) { let m = 0; const a = x/w*d.length|0, b = (x+2)/w*d.length|0; for (let i = a; i < b; i += 4) m = Math.max(m,Math.abs(d[i])); g.fillRect(x,hh/2-m*66,1.4,Math.max(1,m*132)); } }
-function soundPanel() {
-  const p = project.sounds[ui.snd], wave = h('canvas',{ className:'wave', role:'img', 'aria-label':`${ui.snd} waveform` }); ui.part = clamp(ui.part,0,p.layers.length-1); const l = p.layers[ui.part];
-  const refresh = async play => { const b = await renderPatch(clone(p)); drawWave(wave,b); if (play) { hush(); playBuf(b,1,1); } }; refresh(false);
-  let deb; const again = () => { clearTimeout(deb); deb = setTimeout(() => refresh(true),180); };
-  const vary = () => { const j = (v,k,a) => num(k,v*(1+(Math.random()*2-1)*a),v), pt = 1+(Math.random()*2-1)*.25; for (const x of p.layers) { x.f0 = num('f0',x.f0*pt,x.f0); x.f1 = num('f1',x.f1*pt,x.f1); for (const [k,a] of [['c0',.35],['c1',.35],['decay',.25],['gain',.2],['q',.3],['attack',.2]]) x[k] = j(x[k],k,a); } commit(); renderPatch(clone(p)).then(b => { hush(); playBuf(b,1,1); }); };
-  const S = (o,k,t) => slider(o,k,t,again), log = (k,t) => { const n = h('span',{ style:'width:52px;text-align:right' },`${Math.round(l[k])}`); return row(t,h('input',{ type:'range', min:Math.log(N[k][0]), max:Math.log(N[k][1]), step:.01, value:Math.log(l[k]), 'aria-label':t, oninput:e => { l[k] = Math.round(Math.exp(+e.target.value)); n.textContent = l[k]; again(); }, onchange:() => commit(false) }),n); };
-  return [h('div',{ className:'tiles', style:'grid-template-columns:repeat(3,1fr)' },Object.keys(project.sounds).map(n => h('button',{ className:'tile', style:'padding:7px 4px', 'aria-pressed':String(n === ui.snd), onclick:() => { ui.snd = n; ui.part = 0; drawPanel(); renderPatch(clone(project.sounds[n])).then(b => { hush(); playBuf(b,1,1); }); } },n))), wave,
-    h('div',{ className:'bar' },h('button',{ className:'primary', onclick:() => refresh(true) },'Play'),h('button',{ onclick:vary },'Randomise'),h('button',{ onclick:() => { const n = unique(ui.snd,Object.keys(project.sounds)); project.sounds[n] = clone(p); ui.snd = n; commit(); } },'Duplicate'),h('button',{ onclick:() => dropAsset('sounds',ui.snd,'sound') },'Delete'),h('button',{ onclick:async () => download(`${ui.snd}.wav`,wav(await renderPatch(clone(p))),'audio/wav') },'Download WAV')),
-    row('Name',h('input',{ value:ui.snd, 'aria-label':'Sound name', onchange:e => { ui.snd = rename('sounds','snd',ui.snd,e.target.value,'sound'); commit(); } })), idField('snd',ui.snd),
-    group('Master'),row('Length (s)',numField('dur',() => p.dur,v => p.dur = clamp(v,.05,8),'Length')),S(p,'drive','Distortion'),S(p,'reverb','Reverb'),S(p,'room','Room size'),
-    group('Voices'),h('div',{ className:'bar' },p.layers.map((x,i) => h('button',{ 'aria-pressed':String(i === ui.part), onclick:() => { ui.part = i; drawPanel(); } },`${i+1} ${x.wave}`)),p.layers.length < 6 ? h('button',{ className:'quiet', onclick:() => { p.layers.push(clone(PATCH.layers[0])); ui.part = p.layers.length-1; commit(); } },'Add voice') : null,p.layers.length > 1 ? h('button',{ className:'quiet', onclick:() => { p.layers.splice(ui.part,1); commit(); } },'Remove voice') : null),
-    pick(l,'wave','Wave',ENUM.wave,again),S(l,'gain','Volume'),S(l,'delay','Delay (s)'),S(l,'attack','Attack (s)'),S(l,'decay','Decay (s)'),...(l.wave === 'noise' ? [] : [log('f0','Pitch start (Hz)'),log('f1','Pitch end (Hz)'),S(l,'vib','Vibrato'),S(l,'vibRate','Vibrato rate')]),
-    group('Filter'),pick(l,'filter','Type',ENUM.filter,again),log('c0','Cutoff start (Hz)'),log('c1','Cutoff end (Hz)'),S(l,'q','Resonance')];
+/* In-place radix-2 FFT, for the spectrogram */
+function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n>>1; for (; j&b; b >>= 1) j ^= b; j ^= b; if (i < j) [re[i],re[j]] = [re[j],re[i]]; }
+  for (let len = 2; len <= n; len <<= 1) for (let k = 0, H = len>>1; k < H; k++) { const c = Math.cos(-2*Math.PI*k/len), s = Math.sin(-2*Math.PI*k/len); for (let i = k; i < n; i += len) { const a = i+H, x = re[a]*c-im[a]*s, y = re[a]*s+im[a]*c; re[a] = re[i]-x; im[a] = im[i]-y; re[i] += x; im[i] += y; } } }
+const HEAT = ['#141517','#262a4d','#5b4a9c','#b0568f','#ff7a45','#ffd98a','#ffffff'].map(c => rgb(c).map(v => Math.round(v*255)));
+/* Top: left and right waveform. Bottom: spectrogram, 40 Hz to 20 kHz on a log scale. */
+function drawWave(c, buf) {
+  const w = c.width = 620, hh = c.height = 300, top = 120, L = buf.getChannelData(0), R = buf.getChannelData(1), g = c.getContext('2d'), n = L.length; g.fillStyle = '#9aa8f5';
+  for (let x = 0; x < w; x += 2) { let l = 0, r = 0; const a = x/w*n|0, b = Math.max(a+1,(x+2)/w*n|0); for (let i = a; i < b; i += 2) { l = Math.max(l,Math.abs(L[i])); r = Math.max(r,Math.abs(R[i])); } g.fillRect(x,top/2-l*56,1.4,l*56+.6); g.fillRect(x,top/2+1,1.4,r*56+.6); }
+  const SZ = 1024, sh = hh-top-6, cols = 155, im = g.createImageData(cols,sh), re = new Float32Array(SZ), ii = new Float32Array(SZ), win = Float32Array.from({ length:SZ }, (_,i) => .5-.5*Math.cos(2*Math.PI*i/SZ));
+  for (let x = 0; x < cols; x++) { const o = (x+.5)/cols*n-SZ/2|0; for (let i = 0; i < SZ; i++) { const j = o+i; re[i] = j >= 0 && j < n ? (L[j]+R[j])*.5*win[i] : 0; ii[i] = 0; } fft(re,ii);
+    for (let y = 0; y < sh; y++) { const f = 40*500**(1-y/sh)/RATE*SZ, k = Math.min(SZ/2-2,f|0), m = lerp(Math.hypot(re[k],ii[k]),Math.hypot(re[k+1],ii[k+1]),f-k), v = clamp((20*Math.log10(m/(SZ/4)+1e-6)+84)/76,0,.999)*(HEAT.length-1), a = HEAT[v|0], b = HEAT[(v|0)+1], q = (y*cols+x)*4; for (let z = 0; z < 3; z++) im.data[q+z] = lerp(a[z],b[z],v%1); im.data[q+3] = 255; } }
+  const t = h('canvas',{ width:cols, height:sh }); t.getContext('2d').putImageData(im,0,0); g.imageSmoothingEnabled = true; g.drawImage(t,0,top+6,w,sh); g.font = '18px sans-serif'; g.fillStyle = '#e9e7e2b0'; for (const [f,s] of [[100,'100 Hz'],[1000,'1 kHz'],[10000,'10 kHz']]) g.fillText(s,6,top+6+sh*(1-Math.log(f/40)/Math.log(500))+6);
 }
+const soundGroups = () => [...new Set(Object.values(project.sounds).map(p => p.group))].map(g => [g,Object.keys(project.sounds).filter(n => project.sounds[n].group === g)]);
+const soundPick = l => row('Sound',h('select',{ 'aria-label':'Sound', onchange:e => { l.sound = e.target.value; commit(); restart(); } },soundGroups().map(([g,ns]) => h('optgroup',{ label:g },ns.map(n => h('option',{ value:n, selected:n === l.sound },n))))));
+let drawn = 0, takeNo = 0, solo = false;
+function soundPanel() {
+  const p = project.sounds[ui.snd], wave = h('canvas',{ className:'wave', role:'img', 'aria-label':`${ui.snd} waveform and spectrogram` }), stats = h('p',{ className:'note' },'Rendering…'); ui.part = clamp(ui.part,0,p.layers.length-1); const l = p.layers[ui.part];
+  const listen = b => { hush(); if (ui.playing) toggle(); playBuf(b,1,1,0,b.loops ? Math.max(6,b.duration*2) : 0); };
+  const refresh = async (play, v = 0) => { const id = ++drawn; try { const b = await renderPatch(solo ? { ...p, layers:[{ ...l, delay:0 }] } : p,v); if (id !== drawn) return; drawWave(wave,b); const s = b.stats; stats.textContent = `${solo ? `Layer ${ui.part+1} only` : `Take ${v+1} of ${p.variations}`}. ${b.duration.toFixed(2)} s, ${s.lufs.toFixed(1)} LUFS, peak ${s.peak.toFixed(1)} dB.${s.mono < -4 ? ' Loses level in mono; lower Width.' : ''}`; if (play) listen(b); } catch (e) { stats.textContent = `This sound failed to render: ${e.message}`; } };
+  refresh(false);
+  let deb; const again = () => { clearTimeout(deb); deb = setTimeout(() => refresh(true),160); };
+  const vary = () => { const j = (x,k,a) => x[k] = num(k,x[k]*(1+(Math.random()*2-1)*a),x[k]), pt = 1+(Math.random()*2-1)*.3; for (const x of p.layers) { x.f0 = num('f0',x.f0*pt,x.f0); x.f1 = num('f1',x.f1*pt,x.f1); for (const [k,a] of [['c0',.35],['c1',.35],['decay',.25],['gain',.25],['q',.3],['attack',.2],['density',.4],['tone',.2],['index',.35],['detune',.4]]) j(x,k,a); } commit(); refreshNow = true; drawPanel(); };
+  if (refreshNow) { refreshNow = false; refresh(true); }
+  const S = (o,k,t) => slider(o,k,t,again), log = (k,t) => { const n = h('span',{ style:'width:52px;text-align:right' },`${Math.round(l[k])}`); return row(t,h('input',{ type:'range', min:Math.log(N[k][0]), max:Math.log(N[k][1]), step:.01, value:Math.log(l[k]), 'aria-label':t, oninput:e => { l[k] = Math.round(Math.exp(+e.target.value)); n.textContent = l[k]; again(); }, onchange:() => commit(false) }),n); };
+  const pitched = !['noise','pink','brown','crackle'].includes(l.wave), struck = ['modal','debris'].includes(l.wave), osc = pitched && !struck, select = i => { ui.part = i; drawPanel(); if (solo) refreshNow = true, drawPanel(); };
+  return [h('div',{ className:'sndlib' },soundGroups().map(([g,ns]) => [h('h3',{},g),h('div',{},ns.map(n => h('button',{ 'aria-pressed':String(n === ui.snd), onclick:() => { const y = document.querySelector('.sndlib').scrollTop; ui.snd = n; ui.part = takeNo = 0; solo = false; refreshNow = true; drawPanel(); document.querySelector('.sndlib').scrollTop = y; } },n)))]).flat()), wave, stats,
+    h('div',{ className:'bar' },h('button',{ className:'primary', onclick:() => refresh(true) },'Play'),h('button',{ onclick:hush },'Stop'),p.variations > 1 ? h('button',{ onclick:() => refresh(true,takeNo = (takeNo+1)%p.variations) },'Next take') : null,h('button',{ onclick:vary },'Randomise'),
+      h('button',{ onclick:() => { ui.fx = project.effects.push({ name:unique(ui.snd,project.effects.map(e => e.name)), group:'My effects', duration:p.loop ? p.dur : 1, loop:p.loop, layers:[L('sound',ui.snd,{ sound:ui.snd, dur:p.dur, flat:p.group === 'Interface' })] })-1; ui.layer = 0; ui.tab = 'layer'; ui.playing = true; restart(); commit(); toast('Made a sound-only effect. Play it with FX.play.'); } },'Make sound effect'),
+      h('button',{ onclick:() => { const n = unique(ui.snd,Object.keys(project.sounds)); project.sounds[n] = { ...clone(p), group:'My sounds' }; ui.snd = n; commit(); } },'Duplicate'),h('button',{ onclick:() => dropAsset('sounds',ui.snd,'sound') },'Delete'),h('button',{ onclick:async () => download(`${ui.snd}.wav`,wav(await renderPatch(p)),'audio/wav') },'Download WAV')),
+    row('Name',h('input',{ value:ui.snd, 'aria-label':'Sound name', onchange:e => { ui.snd = rename('sounds','snd',ui.snd,e.target.value,'sound'); commit(); } })), idField('snd',ui.snd),
+    group('Shape'),S(p,'scale','Size'),S(p,'punch','Punch'),S(p,'body','Bass (dB)'),S(p,'air','Treble (dB)'),S(p,'drive','Distortion'),S(p,'glue','Compression'),S(p,'reverb','Reverb'),S(p,'room','Room size'),
+    group('Output'),row('Length (s)',numField('dur',() => p.dur,v => p.dur = clamp(v,.05,8),'Length')),S(p,'loud','Loudness (LUFS)'),row('Takes',numField('variations',() => p.variations,v => p.variations = Math.round(v),'Takes')),check(p,'loop','Seamless loop'),
+    group('Layers'),h('div',{ className:'bar' },p.layers.map((x,i) => h('button',{ 'aria-pressed':String(i === ui.part), onclick:() => select(i) },`${i+1} ${struck_(x)}`)),p.layers.length < 12 ? h('button',{ className:'quiet', onclick:() => { p.layers.push(clone(PATCH.layers[0])); ui.part = p.layers.length-1; commit(); } },'Add layer') : null,p.layers.length > 1 ? h('button',{ className:'quiet', onclick:() => { p.layers.splice(ui.part,1); commit(); } },'Remove layer') : null),
+    row('Hear only this',h('input',{ type:'checkbox', checked:solo, 'aria-label':'Hear only this layer', onchange:e => { solo = e.target.checked; refresh(true); } })),
+    pick(l,'wave','Source',Object.entries(SOURCES),() => refreshNow = true),...(struck ? [pick(l,'material','Material',ENUM.material,() => refreshNow = true),S(l,'tone','Brightness')] : []),...(['debris','crackle'].includes(l.wave) ? [S(l,'density','Density (per s)')] : []),...(l.wave === 'fm' ? [S(l,'ratio','FM ratio'),S(l,'index','FM amount')] : []),
+    S(l,'gain','Volume'),S(l,'delay','Delay (s)'),S(l,'attack','Attack (s)'),S(l,'hold','Hold (s)'),S(l,'decay','Decay (s)'),...(pitched ? [log('f0','Pitch start (Hz)')] : []),...(osc ? [log('f1','Pitch end (Hz)'),S(l,'sweep','Sweep time'),S(l,'uni','Unison voices'),S(l,'detune','Detune (cents)'),S(l,'vib','Vibrato'),S(l,'vibRate','Vibrato rate')] : []),...(struck ? [] : [S(l,'drift','Drift')]),
+    group('Filter'),pick(l,'filter','Type',ENUM.filter,() => refreshNow = true),log('c0','Cutoff start (Hz)'),log('c1','Cutoff end (Hz)'),S(l,'q','Resonance'),check(l,'steep','Steep (24 dB)'),
+    group('Colour and space'),S(l,'bite','Saturation'),S(l,'wide','Width'),S(l,'pan0','Pan start'),S(l,'pan1','Pan end'),S(l,'send','Reverb send')];
+}
+let refreshNow = false;
+const SOURCES = { sine:'Sine', triangle:'Triangle', square:'Square', sawtooth:'Saw', fm:'FM', noise:'White noise', pink:'Pink noise', brown:'Brown noise', crackle:'Crackle', modal:'Struck object', debris:'Debris' }, struck_ = x => x.wave === 'modal' || x.wave === 'debris' ? `${x.material}${x.wave === 'debris' ? ' debris' : ''}` : SOURCES[x.wave];
 function exportPanel() {
-  const all = ui.exportAll === true, list = all ? project.effects : [fxNow()], u = usedAssets(list), miss = [...u.tex.filter(n => !project.ids.tex[n]),...u.snd.filter(n => !project.ids.snd[n])];
+  const all = ui.exportAll === true, list = all ? project.effects : [fxNow()], u = usedAssets(list), miss = [...u.tex.filter(n => !project.ids.tex[n]),...u.snd.filter(n => !takes(project,n).some(t => project.ids.snd[t]))], extra = u.takes.length-u.snd.length;
   return [row('Export',h('select',{ 'aria-label':'Effects to export', onchange:e => { ui.exportAll = e.target.value === 'all'; drawPanel(); } },h('option',{ value:'all', selected:all },`All ${project.effects.length} effects`),h('option',{ value:'one', selected:!all },`Only ${fxNow().name}`))),
-    h('ol',{},h('li',{},'Download the textures and sounds this export uses.',h('div',{ className:'bar', style:'margin:6px 0 0' },h('button',{ onclick:async e => { e.target.disabled = true; const f = []; for (const n of u.tex) f.push([`textures/${n}.png`,await texPng(n)]); for (const n of u.snd) f.push([`sounds/${n}.wav`,wav(await renderPatch(clone(project.sounds[n])))]); download('fx-assets.zip',zip(f)); e.target.disabled = false; } },`Download ${u.tex.length} PNG and ${u.snd.length} WAV`))),
+    h('ol',{},h('li',{},'Download the textures and sounds this export uses.',h('div',{ className:'bar', style:'margin:6px 0 0' },h('button',{ onclick:async e => { e.target.disabled = true; const f = []; for (const n of u.tex) f.push([`textures/${n}.png`,await texPng(n)]); for (const [i,s] of u.takes.entries()) { e.target.textContent = `Rendering sound ${i+1} of ${u.takes.length}`; f.push([`sounds/${s.id}.wav`,wav(await renderPatch(project.sounds[s.name],s.v))]); } download('fx-assets.zip',zip(f)); drawPanel(); } },`Download ${u.tex.length} PNG and ${u.takes.length} WAV`))),
       h('li',{},'Unzip and upload them in Studio (View > Asset Manager > Bulk Import).'),h('li',{},'Copy each asset ID into the list below.'),h('li',{},'Download the model and drag it into Studio, under ReplicatedStorage.')),
     miss.length ? h('div',{ className:'warnbox' },`${miss.length} of ${u.tex.length+u.snd.length} assets have no ID yet. They will be blank or silent in Roblox.`) : null,
     h('div',{ className:'bar' },h('button',{ className:'primary', onclick:() => { download('FXPlayer.rbxmx',rbxmx(list),'application/xml'); toast('FXPlayer.rbxmx downloaded.'); } },'Download .rbxmx')),
     check(project,'turnStrips','Turn strips 90°'),h('p',{ className:'note' },'Use this if beam and trail textures appear sideways in Studio, then upload the Bolt, Energy and Streak textures again.'),
-    group('Texture IDs'),...u.tex.map(n => { const r = idField('tex',n); r.firstChild.textContent = n; return r; }),group('Sound IDs'),...u.snd.map(n => { const r = idField('snd',n); r.firstChild.textContent = n; return r; })];
+    group('Texture IDs'),...u.tex.map(n => { const r = idField('tex',n); r.firstChild.textContent = n; return r; }),group('Sound IDs'),extra ? h('p',{ className:'note' },'Extra takes are optional. The player picks between the ones you upload, so repeated hits sound different.') : null,...u.takes.map(({ id:n }) => { const r = idField('snd',n); r.firstChild.textContent = n; return r; })];
 }
 const TABS = { layer:['Layer',layerPanel], textures:['Textures',texturePanel], sounds:['Sounds',soundPanel], export:['Export',exportPanel] };
 let lastTab; function drawPanel() { const el = $('panel'), y = lastTab === ui.tab ? el.scrollTop : 0; lastTab = ui.tab; $('tabs').replaceChildren(...Object.entries(TABS).map(([k,[t]]) => h('button',{ role:'tab', 'aria-selected':String(k === ui.tab), onclick:() => { ui.tab = k; drawPanel(); } },t))); el.replaceChildren(...TABS[ui.tab][1]().filter(Boolean)); el.scrollTop = y; }
@@ -1422,18 +1717,32 @@ const removeLayer = () => { if (!layerNow()) return; fxNow().layers.splice(ui.la
 function drawAll() { drawEffects(); drawPanel(); drawMeter(); drawTime(); drawTransport(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; }
 
 /* ---------- Playback ---------- */
-function restart() { hush(); ui.t = 0; ui.last = -1; }
+/* Playback holds at the first frame until the effect's sounds are rendered, so they always land on time. */
+let ready = true, armed = 0;
+function arm() { const id = ++armed; ready = false; Promise.all(fxNow().layers.filter(l => l.on && l.type === 'sound').map(l => renderPatch(project.sounds[l.sound],0))).catch(e => toast(`A sound failed to render: ${e.message}`)).finally(() => { if (id === armed) ready = true; }); }
+function restart() { hush(); ui.t = 0; ui.last = -1; if (!ui.mute) arm(); }
 function toggle() { ui.playing = !ui.playing; if (!ui.playing) hush(); else ui.last = ui.t; drawTransport(); }
-function fireSounds(fx, a, b) { cycles(fx,b,(t,c) => fx.layers.forEach(l => { if (!l.on || l.type !== 'sound') return; const at = l.start+c*(fx.loop ? fx.duration : 0); if (at > a && at <= b) renderPatch(clone(project.sounds[l.sound])).then(buf => ui.playing && playBuf(buf,l.volume,l.pitch*ui.speed)); })); }
+const lastTake = {};
+function fireSounds(fx, a, b) {
+  const held = new Set();
+  cycles(fx,b,(t,c) => fx.layers.forEach(l => {
+    if (!l.on || l.type !== 'sound') return; const p = project.sounds[l.sound], at = l.start+c*(fx.loop ? fx.duration : 0);
+    if (p.loop) { if (b < at || (!fx.loop && b > l.start+l.dur)) return; held.add(l); const key = JSON.stringify([p,l.volume,l.pitch,ui.speed]), was = loops.get(l); if (was && was.key === key) return; if (was) fadeVoice(was.v); const e = { key, v:null }; loops.set(l,e); renderPatch(p).then(buf => { if (loops.get(l) === e && ui.playing) e.v = playBuf(buf,l.volume,l.pitch*ui.speed); }); return; }
+    if (!(at > a && at <= b)) return; let i = Math.random()*p.variations|0; if (i === lastTake[l.sound]) i = (i+1)%p.variations; lastTake[l.sound] = i;
+    const due = performance.now(), pitch = l.pitch*ui.speed*(1+(Math.random()*2-1)*l.vary), vol = l.volume*(1-Math.random()*l.vary*2), go = buf => ui.playing && performance.now()-due < 150 && playBuf(buf,vol,pitch);
+    const take = renderPatch(p,i); Promise.race([take,new Promise(ok => setTimeout(ok,40))]).then(buf => buf ? go(buf) : renderPatch(p,0).then(go)); // an unrendered take falls back to the first
+  }));
+  for (const [l,e] of loops) if (!held.has(l)) { fadeVoice(e.v); loops.delete(l); }
+}
 let prev = performance.now();
 function frame(now) {
   const dt = Math.min(.1,(now-prev)/1000); prev = now;
-  if (ui.playing) { const fx = fxNow(); ui.t += dt*ui.speed; if (!fx.loop && ui.t > fxEnd(fx)+.45) restart(); fireSounds(fx,ui.last ?? -1,ui.t); ui.last = ui.t; render(fx,ui.t); place(); }
+  if (ui.playing && ready) { const fx = fxNow(); ui.t += dt*ui.speed; if (!fx.loop && ui.t > fxEnd(fx)+.45) restart(); fireSounds(fx,ui.last ?? -1,ui.t); ui.last = ui.t; render(fx,ui.t); place(); }
   requestAnimationFrame(frame);
 }
 
 /* ---------- Wiring ---------- */
-$('adders').lastElementChild.replaceChildren(...[['emitter','Particles'],['beam','Beam'],['trail','Trail'],['light','Light'],['screen','Screen'],['sound','Sound']].map(([t,n]) => h('button',{ style:`--c:var(--${t})`, onclick:() => { const l = clone(TYPES[t]); if (l.tex && !project.textures[l.tex]) l.tex = Object.keys(project.textures).find(k => project.textures[k].grid === 1) || Object.keys(project.textures)[0]; if (l.sound && !project.sounds[l.sound]) l.sound = Object.keys(project.sounds)[0]; if (t === 'emitter') { l.count = 12; l.speed = [6,14]; l.spread = [180,180]; l.size = [[0,2],[1,0]]; } ui.layer = fxNow().layers.push(l)-1; ui.tab = 'layer'; commit(); } },h('i',{ className:'dot' }),n)));
+$('adders').lastElementChild.replaceChildren(...[['emitter','Particles'],['beam','Beam'],['trail','Trail'],['light','Light'],['screen','Screen'],['sound','Sound']].map(([t,n]) => h('button',{ style:`--c:var(--${t})`, onclick:() => { const l = clone(TYPES[t]); if (l.tex && !project.textures[l.tex]) l.tex = Object.keys(project.textures).find(k => project.textures[k].grid === 1) || Object.keys(project.textures)[0]; if (l.sound && !project.sounds[l.sound]) l.sound = Object.keys(project.sounds)[0]; if (t === 'sound') l.dur = 1; if (t === 'emitter') { l.count = 12; l.speed = [6,14]; l.spread = [180,180]; l.size = [[0,2],[1,0]]; } ui.layer = fxNow().layers.push(l)-1; ui.tab = 'layer'; commit(); } },h('i',{ className:'dot' }),n)));
 $('newfx').onclick = () => { ui.fx = project.effects.push({ name:unique('New effect',project.effects.map(x => x.name)), group:'My effects', duration:1, loop:false, layers:[L('emitter','Particles',{ count:12, speed:[6,14], spread:[180,180], size:[[0,2],[1,0]] })] })-1; ui.layer = 0; restart(); commit(); };
 $('style').replaceChildren(...Object.entries(STYLES).map(([k,v]) => h('option',{ value:k },v.label))); ($('style').onchange = () => $('stylenote').textContent = STYLES[$('style').value].note)();
 $('restyle').onclick = () => { const c = restyle(project,fxNow(),$('style').value); project.effects.splice(++ui.fx,0,c); ui.layer = 0; restart(); commit(); toast(`Made ${c.name}.`); };
@@ -1443,17 +1752,19 @@ $('save').onclick = () => download('fx-project.json',JSON.stringify(project,null
 $('open').onclick = () => h('input',{ type:'file', accept:'.json,application/json', onchange:async e => { try { const p = conformProject(JSON.parse(await e.target.files[0].text())); project = p; ui.fx = ui.layer = 0; fixSelection(); restart(); commit(); toast('Project opened. Undo returns to the previous one.'); } catch (err) { toast(err instanceof SyntaxError ? 'That file is not valid JSON.' : err.message); } } }).click();
 $('goexport').onclick = () => { ui.tab = 'export'; drawPanel(); $('right').scrollIntoView(); };
 const flag = (id,get,set) => $(id).onclick = () => { set(!get()); $(id).setAttribute('aria-pressed',String(get())); live(); drawMeter(); };
-flag('day',() => ui.day,v => ui.day = v); flag('dummy',() => ui.dummy,v => ui.dummy = v); flag('mute',() => ui.mute,v => { ui.mute = v; if (v) hush(); }); flag('low',() => density < 1,v => density = v ? .5 : 1);
+flag('day',() => ui.day,v => ui.day = v); flag('dummy',() => ui.dummy,v => ui.dummy = v); flag('mute',() => ui.mute,v => { ui.mute = v; if (v) hush(); loops.clear(); }); flag('low',() => density < 1,v => density = v ? .5 : 1);
 const touches = new Map(), gap = () => { const [a,b] = [...touches.values()]; return Math.hypot(a[0]-b[0],a[1]-b[1]); };
 canvas.addEventListener('pointerdown',e => { canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId,[e.clientX,e.clientY]); });
 canvas.addEventListener('pointermove',e => { const p = touches.get(e.pointerId); if (!p) return; const before = touches.size === 2 ? gap() : 0; touches.set(e.pointerId,[e.clientX,e.clientY]);
   if (touches.size === 2) cam.dist = clamp(cam.dist*before/Math.max(1,gap()),6,120); else { cam.yaw -= (e.clientX-p[0])*.008; cam.pitch = clamp(cam.pitch+(e.clientY-p[1])*.006,-.1,1.5); } live(); });
 for (const t of ['pointerup','pointercancel']) canvas.addEventListener(t,e => touches.delete(e.pointerId));
 canvas.addEventListener('wheel',e => { e.preventDefault(); cam.dist = clamp(cam.dist*Math.exp(e.deltaY*.001),6,120); live(); },{ passive:false });
+/* Phones only start audio during a tap, and sounds render after it. Also play when an iPhone is on silent. */
+for (const t of ['pointerup','keydown']) addEventListener(t,() => { if (navigator.audioSession) navigator.audioSession.type = 'playback'; actx ??= new AudioContext({ latencyHint:'interactive' }); if (actx.state !== 'running') actx.resume(); });
 addEventListener('resize',() => { live(); place(); });
 addEventListener('keydown',e => { const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName); if ((e.ctrlKey||e.metaKey) && !typing && /^[zy]$/i.test(e.key)) { e.preventDefault(); e.key.toLowerCase() === 'y' || e.shiftKey ? travel(redo,undo) : travel(undo,redo); } else if (e.key === ' ' && !typing && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); } else if (e.key === 'Delete' && !typing) removeLayer(); });
 canvas.addEventListener('webglcontextlost',() => toast('The graphics context was lost. Reload the page; your work is autosaved.'));
-window.FX = { get project() { return project; }, set project(p) { project = conformProject(p); fixSelection(); commit(); }, ui, cam, presets, conformProject, render, rbxmx, renderPatch, restyle, STYLES, wav, texPng, zip, budget, fxEnd, LUAU, drawAll };
+window.FX = { get project() { return project; }, set project(p) { project = conformProject(p); fixSelection(); commit(); }, ui, cam, presets, conformProject, render, rbxmx, renderPatch, restyle, STYLES, wav, takes, loops, voices, get ready() { return ready; }, texPng, zip, budget, fxEnd, LUAU, drawAll };
 drawAll(); requestAnimationFrame(frame);
 
 </script>

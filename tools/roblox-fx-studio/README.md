@@ -31,6 +31,20 @@ Everything is generated from scratch. Nothing is taken from those games, so avoi
 
 To repaint a single texture, change **Finish** in the Textures tab. Each styled texture is a separate upload, so settle on one or two styles per game. Use **Daylight** in the preview to check dark effects such as Ink wash.
 
+## Sounds
+
+The **Sounds** tab has 45 sounds in seven groups. Click one to hear it. All are generated at 48 kHz in stereo.
+
+- **Shape** changes the whole sound: Size makes it bigger and deeper, Punch sharpens the hit, Bass and Treble set the balance.
+- **Layers** are the parts it is built from, up to 12. Tick **Hear only this** to work on one. Sources include struck materials (metal, glass, ice, wood, stone, drum, bell), debris, FM, noise and wide unison waves.
+- **Takes** are natural variations of one sound. The player never repeats the last one, so repeated hits do not sound like a machine gun. Each take is a separate upload and the extra ones are optional.
+- **Seamless loop** makes a sound that repeats without a click.
+- **Make sound effect** creates an effect with only that sound, for footsteps, coins or menus. Interface sounds are set to 2D: `FX.play("UI Click")`.
+
+Loudness is mastered per sound (big hits loud, loops and menus quiet), so start with layer volumes near 1.
+
+In Roblox, the player also varies pitch and level slightly, dulls distant sounds, limits how many play at once, and runs everything through one compressor so stacked effects do not distort.
+
 ## Get it into Roblox
 
 1. Open **Export**, download the asset zip and unzip it.
@@ -49,6 +63,8 @@ aura:stop()
 
 FX.quality = 0.5          -- fewer particles on phones
 FX.reduceFlashes = true   -- no flashes, shake or FOV punch
+FX.volume = 0.8           -- loudness of all effect sounds
+FX.maxSounds = 24         -- most sounds heard at once
 ```
 
 Effects are built around `HumanoidRootPart` height, 3 studs above the ground. They play on the client. To show one to everybody, send its name and position through a RemoteEvent and call `FX.play` on each client.
@@ -60,6 +76,9 @@ The preview is close to Roblox but not identical. These points could not be conf
 - **Beam and trail textures:** if they look sideways, tick **Turn strips 90°** in Export, then upload the Bolt, Energy and Streak textures again.
 - **Sparks:** if they point across their direction of travel, set the layer's Rotation to 90.
 - **Cylinder emitters** (Ground Slam dust, Domain Burst edge): particles should move outward from the centre.
+
+- **Distant sounds:** walk away from a looping effect. It should get quieter and duller, and be silent near the layer's **Silent at** distance.
+- **Upload limits:** Roblox caps free audio uploads per month, so upload the first take of each sound before the extras.
 
 ## Change the code
 

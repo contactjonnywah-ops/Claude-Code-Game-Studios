@@ -6,22 +6,30 @@
 	FX.play("Heavy Impact", CFrame.new(0, 5, 0))  -- fixed position
 	local aura = FX.play("Aura Charge", character.HumanoidRootPart)  -- follows a part
 	aura:stop()                                   -- looping effects run until stopped
+	FX.play("UI Click")                           -- effects made only of 2D sounds need no position
 ]]
 local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 
 local FXPlayer = {
 	--- Particle density, 0 to 1. Use about 0.5 on phones.
 	quality = 1,
 	--- Set true to drop full-screen flashes, shake and FOV punch (photosensitivity).
 	reduceFlashes = false,
+	--- Loudness of every effect sound, 0 to 1. Tie this to your settings menu.
+	volume = 1,
+	--- Most sounds heard at once. The oldest one-shot stops to make room.
+	maxSounds = 24,
 }
 
 local STEP_NAME = "FXPlayerStep"
 local RESTORE_NAME = "FXPlayerRestore"
 local SCREEN_NEAR, SCREEN_FAR = 40, 120 -- studs over which screen effects fade out
 local POOL_LIMIT = 8 -- idle copies kept per effect
+local LOOP_FADE = 0.2 -- seconds a looping sound takes to fade in or out
+local MUFFLE_DB = -26 -- treble lost by a sound at its far distance
 
 local effects = script:WaitForChild("Effects")
 local pools = {}
@@ -29,6 +37,9 @@ local active = {}
 local running = false
 local correction = nil
 local baseFov, shaken, unshaken = nil, nil, nil
+local bus = nil
+local voices = {} -- sounds now playing, oldest first
+local lastTake = {} -- effect and layer name -> index of the take played last
 
 local function parseCurve(text)
 	local keys = {}
@@ -49,6 +60,47 @@ local function sample(keys, u)
 		previous = key
 	end
 	return previous[2]
+end
+
+-- All sounds share one group. Its compressor keeps stacked effects from distorting.
+local function soundBus()
+	if not bus then
+		bus = Instance.new("SoundGroup")
+		bus.Name = "FXPlayer"
+		local compressor = Instance.new("CompressorSoundEffect")
+		compressor.Threshold = -9
+		compressor.Ratio = 5
+		compressor.Attack = 0.004
+		compressor.Release = 0.15
+		compressor.GainMakeup = 0
+		compressor.Parent = bus
+		bus.Parent = SoundService
+	end
+	return bus
+end
+
+-- Prepares every take of a sound layer. 2D sounds move out of the part so they play at full volume anywhere.
+local function buildSound(layer, folder, name)
+	local a = layer.a
+	layer.takes, layer.key = {}, name .. "/" .. layer.part.Name
+	for _, sound in ipairs(layer.part:GetChildren()) do
+		if sound:IsA("Sound") then
+			sound.SoundGroup = soundBus()
+			sound.Looped = a.Looped
+			sound.RollOffMode = Enum.RollOffMode.InverseTapered
+			sound.RollOffMinDistance = a.Near
+			sound.RollOffMaxDistance = a.Far
+			if a.Flat then
+				sound.Parent = folder
+			else
+				local muffle = Instance.new("EqualizerSoundEffect")
+				muffle.Name = "Muffle"
+				muffle.LowGain, muffle.MidGain, muffle.HighGain = 0, 0, 0
+				muffle.Parent = sound
+			end
+			table.insert(layer.takes, sound)
+		end
+	end
 end
 
 local function build(name)
@@ -72,6 +124,9 @@ local function build(name)
 			layer.a0, layer.a1 = part.A0, part.A1
 			layer.from, layer.to = part.A0.Position, part.A1.Position
 		end
+		if a.Kind == "sound" then
+			buildSound(layer, folder, name)
+		end
 		table.insert(layers, layer)
 	end
 	return { name = name, folder = folder, layers = layers }
@@ -90,7 +145,10 @@ local function release(fx)
 	silence(fx)
 	for _, layer in ipairs(fx.layers) do
 		if layer.a.Kind == "sound" then
-			layer.object:Stop()
+			layer.voice = nil
+			for _, sound in ipairs(layer.takes) do
+				sound:Stop()
+			end
 		end
 	end
 	fx.done = true
@@ -100,6 +158,73 @@ local function release(fx)
 		table.insert(pool, { name = fx.name, folder = fx.folder, layers = fx.layers })
 	else
 		fx.folder:Destroy()
+	end
+end
+
+local function listenerDistance(cf)
+	return (workspace.CurrentCamera.CFrame.Position - cf.Position).Magnitude
+end
+
+-- Distant sounds lose treble, the way air absorbs it.
+local function muffle(layer, cf)
+	local effect = layer.voice:FindFirstChild("Muffle")
+	if effect then
+		local a = layer.a
+		local far = math.clamp((listenerDistance(cf) - a.Near) / math.max(a.Far - a.Near, 1), 0, 1)
+		effect.HighGain = MUFFLE_DB * math.sqrt(far)
+		effect.MidGain = MUFFLE_DB * 0.35 * far
+	end
+end
+
+-- Never repeats the previous take, and varies pitch and level a little each time.
+local function startSound(layer, cf)
+	local a, takes = layer.a, layer.takes
+	if #takes == 0 or (not a.Flat and not a.Looped and listenerDistance(cf) > a.Far) then
+		return
+	end
+	for i = #voices, 1, -1 do
+		if not voices[i].IsPlaying then
+			table.remove(voices, i)
+		end
+	end
+	if #voices >= FXPlayer.maxSounds then
+		for i, sound in ipairs(voices) do
+			if not sound.Looped then
+				sound:Stop()
+				table.remove(voices, i)
+				break
+			end
+		end
+	end
+	local index = math.random(#takes)
+	if index == lastTake[layer.key] then
+		index = index % #takes + 1
+	end
+	lastTake[layer.key] = index
+	local sound = takes[index]
+	layer.voice = sound
+	layer.level = a.Volume * (1 - math.random() * a.Vary * 2)
+	sound.PlaybackSpeed = a.Pitch * (1 + (math.random() * 2 - 1) * a.Vary)
+	sound.Volume = if a.Looped then 0 else layer.level
+	sound.TimePosition = 0
+	muffle(layer, cf)
+	sound:Play()
+	table.insert(voices, sound)
+end
+
+local function stepSound(fx, layer, t, cf, starting)
+	local a = layer.a
+	if starting and not (a.Looped and layer.voice) then
+		startSound(layer, cf)
+		layer.began = os.clock()
+	end
+	if layer.voice and a.Looped then
+		local gain = math.min((os.clock() - layer.began) / LOOP_FADE, 1)
+		if not fx.loop then
+			gain = math.min(gain, math.clamp((a.Start + a.Dur + LOOP_FADE - t) / LOOP_FADE, 0, 1))
+		end
+		layer.voice.Volume = layer.level * gain
+		muffle(layer, cf)
 	end
 end
 
@@ -147,11 +272,9 @@ local function stepLayer(fx, layer, t, cf)
 			object.Brightness = a.Peak * sample(layer.curve, u)
 		end
 	elseif a.Kind == "sound" then
-		if starting then
-			object:Play()
-		end
+		stepSound(fx, layer, t, cf, starting)
 	elseif a.Kind == "screen" and inside and not FXPlayer.reduceFlashes then
-		local distance = (workspace.CurrentCamera.CFrame.Position - cf.Position).Magnitude
+		local distance = listenerDistance(cf)
 		local fade = 1 - math.clamp((distance - SCREEN_NEAR) / (SCREEN_FAR - SCREEN_NEAR), 0, 1)
 		local k = sample(layer.curve, u) * fade
 		screen.brightness += a.Brightness * k
@@ -224,6 +347,11 @@ local function stepEffect(fx, dt)
 	end
 	if fx.fading then
 		fx.fading -= dt
+		for _, layer in ipairs(fx.layers) do
+			if layer.voice and layer.a.Looped then
+				layer.voice.Volume = layer.level * math.clamp(fx.fading / fx.tail, 0, 1)
+			end
+		end
 		return fx.fading > 0
 	end
 	for _, layer in ipairs(fx.layers) do
@@ -245,6 +373,9 @@ end
 
 local function step(dt)
 	clearScreen()
+	if bus then
+		bus.Volume = FXPlayer.volume
+	end
 	for i = #active, 1, -1 do
 		local fx = active[i]
 		if not stepEffect(fx, dt) then
@@ -271,7 +402,7 @@ local function stop(fx)
 end
 
 --- Plays an effect at a CFrame, or attached to a BasePart or Attachment. Returns a handle with :stop().
-function FXPlayer.play(name: string, target: any)
+function FXPlayer.play(name: string, target: any?)
 	pools[name] = pools[name] or {}
 	local instance = table.remove(pools[name]) or build(name)
 	if not instance then
