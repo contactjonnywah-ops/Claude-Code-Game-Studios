@@ -1,0 +1,1715 @@
+<roblox version="4"><Item class="Script" referent="PostFXStudioPluginScript"><Properties><string name="Name">PostFXStudioPlugin</string><ProtectedString name="Source"><![CDATA[--[[
+	PostFX Studio for Claude: puts the commands (Api.luau) into the open place for Claude to call over Studio's MCP server,
+	and shows the person watching what Claude did. Built into PostFXStudio.rbxmx by build.mjs; edit this file, not that one.
+]]
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+local HttpService = game:GetService("HttpService")
+
+if RunService:IsRunning() then
+	return -- looks are made in Edit mode
+end
+
+-- shortcut: in Team Create the last person to open Studio owns the commands; give each person their own if two use this at once
+local old = ServerStorage:FindFirstChild("PostFXStudio")
+if old then
+	old:Destroy()
+end
+local api = script:WaitForChild("PostFXStudio"):Clone()
+api.Archivable = false -- never saved with the place
+api.Parent = ServerStorage
+local FX = require(api)
+
+local PROMPT = 'Style my open Roblox place with PostFX Studio. Run this in Studio with execute_luau, in Edit mode, and follow what it says:\nreturn require(game.ServerStorage.PostFXStudio).help()\nTake a screenshot after each step. The look I want: '
+
+---------------------------------------------------------------- Panel
+
+local theme = settings().Studio.Theme
+local function colour(name)
+	return theme:GetColor(Enum.StudioStyleGuideColor[name])
+end
+
+local button = plugin:CreateToolbar("PostFX Studio"):CreateButton("PostFX Studio", "See and undo what Claude does to the look of this place", "")
+button.ClickableWhenViewportHidden = true
+local widget = plugin:CreateDockWidgetPluginGuiAsync("PostFXStudio", DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 320, 460, 260, 300))
+widget.Title = "PostFX Studio"
+widget.Name = "PostFXStudio"
+
+local page = Instance.new("ScrollingFrame")
+page.Size = UDim2.fromScale(1, 1)
+page.CanvasSize = UDim2.new()
+page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+page.ScrollBarThickness = 8
+page.BorderSizePixel = 0
+page.BackgroundColor3 = colour("MainBackground")
+page.Parent = widget
+local padding = Instance.new("UIPadding")
+padding.PaddingTop, padding.PaddingBottom, padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 12), UDim.new(0, 12), UDim.new(0, 12), UDim.new(0, 14)
+padding.Parent = page
+local list = Instance.new("UIListLayout")
+list.Padding = UDim.new(0, 8)
+list.SortOrder = Enum.SortOrder.LayoutOrder
+list.Parent = page
+
+local count = 0
+local function add(class, parent, values)
+	count += 1
+	local item = Instance.new(class)
+	item.LayoutOrder = count
+	item.BorderSizePixel = 0
+	if item:IsA("TextLabel") or item:IsA("TextBox") or item:IsA("TextButton") then
+		item.Font = Enum.Font.BuilderSans
+		item.TextSize = 16
+		item.TextColor3 = colour("MainText")
+		item.TextWrapped = true
+	end
+	for key, value in values do
+		item[key] = value
+	end
+	item.Parent = parent
+	return item
+end
+local function text(size, weight)
+	return add("TextLabel", page, { BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.fromScale(1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextSize = size, Font = weight })
+end
+
+local title = text(20, Enum.Font.BuilderSansBold)
+local problem = text(16, Enum.Font.BuilderSans)
+problem.TextColor3 = colour("ErrorText")
+problem.Visible = false
+
+local row = add("Frame", page, { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34) })
+local across = Instance.new("UIListLayout")
+across.FillDirection = Enum.FillDirection.Horizontal
+across.Padding = UDim.new(0, 6)
+across.Parent = row
+
+local update
+local function press(label, work)
+	local item = add("TextButton", row, { Text = label, Size = UDim2.new(1 / 3, -4, 1, 0), BackgroundColor3 = colour("Button"), TextColor3 = colour("ButtonText") })
+	Instance.new("UICorner", item).CornerRadius = UDim.new(0, 4)
+	item.Activated:Connect(function()
+		local result = HttpService:JSONDecode(work())
+		problem.Text = result.error or ""
+		problem.Visible = not result.ok
+		update()
+	end)
+	return item
+end
+press("Undo", FX.undo)
+local compare = press("Show original", function()
+	return FX.compare(not api:GetAttribute("Compare"))
+end)
+press("Remove", FX.remove)
+
+local log = text(16, Enum.Font.BuilderSans)
+log.RichText = true
+local start = text(16, Enum.Font.BuilderSansBold)
+start.Text = "Message for Claude"
+local how = text(15, Enum.Font.BuilderSans)
+how.TextColor3 = colour("DimmedText")
+how.Text = "Turn on Studio's MCP server first: Assistant, Settings, MCP Servers. Then copy this and add the look you want."
+add("TextBox", page, {
+	Text = PROMPT, TextEditable = false, ClearTextOnFocus = false, AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.fromScale(1, 0), TextSize = 15,
+	TextXAlignment = Enum.TextXAlignment.Left, BackgroundColor3 = colour("InputFieldBackground"),
+})
+
+local function safe(value) -- Claude's words are shown as plain text
+	return (tostring(value):gsub("[&<>]", { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;" }))
+end
+
+local seen = nil
+function update()
+	local host = game:GetService("ReplicatedStorage"):FindFirstChild("PostFX")
+	local project = host and host:GetAttribute("Project")
+	local history = api:FindFirstChild("History")
+	local original = api:GetAttribute("Compare")
+	local key = `{project}|{original}|{api:GetAttribute("Show")}|{history and history.Value}`
+	if key == seen then
+		return
+	end
+	seen = key
+	title.Text = if project then "Look: " .. HttpService:JSONDecode(project).name else "No look yet"
+	compare.Text = if original then "Show look" else "Show original"
+	local lines = {}
+	for i, step in if history then HttpService:JSONDecode(history.Value).log else {} do
+		if i > 12 then
+			break
+		end
+		table.insert(lines, `<b>{os.date("%H:%M", step.at)}</b>  {safe(step.what)}` .. if step.why then `\n{safe(step.why)}` else "")
+	end
+	log.Text = if #lines > 0 then table.concat(lines, "\n") else "Changes that Claude makes are listed here."
+end
+
+button.Click:Connect(function()
+	widget.Enabled = not widget.Enabled
+end)
+local running = true
+plugin.Unloading:Connect(function()
+	running = false
+	api:Destroy()
+end)
+
+for _, event in { ChangeHistoryService.OnUndo, ChangeHistoryService.OnRedo } do -- Ctrl+Z brings back a preview whose LUT picture is gone
+	event:Connect(function(name)
+		if running and tostring(name):find("PostFX: ", 1, true) == 1 then
+			FX.refresh()
+		end
+	end)
+end
+
+local ok, why = pcall(FX.refresh) -- the preview is not saved with a place, so make it again
+if not ok then
+	warn("PostFX Studio could not show the saved look: " .. tostring(why))
+end
+update()
+while running do
+	task.wait(0.5)
+	if widget.Enabled then
+		button:SetActive(true)
+		update()
+	else
+		button:SetActive(false)
+	end
+end
+]]></ProtectedString></Properties><Item class="ModuleScript" referent="PostFXStudioModuleScript"><Properties><string name="Name">PostFXStudio</string><ProtectedString name="Source"><![CDATA[--!strict
+--[[
+	PostFX Studio, the commands for Claude. The plugin puts this module in ServerStorage while Studio is open:
+
+		local FX = require(game.ServerStorage.PostFXStudio)
+		return FX.help()
+
+	Every command answers with JSON and never throws. Nothing is kept in variables: what counts is in the place, so it does
+	not matter which script, plugin or tool calls a command.
+]]
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+local StarterGui = game:GetService("StarterGui")
+
+local Colour = require(script:WaitForChild("Colour")) :: any
+local Data = HttpService:JSONDecode(require(script:WaitForChild("Data")) :: any) -- settings, looks and moments of the browser app
+local template = script:WaitForChild("PostFX") -- the game script, with its parts
+local Rig = require(template:WaitForChild("Rig")) :: any
+
+local PREVIEW = "PostFXPreview" -- tag on everything that is only there to look at
+local HIDDEN = "PostFXHidden" -- attribute on the place's own effects that were on
+local OWN = "PostFX own LUT" -- a made LUT, kept in ServerStorage so that it can be changed later
+local PLACE = { "ClockTime", "Brightness", "ShadowSoftness", "Ambient", "OutdoorAmbient", "ExposureCompensation" }
+local AIR = { "Density", "Haze", "Glare", "Color", "Decay" }
+local COLOUR_KEYS = { "lut", "temp", "tint", "bright", "contrast", "saturation", "vibrance", "gamma", "fade", "shoulder", "split" }
+local SAMPLES = { skin = "#c98f62", leaf = "#5f8c3f", sky = "#8fb6e0", stone = "#8b8482", red = "#c4452f", black = "#101014", white = "#f4f4f0" }
+local MOST_OUTLINES = 60
+
+local fields: { [string]: any } = {} -- key -> { tab, section, label, low, high, step, start }
+local order: { string } = {}
+local start: { [string]: any } = {}
+for _, f in Data.fields do
+	fields[f.key] = f
+	start[f.key] = f.start
+	table.insert(order, f.key)
+end
+for key, f in { useLut = { kind = "boolean", start = true }, flipLut = { kind = "boolean", start = false }, lutId = { kind = "id", start = 0 } } :: any do
+	fields[key] = f
+	start[key] = f.start
+end
+
+local FX = {}
+
+---------------------------------------------------------------- Small helpers
+
+local function answer(result: { [string]: any }): string
+	if result.ok == nil then
+		result.ok = true
+	end
+	return HttpService:JSONEncode(result)
+end
+
+local function names(list: { any }): { string }
+	local out = {}
+	for _, item in list do
+		table.insert(out, item.name)
+	end
+	return out
+end
+
+local function distance(a: string, b: string): number -- letters to change to get from a to b
+	local row = {}
+	for j = 0, #b do
+		row[j] = j
+	end
+	for i = 1, #a do
+		local corner = row[0]
+		row[0] = i
+		for j = 1, #b do
+			local best = math.min(row[j] + 1, row[j - 1] + 1, corner + (if a:byte(i) == b:byte(j) then 0 else 1))
+			corner, row[j] = row[j], best
+		end
+	end
+	return row[#b]
+end
+
+-- The exact name for a loosely typed one, or nil and a message that says what to use
+local function match(kind: string, given: any, list: { string }): (string?, string?)
+	if type(given) ~= "string" then
+		return nil, `{kind} has to be text. Options: {table.concat(list, ", ")}`
+	end
+	local best, far = nil, math.huge
+	for _, name in list do
+		if name:lower() == given:lower() then
+			return name, nil
+		end
+		local d = distance(given:lower(), name:lower())
+		if d < far then
+			best, far = name, d
+		end
+	end
+	if best and far <= math.max(2, #given // 3) then
+		return nil, `There is no {kind} "{given}". Did you mean "{best}"?`
+	end
+	return nil, `There is no {kind} "{given}". Options: {table.concat(list, ", ")}`
+end
+
+local function round(v: any): any
+	return if type(v) == "number" then math.round(v * 1000) / 1000 else v
+end
+
+---------------------------------------------------------------- The project: only what differs from a new Roblox place
+
+local function read(): any -- nil when the place has no look from this plugin
+	local host = ReplicatedStorage:FindFirstChild("PostFX")
+	local text = host and host:GetAttribute("Project")
+	local ok, saved = pcall(function()
+		return HttpService:JSONDecode(text)
+	end)
+	return if ok and type(saved) == "table" then saved else nil
+end
+
+local function full(saved: any): any
+	local p = table.clone(start)
+	for key, value in saved do
+		p[key] = value
+	end
+	p.name = saved.name or "My look"
+	p.moments = {}
+	for name in Data.moments do
+		p.moments[name] = saved.moments and saved.moments[name] or 1
+	end
+	return p
+end
+
+local function small(p: any): any
+	local out: any = { name = p.name, moments = {} }
+	for key, value in start do
+		if p[key] ~= value then
+			out[key] = round(p[key])
+		end
+	end
+	for name, k in p.moments do
+		if k ~= 1 then
+			out.moments[name] = round(k)
+		end
+	end
+	return out
+end
+
+-- Puts changes into p. Returns a message when something is wrong; notes collects values that were moved into range.
+local function put(p: any, changes: any, notes: { string }): string?
+	if type(changes) ~= "table" then
+		return "Give a table of settings, such as { bloom = 0.8 }. FX.help() lists them."
+	end
+	local all = table.clone(order)
+	for _, key in { "useLut", "flipLut", "lutId", "moments", "name" } do
+		table.insert(all, key)
+	end
+	for given, value in changes do
+		local key, wrong = match("setting", given, all)
+		if not key then
+			return wrong
+		elseif key == "name" then
+			if type(value) ~= "string" then
+				return "name has to be text."
+			end
+			p.name = value:sub(1, 40)
+		elseif key == "moments" then
+			if type(value) ~= "table" then
+				return "moments has to be a table, such as { moments = { Hit = 0.6 } }."
+			end
+			local known = {}
+			for name in Data.moments do
+				table.insert(known, name)
+			end
+			for name, k in value do
+				local moment, bad = match("moment", name, known)
+				if not moment then
+					return bad
+				elseif type(k) ~= "number" or k ~= k then
+					return `The strength of "{moment}" has to be a number from 0 to 1.5.`
+				end
+				p.moments[moment] = math.clamp(k, 0, 1.5)
+			end
+		else
+			local f = fields[key]
+			if f.kind == "boolean" then
+				if type(value) ~= "boolean" then
+					return `{key} has to be true or false.`
+				end
+			elseif f.kind == "id" then
+				value = tonumber(tostring(value):match("%d+"))
+				if not value then
+					return `{key} has to be the number of an uploaded picture, or 0.`
+				end
+			elseif f.kind == "choice" then
+				local options = table.clone(f.options)
+				if key == "lut" and ServerStorage:FindFirstChild(OWN) then
+					table.insert(options, "Your own")
+				end
+				local exact, bad = match(key, value, options)
+				if not exact then
+					return bad
+				end
+				value = exact
+			elseif f.kind == "colour" then
+				if typeof(value) == "Color3" then
+					value = "#" .. value:ToHex()
+				end
+				if type(value) ~= "string" or not value:match("^#%x%x%x%x%x%x$") then
+					return `{key} has to be a colour such as "#ffb46a".`
+				end
+				value = value:lower()
+			else
+				if type(value) ~= "number" or value ~= value then
+					return `{key} has to be a number from {f.low} to {f.high}.`
+				end
+				local fitted = math.clamp(value, f.low, f.high)
+				if f.step >= 1 then
+					fitted = math.round(fitted)
+				end
+				if fitted ~= value then
+					table.insert(notes, `{key}: {round(value)} was changed to {fitted}. It goes from {f.low} to {f.high}.`)
+				end
+				value = fitted
+			end
+			p[key] = value
+		end
+	end
+	return nil
+end
+
+---------------------------------------------------------------- The preview in Studio
+
+local function capture(host: Instance) -- remembers the place's own light, to put back later
+	local before: any = {}
+	for _, key in PLACE do
+		local value = (Lighting :: any)[key]
+		before[key] = if typeof(value) == "Color3" then "#" .. value:ToHex() else value
+	end
+	local air = Lighting:FindFirstChildOfClass("Atmosphere") :: any
+	if air then
+		before.air = {}
+		for _, key in AIR do
+			before.air[key] = if typeof(air[key]) == "Color3" then "#" .. air[key]:ToHex() else air[key]
+		end
+	end
+	host:SetAttribute("Before", HttpService:JSONEncode(before))
+	host:SetAttribute("BaseExposure", Lighting.ExposureCompensation) -- the game script adds the look to this
+end
+
+local function restore(host: Instance) -- takes the look out of Lighting
+	for _, item in CollectionService:GetTagged(PREVIEW) do
+		pcall(function() -- a picture made by code keeps its memory until it is destroyed
+			(item :: any).ColorLutContent.Object:Destroy()
+		end)
+		pcall(function()
+			(item :: any).Texture.ImageContent.Object:Destroy()
+		end)
+		item:Destroy()
+	end
+	for _, parent in { Lighting, workspace.CurrentCamera } :: { Instance } do
+		for _, child in parent:GetChildren() do
+			if child:GetAttribute(HIDDEN) then
+				(child :: any).Enabled = true
+				child:SetAttribute(HIDDEN, nil)
+			end
+		end
+	end
+	local text = host:GetAttribute("Before")
+	if type(text) ~= "string" then
+		return
+	end
+	local before = HttpService:JSONDecode(text)
+	local function put_back(item: any, keys: { string }, values: any)
+		for _, key in keys do
+			local value = values[key]
+			item[key] = if type(value) == "string" then Color3.fromHex(value) else value
+		end
+	end
+	put_back(Lighting, PLACE, before)
+	local air = Lighting:FindFirstChildOfClass("Atmosphere")
+	if air and before.air then
+		put_back(air, AIR, before.air)
+	elseif air then
+		air:Destroy()
+	end
+	host:SetAttribute("Before", nil)
+end
+
+local function ownLut(): buffer?
+	local item = ServerStorage:FindFirstChild(OWN)
+	return if item and item:IsA("StringValue") then Colour.decode(item.Value) else nil
+end
+
+local function plain(p: any): boolean
+	for _, key in COLOUR_KEYS do
+		if p[key] ~= start[key] then
+			return false
+		end
+	end
+	return p.bands < 2
+end
+
+local function tagged(): { Instance } -- the nearest objects that get an outline
+	local out, eye = {}, workspace.CurrentCamera.CFrame.Position
+	for _, item in CollectionService:GetTagged("Outline") do
+		if item:IsA("PVInstance") and item:IsDescendantOf(workspace) then
+			table.insert(out, { item = item, far = (item:GetPivot().Position - eye).Magnitude })
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.far < b.far
+	end)
+	local near = {}
+	for i = 1, math.min(#out, MOST_OUTLINES) do
+		near[i] = out[i].item
+	end
+	return near
+end
+
+local function install(): Instance -- the game script in ReplicatedStorage
+	local old = ReplicatedStorage:FindFirstChild("PostFX")
+	if old and old:GetAttribute("Version") == Data.version then
+		return old
+	end
+	local host = template:Clone()
+	host:SetAttribute("Version", Data.version)
+	if old then
+		for _, key in { "Project", "Before", "BaseExposure" } do
+			host:SetAttribute(key, old:GetAttribute(key))
+		end
+		old:Destroy()
+	end
+	(host :: any).Enabled = true
+	host.Parent = ReplicatedStorage
+	return host
+end
+
+-- Writes the game script's settings and shows the look in the editor. Returns how the colours are made.
+local function show(saved: any): string
+	local host = install()
+	restore(host)
+	local p = full(saved)
+	local grade = Colour.grader(p, ownLut())
+	local look: any, graded = { moments = {} }, not plain(p)
+	for key, value in p do
+		look[key] = value
+	end
+	look.moments = {}
+	for name, m in Data.moments do
+		look.moments[name] = table.clone(m)
+		look.moments[name].strength = p.moments[name]
+	end
+	look.graded = graded
+	look.close = if graded then (Colour.fit(p, ownLut())) else { 0, 0, 0, 1, 1, 1 }
+	local lut = if graded then Colour.encode(Colour.bake(grade)) else ""
+	host:SetAttribute("Project", HttpService:JSONEncode(saved))
+	host:SetAttribute("UseLut", p.useLut)
+	host:SetAttribute("FlipLut", p.flipLut)
+	host:SetAttribute("LutId", p.lutId);
+	(host:FindFirstChild("Lut") :: StringValue).Value = lut;
+	((host:FindFirstChild("Look") :: Instance):FindFirstChild("Settings") :: StringValue).Value = HttpService:JSONEncode(look)
+	capture(host)
+	if script:GetAttribute("Compare") then
+		return "off"
+	end
+
+	for _, parent in { Lighting, workspace.CurrentCamera } :: { Instance } do
+		for _, child in parent:GetChildren() do
+			if child:IsA("PostEffect") and child.Enabled then
+				child:SetAttribute(HIDDEN, true)
+				child.Enabled = false
+			end
+		end
+	end
+	local testing = script:GetAttribute("LutTest")
+	if testing then -- greens above half turn green, the rest turns magenta
+		look.graded = true
+		lut = Colour.encode(Colour.bake(function(c)
+			return if c[2] > 0.5 then { 0, 1, 0 } else { 1, 0, 1 }
+		end))
+	end
+	local made = Rig.build(look, { lighting = Lighting, screen = StarterGui, lut = lut, useLut = p.useLut or testing, flipLut = p.flipLut, lutId = if testing then 0 else p.lutId })
+	local exposure = Lighting.ExposureCompensation + look.exposure
+	local moment = script:GetAttribute("Show")
+	if moment and look.moments[moment] then
+		local m = look.moments[moment]
+		made.pose(m, m.strength)
+		exposure += m.exposure * m.strength
+	end
+	Lighting.ExposureCompensation = exposure
+	if look.outline and look.inkProps then
+		local holder = Instance.new("Folder")
+		holder.Name = "PostFX outlines"
+		for _, item in tagged() do
+			Rig.outline(look, item, holder)
+		end
+		holder.Parent = workspace
+		table.insert(made.items, holder)
+	end
+	for _, item in made.items do
+		item.Archivable = false -- never saved, and not copied into a playtest: the game script makes its own
+		item:AddTag(PREVIEW)
+	end
+	return made.lut
+end
+
+---------------------------------------------------------------- Changes, with undo
+
+local function history(): StringValue
+	local item = script:FindFirstChild("History")
+	if not item then
+		item = Instance.new("StringValue")
+		item.Name = "History";
+		(item :: StringValue).Value = '{"past":[],"next":[],"log":[]}'
+		item.Parent = script
+	end
+	return item :: StringValue
+end
+
+local function recorded(title: string, work: () -> ...any): ...any -- one step for Ctrl+Z too, where Studio allows it
+	local ok, id = pcall(function()
+		return ChangeHistoryService:TryBeginRecording(title)
+	end)
+	local result = table.pack(pcall(work))
+	if ok and id then
+		pcall(function()
+			ChangeHistoryService:FinishRecording(id, Enum.FinishRecordingOperation.Commit)
+		end)
+	end
+	if not result[1] then
+		error(result[2], 0)
+	end
+	return table.unpack(result, 2, result.n)
+end
+
+local function difference(a: any, b: any): any -- what changed, as { bloom = "0.4 -> 0.8" }
+	local out, x, y = {}, full(a), full(b)
+	for key in start do
+		if x[key] ~= y[key] then
+			out[key] = `{round(x[key])} -> {round(y[key])}`
+		end
+	end
+	for name in Data.moments do
+		if x.moments[name] ~= y.moments[name] then
+			out[name] = `{round(x.moments[name])} -> {round(y.moments[name])}`
+		end
+	end
+	return out
+end
+
+local function commit(title: string, new: any, why: string?, notes: { string }): string
+	local old = read() or { name = "Roblox default", moments = {} }
+	local browser = ReplicatedStorage:FindFirstChild("PostFX")
+	if browser and not browser:GetAttribute("Project") then
+		table.insert(notes, "The place had a PostFX script from the browser version. This one replaced it.")
+	end
+	local saved = small(new)
+	script:SetAttribute("Compare", nil)
+	script:SetAttribute("LutTest", nil)
+	local lut = recorded("PostFX: " .. title, function()
+		return show(saved)
+	end)
+	local book = HttpService:JSONDecode(history().Value)
+	table.insert(book.past, old)
+	if #book.past > 30 then
+		table.remove(book.past, 1)
+	end
+	book.next = {}
+	table.insert(book.log, 1, { what = title, why = why, at = os.time() })
+	book.log[31] = nil
+	history().Value = HttpService:JSONEncode(book)
+	return answer({ look = saved.name, changed = difference(old, saved), colours = lut, notes = if #notes > 0 then notes else nil, showing = script:GetAttribute("Show") })
+end
+
+local function command(work: (...any) -> string): (...any) -> string
+	return function(...)
+		if RunService:IsRunning() then
+			return answer({ ok = false, error = 'Looks are changed in Edit mode. Stop the playtest first. To set off a moment while playing, run this on the Client: game.ReplicatedStorage.PostFX.Play:Fire("Hit")' })
+		end
+		local result = table.pack(pcall(work, ...))
+		return if result[1] then result[2] else answer({ ok = false, error = tostring(result[2]) })
+	end
+end
+
+local function travel(from: string, to: string): string
+	local book = HttpService:JSONDecode(history().Value)
+	local saved = table.remove(book[from])
+	if not saved then
+		return answer({ ok = false, error = if from == "past" then "There is nothing to undo." else "There is nothing to redo." })
+	end
+	local old = read() or { name = "Roblox default", moments = {} }
+	table.insert(book[to], old)
+	local lut = recorded("PostFX: " .. from, function()
+		return show(saved)
+	end)
+	table.insert(book.log, 1, { what = if from == "past" then "Undo" else "Redo", at = os.time() })
+	book.log[31] = nil
+	history().Value = HttpService:JSONEncode(book)
+	return answer({ look = saved.name, changed = difference(old, saved), colours = lut })
+end
+
+---------------------------------------------------------------- Commands
+
+-- Starts from a finished look. changes: settings on top of it. why: a few words for the person watching.
+FX.look = command(function(name: any, changes: any, why: any)
+	local exact, wrong = match("look", name, names(Data.looks))
+	if not exact then
+		return answer({ ok = false, error = wrong })
+	end
+	local p = full({ name = exact })
+	for _, item in Data.looks do
+		if item.name == exact then
+			for key, value in item.set do
+				p[key] = value
+			end
+		end
+	end
+	local before = read()
+	for _, key in { "useLut", "flipLut", "lutId" } do -- these are about Studio and the game, not about the look
+		if before and before[key] ~= nil and key ~= "lutId" then
+			p[key] = before[key]
+		end
+	end
+	local notes = {}
+	wrong = if changes ~= nil then put(p, changes, notes) else nil
+	return if wrong then answer({ ok = false, error = wrong }) else commit("Look: " .. exact, p, why, notes)
+end)
+
+-- Changes only the settings you name
+FX.set = command(function(changes: any, why: any)
+	local p, notes = full(read() or { name = "My look" }), {}
+	local wrong = put(p, changes, notes)
+	if wrong then
+		return answer({ ok = false, error = wrong .. " Nothing was changed." })
+	end
+	local keys, recolour = {}, false
+	for key in changes do
+		table.insert(keys, tostring(key))
+		recolour = recolour or fields[key] ~= nil and (fields[key].tab == "colour" or fields[key].section == "Colour bands")
+	end
+	if recolour and p.lutId ~= 0 and changes.lutId == nil then
+		p.lutId = 0
+		table.insert(notes, "The uploaded LUT no longer matches, so lutId is 0 again and the script makes the LUT itself.")
+	end
+	table.sort(keys)
+	return commit("Changed " .. table.concat(keys, ", "), p, why, notes)
+end)
+
+-- Makes a LUT from your own rule: fn(r, g, b) returns r, g, b, all 0 to 1, in screen colours
+FX.film = command(function(fn: any, why: any)
+	if type(fn) ~= "function" then
+		return answer({ ok = false, error = "Give a function, such as function(r, g, b) return r, g * 0.9, b end" })
+	end
+	local data = Colour.bake(function(c)
+		local r, g, b = fn(c[1], c[2], c[3])
+		if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" or r ~= r or g ~= g or b ~= b then
+			error(`The function has to return three numbers. For {round(c[1])}, {round(c[2])}, {round(c[3])} it returned {r}, {g}, {b}.`, 0)
+		end
+		return { r, g, b }
+	end)
+	local item = ServerStorage:FindFirstChild(OWN) or Instance.new("StringValue")
+	item.Name = OWN;
+	(item :: StringValue).Value = Colour.encode(data) -- shortcut: one made LUT at a time, and undo does not bring back an older one; keep a list if that is missed
+	item.Parent = ServerStorage
+	local p = full(read() or { name = "My look" })
+	p.lut = "Your own"
+	return commit("Made a LUT", p, why, {})
+end)
+
+-- Holds a moment at full strength in the editor, so that a screenshot can catch it. FX.show() ends it.
+FX.show = command(function(name: any)
+	local exact, wrong = nil, nil
+	if name ~= nil then
+		local known = {}
+		for moment in Data.moments do
+			table.insert(known, moment)
+		end
+		exact, wrong = match("moment", name, known)
+		if not exact then
+			return answer({ ok = false, error = wrong })
+		end
+	end
+	script:SetAttribute("Show", exact)
+	script:SetAttribute("Compare", nil)
+	show(read() or { name = "My look" })
+	return answer({ showing = exact or "nothing" })
+end)
+
+-- FX.compare(true) shows the place without the look, FX.compare(false) puts it back
+FX.compare = command(function(on: any)
+	script:SetAttribute("Compare", if on then true else nil)
+	local saved = read()
+	if not saved then
+		return answer({ ok = false, error = "There is no look yet. Start with FX.look or FX.set." })
+	end
+	show(saved)
+	return answer({ showing = if on then "the place without the look" else saved.name })
+end)
+
+-- A LUT that cannot be missed, to find out whether this Studio draws LUTs and which way up
+FX.lutTest = command(function(on: any)
+	script:SetAttribute("LutTest", if on == false then nil else true)
+	script:SetAttribute("Compare", nil)
+	local lut = show(read() or { name = "My look" })
+	if on == false then
+		return answer({ colours = lut })
+	end
+	return answer({
+		colours = lut,
+		next = "Take a screenshot, then call FX.lutTest(false). Bright and green things pure green, dark things magenta: LUTs work. The other way round: FX.set{ flipLut = true }. Normal colours: this Studio does not draw LUTs yet, so FX.set{ useLut = false }.",
+	})
+end)
+
+FX.undo = command(function()
+	return travel("past", "next")
+end)
+
+FX.redo = command(function()
+	return travel("next", "past")
+end)
+
+-- The whole look as JSON. "Open project" in the browser app reads it, and FX.open reads one saved there.
+FX.save = command(function()
+	local p = full(read() or { name = "My look" })
+	p.useLut, p.flipLut, p.lutId = nil, nil, nil
+	return answer({ project = p })
+end)
+
+FX.open = command(function(project: any)
+	if type(project) == "string" then
+		local ok, value = pcall(function()
+			return HttpService:JSONDecode(project)
+		end)
+		project = if ok then value else nil
+	end
+	if type(project) == "table" and type(project.project) == "table" then
+		project = project.project
+	end
+	if type(project) ~= "table" or project.exposure == nil then
+		return answer({ ok = false, error = "That is not a PostFX Studio project." })
+	end
+	project = table.clone(project)
+	local own, notes = project.own, {}
+	project.own, project.ownName = nil, nil
+	if own and Colour.decode(own) then
+		local item = ServerStorage:FindFirstChild(OWN) or Instance.new("StringValue")
+		item.Name = OWN;
+		(item :: StringValue).Value = own
+		item.Parent = ServerStorage
+	end
+	local p = full({})
+	local wrong = put(p, project, notes)
+	return if wrong then answer({ ok = false, error = wrong }) else commit("Opened " .. p.name, p, nil, notes)
+end)
+
+-- Takes everything out and puts the place's own light back
+FX.remove = command(function()
+	local host = ReplicatedStorage:FindFirstChild("PostFX")
+	if not host then
+		return answer({ ok = false, error = "There is no PostFX in this place." })
+	end
+	local saved = read()
+	recorded("PostFX: remove", function()
+		if saved then
+			restore(host)
+		end
+		host:Destroy()
+		local own = ServerStorage:FindFirstChild(OWN)
+		if own then
+			own:Destroy()
+		end
+	end)
+	for _, key in { "Compare", "Show", "LutTest" } do
+		script:SetAttribute(key, nil)
+	end
+	local book = HttpService:JSONDecode(history().Value)
+	if saved then
+		table.insert(book.past, saved)
+	end
+	table.insert(book.log, 1, { what = "Removed the look", at = os.time() })
+	history().Value = HttpService:JSONEncode(book)
+	return answer({ removed = true, settings = if saved then saved else nil })
+end)
+
+-- What is set, what the place has that matters for a look, and what the look does to a few common colours
+FX.status = command(function()
+	local saved = read()
+	local p = full(saved or {})
+	local count = { lights = 0, neon = 0, characters = 0 }
+	for _, item in workspace:GetDescendants() do
+		if item:IsA("Light") then
+			count.lights += 1
+		elseif item:IsA("BasePart") and item.Material == Enum.Material.Neon then
+			count.neon += 1
+		elseif item:IsA("Humanoid") then
+			count.characters += 1
+		end
+	end
+	local effects = {}
+	for _, parent in { Lighting, workspace.CurrentCamera } :: { Instance } do
+		for _, child in parent:GetChildren() do
+			if child:IsA("PostEffect") and not child:HasTag(PREVIEW) then
+				table.insert(effects, child.Name)
+			end
+		end
+	end
+	local colours, grade = {}, Colour.grader(p, ownLut())
+	for name, hex in SAMPLES do
+		colours[name] = `{hex} -> {Colour.through(grade, hex)}`
+	end
+	local book = HttpService:JSONDecode(history().Value)
+	local graded = not plain(p)
+	local _, off = {}, 0
+	if graded then
+		_, off = Colour.fit(p, ownLut())
+	end
+	return answer({
+		look = if saved then saved.name else "none yet",
+		settings = saved,
+		showing = if script:GetAttribute("Compare") then "the place without the look" elseif script:GetAttribute("LutTest") then "the LUT test" else script:GetAttribute("Show"),
+		place = {
+			clock = round(Lighting.ClockTime),
+			lights = count.lights,
+			neonParts = count.neon,
+			charactersInWorkspace = count.characters,
+			taggedOutline = #CollectionService:GetTagged("Outline"),
+			atmosphere = Lighting:FindFirstChildOfClass("Atmosphere") ~= nil,
+			sky = Lighting:FindFirstChildOfClass("Sky") ~= nil,
+			ownEffects = effects,
+			camera = tostring(workspace.CurrentCamera.CFrame.Position),
+		},
+		colours = colours,
+		withoutLutError = round(off), -- 0 is the same; above 0.08 the look changes a lot where LUTs are off
+		undo = #book.past,
+		redo = #book.next,
+	})
+end)
+
+function FX.help(): string
+	local out = {
+		"PostFX Studio: bloom, HDR, LUTs, cel shading and screen effects for this place. Every command returns JSON.",
+		"",
+		"local FX = require(game.ServerStorage.PostFXStudio)",
+		"FX.status()                      what is set, and what the place has. Start here.",
+		"FX.look(name, changes?, why?)    start from a finished look",
+		"FX.set({ bloom = 0.8 }, why?)    change only the settings you name; colours are \"#rrggbb\"",
+		"FX.film(function(r, g, b) return r, g, b end, why?)    your own LUT rule, 0 to 1",
+		"FX.show(\"Hit\")                   hold a moment in the editor for a screenshot; FX.show() ends it",
+		"FX.compare(true)                 show the place without the look; FX.compare(false) puts it back",
+		"FX.lutTest()                     check once per Studio that LUTs are drawn, and which way up",
+		"FX.undo()  FX.redo()  FX.save()  FX.open(json)  FX.remove()",
+		"",
+		"How to work: FX.status, FX.lutTest once, FX.look, take a screenshot, then small FX.set steps with a screenshot after each. Change the light before the colours. \"why\" is shown to the person watching.",
+		"The preview is in Edit mode and the game script is already in place: press Play to test. Eye adaptation, focus on the player and moving grain only run while playing.",
+		"Outlines: characters get one while playing. Give other objects one with item:AddTag(\"Outline\"); the nearest 60 are drawn.",
+		"In a playtest, on the Client: game.ReplicatedStorage.PostFX.Play:Fire(\"Hit\", seconds?). 0 seconds ends a held one.",
+		"Roblox has no custom screen shaders: bands follow screen brightness, and outlines are silhouettes.",
+		"",
+		"Looks: " .. table.concat(names(Data.looks), ", "),
+	}
+	local moments = {}
+	for name in Data.moments do
+		table.insert(moments, name)
+	end
+	table.sort(moments)
+	table.insert(out, "Moments, strength 0 to 1.5 with FX.set{ moments = { Hit = 0.6 } }: " .. table.concat(moments, ", "))
+	table.insert(out, "")
+	table.insert(out, "Settings: range, value in a new place, meaning")
+	local section = nil
+	for _, key in order do
+		local f = fields[key]
+		if f.section ~= section then
+			section = f.section
+			table.insert(out, "[" .. section .. "]")
+		end
+		local range = if f.kind == "choice" then table.concat(f.options, " | ") elseif f.kind == "boolean" then "true/false" elseif f.kind == "colour" then "colour" else `{f.low} to {f.high}`
+		table.insert(out, `{key}: {range} ({f.start}) {f.label}`)
+	end
+	table.insert(out, "[LUT support]")
+	table.insert(out, "useLut: true/false (true)  flipLut: true/false (false)  lutId: id of an uploaded LUT picture (0)")
+	return table.concat(out, "\n")
+end
+
+FX.version = Data.version
+
+-- For the plugin: shows the saved look again after a place is opened
+function FX.refresh()
+	local saved = read()
+	if saved and not RunService:IsRunning() then
+		show(saved)
+	end
+end
+
+return FX
+]]></ProtectedString></Properties><Item class="ModuleScript" referent="ColourModuleScript"><Properties><string name="Name">Colour</string><ProtectedString name="Source"><![CDATA[--!strict
+-- The colour engine of ../index.html in Luau. test.mjs checks that both give the same colours.
+local Colour = {}
+
+type RGB = { number }
+local S = 32
+
+local function sat(v: number): number
+	return if v < 0 then 0 elseif v > 1 then 1 else v
+end
+local function lerp(a: number, b: number, t: number): number
+	return a + (b - a) * t
+end
+local function step(a: number, b: number, v: number): number
+	v = sat((v - a) / (b - a))
+	return v * v * (3 - 2 * v)
+end
+local function luma(c: RGB): number
+	return c[1] * 0.2126 + c[2] * 0.7152 + c[3] * 0.0722
+end
+local function map(c: RGB, f: (number, number) -> number): RGB
+	return { f(c[1], 1), f(c[2], 2), f(c[3], 3) }
+end
+local function mix(a: RGB, b: RGB, t: number): RGB
+	return { lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t) }
+end
+local function unit(hex: string): RGB
+	return { tonumber(hex:sub(2, 3), 16) :: number / 255, tonumber(hex:sub(4, 5), 16) :: number / 255, tonumber(hex:sub(6, 7), 16) :: number / 255 }
+end
+local function toned(c: RGB, low: RGB, high: RGB, k: number): RGB
+	local y = luma(c)
+	local t = mix(low, high, step(0, 0.55, y))
+	local ty = luma(t)
+	if ty == 0 then
+		ty = 1e-3
+	end
+	return mix(c, map(t, function(v)
+		return v / ty * y
+	end), k * (1 - math.abs(2 * y - 1) ^ 4 * 0.7))
+end
+local function gray(c: RGB, k: number): RGB
+	local y = luma(c)
+	return map(c, function(v)
+		return y + (v - y) * k
+	end)
+end
+local function con(c: RGB, k: number): RGB
+	return map(c, function(v)
+		return 0.5 + (v - 0.5) * k
+	end)
+end
+local function curve(v: number): number
+	v = sat(v)
+	return v * v * (3 - 2 * v)
+end
+
+local FILMS: { [string]: (RGB) -> RGB } = {
+	["None"] = function(c)
+		return c
+	end,
+	["Teal and orange"] = function(c)
+		return con(toned(gray(c, 1.12), { 0.10, 0.42, 0.52 }, { 1, 0.66, 0.40 }, 0.42), 1.1)
+	end,
+	["Golden film"] = function(c)
+		return map(con(toned(c, { 0.42, 0.28, 0.20 }, { 1, 0.80, 0.48 }, 0.34), 0.96), function(v, i)
+			return v * ({ 1.04, 1, 0.9 })[i] + 0.015
+		end)
+	end,
+	["Faded film"] = function(c)
+		return map(gray(c, 0.78), function(v, i)
+			return ({ 0.09, 0.085, 0.11 })[i] + v * ({ 0.83, 0.84, 0.78 })[i]
+		end)
+	end,
+	["Bleach bypass"] = function(c)
+		local g = curve(luma(c))
+		return con(mix(c, { g, g, g }, 0.55), 1.18)
+	end,
+	["Vivid cartoon"] = function(c)
+		local q = map(c, curve)
+		local y, s = luma(q), math.max(q[1], q[2], q[3]) - math.min(q[1], q[2], q[3])
+		return map(mix(c, map(q, function(v)
+			return y + (v - y) * (1.45 - 0.35 * s)
+		end), 0.9), function(v)
+			return v * 1.02 + 0.01
+		end)
+	end,
+	["Painted wilds"] = function(c)
+		local q = toned(c, { 0.30, 0.52, 0.62 }, { 1, 0.90, 0.62 }, 0.3)
+		local y = luma(q)
+		return map(gray(q, 1.1), function(v)
+			return v * (1 - 0.1 * y) + 0.055 * (1 - y)
+		end)
+	end,
+	["Candy"] = function(c)
+		return map(toned(gray(c, 1.2), { 0.55, 0.36, 0.80 }, { 1, 0.80, 0.86 }, 0.35), function(v)
+			return 0.06 + v * 0.94
+		end)
+	end,
+	["Moonlight"] = function(c)
+		local y = luma(c)
+		return map(mix(gray(c, 0.45), { y * 0.55, y * 0.78, y * 1.25 }, 0.62), function(v)
+			return v * 0.86
+		end)
+	end,
+	["Toxic"] = function(c)
+		return con(toned(c, { 0.16, 0.34, 0.12 }, { 0.86, 1, 0.36 }, 0.5), 1.08)
+	end,
+	["Cross process"] = function(c)
+		local r, g, b = sat(c[1]), sat(c[2]), sat(c[3])
+		return { curve(r), g * 0.35 + curve(g) * 0.65, 0.14 + b * 0.7 }
+	end,
+	["Infrared"] = function(c)
+		local r, g, b = c[1], c[2], c[3]
+		return mix(c, { g * 1.15 + 0.12, r * 0.42 + 0.1, b * 0.7 + 0.2 }, sat((g - math.max(r * 0.85, b)) * 4))
+	end,
+	["Sepia"] = function(c)
+		local y = luma(c) ^ 0.95
+		return { y * 1.05 + 0.04, y * 0.88 + 0.025, y * 0.68 }
+	end,
+	["Noir"] = function(c)
+		local y = curve(c[1] * 0.4 + c[2] * 0.45 + c[3] * 0.15)
+		return { y, y, y * 1.02 }
+	end,
+}
+
+-- Reads a colour out of a 32 x 32 x 32 LUT, blending between neighbours
+local function sample(lut: buffer, c: RGB): RGB
+	local i, t = {}, {}
+	for k = 1, 3 do
+		local f = sat(c[k]) * (S - 1)
+		i[k] = math.min(S - 2, math.floor(f))
+		t[k] = f - i[k]
+	end
+	local out = { 0, 0, 0 }
+	for k = 0, 7 do
+		local x, y, z = k % 2, k // 2 % 2, k // 4
+		local w = (if x == 1 then t[1] else 1 - t[1]) * (if y == 1 then t[2] else 1 - t[2]) * (if z == 1 then t[3] else 1 - t[3])
+		if w > 0 then
+			local at = ((i[3] + z) * S * S + (i[2] + y) * S + i[1] + x) * 3
+			for j = 1, 3 do
+				out[j] += buffer.readu8(lut, at + j - 1) / 255 * w
+			end
+		end
+	end
+	return out
+end
+
+-- The whole colour chain for one pixel, 0 to 1 in and out. own: a LUT for "Your own".
+function Colour.grader(p: any, own: buffer?): (RGB) -> RGB
+	local film = if p.lut == "Your own" and own
+		then function(c: RGB): RGB
+			return sample(own, c)
+		end
+		else FILMS[p.lut] or FILMS["None"]
+	local low, high, shade = unit(p.low), unit(p.high), unit(p.shade)
+	local warm = { 1 + 0.22 * p.temp + 0.08 * p.tint, 1 - 0.16 * p.tint, 1 - 0.26 * p.temp + 0.08 * p.tint }
+	local wl = luma(warm)
+	local slope = if p.contrast < 0 then 1 + p.contrast * 0.8 else 1 + p.contrast * 1.6
+	return function(c)
+		if p.lut ~= "None" and p.lutMix > 0 then
+			c = mix(c, map(film(c), sat), p.lutMix)
+		end
+		if p.temp ~= 0 or p.tint ~= 0 then
+			c = map(c, function(v, i)
+				return v * warm[i] / wl
+			end)
+		end
+		if p.gamma ~= 1 then
+			c = map(c, function(v)
+				return sat(v) ^ (1 / p.gamma)
+			end)
+		end
+		c = map(c, function(v)
+			v = 0.5 + (v - 0.5) * slope + p.bright * 0.6
+			return if p.shoulder > 0 and v > 0.6 then lerp(v, 0.6 + 0.4 * (1 - math.exp(-(v - 0.6) / 0.4)), p.shoulder) else v
+		end)
+		local k = 1 + p.saturation * (if p.saturation > 0 then 1.2 else 1)
+		if p.vibrance ~= 0 then
+			k *= 1 + p.vibrance * (1 - sat(math.max(c[1], c[2], c[3]) - math.min(c[1], c[2], c[3]))) * 0.9
+		end
+		if k ~= 1 then
+			c = gray(c, k)
+		end
+		if p.split > 0 then
+			c = toned(map(c, sat), low, high, p.split * 0.8)
+		end
+		c = map(c, sat)
+		if p.bands > 1 then
+			local y, n = math.max(luma(c), 1e-3), p.bands
+			local t = y ^ 0.75 * n
+			local f = math.min(math.floor(t), n - 1)
+			local e, u = 0.5 * p.bandSoft + 0.02, t - f
+			local q = (f + 0.5 + (if f < n - 1 then 0.5 * step(1 - e, 1, u) else 0) - (if f > 0 then 0.5 * (1 - step(0, e, u)) else 0)) / n
+			local b = q ^ (1 / 0.75)
+			local flat = map(c, function(v)
+				return v * b / y
+			end)
+			local over = math.max(1, flat[1], flat[2], flat[3])
+			flat = map(flat, function(v)
+				return v / over
+			end)
+			local d = 1 - step(0.15, 0.62, b)
+			c = mix(c, mix(flat, map(flat, function(v, i)
+				return v * shade[i] * 1.5
+			end), d * p.shadeMix), p.bandMix)
+		end
+		if p.fade > 0 then
+			c = map(c, function(v)
+				return p.fade + v * (1 - p.fade)
+			end)
+		end
+		return map(c, sat)
+	end
+end
+
+-- 32 cubed colours, 3 bytes each: red fastest, then green, then blue
+function Colour.bake(fn: (RGB) -> RGB): buffer
+	local out, at = buffer.create(S * S * S * 3), 0
+	for b = 0, S - 1 do
+		for g = 0, S - 1 do
+			for r = 0, S - 1 do
+				local c = fn({ r / 31, g / 31, b / 31 })
+				for j = 1, 3 do
+					buffer.writeu8(out, at, math.floor(sat(c[j]) * 255 + 0.5))
+					at += 1
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- The closest Brightness, Contrast, Saturation and TintColor, for places without LUTs, and how far off they are
+function Colour.fit(p: any, own: buffer?): ({ number }, number)
+	local grade, points = Colour.grader(p, own), {}
+	for b = 0, 6 do
+		for g = 0, 6 do
+			for r = 0, 6 do
+				local c = { r / 6, g / 6, b / 6 }
+				local t = grade(c)
+				table.insert(points, { c[1], c[2], c[3], t[1], t[2], t[3], luma(c), 0.25 + (1 - math.max(c[1], c[2], c[3]) + math.min(c[1], c[2], c[3])) ^ 2 * 3 })
+			end
+		end
+	end
+	local function score(q: { number }): number
+		local sum, weight = 0, 0
+		for _, v in points do
+			local y, k = v[7], v[8]
+			for j = 1, 3 do
+				local o = sat(((y + (v[j] - y) * (1 + q[3])) * q[3 + j] - 0.5) * (1 + q[2]) + 0.5 + q[1]) - v[3 + j]
+				sum += o * o * k
+			end
+			weight += 3 * k
+		end
+		return sum / weight
+	end
+	local limit = { { -1, 1 }, { -1, 2 }, { -1, 2 }, { 0, 1 }, { 0, 1 }, { 0, 1 } }
+	local q, h = { 0, 0, 0, 1, 1, 1 }, { 0.16, 0.3, 0.3, 0.2, 0.2, 0.2 }
+	local best = score(q)
+	for _ = 1, 90 do
+		if math.max(table.unpack(h)) <= 0.002 then
+			break
+		end
+		for k = 1, 6 do
+			local hit = false
+			for _, sign in { 1, -1 } do
+				local n = table.clone(q)
+				n[k] = math.clamp(n[k] + sign * h[k], limit[k][1], limit[k][2])
+				local e = score(n)
+				if e < best then
+					best, q, hit = e, n, true
+					break
+				end
+			end
+			h[k] *= if hit then 1.25 else 0.55
+		end
+	end
+	return q, math.sqrt(best)
+end
+
+local LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+function Colour.encode(data: buffer): string -- base64; the length has to be a multiple of 3
+	local out = buffer.create(buffer.len(data) // 3 * 4)
+	for i = 0, buffer.len(data) // 3 - 1 do
+		local bits = buffer.readu8(data, i * 3) * 65536 + buffer.readu8(data, i * 3 + 1) * 256 + buffer.readu8(data, i * 3 + 2)
+		for j = 0, 3 do
+			buffer.writeu8(out, i * 4 + j, string.byte(LETTERS, bits // 64 ^ (3 - j) % 64 + 1) :: number)
+		end
+	end
+	return buffer.tostring(out)
+end
+
+function Colour.decode(text: string): buffer?
+	if #text ~= S * S * S * 4 or text:find("[^%w+/]") then
+		return nil
+	end
+	local value, out = {}, buffer.create(S * S * S * 3)
+	for i = 1, 64 do
+		value[string.byte(LETTERS, i)] = i - 1
+	end
+	for i = 0, #text // 4 - 1 do
+		local a, b, c, d = string.byte(text, i * 4 + 1, i * 4 + 4)
+		local bits = value[a] * 262144 + value[b] * 4096 + value[c] * 64 + value[d]
+		buffer.writeu8(out, i * 3, bits // 65536)
+		buffer.writeu8(out, i * 3 + 1, bits // 256 % 256)
+		buffer.writeu8(out, i * 3 + 2, bits % 256)
+	end
+	return out
+end
+
+-- One colour through a look, as text: "#c98f62" in, "#d8a06b" out
+function Colour.through(grade: (RGB) -> RGB, hex: string): string
+	local c = grade(unit(hex))
+	return string.format("#%02x%02x%02x", math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
+end
+
+return Colour
+]]></ProtectedString></Properties></Item><Item class="Script" referent="PostFXScript"><Properties><string name="Name">PostFX</string><bool name="Disabled">true</bool><token name="RunContext">2</token><ProtectedString name="Source"><![CDATA[--!strict
+--[[
+	Made with Roblox PostFX Studio. Runs on each player's device. It changes lighting only while the game runs, so deleting
+	this script puts everything back.
+
+	Try a moment from any LocalScript:
+		game.ReplicatedStorage.PostFX.Play:Fire("Hit")             plays it once
+		game.ReplicatedStorage.PostFX.Play:Fire("Underwater", 60)  holds it for 60 seconds
+		game.ReplicatedStorage.PostFX.Play:Fire("Underwater", 0)   ends it
+
+	Attributes of this script, which you can change in the Properties window:
+		UseLut   off: use Roblox's four colour sliders instead of the LUT. Turn it off if the colours do not change.
+		LutId    the id of your uploaded LUT picture. 0: the script makes the picture itself.
+		FlipLut  on: if reds and greens look swapped or the picture is garbled, try this.
+]]
+local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+if not game:IsLoaded() then
+	game.Loaded:Wait() -- the place's own Lighting has to be there first
+end
+
+local look = require(script:WaitForChild("Look")) :: any
+local Rig = require(script:WaitForChild("Rig")) :: any
+local moments = look.moments
+local player = Players.LocalPlayer
+local TAG = "Outline"
+local MOST_OUTLINES = 60 -- each outline costs one draw; Roblox shows at most 255
+
+for _, item in { Lighting, workspace.CurrentCamera } do
+	for _, child in item:GetChildren() do
+		if child:IsA("PostEffect") then
+			child.Enabled = false -- two sets of effects would add up
+		end
+	end
+end
+
+local startExposure = script:GetAttribute("BaseExposure") or Lighting.ExposureCompensation -- the plugin already sets it in the place
+local made = Rig.build(look, {
+	lighting = Lighting,
+	screen = player:WaitForChild("PlayerGui"),
+	lut = (script:WaitForChild("Lut") :: StringValue).Value,
+	useLut = script:GetAttribute("UseLut") ~= false,
+	flipLut = script:GetAttribute("FlipLut"),
+	lutId = script:GetAttribute("LutId"),
+})
+local focus, grain = made.focus, made.grain
+
+---------------------------------------------------------------- Outlines
+
+if look.outline then
+	local shown: { [Instance]: Highlight } = {}
+	local holder = Instance.new("Folder")
+	holder.Name = "PostFX outlines"
+	holder.Parent = workspace
+	task.spawn(function()
+		while true do
+			local camera = workspace.CurrentCamera
+			local wanted = {}
+			for _, other in Players:GetPlayers() do
+				if other.Character then
+					table.insert(wanted, { item = other.Character, far = -1 })
+				end
+			end
+			if look.inkProps then
+				for _, item in CollectionService:GetTagged(TAG) do
+					if item:IsA("PVInstance") and item:IsDescendantOf(workspace) then
+						table.insert(wanted, { item = item, far = (item:GetPivot().Position - camera.CFrame.Position).Magnitude })
+					end
+				end
+			end
+			table.sort(wanted, function(a, b)
+				return a.far < b.far
+			end)
+			local keep = {}
+			for i = 1, math.min(#wanted, MOST_OUTLINES) do
+				local item = wanted[i].item
+				keep[item] = true
+				if not shown[item] then
+					shown[item] = Rig.outline(look, item, holder)
+				end
+			end
+			for item, line in shown do
+				if not keep[item] then
+					line:Destroy()
+					shown[item] = nil
+				end
+			end
+			task.wait(0.5)
+		end
+	end)
+end
+
+---------------------------------------------------------------- Eyes, focus and moments
+
+local up = RaycastParams.new()
+up.FilterType = Enum.RaycastFilterType.Exclude
+local UPWARD = { Vector3.new(0, 70, 0), Vector3.new(40, 55, 0), Vector3.new(-40, 55, 0), Vector3.new(0, 55, 40), Vector3.new(0, 55, -40) }
+local covered, eyes, looked, jumped = 0, 0, 0, 0
+local playing: { name: string, started: number, hold: number }? = nil
+
+local play = script:FindFirstChild("Play") :: BindableEvent
+play.Event:Connect(function(name: string, seconds: number?)
+	if not moments[name] then
+		warn(`PostFX has no moment called "{name}"`)
+		return
+	end
+	if seconds == 0 then
+		if playing and playing.name == name then
+			playing.hold = math.min(playing.hold, os.clock() - playing.started - moments[name]["in"])
+		end
+		return
+	end
+	playing = { name = name, started = os.clock(), hold = seconds or moments[name].hold }
+end)
+
+RunService.RenderStepped:Connect(function(dt)
+	local camera = workspace.CurrentCamera
+	local now = os.clock()
+	local character = player.Character
+
+	if look.adapt > 0 and now - looked > 0.2 then -- how much of the sky is covered above the camera
+		looked = now
+		up.FilterDescendantsInstances = if character then { character } else {}
+		local hits = 0
+		for _, way in UPWARD do
+			if workspace:Raycast(camera.CFrame.Position, way, up) then
+				hits += 1
+			end
+		end
+		covered = hits / #UPWARD
+	end
+	eyes += (covered - eyes) * (1 - math.exp(-dt * 1.6))
+
+	if focus and look.follow and character then
+		focus.FocusDistance = (character:GetPivot().Position - camera.CFrame.Position).Magnitude
+	end
+	if grain and look.pattern == "Film grain" and now - jumped > 0.055 then
+		jumped = now
+		grain.Position = UDim2.fromOffset(-math.random(0, 511), -math.random(0, 511))
+	end
+
+	local k, m = 0, nil
+	if playing then
+		m = moments[playing.name]
+		local t = now - playing.started
+		if t < m["in"] then
+			k = t / m["in"]
+		elseif t < m["in"] + playing.hold then
+			k = 1
+		else
+			k = 1 - (t - m["in"] - math.max(0, playing.hold)) / m.out
+		end
+		if k <= 0 and t > m["in"] then
+			playing, k = nil, 0
+		elseif m.pulse > 0 then
+			k *= 0.72 + 0.28 * math.cos(t / m.pulse * math.pi * 2)
+		end
+		k = math.max(0, k * k * (3 - 2 * k)) * m.strength
+	end
+	if m then
+		made.pose(m, k)
+	end
+	Lighting.ExposureCompensation = startExposure + look.exposure + eyes * look.adapt + (if m then m.exposure * k else 0)
+end)
+]]></ProtectedString></Properties><Item class="ModuleScript" referent="RigModuleScript"><Properties><string name="Name">Rig</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Builds a look out of Roblox's own effects. The game script uses it while playing, and the Studio plugin for its preview.
+local AssetService = game:GetService("AssetService")
+
+local Rig = {}
+
+local function hex(text: string): Color3
+	return Color3.fromHex(text)
+end
+
+local kept = {} -- Roblox forgets a picture that nothing refers to
+
+-- draw(x, y) returns red, green, blue and alpha, 0 to 255. Returns nil where a game may not make pictures.
+local function picture(width: number, height: number, draw: (number, number) -> (number, number, number, number)): any
+	local ok, image = pcall(function()
+		local made = AssetService:CreateEditableImage({ Size = Vector2.new(width, height) })
+		local pixels = buffer.create(width * height * 4)
+		for y = 0, height - 1 do
+			for x = 0, width - 1 do
+				local r, g, b, a = draw(x, y)
+				buffer.writeu32(pixels, (y * width + x) * 4, r + g * 256 + b * 65536 + a * 16777216)
+			end
+		end
+		made:WritePixelsBuffer(Vector2.zero, Vector2.new(width, height), pixels)
+		table.insert(kept, made)
+		return Content.fromObject(made)
+	end)
+	return if ok then image else nil
+end
+
+local function lutPicture(options: any): any
+	local id = options.lutId
+	if id and id > 0 then
+		return Content.fromUri(`rbxassetid://{id}`)
+	end
+	local text = options.lut -- 3 bytes a colour as base64: red fastest, then green, then blue
+	local value = {}
+	for i = 1, 64 do
+		value[string.byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", i)] = i - 1
+	end
+	local flip = options.flipLut
+	return picture(1024, 32, function(x, y)
+		local at = ((x // 32) * 1024 + (if flip then 31 - y else y) * 32 + x % 32) * 4
+		local a, b, c, d = string.byte(text, at + 1, at + 4)
+		local bits = value[a] * 262144 + value[b] * 4096 + value[c] * 64 + value[d]
+		return bits // 65536, bits // 256 % 256, bits % 256, 255
+	end)
+end
+
+--[[
+	look: the settings. options: lighting and screen (where things go), lut (base64), useLut, flipLut and lutId.
+	Returns what was made: items, moment, blur, focus and grain to change later, lut ("on", "off" or "sliders"),
+	and pose(m, k), which adds the moment m at strength k.
+]]
+function Rig.build(look: any, options: any): any
+	local lighting = options.lighting
+	local made: any = { items = {}, lut = "off" }
+
+	local function effect(class: string, values: { [string]: any }): any
+		local item = Instance.new(class) :: any
+		item.Name = "PostFX " .. class
+		for key, value in values do
+			item[key] = value
+		end
+		item.Parent = lighting
+		table.insert(made.items, item)
+		return item
+	end
+
+	if look.world then
+		local air = lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+		air.Density, air.Haze, air.Glare = look.density, look.haze, look.glare
+		air.Color, air.Decay = hex(look.air), hex(look.decay)
+		air.Parent = lighting
+		lighting.ClockTime, lighting.Brightness, lighting.ShadowSoftness = look.clock, look.sun, look.soft
+		lighting.Ambient, lighting.OutdoorAmbient = hex(look.ambient), hex(look.ambient)
+	end
+
+	effect("BloomEffect", { Intensity = look.bloom, Size = look.bloomSize, Threshold = look.bloomFrom })
+	effect("SunRaysEffect", { Intensity = look.rays, Spread = look.raySpread })
+	effect("ColorGradingEffect", { TonemapperPreset = (Enum.TonemapperPreset :: any)[look.tone] })
+	local blur = effect("BlurEffect", { Size = look.blur, Enabled = look.blur > 0 })
+	local moment = effect("ColorCorrectionEffect", { Enabled = false })
+	if look.dof then
+		made.focus = effect("DepthOfFieldEffect", { FocusDistance = look.focus, InFocusRadius = look.radius, NearIntensity = look.near, FarIntensity = look.far })
+	end
+
+	if look.graded then
+		local colour = effect("ColorCorrectionEffect", {})
+		if options.useLut then
+			local lut = lutPicture(options)
+			if lut ~= nil and pcall(function()
+				colour.ColorLutContent = lut
+				colour.ColorLutIntensity = 1
+			end) then
+				made.lut = "on"
+			end
+		end
+		if made.lut ~= "on" then -- the closest the older sliders can get
+			made.lut = "sliders"
+			local close = look.close
+			colour.Brightness, colour.Contrast, colour.Saturation = close[1], close[2], close[3]
+			colour.TintColor = Color3.new(close[4], close[5], close[6])
+		end
+	end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "PostFX"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = -100 -- under the game's own menus
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	table.insert(made.items, gui)
+
+	local function frame(size: UDim2, position: UDim2, colour: Color3): Frame
+		local item = Instance.new("Frame")
+		item.BorderSizePixel = 0
+		item.Size, item.Position, item.BackgroundColor3 = size, position, colour
+		item.Active = false
+		item.Parent = gui
+		return item
+	end
+
+	-- Four edges that fade towards the middle. Returns a function that sets how strong they are and their colour.
+	local function vignette(reach: number): (number, Color3) -> ()
+		local edges = {}
+		for _, e in {
+			{ UDim2.fromScale(reach, 1), UDim2.fromScale(0, 0), 0 },
+			{ UDim2.fromScale(reach, 1), UDim2.fromScale(1 - reach, 0), 180 },
+			{ UDim2.fromScale(1, reach), UDim2.fromScale(0, 0), 90 },
+			{ UDim2.fromScale(1, reach), UDim2.fromScale(0, 1 - reach), 270 },
+		} do
+			local item = frame(e[1] :: UDim2, e[2] :: UDim2, Color3.new(1, 1, 1))
+			local fade = Instance.new("UIGradient")
+			fade.Rotation = e[3] :: number
+			fade.Parent = item
+			table.insert(edges, { item = item, fade = fade })
+		end
+		return function(strength, colour)
+			for _, edge in edges do
+				edge.item.Visible = strength > 0.004
+				edge.item.BackgroundColor3 = colour
+				edge.fade.Transparency = NumberSequence.new(1 - math.clamp(strength, 0, 1), 1)
+			end
+		end
+	end
+
+	if look.pattern ~= "None" and look.patternMix > 0 then
+		local random = Random.new(5)
+		local noise = table.create(16384, 0)
+		for i = 1, 16384 do
+			noise[i] = random:NextNumber()
+		end
+		local function smooth(t: number): number
+			return t * t * (3 - 2 * t)
+		end
+		local kinds: { [string]: (number, number) -> (number, number, number, number) } = {
+			["Film grain"] = function(x, y)
+				local k = noise[y * 128 + x + 1]
+				local v = if k > 0.5 then 255 else 0
+				return v, v, v, math.floor(math.abs(k - 0.5) * 150)
+			end,
+			["Scan lines"] = function(_, y)
+				return 0, 0, 0, if y % 4 < 2 then 150 else 10
+			end,
+			["Comic dots"] = function(x, y)
+				local a, b = (x + y // 8 % 2 * 4) % 8 - 3.5, y % 8 - 3.5
+				return 0, 0, 0, if a * a + b * b < 5.29 then 255 else 0
+			end,
+			["Paper"] = function(x, y)
+				local a, b = x // 2, y // 2
+				local function at(i: number, j: number): number
+					return noise[j % 64 * 64 + i % 64 + 1]
+				end
+				local s, t = smooth(x / 2 - a), smooth(y / 2 - b)
+				local k = math.lerp(math.lerp(at(a, b), at(a + 1, b), s), math.lerp(at(a, b + 1), at(a + 1, b + 1), s), t) - 0.5
+				local v = if k > 0 then 255 else 40
+				return v, v, v, math.min(255, math.floor(math.abs(k) * 300))
+			end,
+		}
+		local image = picture(128, 128, kinds[look.pattern])
+		if image then
+			local label = Instance.new("ImageLabel")
+			label.Name = "Texture"
+			label.BackgroundTransparency = 1
+			label.Size = UDim2.new(1, 512, 1, 512) -- room to jump around without showing an edge
+			label.ScaleType = Enum.ScaleType.Tile
+			label.TileSize = UDim2.fromOffset(look.patternSize / 2, look.patternSize / 2)
+			label.ImageTransparency = 1 - look.patternMix
+			;(label :: any).ImageContent = image
+			label.Parent = gui
+			made.grain = label
+		end
+	end
+
+	vignette(look.vigReach)(look.vignette, hex(look.vigColour))
+	local flash = vignette(0.4)
+
+	local lines = {}
+	local function drawLines(strength: number)
+		if strength > 0 and #lines == 0 then
+			for i = 1, 36 do
+				local line = frame(UDim2.new(0.5, 0, 0, 3), UDim2.fromScale(0.5, 0.5), Color3.new(1, 1, 1))
+				line.AnchorPoint = Vector2.new(0.5, 0.5)
+				local fade = Instance.new("UIGradient")
+				fade.Transparency = NumberSequence.new(1, 0)
+				fade.Parent = line
+				lines[i] = line
+			end
+		end
+		local size = if gui.AbsoluteSize.X > 0 then gui.AbsoluteSize else Vector2.new(1280, 720)
+		local reach = math.min(size.X, size.Y)
+		for i, line in lines do
+			line.Visible = strength > 0.01
+			if line.Visible then
+				local angle = (i + math.random() * 0.8) / 36 * math.pi * 2
+				local start = reach * (0.42 + 0.3 * math.random())
+				local long = math.max(size.X, size.Y) * 0.6
+				local middle = start + long / 2
+				line.Size = UDim2.fromOffset(long, math.random(2, 7))
+				line.Position = UDim2.new(0.5, math.cos(angle) * middle, 0.5, math.sin(angle) * middle)
+				line.Rotation = math.deg(angle)
+				line.BackgroundTransparency = 1 - strength * 0.85
+			end
+		end
+	end
+
+	if look.bars > 0 then
+		for _, y in { 0, 1 - look.bars } do
+			frame(UDim2.fromScale(1, look.bars), UDim2.fromScale(0, y), Color3.new(0, 0, 0)).ZIndex = 5
+		end
+	end
+	gui.Parent = options.screen
+
+	function made.pose(m: any, k: number)
+		moment.Enabled = k > 0.002
+		moment.Brightness, moment.Contrast, moment.Saturation = m.bright * k, m.contrast * k, m.saturation * k
+		moment.TintColor = Color3.new(1, 1, 1):Lerp(hex(m.tint), math.min(1, k))
+		blur.Size = look.blur + m.blur * k
+		blur.Enabled = blur.Size > 0.2
+		flash(m.vignette * k, hex(m.colour))
+		drawLines(m.lines * k)
+	end
+	return made
+end
+
+-- An outline around one character or object
+function Rig.outline(look: any, item: Instance, parent: Instance): Highlight
+	local line = Instance.new("Highlight")
+	line.FillTransparency = 1
+	line.OutlineColor, line.OutlineTransparency = hex(look.ink), 1 - look.inkAlpha
+	line.DepthMode = Enum.HighlightDepthMode.Occluded
+	line.Adornee = item
+	line.Parent = parent
+	return line
+end
+
+return Rig
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="LookModuleScript"><Properties><string name="Name">Look</string><ProtectedString name="Source"><![CDATA[-- Written by PostFX Studio
+return game:GetService("HttpService"):JSONDecode((script:WaitForChild("Settings") :: StringValue).Value)
+]]></ProtectedString></Properties><Item class="StringValue" referent="SettingsStringValue"><Properties><string name="Name">Settings</string></Properties></Item></Item><Item class="StringValue" referent="LutStringValue"><Properties><string name="Name">Lut</string></Properties></Item><Item class="BindableEvent" referent="PlayBindableEvent"><Properties><string name="Name">Play</string></Properties></Item></Item><Item class="ModuleScript" referent="DataModuleScript"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[-- Written by build.mjs
+return [==[{"fields":[{"key":"exposure","tab":"light","section":"HDR","label":"Exposure","kind":"number","start":0,"low":-3,"high":3,"step":0.05},{"key":"tone","tab":"light","section":"HDR","label":"Tone curve","kind":"choice","start":"Default","options":["Default","Retro"]},{"key":"adapt","tab":"light","section":"HDR","label":"Eye adaptation","kind":"number","start":0,"low":0,"high":3,"step":0.05},{"key":"bloom","tab":"light","section":"Bloom","label":"Strength","kind":"number","start":1,"low":0,"high":3,"step":0.02},{"key":"bloomSize","tab":"light","section":"Bloom","label":"Spread","kind":"number","start":24,"low":0,"high":56,"step":1},{"key":"bloomFrom","tab":"light","section":"Bloom","label":"Starts at brightness","kind":"number","start":2,"low":0.4,"high":4,"step":0.02},{"key":"rays","tab":"light","section":"Sun rays","label":"Strength","kind":"number","start":0.01,"low":0,"high":1,"step":0.01},{"key":"raySpread","tab":"light","section":"Sun rays","label":"Length","kind":"number","start":0.1,"low":0,"high":1,"step":0.01},{"key":"world","tab":"light","section":"Sun and air","label":"Set sun, shadows and air","kind":"boolean","start":true},{"key":"clock","tab":"light","section":"Sun and air","label":"Time of day","kind":"number","start":14.5,"low":0,"high":24,"step":0.1},{"key":"sun","tab":"light","section":"Sun and air","label":"Sun strength","kind":"number","start":3,"low":0,"high":10,"step":0.1},{"key":"ambient","tab":"light","section":"Sun and air","label":"Shade light","kind":"colour","start":"#464646"},{"key":"soft","tab":"light","section":"Sun and air","label":"Shadow softness","kind":"number","start":0.2,"low":0,"high":1,"step":0.02},{"key":"density","tab":"light","section":"Sun and air","label":"Air density","kind":"number","start":0.3,"low":0,"high":1,"step":0.01},{"key":"haze","tab":"light","section":"Sun and air","label":"Haze","kind":"number","start":0,"low":0,"high":10,"step":0.1},{"key":"glare","tab":"light","section":"Sun and air","label":"Glare","kind":"number","start":0,"low":0,"high":10,"step":0.1},{"key":"air","tab":"light","section":"Sun and air","label":"Air colour","kind":"colour","start":"#c7c7c7"},{"key":"decay","tab":"light","section":"Sun and air","label":"Far colour","kind":"colour","start":"#6a707d"},{"key":"lut","tab":"colour","section":"LUT","label":"Film look","kind":"choice","start":"None","options":["None","Teal and orange","Golden film","Faded film","Bleach bypass","Vivid cartoon","Painted wilds","Candy","Moonlight","Toxic","Cross process","Infrared","Sepia","Noir"]},{"key":"lutMix","tab":"colour","section":"LUT","label":"Amount","kind":"number","start":1,"low":0,"high":1,"step":0.01},{"key":"temp","tab":"colour","section":"Balance","label":"Warmth","kind":"number","start":0,"low":-1,"high":1,"step":0.01},{"key":"tint","tab":"colour","section":"Balance","label":"Green to pink","kind":"number","start":0,"low":-1,"high":1,"step":0.01},{"key":"bright","tab":"colour","section":"Balance","label":"Brightness","kind":"number","start":0,"low":-1,"high":1,"step":0.01},{"key":"contrast","tab":"colour","section":"Balance","label":"Contrast","kind":"number","start":0,"low":-1,"high":1,"step":0.01},{"key":"saturation","tab":"colour","section":"Balance","label":"Saturation","kind":"number","start":0,"low":-1,"high":1,"step":0.01},{"key":"vibrance","tab":"colour","section":"Balance","label":"Vibrance","kind":"number","start":0,"low":-1,"high":1,"step":0.01},{"key":"gamma","tab":"colour","section":"Curve","label":"Midtones","kind":"number","start":1,"low":0.4,"high":2.2,"step":0.01},{"key":"fade","tab":"colour","section":"Curve","label":"Faded blacks","kind":"number","start":0,"low":0,"high":0.3,"step":0.01},{"key":"shoulder","tab":"colour","section":"Curve","label":"Soft highlights","kind":"number","start":0,"low":0,"high":1,"step":0.01},{"key":"split","tab":"colour","section":"Split toning","label":"Strength","kind":"number","start":0,"low":0,"high":1,"step":0.01},{"key":"low","tab":"colour","section":"Split toning","label":"Shadows","kind":"colour","start":"#1c5a78"},{"key":"high","tab":"colour","section":"Split toning","label":"Highlights","kind":"colour","start":"#ffb46a"},{"key":"bands","tab":"cel","section":"Colour bands","label":"Bands","kind":"number","start":0,"low":0,"high":8,"step":1},{"key":"bandSoft","tab":"cel","section":"Colour bands","label":"Edge softness","kind":"number","start":0.15,"low":0,"high":1,"step":0.01},{"key":"bandMix","tab":"cel","section":"Colour bands","label":"Amount","kind":"number","start":1,"low":0,"high":1,"step":0.01},{"key":"shade","tab":"cel","section":"Colour bands","label":"Shade colour","kind":"colour","start":"#5a5a9c"},{"key":"shadeMix","tab":"cel","section":"Colour bands","label":"Shade amount","kind":"number","start":0.35,"low":0,"high":1,"step":0.01},{"key":"outline","tab":"cel","section":"Outlines","label":"Draw outlines","kind":"boolean","start":false},{"key":"ink","tab":"cel","section":"Outlines","label":"Line colour","kind":"colour","start":"#1a1420"},{"key":"inkAlpha","tab":"cel","section":"Outlines","label":"Line strength","kind":"number","start":1,"low":0,"high":1,"step":0.01},{"key":"inkProps","tab":"cel","section":"Outlines","label":"Objects tagged Outline too","kind":"boolean","start":true},{"key":"blur","tab":"lens","section":"Blur","label":"Blur everything","kind":"number","start":0,"low":0,"high":56,"step":1},{"key":"dof","tab":"lens","section":"Depth of field","label":"Blur by distance","kind":"boolean","start":false},{"key":"follow","tab":"lens","section":"Depth of field","label":"Focus on the player","kind":"boolean","start":true},{"key":"focus","tab":"lens","section":"Depth of field","label":"Focus distance","kind":"number","start":20,"low":0,"high":200,"step":1},{"key":"radius","tab":"lens","section":"Depth of field","label":"Sharp range","kind":"number","start":15,"low":0,"high":100,"step":1},{"key":"near","tab":"lens","section":"Depth of field","label":"Blur in front","kind":"number","start":0.3,"low":0,"high":1,"step":0.01},{"key":"far","tab":"lens","section":"Depth of field","label":"Blur behind","kind":"number","start":0.4,"low":0,"high":1,"step":0.01},{"key":"vignette","tab":"lens","section":"Vignette","label":"Strength","kind":"number","start":0,"low":0,"high":1,"step":0.01},{"key":"vigReach","tab":"lens","section":"Vignette","label":"Reach","kind":"number","start":0.3,"low":0.05,"high":0.5,"step":0.01},{"key":"vigColour","tab":"lens","section":"Vignette","label":"Colour","kind":"colour","start":"#000000"},{"key":"bars","tab":"lens","section":"Film bars","label":"Height","kind":"number","start":0,"low":0,"high":0.2,"step":0.005},{"key":"pattern","tab":"lens","section":"Texture","label":"Kind","kind":"choice","start":"None","options":["None","Film grain","Scan lines","Comic dots","Paper"]},{"key":"patternMix","tab":"lens","section":"Texture","label":"Amount","kind":"number","start":0.3,"low":0,"high":1,"step":0.01},{"key":"patternSize","tab":"lens","section":"Texture","label":"Size","kind":"number","start":256,"low":64,"high":512,"step":8}],"looks":[{"name":"Roblox default","set":{}},{"name":"Battlegrounds anime","set":{"exposure":-0.1,"bloom":0.7,"bloomSize":30,"bloomFrom":1.5,"rays":0.06,"raySpread":0.5,"clock":13.2,"sun":3.6,"ambient":"#5a5e78","soft":0.05,"density":0.28,"air":"#cfe0f5","decay":"#7f9ccf","lut":"Vivid cartoon","lutMix":0.8,"contrast":0.04,"split":0.18,"low":"#2a4a9c","high":"#ffd9a0","outline":true,"vignette":0.18}},{"name":"Painterly wilds","set":{"exposure":0.2,"tone":"Retro","bloom":0.55,"bloomSize":44,"bloomFrom":1.3,"rays":0.12,"raySpread":0.7,"clock":15.6,"sun":3.4,"ambient":"#5c6a70","soft":0.25,"density":0.31,"haze":0.3,"glare":0.5,"air":"#dbe8d8","decay":"#8fb7bd","lut":"Painted wilds","bands":6,"bandSoft":0.8,"bandMix":0.55,"contrast":0.1,"vibrance":0.25,"shade":"#4e7a94","shadeMix":0.35,"pattern":"Paper","patternMix":0.12,"patternSize":512}},{"name":"Cel comic","set":{"exposure":0.25,"bloom":0.15,"bloomFrom":2.4,"clock":11.4,"sun":4.2,"ambient":"#50506e","soft":0,"density":0.16,"air":"#d6e6f5","lut":"Vivid cartoon","lutMix":0.7,"bands":4,"bandSoft":0.1,"bandMix":0.9,"shade":"#5b4fa0","shadeMix":0.5,"outline":true,"ink":"#140f1c","pattern":"Comic dots","patternMix":0.12,"patternSize":128}},{"name":"Crystal epic","set":{"exposure":0.1,"bloom":1.1,"bloomSize":48,"bloomFrom":1.1,"rays":0.18,"raySpread":0.8,"clock":16.9,"sun":3,"ambient":"#4a4a70","soft":0.3,"density":0.42,"haze":2,"glare":1.4,"air":"#d8cdf0","decay":"#6f78b8","split":0.4,"low":"#24407c","high":"#ffd2a8","contrast":0.1,"vibrance":0.25,"dof":true,"near":0.1,"far":0.35,"radius":28,"vignette":0.28}},{"name":"Golden hour","set":{"exposure":0.3,"bloom":0.8,"bloomSize":40,"bloomFrom":1.4,"rays":0.25,"raySpread":0.9,"clock":17.35,"sun":4,"ambient":"#4b4458","soft":0.3,"density":0.4,"haze":2.2,"glare":2,"air":"#ffd9a8","decay":"#c98a62","lut":"Golden film","lutMix":0.8,"vibrance":0.15,"vignette":0.2}},{"name":"Neon night","set":{"exposure":0.8,"bloom":1.5,"bloomSize":42,"bloomFrom":0.9,"clock":22,"sun":3,"ambient":"#574a96","adapt":0.6,"density":0.42,"haze":1.4,"air":"#6a4fb0","decay":"#241a52","split":0.55,"low":"#3a1c8c","high":"#ff7ac0","contrast":0.08,"saturation":0.15,"vignette":0.3}},{"name":"Moonlit","set":{"exposure":0.7,"bloom":0.8,"bloomSize":36,"bloomFrom":1,"clock":0.6,"sun":2.2,"ambient":"#465a82","density":0.4,"haze":1,"air":"#8fb0d8","decay":"#1c2c4c","lut":"Moonlight","lutMix":0.7,"contrast":0.08,"vignette":0.35}},{"name":"Horror","set":{"exposure":-0.35,"bloom":0.3,"bloomFrom":1.6,"clock":18.4,"sun":1.2,"ambient":"#2c3230","soft":0.4,"density":0.62,"haze":4,"air":"#8a9488","decay":"#3c4640","lut":"Bleach bypass","lutMix":0.85,"temp":-0.12,"tint":-0.15,"fade":0.02,"vignette":0.7,"vigReach":0.42,"pattern":"Film grain","patternMix":0.4,"dof":true,"near":0.2,"far":0.5,"radius":14}},{"name":"Dream","set":{"exposure":0.1,"tone":"Retro","bloom":1.1,"bloomSize":56,"bloomFrom":1,"rays":0.2,"raySpread":0.9,"clock":10,"sun":2.6,"ambient":"#7a7288","soft":0.6,"density":0.3,"haze":1,"glare":0.6,"air":"#ffe4ee","decay":"#d8b8e0","lut":"Candy","lutMix":0.8,"dof":true,"near":0.4,"far":0.6,"radius":10,"vignette":0.4,"vigReach":0.4,"vigColour":"#ffeef4"}},{"name":"Teal thriller","set":{"exposure":0,"bloom":0.5,"bloomSize":34,"bloomFrom":1.5,"rays":0.08,"raySpread":0.5,"clock":16.2,"sun":3.2,"ambient":"#3c4650","soft":0.2,"density":0.4,"haze":1.2,"lut":"Teal and orange","contrast":0.14,"vignette":0.35,"bars":0.1,"pattern":"Film grain","patternMix":0.16}},{"name":"Old television","set":{"exposure":0.1,"tone":"Retro","bloom":0.9,"bloomSize":20,"bloomFrom":1,"lut":"Faded film","temp":0.08,"contrast":0.1,"saturation":-0.1,"blur":2,"vignette":0.55,"vigReach":0.3,"pattern":"Scan lines","patternMix":0.42,"patternSize":160}},{"name":"Noir","set":{"exposure":0.1,"bloom":0.6,"bloomSize":40,"bloomFrom":1.2,"clock":17,"sun":4.4,"ambient":"#2a2a2e","soft":0.1,"density":0.42,"haze":1.6,"lut":"Noir","contrast":0.22,"vignette":0.55,"vigReach":0.38,"bars":0.1,"pattern":"Film grain","patternMix":0.42}}],"moments":{"Hit":{"in":0.04,"hold":0.06,"out":0.4,"bright":0.08,"contrast":0.35,"saturation":-0.1,"tint":"#ffb0a0","blur":5,"exposure":0,"vignette":0.65,"colour":"#a80000","lines":0,"pulse":0},"Low health":{"in":0.5,"hold":3,"out":0.6,"bright":-0.03,"contrast":0.15,"saturation":-0.55,"tint":"#ffd6d0","blur":2,"exposure":0,"vignette":0.8,"colour":"#8a0008","lines":0,"pulse":1.1},"Power up":{"in":0.12,"hold":0.25,"out":0.9,"bright":0.12,"contrast":0.2,"saturation":0.35,"tint":"#fff0c4","blur":3,"exposure":0.9,"vignette":0.35,"colour":"#ffcf5a","lines":0.35,"pulse":0},"Speed rush":{"in":0.15,"hold":1.2,"out":0.4,"bright":0,"contrast":0.15,"saturation":0.15,"tint":"#ffffff","blur":2,"exposure":0,"vignette":0.2,"colour":"#ffffff","lines":1,"pulse":0},"Flashback":{"in":0.5,"hold":2,"out":0.8,"bright":0.06,"contrast":-0.15,"saturation":-0.8,"tint":"#ffe6bd","blur":4,"exposure":0.4,"vignette":0.75,"colour":"#fff3d6","lines":0,"pulse":0},"Underwater":{"in":0.35,"hold":3,"out":0.5,"bright":-0.02,"contrast":-0.1,"saturation":-0.1,"tint":"#6cc8e8","blur":7,"exposure":-0.2,"vignette":0.7,"colour":"#04364a","lines":0,"pulse":0}},"version":"4d91554e"}]==]
+]]></ProtectedString></Properties></Item></Item></Item></roblox>

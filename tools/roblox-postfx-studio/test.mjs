@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const file = new URL('./index.html', import.meta.url), html = readFileSync(file, 'utf8'), want = p => !process.argv[2] || process.argv[2] === p;
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b, html.indexOf(a)));
-const runtime = cut('<script type="text/plain" id="runtime">', '</script>').replace(/^<script[^>]*>\n/, '');
-const js = new Function('RUNTIME', `${cut('const TAU =', '\nconst RUNTIME')}${cut('/* ---------- Settings.', '/* ---------- Plants.')}${cut('/* ---------- Roblox export', '/* ---------- The app')}
-  return { FIELDS, START, LUTS, LOOKS, MOMENTS, S, conform, look, grader, bake, strip, fit, corrected, parseCube, parseStrip, cubeText, b64, unb64, lookTable, lua, exportModel, plainGrade, luma }`)(runtime);
+const luau = id => cut(`<script type="text/plain" id="${id}">`, '</script>').replace(/^<script[^>]*>\n/, ''), runtime = luau('runtime'), rig = luau('rig'), body = s => s.replace(/^--!strict\n/, '').replace(/--\[\[[\s\S]*?\]\]/g, '');
+const js = new Function('RUNTIME', 'RIG', `${cut('const TAU =', '\nconst RUNTIME')}${cut('/* ---------- Settings.', '/* ---------- Plants.')}${cut('/* ---------- Roblox export', '/* ---------- The app')}
+  return { FIELDS, START, LUTS, LOOKS, MOMENTS, S, conform, look, grader, bake, strip, fit, corrected, parseCube, parseStrip, cubeText, b64, unb64, lookTable, lua, exportModel, plainGrade, luma }`)(runtime, rig);
 const far = (a, b) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
 
 if (want('colour')) {
@@ -56,8 +56,9 @@ if (want('roblox')) { // the exported script, run in real Luau against a stand-i
       local script = make("Script") script.data["@UseLut"] = ${flags.includes('sliders') ? 'false' : 'true'} script.data["@LutId"] = 0 script.data["@FlipLut"] = false
       local look = make("ModuleScript") look.data.Name = "Look" look.Parent = script local lutText = make("StringValue") lutText.data.Name = "Lut" lutText.data.Value = ${JSON.stringify(lut)} lutText.Parent = script
       local play = make("BindableEvent") play.data.Name = "Play" play.data.Event = { Connect = function(_, f) signal.play = f end } play.Parent = script
-      local require = function(m) assert(m == look) return ${js.lua(js.lookTable(p))} end
-      do ${runtime.replace(/^--!strict\n/, '').replace(/--\[\[[\s\S]*?\]\]/, '')} end
+      local rig = make("ModuleScript") rig.data.Name = "Rig" rig.Parent = script
+      local require = function(m) if m == rig then return (function() ${body(rig)} end)() end assert(m == look) return ${js.lua(js.lookTable(p))} end
+      do ${body(runtime)} end
       for _, c in spawned do assert(coroutine.resume(c)) end
       local function wait(s) for _ = 1, math.round(s * 60) do clock += 1 / 60 signal.step(1 / 60) end end
       local function get(class, extra) return find(Lighting, function(c) return c.class == class and c ~= old and (not extra or c.data[extra] ~= nil) end) end

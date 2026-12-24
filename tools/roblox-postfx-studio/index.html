@@ -51,7 +51,6 @@ h2{font-size:15px;font-weight:600;margin:0 0 8px}#panel>h2{margin-top:22px}.head
 		LutId    the id of your uploaded LUT picture. 0: the script makes the picture itself.
 		FlipLut  on: if reds and greens look swapped or the picture is garbled, try this.
 ]]
-local AssetService = game:GetService("AssetService")
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -62,16 +61,11 @@ if not game:IsLoaded() then
 end
 
 local look = require(script:WaitForChild("Look")) :: any
+local Rig = require(script:WaitForChild("Rig")) :: any
 local moments = look.moments
 local player = Players.LocalPlayer
 local TAG = "Outline"
 local MOST_OUTLINES = 60 -- each outline costs one draw; Roblox shows at most 255
-
-local function hex(text: string): Color3
-	return Color3.fromHex(text)
-end
-
----------------------------------------------------------------- Lighting
 
 for _, item in { Lighting, workspace.CurrentCamera } do
 	for _, child in item:GetChildren() do
@@ -81,223 +75,16 @@ for _, item in { Lighting, workspace.CurrentCamera } do
 	end
 end
 
-local function effect(class: string, values: { [string]: any }): any
-	local item = Instance.new(class) :: any
-	item.Name = "PostFX " .. class
-	for key, value in values do
-		item[key] = value
-	end
-	item.Parent = Lighting
-	return item
-end
-
-if look.world then
-	local air = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
-	air.Density, air.Haze, air.Glare = look.density, look.haze, look.glare
-	air.Color, air.Decay = hex(look.air), hex(look.decay)
-	air.Parent = Lighting
-	Lighting.ClockTime, Lighting.Brightness, Lighting.ShadowSoftness = look.clock, look.sun, look.soft
-	Lighting.Ambient, Lighting.OutdoorAmbient = hex(look.ambient), hex(look.ambient)
-end
-
-local bloom = effect("BloomEffect", { Intensity = look.bloom, Size = look.bloomSize, Threshold = look.bloomFrom })
-effect("SunRaysEffect", { Intensity = look.rays, Spread = look.raySpread })
-effect("ColorGradingEffect", { TonemapperPreset = (Enum.TonemapperPreset :: any)[look.tone] })
-local blur = effect("BlurEffect", { Size = look.blur, Enabled = look.blur > 0 })
-local moment = effect("ColorCorrectionEffect", { Enabled = false })
-local focus = if look.dof
-	then effect("DepthOfFieldEffect", { FocusDistance = look.focus, InFocusRadius = look.radius, NearIntensity = look.near, FarIntensity = look.far })
-	else nil
-
----------------------------------------------------------------- Pictures made by code
-
-local kept = {} -- Roblox forgets a picture that nothing refers to
-
--- draw(x, y) returns red, green, blue and alpha, 0 to 255. Returns nil where a game may not make pictures.
-local function picture(width: number, height: number, draw: (number, number) -> (number, number, number, number)): any
-	local ok, image = pcall(function()
-		local made = AssetService:CreateEditableImage({ Size = Vector2.new(width, height) })
-		local pixels = buffer.create(width * height * 4)
-		for y = 0, height - 1 do
-			for x = 0, width - 1 do
-				local r, g, b, a = draw(x, y)
-				buffer.writeu32(pixels, (y * width + x) * 4, r + g * 256 + b * 65536 + a * 16777216)
-			end
-		end
-		made:WritePixelsBuffer(Vector2.zero, Vector2.new(width, height), pixels)
-		table.insert(kept, made)
-		return Content.fromObject(made)
-	end)
-	return if ok then image else nil
-end
-
----------------------------------------------------------------- Colour
-
-local function lutPicture(): any
-	local id = script:GetAttribute("LutId") :: number?
-	if id and id > 0 then
-		return Content.fromUri(`rbxassetid://{id}`)
-	end
-	local text = (script:WaitForChild("Lut") :: StringValue).Value -- 3 bytes a colour as base64: red fastest, then green, then blue
-	local value = {}
-	for i = 1, 64 do
-		value[string.byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", i)] = i - 1
-	end
-	local flip = script:GetAttribute("FlipLut")
-	return picture(1024, 32, function(x, y)
-		local at = ((x // 32) * 1024 + (if flip then 31 - y else y) * 32 + x % 32) * 4
-		local a, b, c, d = string.byte(text, at + 1, at + 4)
-		local bits = value[a] * 262144 + value[b] * 4096 + value[c] * 64 + value[d]
-		return bits // 65536, bits // 256 % 256, bits % 256, 255
-	end)
-end
-
-if look.graded then
-	local colour = effect("ColorCorrectionEffect", {})
-	local done = false
-	if script:GetAttribute("UseLut") ~= false then
-		local lut = lutPicture()
-		done = lut ~= nil and pcall(function()
-			colour.ColorLutContent = lut
-			colour.ColorLutIntensity = 1
-		end)
-	end
-	if not done then -- the closest the older sliders can get
-		local close = look.close
-		colour.Brightness, colour.Contrast, colour.Saturation = close[1], close[2], close[3]
-		colour.TintColor = Color3.new(close[4], close[5], close[6])
-	end
-end
-
----------------------------------------------------------------- Over the screen
-
-local gui = Instance.new("ScreenGui")
-gui.Name = "PostFX"
-gui.IgnoreGuiInset = true
-gui.ResetOnSpawn = false
-gui.DisplayOrder = -100 -- under the game's own menus
-gui.ScreenInsets = Enum.ScreenInsets.None
-
-local function frame(size: UDim2, position: UDim2, colour: Color3): Frame
-	local item = Instance.new("Frame")
-	item.BorderSizePixel = 0
-	item.Size, item.Position, item.BackgroundColor3 = size, position, colour
-	item.Active = false
-	item.Parent = gui
-	return item
-end
-
--- Four edges that fade towards the middle. Returns a function that sets how strong they are and their colour.
-local function vignette(reach: number): (number, Color3) -> ()
-	local edges = {}
-	for _, e in {
-		{ UDim2.fromScale(reach, 1), UDim2.fromScale(0, 0), 0 },
-		{ UDim2.fromScale(reach, 1), UDim2.fromScale(1 - reach, 0), 180 },
-		{ UDim2.fromScale(1, reach), UDim2.fromScale(0, 0), 90 },
-		{ UDim2.fromScale(1, reach), UDim2.fromScale(0, 1 - reach), 270 },
-	} do
-		local item = frame(e[1] :: UDim2, e[2] :: UDim2, Color3.new(1, 1, 1))
-		local fade = Instance.new("UIGradient")
-		fade.Rotation = e[3] :: number
-		fade.Parent = item
-		table.insert(edges, { item = item, fade = fade })
-	end
-	return function(strength, colour)
-		for _, edge in edges do
-			edge.item.Visible = strength > 0.004
-			edge.item.BackgroundColor3 = colour
-			edge.fade.Transparency = NumberSequence.new(1 - math.clamp(strength, 0, 1), 1)
-		end
-	end
-end
-
-local grain: ImageLabel? = nil
-if look.pattern ~= "None" and look.patternMix > 0 then
-	local random = Random.new(5)
-	local noise = table.create(16384, 0)
-	for i = 1, 16384 do
-		noise[i] = random:NextNumber()
-	end
-	local function smooth(t: number): number
-		return t * t * (3 - 2 * t)
-	end
-	local kinds: { [string]: (number, number) -> (number, number, number, number) } = {
-		["Film grain"] = function(x, y)
-			local k = noise[y * 128 + x + 1]
-			local v = if k > 0.5 then 255 else 0
-			return v, v, v, math.floor(math.abs(k - 0.5) * 150)
-		end,
-		["Scan lines"] = function(_, y)
-			return 0, 0, 0, if y % 4 < 2 then 150 else 10
-		end,
-		["Comic dots"] = function(x, y)
-			local a, b = (x + y // 8 % 2 * 4) % 8 - 3.5, y % 8 - 3.5
-			return 0, 0, 0, if a * a + b * b < 5.29 then 255 else 0
-		end,
-		["Paper"] = function(x, y)
-			local a, b = x // 2, y // 2
-			local function at(i: number, j: number): number
-				return noise[j % 64 * 64 + i % 64 + 1]
-			end
-			local s, t = smooth(x / 2 - a), smooth(y / 2 - b)
-			local k = math.lerp(math.lerp(at(a, b), at(a + 1, b), s), math.lerp(at(a, b + 1), at(a + 1, b + 1), s), t) - 0.5
-			local v = if k > 0 then 255 else 40
-			return v, v, v, math.min(255, math.floor(math.abs(k) * 300))
-		end,
-	}
-	local image = picture(128, 128, kinds[look.pattern])
-	if image then
-		local label = Instance.new("ImageLabel")
-		label.Name = "Texture"
-		label.BackgroundTransparency = 1
-		label.Size = UDim2.new(1, 512, 1, 512) -- room to jump around without showing an edge
-		label.ScaleType = Enum.ScaleType.Tile
-		label.TileSize = UDim2.fromOffset(look.patternSize / 2, look.patternSize / 2)
-		label.ImageTransparency = 1 - look.patternMix
-		;(label :: any).ImageContent = image
-		label.Parent = gui
-		grain = label
-	end
-end
-
-vignette(look.vigReach)(look.vignette, hex(look.vigColour))
-local flash = vignette(0.4)
-
-local lines = {}
-local function drawLines(strength: number)
-	if strength > 0 and #lines == 0 then
-		for i = 1, 36 do
-			local line = frame(UDim2.new(0.5, 0, 0, 3), UDim2.fromScale(0.5, 0.5), Color3.new(1, 1, 1))
-			line.AnchorPoint = Vector2.new(0.5, 0.5)
-			local fade = Instance.new("UIGradient")
-			fade.Transparency = NumberSequence.new(1, 0)
-			fade.Parent = line
-			lines[i] = line
-		end
-	end
-	local size = gui.AbsoluteSize
-	local reach = math.min(size.X, size.Y)
-	for i, line in lines do
-		line.Visible = strength > 0.01
-		if line.Visible then
-			local angle = (i + math.random() * 0.8) / 36 * math.pi * 2
-			local start = reach * (0.42 + 0.3 * math.random())
-			local long = math.max(size.X, size.Y) * 0.6
-			local middle = start + long / 2
-			line.Size = UDim2.fromOffset(long, math.random(2, 7))
-			line.Position = UDim2.new(0.5, math.cos(angle) * middle, 0.5, math.sin(angle) * middle)
-			line.Rotation = math.deg(angle)
-			line.BackgroundTransparency = 1 - strength * 0.85
-		end
-	end
-end
-
-if look.bars > 0 then
-	for _, y in { 0, 1 - look.bars } do
-		frame(UDim2.fromScale(1, look.bars), UDim2.fromScale(0, y), Color3.new(0, 0, 0)).ZIndex = 5
-	end
-end
-gui.Parent = player:WaitForChild("PlayerGui")
+local startExposure = script:GetAttribute("BaseExposure") or Lighting.ExposureCompensation -- the plugin already sets it in the place
+local made = Rig.build(look, {
+	lighting = Lighting,
+	screen = player:WaitForChild("PlayerGui"),
+	lut = (script:WaitForChild("Lut") :: StringValue).Value,
+	useLut = script:GetAttribute("UseLut") ~= false,
+	flipLut = script:GetAttribute("FlipLut"),
+	lutId = script:GetAttribute("LutId"),
+})
+local focus, grain = made.focus, made.grain
 
 ---------------------------------------------------------------- Outlines
 
@@ -330,13 +117,7 @@ if look.outline then
 				local item = wanted[i].item
 				keep[item] = true
 				if not shown[item] then
-					local line = Instance.new("Highlight")
-					line.FillTransparency = 1
-					line.OutlineColor, line.OutlineTransparency = hex(look.ink), 1 - look.inkAlpha
-					line.DepthMode = Enum.HighlightDepthMode.Occluded
-					line.Adornee = item
-					line.Parent = holder
-					shown[item] = line
+					shown[item] = Rig.outline(look, item, holder)
 				end
 			end
 			for item, line in shown do
@@ -355,7 +136,6 @@ end
 local up = RaycastParams.new()
 up.FilterType = Enum.RaycastFilterType.Exclude
 local UPWARD = { Vector3.new(0, 70, 0), Vector3.new(40, 55, 0), Vector3.new(-40, 55, 0), Vector3.new(0, 55, 40), Vector3.new(0, 55, -40) }
-local startExposure = Lighting.ExposureCompensation
 local covered, eyes, looked, jumped = 0, 0, 0, 0
 local playing: { name: string, started: number, hold: number }? = nil
 
@@ -418,8 +198,249 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		k = math.max(0, k * k * (3 - 2 * k)) * m.strength
 	end
-	moment.Enabled = k > 0.002
 	if m then
+		made.pose(m, k)
+	end
+	Lighting.ExposureCompensation = startExposure + look.exposure + eyes * look.adapt + (if m then m.exposure * k else 0)
+end)
+</script>
+<script type="text/plain" id="rig">
+--!strict
+-- Builds a look out of Roblox's own effects. The game script uses it while playing, and the Studio plugin for its preview.
+local AssetService = game:GetService("AssetService")
+
+local Rig = {}
+
+local function hex(text: string): Color3
+	return Color3.fromHex(text)
+end
+
+local kept = {} -- Roblox forgets a picture that nothing refers to
+
+-- draw(x, y) returns red, green, blue and alpha, 0 to 255. Returns nil where a game may not make pictures.
+local function picture(width: number, height: number, draw: (number, number) -> (number, number, number, number)): any
+	local ok, image = pcall(function()
+		local made = AssetService:CreateEditableImage({ Size = Vector2.new(width, height) })
+		local pixels = buffer.create(width * height * 4)
+		for y = 0, height - 1 do
+			for x = 0, width - 1 do
+				local r, g, b, a = draw(x, y)
+				buffer.writeu32(pixels, (y * width + x) * 4, r + g * 256 + b * 65536 + a * 16777216)
+			end
+		end
+		made:WritePixelsBuffer(Vector2.zero, Vector2.new(width, height), pixels)
+		table.insert(kept, made)
+		return Content.fromObject(made)
+	end)
+	return if ok then image else nil
+end
+
+local function lutPicture(options: any): any
+	local id = options.lutId
+	if id and id > 0 then
+		return Content.fromUri(`rbxassetid://{id}`)
+	end
+	local text = options.lut -- 3 bytes a colour as base64: red fastest, then green, then blue
+	local value = {}
+	for i = 1, 64 do
+		value[string.byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", i)] = i - 1
+	end
+	local flip = options.flipLut
+	return picture(1024, 32, function(x, y)
+		local at = ((x // 32) * 1024 + (if flip then 31 - y else y) * 32 + x % 32) * 4
+		local a, b, c, d = string.byte(text, at + 1, at + 4)
+		local bits = value[a] * 262144 + value[b] * 4096 + value[c] * 64 + value[d]
+		return bits // 65536, bits // 256 % 256, bits % 256, 255
+	end)
+end
+
+--[[
+	look: the settings. options: lighting and screen (where things go), lut (base64), useLut, flipLut and lutId.
+	Returns what was made: items, moment, blur, focus and grain to change later, lut ("on", "off" or "sliders"),
+	and pose(m, k), which adds the moment m at strength k.
+]]
+function Rig.build(look: any, options: any): any
+	local lighting = options.lighting
+	local made: any = { items = {}, lut = "off" }
+
+	local function effect(class: string, values: { [string]: any }): any
+		local item = Instance.new(class) :: any
+		item.Name = "PostFX " .. class
+		for key, value in values do
+			item[key] = value
+		end
+		item.Parent = lighting
+		table.insert(made.items, item)
+		return item
+	end
+
+	if look.world then
+		local air = lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+		air.Density, air.Haze, air.Glare = look.density, look.haze, look.glare
+		air.Color, air.Decay = hex(look.air), hex(look.decay)
+		air.Parent = lighting
+		lighting.ClockTime, lighting.Brightness, lighting.ShadowSoftness = look.clock, look.sun, look.soft
+		lighting.Ambient, lighting.OutdoorAmbient = hex(look.ambient), hex(look.ambient)
+	end
+
+	effect("BloomEffect", { Intensity = look.bloom, Size = look.bloomSize, Threshold = look.bloomFrom })
+	effect("SunRaysEffect", { Intensity = look.rays, Spread = look.raySpread })
+	effect("ColorGradingEffect", { TonemapperPreset = (Enum.TonemapperPreset :: any)[look.tone] })
+	local blur = effect("BlurEffect", { Size = look.blur, Enabled = look.blur > 0 })
+	local moment = effect("ColorCorrectionEffect", { Enabled = false })
+	if look.dof then
+		made.focus = effect("DepthOfFieldEffect", { FocusDistance = look.focus, InFocusRadius = look.radius, NearIntensity = look.near, FarIntensity = look.far })
+	end
+
+	if look.graded then
+		local colour = effect("ColorCorrectionEffect", {})
+		if options.useLut then
+			local lut = lutPicture(options)
+			if lut ~= nil and pcall(function()
+				colour.ColorLutContent = lut
+				colour.ColorLutIntensity = 1
+			end) then
+				made.lut = "on"
+			end
+		end
+		if made.lut ~= "on" then -- the closest the older sliders can get
+			made.lut = "sliders"
+			local close = look.close
+			colour.Brightness, colour.Contrast, colour.Saturation = close[1], close[2], close[3]
+			colour.TintColor = Color3.new(close[4], close[5], close[6])
+		end
+	end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "PostFX"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = -100 -- under the game's own menus
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	table.insert(made.items, gui)
+
+	local function frame(size: UDim2, position: UDim2, colour: Color3): Frame
+		local item = Instance.new("Frame")
+		item.BorderSizePixel = 0
+		item.Size, item.Position, item.BackgroundColor3 = size, position, colour
+		item.Active = false
+		item.Parent = gui
+		return item
+	end
+
+	-- Four edges that fade towards the middle. Returns a function that sets how strong they are and their colour.
+	local function vignette(reach: number): (number, Color3) -> ()
+		local edges = {}
+		for _, e in {
+			{ UDim2.fromScale(reach, 1), UDim2.fromScale(0, 0), 0 },
+			{ UDim2.fromScale(reach, 1), UDim2.fromScale(1 - reach, 0), 180 },
+			{ UDim2.fromScale(1, reach), UDim2.fromScale(0, 0), 90 },
+			{ UDim2.fromScale(1, reach), UDim2.fromScale(0, 1 - reach), 270 },
+		} do
+			local item = frame(e[1] :: UDim2, e[2] :: UDim2, Color3.new(1, 1, 1))
+			local fade = Instance.new("UIGradient")
+			fade.Rotation = e[3] :: number
+			fade.Parent = item
+			table.insert(edges, { item = item, fade = fade })
+		end
+		return function(strength, colour)
+			for _, edge in edges do
+				edge.item.Visible = strength > 0.004
+				edge.item.BackgroundColor3 = colour
+				edge.fade.Transparency = NumberSequence.new(1 - math.clamp(strength, 0, 1), 1)
+			end
+		end
+	end
+
+	if look.pattern ~= "None" and look.patternMix > 0 then
+		local random = Random.new(5)
+		local noise = table.create(16384, 0)
+		for i = 1, 16384 do
+			noise[i] = random:NextNumber()
+		end
+		local function smooth(t: number): number
+			return t * t * (3 - 2 * t)
+		end
+		local kinds: { [string]: (number, number) -> (number, number, number, number) } = {
+			["Film grain"] = function(x, y)
+				local k = noise[y * 128 + x + 1]
+				local v = if k > 0.5 then 255 else 0
+				return v, v, v, math.floor(math.abs(k - 0.5) * 150)
+			end,
+			["Scan lines"] = function(_, y)
+				return 0, 0, 0, if y % 4 < 2 then 150 else 10
+			end,
+			["Comic dots"] = function(x, y)
+				local a, b = (x + y // 8 % 2 * 4) % 8 - 3.5, y % 8 - 3.5
+				return 0, 0, 0, if a * a + b * b < 5.29 then 255 else 0
+			end,
+			["Paper"] = function(x, y)
+				local a, b = x // 2, y // 2
+				local function at(i: number, j: number): number
+					return noise[j % 64 * 64 + i % 64 + 1]
+				end
+				local s, t = smooth(x / 2 - a), smooth(y / 2 - b)
+				local k = math.lerp(math.lerp(at(a, b), at(a + 1, b), s), math.lerp(at(a, b + 1), at(a + 1, b + 1), s), t) - 0.5
+				local v = if k > 0 then 255 else 40
+				return v, v, v, math.min(255, math.floor(math.abs(k) * 300))
+			end,
+		}
+		local image = picture(128, 128, kinds[look.pattern])
+		if image then
+			local label = Instance.new("ImageLabel")
+			label.Name = "Texture"
+			label.BackgroundTransparency = 1
+			label.Size = UDim2.new(1, 512, 1, 512) -- room to jump around without showing an edge
+			label.ScaleType = Enum.ScaleType.Tile
+			label.TileSize = UDim2.fromOffset(look.patternSize / 2, look.patternSize / 2)
+			label.ImageTransparency = 1 - look.patternMix
+			;(label :: any).ImageContent = image
+			label.Parent = gui
+			made.grain = label
+		end
+	end
+
+	vignette(look.vigReach)(look.vignette, hex(look.vigColour))
+	local flash = vignette(0.4)
+
+	local lines = {}
+	local function drawLines(strength: number)
+		if strength > 0 and #lines == 0 then
+			for i = 1, 36 do
+				local line = frame(UDim2.new(0.5, 0, 0, 3), UDim2.fromScale(0.5, 0.5), Color3.new(1, 1, 1))
+				line.AnchorPoint = Vector2.new(0.5, 0.5)
+				local fade = Instance.new("UIGradient")
+				fade.Transparency = NumberSequence.new(1, 0)
+				fade.Parent = line
+				lines[i] = line
+			end
+		end
+		local size = if gui.AbsoluteSize.X > 0 then gui.AbsoluteSize else Vector2.new(1280, 720)
+		local reach = math.min(size.X, size.Y)
+		for i, line in lines do
+			line.Visible = strength > 0.01
+			if line.Visible then
+				local angle = (i + math.random() * 0.8) / 36 * math.pi * 2
+				local start = reach * (0.42 + 0.3 * math.random())
+				local long = math.max(size.X, size.Y) * 0.6
+				local middle = start + long / 2
+				line.Size = UDim2.fromOffset(long, math.random(2, 7))
+				line.Position = UDim2.new(0.5, math.cos(angle) * middle, 0.5, math.sin(angle) * middle)
+				line.Rotation = math.deg(angle)
+				line.BackgroundTransparency = 1 - strength * 0.85
+			end
+		end
+	end
+
+	if look.bars > 0 then
+		for _, y in { 0, 1 - look.bars } do
+			frame(UDim2.fromScale(1, look.bars), UDim2.fromScale(0, y), Color3.new(0, 0, 0)).ZIndex = 5
+		end
+	end
+	gui.Parent = options.screen
+
+	function made.pose(m: any, k: number)
+		moment.Enabled = k > 0.002
 		moment.Brightness, moment.Contrast, moment.Saturation = m.bright * k, m.contrast * k, m.saturation * k
 		moment.TintColor = Color3.new(1, 1, 1):Lerp(hex(m.tint), math.min(1, k))
 		blur.Size = look.blur + m.blur * k
@@ -427,8 +448,21 @@ RunService.RenderStepped:Connect(function(dt)
 		flash(m.vignette * k, hex(m.colour))
 		drawLines(m.lines * k)
 	end
-	Lighting.ExposureCompensation = startExposure + look.exposure + eyes * look.adapt + (if m then m.exposure * k else 0)
-end)
+	return made
+end
+
+-- An outline around one character or object
+function Rig.outline(look: any, item: Instance, parent: Instance): Highlight
+	local line = Instance.new("Highlight")
+	line.FillTransparency = 1
+	line.OutlineColor, line.OutlineTransparency = hex(look.ink), 1 - look.inkAlpha
+	line.DepthMode = Enum.HighlightDepthMode.Occluded
+	line.Adornee = item
+	line.Parent = parent
+	return line
+end
+
+return Rig
 </script>
 <script type="module">
 /* Units are Roblox studs. The preview only shows what Roblox can do: every colour change goes through the same LUT picture the game uses. */
@@ -437,7 +471,7 @@ const rng = s => () => { s = s+0x6D2B79F5|0; let t = Math.imul(s^s>>>15,1|s); t 
 const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x/l); }, cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2], add = (a,b,k = 1) => [a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
 const rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16)), css = (c,a = 1) => `rgba(${c.map(v => clamp(Math.round(v),0,255))},${a})`, blend = (a,b,t) => a.map((v,i) => lerp(v,b[i],t));
 
-const RUNTIME = document.getElementById('runtime').textContent.trimStart();
+const RUNTIME = document.getElementById('runtime').textContent.trimStart(), RIG = document.getElementById('rig').textContent.trimStart();
 
 /* ---------- Settings. One table drives the panel, the project file and the Roblox export. ---------- */
 /* key: [tab, section, label, min, max, step, start value, unit]. The start values are what a new Roblox place looks like. */
@@ -870,7 +904,7 @@ function lookTable(p) { const o = {}; for (const [k,f] of Object.entries(FIELDS)
 function attributes(list) { const o = [], u32 = v => o.push(v&255,v>>8&255,v>>16&255,v>>>24), text = s => { u32(s.length); for (const c of s) o.push(c.charCodeAt(0)); }; u32(list.length); for (const [k,v] of list) { text(k); if (typeof v === 'boolean') o.push(3,+v); else o.push(6,...new Uint8Array(new Float64Array([v]).buffer)); } return b64(Uint8Array.from(o)); }
 function exportModel(p) {
   let id = 0; const item = (cls,name,props,kids = '') => `<Item class="${cls}" referent="R${id++}"><Properties><string name="Name">${name}</string>${props}</Properties>${kids}</Item>`, code = s => `<ProtectedString name="Source">${xml(s)}</ProtectedString>`;
-  const kids = item('ModuleScript','Look',code(`-- "${p.name.replace(/[\r\n]/g,' ')}", from Roblox PostFX Studio. Numbers here can be changed by hand.\nreturn ${lua(lookTable(p))}\n`))+item('StringValue','Lut',`<string name="Value">${plainGrade(p) ? '' : b64(bake(grader(p)))}</string>`)+item('BindableEvent','Play','');
+  const kids = item('ModuleScript','Rig',code(RIG))+item('ModuleScript','Look',code(`-- "${p.name.replace(/[\r\n]/g,' ')}", from Roblox PostFX Studio. Numbers here can be changed by hand.\nreturn ${lua(lookTable(p))}\n`))+item('StringValue','Lut',`<string name="Value">${plainGrade(p) ? '' : b64(bake(grader(p)))}</string>`)+item('BindableEvent','Play','');
   return `<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" version="4">${item('Script','PostFX',`${code(RUNTIME)}<bool name="Disabled">false</bool><token name="RunContext">2</token><BinaryString name="AttributesSerialize">${attributes([['FlipLut',false],['LutId',0],['UseLut',true]])}</BinaryString>`,kids)}</roblox>\n`;
 }
 
