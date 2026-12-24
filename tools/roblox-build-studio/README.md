@@ -1,0 +1,43 @@
+# Roblox Build Studio
+
+A building tool that works like the one in Rust. You pick a piece, see it as a blue blueprint, and it snaps into place. The look is worked out for the whole building every time you add a piece, so posts, stones, boards and roofs run on from one piece to the next. Open `index.html` in a browser. It needs nothing else.
+
+## Building
+
+| | Mouse and keys | Touch |
+|---|---|---|
+| Choose a piece | Right mouse or Q opens the wheel | Tap the piece button |
+| Place | Click | Tap the spot, then Place |
+| Turn a piece, or change a roof's shape | R | Turn |
+| Styles | 1 to 6 | Tap a style |
+| Hammer: restyle, turn, remove | H, then click, R or X | Hammer |
+| Walk or overview | V | Buttons at the top |
+| Walk | W A S D, Space, Shift | Left thumb walks, right thumb looks |
+
+- Blue means the piece fits. Red means it does not, and a short line says why. Amber means it will stand but has weak support.
+- Support works as in Rust. Foundations stand firm and every piece further away is weaker. Remove a wall and whatever only that wall held up falls down.
+- Pieces: foundation, floor and roof as squares and triangles, wall, doorway, window, archway, half wall, railing, steps, stairs. Stairs cut their own opening in the floor above.
+- Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
+- Banners, ivy, blossom and mushrooms appear as a building grows.
+- Menu: five example buildings that build themselves, time of day, save and open. The building is also kept in the browser.
+
+## How it is put together
+
+One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kind, style, y, v, turn }`, where `v` holds its corners on the ground plan and `y` its height.
+
+1. **Rules** (`sockets`, `refusal`, `strength`, `without`): where a piece can snap, why it cannot, how firmly it stands and what falls.
+2. **Joining** (`units`, `assemble`): splits the building into walls, posts, cells and whole roofs, and draws again only those whose surroundings changed.
+3. **Styles** (`STYLES`): how a wall, post, railing, floor and roof look. A new style is one more entry.
+4. **Drawing and controls**: only for the browser.
+
+Parts 1 to 3 use no browser features, so they can move to Roblox as they are.
+
+## Limits
+
+- Building is free: no wood or stone to collect, no locks, no damage.
+- Doors stand open. You cannot walk on roofs.
+- Aiming treats a roof as flat, so the hammer can miss near a high ridge.
+
+## Test
+
+`node test.mjs` runs everything. `rules`, `mesh`, `app`, `walk` and `start` run one part each and can run side by side. The last three need Playwright with Chromium.
