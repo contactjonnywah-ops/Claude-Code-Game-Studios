@@ -31,6 +31,24 @@ Everything is generated from scratch. Nothing is taken from those games, so avoi
 
 To repaint a single texture, change **Finish** in the Textures tab. Each styled texture is a separate upload, so settle on one or two styles per game. Use **Daylight** in the preview to check dark effects such as Ink wash.
 
+## 3D meshes
+
+A **3D mesh** layer puts a real shape in the effect: slash crescents, rings, domes, funnels, pillars, spirals, rocks and ice spikes. The effects in the **3D** group use them.
+
+- **Textured glow** wraps one of your textures around the shape. **Solid material** uses a Roblox material and needs no texture.
+- **Scale** and **Height** curves grow it, **Turn** spins it, and **Speed**, **Gravity** and **Tumble** throw it.
+- **Copies** places several around a circle: rubble, spikes, debris.
+
+The shapes are imported once per game, not once per effect. See step 5 below.
+
+## Simulated smoke and fire
+
+The Sim textures come from a 3D fluid simulation, saved as a 64-frame flipbook. Four are built in: fireball, smoke puff, looping flame and ground dust.
+
+To make your own, open **Textures**, pick a Sim texture, change Seed, Smoke density or Turbulence, and press **Draft** or **High**. It runs in the background and is kept in this browser. **White, tint with Color** lets you make blue or green fire.
+
+One fills a whole 1024 px sheet, so use it for the few big shapes in an effect and ordinary particles for the rest.
+
 ## Sounds
 
 The **Sounds** tab has 45 sounds in seven groups. Click one to hear it. All are generated at 48 kHz in stereo.
@@ -51,6 +69,7 @@ In Roblox, the player also varies pitch and level slightly, dulls distant sounds
 2. In Studio, upload the PNGs and WAVs with Asset Manager's bulk import. Sounds must be allowed to play in your experience.
 3. Paste each image and sound ID into the Export tab. You only need to do this again for assets you change.
 4. Download `FXPlayer.rbxmx` and drag it into Studio, under `ReplicatedStorage`.
+5. If an effect uses 3D meshes, also download `FXMeshes.glb`. In Studio choose **File > Import 3D**, import it, and drag the result into `FXPlayer`. Do this once; when you replace `FXPlayer` later, move the meshes into the new one.
 
 ```lua
 -- LocalScript
@@ -65,6 +84,7 @@ FX.quality = 0.5          -- fewer particles on phones
 FX.reduceFlashes = true   -- no flashes, shake or FOV punch
 FX.volume = 0.8           -- loudness of all effect sounds
 FX.maxSounds = 24         -- most sounds heard at once
+FX.meshTurn = 0           -- try 180 if 3D slashes face backwards
 ```
 
 Effects are built around `HumanoidRootPart` height, 3 studs above the ground. They play on the client. To show one to everybody, send its name and position through a RemoteEvent and call `FX.play` on each client.
@@ -76,7 +96,9 @@ The preview is close to Roblox but not identical. These points could not be conf
 - **Beam and trail textures:** if they look sideways, tick **Turn strips 90°** in Export, then upload the Bolt, Energy and Streak textures again.
 - **Sparks:** if they point across their direction of travel, set the layer's Rotation to 90.
 - **Cylinder emitters** (Ground Slam dust, Domain Burst edge): particles should move outward from the centre.
-
+- **3D mesh direction:** play Crescent Wave. The blade should fly away from the front of the character. If not, set `FX.meshTurn` to 180.
+- **3D mesh textures:** the streaks should wrap around the shape. If the texture is flat on one side instead, Studio is not using the shape's texture coordinates. Use Solid material for that layer.
+- **3D mesh size:** Crescent Wave's blade should be about as wide as in the preview.
 - **Distant sounds:** walk away from a looping effect. It should get quieter and duller, and be silent near the layer's **Silent at** distance.
 - **Upload limits:** Roblox caps free audio uploads per month, so upload the first take of each sound before the extras.
 

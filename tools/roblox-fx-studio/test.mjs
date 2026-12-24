@@ -11,6 +11,7 @@ const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 await page.goto(new URL('index.html', here).href);
 await page.waitForFunction(() => window.FX);
+await page.evaluate(() => FX.simsReady);
 const run = (name, fn) => fn().then(() => console.log('ok  ', name), e => { console.error('FAIL', name, '\n    ', e.message); process.exitCode = 1; });
 
 await run('embedded player matches FXPlayer.luau', async () =>
@@ -41,6 +42,38 @@ await run('export is valid XML within Roblox limits', async () => {
     return { bad: d.querySelector('parsererror')?.textContent, seqs, refs: [...d.querySelectorAll('Ref')].every(r => ids.has(r.textContent)), url: d.querySelectorAll('url')[0]?.textContent, effects: d.querySelectorAll('Item[class=Folder]').length - FX.project.effects.length };
   });
   assert.equal(r.bad, undefined); assert.ok(r.seqs.length > 50 && r.seqs.every(Boolean)); assert.ok(r.refs); assert.equal(r.url, 'rbxassetid://123'); assert.equal(r.effects, 1);
+});
+
+await run('mesh file is a valid GLB with every shape, both sides and outward normals', async () => {
+  const r = await page.evaluate(() => {
+    const g = FX.glb(), v = new DataView(g.buffer), jl = v.getUint32(12, true), j = JSON.parse(new TextDecoder().decode(g.slice(20, 20 + jl))), bin = 28 + jl;
+    const read = (a, T) => { const x = j.accessors[a], n = x.count * { SCALAR: 1, VEC2: 2, VEC3: 3 }[x.type]; return new T(g.slice(bin + j.bufferViews[x.bufferView].byteOffset, bin + j.bufferViews[x.bufferView].byteOffset + n * 4).buffer); };
+    return { head: [v.getUint32(0, true), v.getUint32(8, true) === g.length], shapes: Object.keys(FX.MESHES), out: j.meshes.map((m, k) => {
+      const q = m.primitives[0], P = read(q.attributes.POSITION, Float32Array), N = read(q.attributes.NORMAL, Float32Array), I = read(q.indices, Uint32Array), a = j.accessors[q.attributes.POSITION]; let agree = 0, area = 0, inside = true;
+      for (let i = 0; i < P.length; i++) if (P[i] < a.min[i % 3] || P[i] > a.max[i % 3]) inside = false;
+      for (let i = 0; i < I.length; i += 3) { const [A, B, C] = [0, 1, 2].map(o => [...P.slice(I[i + o] * 3, I[i + o] * 3 + 3)]), u = B.map((x, n) => x - A[n]), w = C.map((x, n) => x - A[n]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n); if (l < 1e-7) continue; area++; if (n[0] * N[I[i] * 3] + n[1] * N[I[i] * 3 + 1] + n[2] * N[I[i] * 3 + 2] > 0) agree++; }
+      return { name: m.name, tris: I.length / 3, inside, max: Math.max(...I) < P.length / 3, agree: agree / area, finite: P.every(Number.isFinite) && N.every(Number.isFinite), want: FX.MESHES[m.name].tris * (FX.MESHES[m.name].solid ? 1 : 2) };
+    }) };
+  });
+  assert.deepEqual(r.head, [0x46546C67, true]); assert.deepEqual(r.out.map(m => m.name), r.shapes); assert.equal(r.shapes.length, 14);
+  for (const m of r.out) { assert.ok(m.inside && m.max && m.finite, m.name); assert.equal(m.tris, m.want); assert.ok(m.tris < 20000); assert.ok(m.agree > .98, `${m.name} normals ${m.agree}`); }
+});
+
+await run('mesh layers and frame blending are exported, solid ones without a texture', async () => {
+  const r = await page.evaluate(() => {
+    const fx = FX.presets().effects.find(f => f.name === 'Titan Slam'), d = new DOMParser().parseFromString(FX.rbxmx([fx]), 'application/xml');
+    const at = [...d.querySelectorAll('[name=AttributesSerialize]')].map(e => atob(e.textContent)).filter(t => t.includes('Shape'));
+    return { want: fx.layers.filter(l => l.type === 'mesh').length, got: at.length, full: at.every(t => ['Size', 'Center', 'Scale', 'Tall', 'Colors', 'Copies'].every(k => t.includes(k))), decals: d.querySelectorAll('Item[class=Decal]').length, glow: fx.layers.filter(l => l.look === 'Glow').length, blend: [...d.querySelectorAll('[name=FlipbookBlendFrames]')].filter(e => e.textContent === 'true').length };
+  });
+  assert.equal(r.got, r.want); assert.ok(r.full); assert.equal(r.decals, r.glow); assert.equal(r.blend, 1);
+});
+
+await run('a new simulation runs, differs from the built-in one and replaces the stand-in', async () => {
+  const r = await page.evaluate(async () => {
+    const keep = FX.project, hash = async () => [...new Uint8Array(await crypto.subtle.digest('SHA-1', await FX.texPng('Sim Smoke')))].join(), wait = async k => { for (let i = 0; i < 600 && !FX.sims.has(k); i++) await new Promise(r => setTimeout(r, 100)); return FX.sims.has(k); };
+    FX.project = FX.presets(); const shipped = await hash(), d = FX.project.textures['Sim Smoke']; d.seed = 7; const key = FX.simKey(d); FX.runSim(d, 24); const stand = await hash(), done = await wait(key), fresh = await hash(); FX.project = keep; return { stand: stand === shipped, done, differs: fresh !== shipped };
+  });
+  assert.deepEqual(r, { stand: true, done: true, differs: true });
 });
 
 await run('every sound renders to clean, mastered 48 kHz stereo', async () => {

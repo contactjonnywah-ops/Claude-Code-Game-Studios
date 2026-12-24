@@ -22,6 +22,8 @@ local FXPlayer = {
 	volume = 1,
 	--- Most sounds heard at once. The oldest one-shot stops to make room.
 	maxSounds = 24,
+	--- Degrees to turn every 3D mesh. Try 180 if slashes face backwards after importing FXMeshes.glb.
+	meshTurn = 0,
 }
 
 local STEP_NAME = "FXPlayerStep"
@@ -103,6 +105,146 @@ local function buildSound(layer, folder, name)
 	end
 end
 
+-- "a,b,c;d,e,f" -> { {a, b, c}, {d, e, f} }
+local function parseRows(text)
+	local rows = {}
+	for _, row in ipairs(string.split(text, ";")) do
+		local values = {}
+		for _, value in ipairs(string.split(row, ",")) do
+			table.insert(values, tonumber(value))
+		end
+		table.insert(rows, values)
+	end
+	return rows
+end
+
+-- Colour at time u from rows of { time, r, g, b }. Values above 1 glow.
+local function sampleColor(rows, u)
+	local previous = rows[1]
+	for _, row in ipairs(rows) do
+		if u <= row[1] then
+			local span = row[1] - previous[1]
+			local k = if span > 0 then (u - previous[1]) / span else 1
+			return Color3.new(
+				previous[2] + (row[2] - previous[2]) * k,
+				previous[3] + (row[3] - previous[3]) * k,
+				previous[4] + (row[4] - previous[4]) * k
+			)
+		end
+		previous = row
+	end
+	return Color3.new(previous[2], previous[3], previous[4])
+end
+
+-- Finds an imported mesh by name. FXMeshes can sit anywhere inside this module.
+local meshes = nil
+local function findMesh(shape)
+	if not meshes then
+		meshes = {}
+		for _, item in ipairs(script:GetDescendants()) do
+			if item:IsA("MeshPart") and not item:IsDescendantOf(effects) then
+				meshes[string.gsub(string.lower(item.Name), "[^%a]", "")] = item
+			end
+		end
+	end
+	local key = string.gsub(string.lower(shape), "[^%a]", "")
+	if meshes[key] == nil then
+		meshes[key] = false
+		warn(`FXPlayer: mesh "{shape}" is missing. Import FXMeshes.glb and put it inside FXPlayer.`)
+	end
+	return meshes[key]
+end
+
+local function buildMesh(layer, folder)
+	local a = layer.a
+	layer.copies = {}
+	layer.size, layer.center = parseRows(a.Size)[1], parseRows(a.Center)[1]
+	layer.scale, layer.tall, layer.colors = parseCurve(a.Scale), parseCurve(a.Tall), parseRows(a.Colors)
+	local source = findMesh(a.Shape)
+	if not source then
+		return
+	end
+	for _ = 1, a.Copies do
+		local part = source:Clone()
+		part:ClearAllChildren()
+		part.TextureID = ""
+		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+		part.CastShadow = a.Solid
+		part.Transparency = 1
+		local decal = nil
+		if a.Solid then
+			part.Material = Enum.Material[a.Material]
+		else
+			decal = layer.object:Clone()
+			decal.Transparency = 1
+			decal.Parent = part
+		end
+		part.Parent = folder
+		table.insert(layer.copies, { part = part, decal = decal })
+	end
+end
+
+local function hideMesh(layer)
+	for _, copy in ipairs(layer.copies) do
+		if copy.decal then
+			copy.decal.Transparency = 1
+		else
+			copy.part.Transparency = 1
+		end
+	end
+end
+
+-- Moves, stretches, tints and fades every copy. Matches eachCopy in the studio.
+local function stepMesh(layer, t, cf, fade)
+	local a = layer.a
+	local lt = t - a.Start
+	local u = lt / math.max(a.Dur, 0.001)
+	if u < 0 or u >= 1 then
+		hideMesh(layer)
+		return
+	end
+	local scale, tall = sample(layer.scale, u), sample(layer.tall, u)
+	local seen = (1 - sample(layer.curve, u)) * fade
+	if scale <= 0 or tall <= 0 or seen <= 0 then
+		hideMesh(layer)
+		return
+	end
+	local color = sampleColor(layer.colors, u)
+	local turn = a.Turn * (1 - (1 - u) ^ (1 + 2 * a.Ease))
+	local size, center = layer.size, layer.center
+	for i, copy in ipairs(layer.copies) do
+		local angle = turn + a.Fan * ((i - 1) / a.Copies) + copy.angle
+		local x, y, z = size[1] * scale * copy.big, size[2] * scale * tall * copy.big, size[3] * scale * copy.big
+		local spin = a.Tumble * lt
+		copy.part.Size = Vector3.new(math.max(x, 0.05), math.max(y, 0.05), math.max(z, 0.05))
+		copy.part.CFrame = cf
+			* layer.rest
+			* CFrame.Angles(0, -math.rad(angle), 0)
+			* CFrame.new(0, a.Rise * copy.go * lt - a.Gravity * lt * lt / 2, -(a.Radius + a.Out * copy.go * lt))
+			* CFrame.Angles(-math.rad(a.Lean), 0, 0)
+			* CFrame.Angles(math.rad(copy.ax * spin), math.rad(copy.ay * spin), 0)
+			* CFrame.new(center[1] * x, center[2] * y, center[3] * z)
+			* CFrame.Angles(0, math.rad(FXPlayer.meshTurn), 0)
+		if copy.decal then
+			copy.decal.Color3 = color
+			copy.decal.Transparency = 1 - seen
+		else
+			copy.part.Color = color
+			copy.part.Transparency = 1 - seen
+		end
+	end
+end
+
+local function shuffleMesh(layer)
+	local a = layer.a
+	for _, copy in ipairs(layer.copies) do
+		copy.big = 1 - a.Mixup * 0.7 * math.random()
+		copy.go = 1 - a.Mixup * 0.6 * math.random()
+		copy.angle = if a.Copies > 1 then (math.random() * 2 - 1) * a.Mixup * a.Fan / a.Copies * 0.5 else 0
+		copy.ax, copy.ay = math.random() * 2 - 1, math.random() * 2 - 1
+	end
+end
+
 local function build(name)
 	local template = effects:FindFirstChild(name)
 	if not template then
@@ -126,6 +268,8 @@ local function build(name)
 		end
 		if a.Kind == "sound" then
 			buildSound(layer, folder, name)
+		elseif a.Kind == "mesh" then
+			buildMesh(layer, folder)
 		end
 		table.insert(layers, layer)
 	end
@@ -149,6 +293,8 @@ local function release(fx)
 			for _, sound in ipairs(layer.takes) do
 				sound:Stop()
 			end
+		elseif layer.a.Kind == "mesh" then
+			hideMesh(layer)
 		end
 	end
 	fx.done = true
@@ -271,6 +417,14 @@ local function stepLayer(fx, layer, t, cf)
 		if inside then
 			object.Brightness = a.Peak * sample(layer.curve, u)
 		end
+	elseif a.Kind == "mesh" then
+		if starting and not layer.shuffled then
+			layer.shuffled = true
+			shuffleMesh(layer)
+		end
+		if layer.shuffled then
+			stepMesh(layer, t, cf, 1)
+		end
 	elseif a.Kind == "sound" then
 		stepSound(fx, layer, t, cf, starting)
 	elseif a.Kind == "screen" and inside and not FXPlayer.reduceFlashes then
@@ -350,6 +504,8 @@ local function stepEffect(fx, dt)
 		for _, layer in ipairs(fx.layers) do
 			if layer.voice and layer.a.Looped then
 				layer.voice.Volume = layer.level * math.clamp(fx.fading / fx.tail, 0, 1)
+			elseif layer.a.Kind == "mesh" and layer.shuffled then
+				stepMesh(layer, fx.t, fx.cf, math.clamp(fx.fading / fx.tail, 0, 1))
 			end
 		end
 		return fx.fading > 0
@@ -423,7 +579,7 @@ function FXPlayer.play(name: string, target: any?)
 		stop = stop,
 	}
 	for _, layer in ipairs(fx.layers) do
-		layer.fired = false
+		layer.fired, layer.shuffled = false, false
 		if layer.a.Kind == "emitter" then
 			layer.object:Clear()
 			layer.object.Rate = layer.a.Rate * FXPlayer.quality
