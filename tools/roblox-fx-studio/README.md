@@ -49,6 +49,14 @@ To make your own, open **Textures**, pick a Sim texture, change Seed, Smoke dens
 
 One fills a whole 1024 px sheet, so use it for the few big shapes in an effect and ordinary particles for the rest.
 
+## Combat feel
+
+- **Hit-stop** layer: holds the effect for a few hundredths of a second just after contact. Try 0.05 s for light hits and 0.15 s for finishers. Raise **Speed while held** for slow motion instead of a freeze.
+- **Screen** layer: besides shake and FOV it can kick the camera up or sideways, roll it and push in.
+- **Combos** tab: chains a swing and a hit effect per step. Press **F** or tap **Attack** to feel the timing. **Next press from** is the recovery, **Stays open** is how long the player has to continue, and **Early press kept** remembers a press that came slightly too soon.
+
+Keep hit-stop in the hit effect, not the swing, so a miss never freezes. The **Combat** group has three swings and three hits to start from.
+
 ## Sounds
 
 The **Sounds** tab has 45 sounds in seven groups. Click one to hear it. All are generated at 48 kHz in stereo.
@@ -87,6 +95,29 @@ FX.maxSounds = 24         -- most sounds heard at once
 FX.meshTurn = 0           -- try 180 if 3D slashes face backwards
 ```
 
+A combo, in a LocalScript. The player keeps the timing; you supply the input, animation and hit detection:
+
+```lua
+local combo = FX.combo("Three Hit Combo")
+local root = character.HumanoidRootPart
+
+combo.onStep = function(index, step)
+	swingTracks[index]:Play()            -- your animations
+	task.wait(step.at)                   -- moment of contact
+	local victim = findVictim(root)      -- your hit detection
+	if victim then
+		combo:hit(victim.HumanoidRootPart, { character, victim })
+	end
+end
+
+-- on every attack press
+combo:attack(root)
+-- when stunned or dead
+combo:reset()
+```
+
+`FX.play` takes the same list of characters as a third argument. Hit-stop freezes their animations, not their movement. Damage and hit checks still belong on the server.
+
 Effects are built around `HumanoidRootPart` height, 3 studs above the ground. They play on the client. To show one to everybody, send its name and position through a RemoteEvent and call `FX.play` on each client.
 
 ## Check on your first import
@@ -99,6 +130,7 @@ The preview is close to Roblox but not identical. These points could not be conf
 - **3D mesh direction:** play Crescent Wave. The blade should fly away from the front of the character. If not, set `FX.meshTurn` to 180.
 - **3D mesh textures:** the streaks should wrap around the shape. If the texture is flat on one side instead, Studio is not using the shape's texture coordinates. Use Solid material for that layer.
 - **3D mesh size:** Crescent Wave's blade should be about as wide as in the preview.
+- **Hit-stop:** play Finishing Blow with a character in the list. Its sparks and animation should freeze for a moment, then carry on.
 - **Distant sounds:** walk away from a looping effect. It should get quieter and duller, and be silent near the layer's **Silent at** distance.
 - **Upload limits:** Roblox caps free audio uploads per month, so upload the first take of each sound before the extras.
 

@@ -6,7 +6,7 @@
 <title>Roblox FX Studio</title>
 <style>
 :root{--bg:#17181a;--panel:#1f2123;--raise:#2a2d30;--line:#34383c;--text:#e9e7e2;--dim:#a3a5a4;--accent:#ff7a45;--ink:#1b0f08;
---emitter:#ff9a5c;--beam:#5cc8e8;--trail:#8fd16a;--mesh:#d9b38c;--light:#f0d264;--screen:#e885b4;--sound:#9aa8f5;color-scheme:dark}
+--emitter:#ff9a5c;--beam:#5cc8e8;--trail:#8fd16a;--mesh:#d9b38c;--light:#f0d264;--screen:#e885b4;--hitstop:#f2786f;--sound:#9aa8f5;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;height:100vh;overflow:hidden;background:var(--bg);color:var(--text);font:13px/1.4 "Segoe UI",system-ui,-apple-system,sans-serif;
 display:grid;grid-template:46px minmax(0,1fr) 250px/236px minmax(0,1fr) 340px;grid-template-areas:"top top top" "left view right" "time time right"}
@@ -92,7 +92,7 @@ ol{padding-left:18px;margin:0 0 12px}li{margin-bottom:6px}
 #ruler{position:sticky;top:0;z-index:2;background:var(--panel);cursor:pointer;height:24px}
 #ruler .track{touch-action:none}
 #ruler .track span{position:absolute;top:4px;color:var(--dim);font-size:11px;transform:translateX(-50%)}
-#head{position:absolute;top:0;width:1px;background:var(--accent);z-index:3;pointer-events:none}
+#head[hidden]{display:none}#head{position:absolute;top:0;width:1px;background:var(--accent);z-index:3;pointer-events:none}
 #fatal{position:absolute;inset:0;display:grid;place-items:center;padding:40px;text-align:center}
 #toast{position:fixed;left:50%;bottom:266px;transform:translateX(-50%);background:var(--text);color:#17181a;padding:7px 14px;border-radius:5px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.on{opacity:1}
@@ -161,6 +161,7 @@ local LOOP_FADE = 0.2 -- seconds a looping sound takes to fade in or out
 local MUFFLE_DB = -26 -- treble lost by a sound at its far distance
 
 local effects = script:WaitForChild("Effects")
+local combos = script:FindFirstChild("Combos")
 local pools = {}
 local active = {}
 local running = false
@@ -412,7 +413,61 @@ local function silence(fx)
 	end
 end
 
+local frozen = {} -- [character] = { count, tracks = { [track] = normal speed } }
+
+-- Slows an effect's particles, and those of the swing that caused it. 1 is normal.
+local function setSpeed(fx, speed)
+	fx.speed = speed
+	for _, layer in ipairs(fx.layers) do
+		if layer.a.Kind == "emitter" then
+			layer.object.TimeScale = speed
+		end
+	end
+	if fx.swing and not fx.swing.done then
+		setSpeed(fx.swing, speed)
+	end
+end
+
+local function endHold(fx)
+	if not fx.hold then
+		return
+	end
+	fx.hold = nil
+	setSpeed(fx, 1)
+	for _, character in ipairs(fx.characters) do
+		local entry = frozen[character]
+		entry.count -= 1
+		if entry.count == 0 then
+			frozen[character] = nil
+			for track, speed in pairs(entry.tracks) do
+				track:AdjustSpeed(speed)
+			end
+		end
+	end
+end
+
+-- Hit-stop: holds the effect and the animations of the characters passed to play.
+local function startHold(fx, seconds, speed)
+	endHold(fx)
+	fx.hold = seconds
+	setSpeed(fx, speed)
+	for _, character in ipairs(fx.characters) do
+		local entry = frozen[character]
+		if not entry then
+			entry = { count = 0, tracks = {} }
+			frozen[character] = entry
+			local animator = character:FindFirstChildWhichIsA("Animator", true)
+			for _, track in ipairs(if animator then animator:GetPlayingAnimationTracks() else {}) do
+				entry.tracks[track] = track.Speed
+				track:AdjustSpeed(track.Speed * speed)
+			end
+		end
+		entry.count += 1
+	end
+end
+
 local function release(fx)
+	endHold(fx)
 	silence(fx)
 	for _, layer in ipairs(fx.layers) do
 		if layer.a.Kind == "sound" then
@@ -554,6 +609,10 @@ local function stepLayer(fx, layer, t, cf)
 		end
 	elseif a.Kind == "sound" then
 		stepSound(fx, layer, t, cf, starting)
+	elseif a.Kind == "hitstop" then
+		if starting then
+			startHold(fx, a.Dur, a.Speed)
+		end
 	elseif a.Kind == "screen" and inside and not FXPlayer.reduceFlashes then
 		local distance = listenerDistance(cf)
 		local fade = 1 - math.clamp((distance - SCREEN_NEAR) / (SCREEN_FAR - SCREEN_NEAR), 0, 1)
@@ -564,6 +623,10 @@ local function stepLayer(fx, layer, t, cf)
 		screen.tint = screen.tint:Lerp(Color3.fromHex(a.Tint), math.clamp(k, 0, 1))
 		screen.shake += a.Shake * k
 		screen.fov += a.Fov * k
+		screen.up += a.Up * k
+		screen.side += a.Side * k
+		screen.roll += a.Roll * k
+		screen.push += a.Push * k
 	end
 end
 
@@ -592,14 +655,15 @@ local function applyScreen()
 		correction.Saturation = screen.saturation
 		correction.TintColor = screen.tint
 	end
-	if screen.shake > 0 then
+	if screen.shake ~= 0 or screen.up ~= 0 or screen.side ~= 0 or screen.roll ~= 0 or screen.push ~= 0 then
 		local s, now = math.rad(screen.shake), os.clock()
 		unshaken = camera.CFrame
 		camera.CFrame = unshaken
+			* CFrame.new(0, 0, -screen.push)
 			* CFrame.Angles(
-				s * math.sin(now * 71),
-				s * math.sin(now * 83 + 1),
-				s * math.sin(now * 59 + 2)
+				math.rad(screen.up) + s * math.sin(now * 71),
+				-math.rad(screen.side) + s * math.sin(now * 83 + 1),
+				-math.rad(screen.roll) + s * math.sin(now * 59 + 2)
 			)
 		shaken = camera.CFrame
 	end
@@ -637,10 +701,16 @@ local function stepEffect(fx, dt)
 		end
 		return fx.fading > 0
 	end
+	if fx.hold then
+		fx.hold -= dt
+		if fx.hold <= 0 then
+			endHold(fx)
+		end
+	end
 	for _, layer in ipairs(fx.layers) do
 		stepLayer(fx, layer, fx.t, fx.cf)
 	end
-	fx.t += dt
+	fx.t += dt * fx.speed
 	if fx.loop and fx.t >= fx.duration then
 		fx.t %= fx.duration
 		for _, layer in ipairs(fx.layers) do
@@ -651,7 +721,7 @@ local function stepEffect(fx, dt)
 end
 
 local function clearScreen()
-	screen = { brightness = 0, contrast = 0, saturation = 0, shake = 0, fov = 0, tint = Color3.new(1, 1, 1) }
+	screen = { brightness = 0, contrast = 0, saturation = 0, shake = 0, fov = 0, up = 0, side = 0, roll = 0, push = 0, tint = Color3.new(1, 1, 1) }
 end
 
 local function step(dt)
@@ -679,13 +749,15 @@ end
 
 local function stop(fx)
 	if not fx.fading and not fx.done then
+		endHold(fx)
 		silence(fx)
 		fx.fading = fx.tail
 	end
 end
 
 --- Plays an effect at a CFrame, or attached to a BasePart or Attachment. Returns a handle with :stop().
-function FXPlayer.play(name: string, target: any?)
+--- Hit-stop layers also freeze the animations of `characters`, usually { attacker, victim }.
+function FXPlayer.play(name: string, target: any?, characters: { Instance }?)
 	pools[name] = pools[name] or {}
 	local instance = table.remove(pools[name]) or build(name)
 	if not instance then
@@ -703,6 +775,8 @@ function FXPlayer.play(name: string, target: any?)
 		finish = folder:GetAttribute("Finish"),
 		tail = folder:GetAttribute("Tail"),
 		loop = folder:GetAttribute("Loop"),
+		speed = 1,
+		characters = characters or {},
 		stop = stop,
 	}
 	for _, layer in ipairs(fx.layers) do
@@ -710,6 +784,7 @@ function FXPlayer.play(name: string, target: any?)
 		if layer.a.Kind == "emitter" then
 			layer.object:Clear()
 			layer.object.Rate = layer.a.Rate * FXPlayer.quality
+			layer.object.TimeScale = 1
 		end
 	end
 	folder.Parent = workspace
@@ -720,6 +795,82 @@ function FXPlayer.play(name: string, target: any?)
 		RunService:BindToRenderStep(STEP_NAME, Enum.RenderPriority.Camera.Value + 1, step)
 	end
 	return fx
+end
+
+local Combo = {}
+Combo.__index = Combo
+
+--- Call on every attack press. Plays the next swing at `target` and returns its step number, or nil if it is too early.
+--- A press just before the next step opens is remembered and plays on time.
+function Combo:attack(target: any)
+	local now = os.clock()
+	if self.step > 0 and now < self.ready then
+		if self.ready - now <= self.buffer and not self.queued then
+			local token = {}
+			self.queued = token
+			task.spawn(function()
+				while self.queued == token and os.clock() < self.ready do
+					task.wait()
+				end
+				if self.queued == token then
+					self.queued = nil
+					self:attack(target)
+				end
+			end)
+		end
+		return nil
+	end
+	self.queued = nil
+	self.step = if self.step > 0 and now <= self.expires then self.step % #self.steps + 1 else 1
+	local step = self.steps[self.step]
+	self.ready = now + step.next
+	self.expires = self.ready + step.window
+	self.landed = false
+	self.swing = if step.swing ~= "" then FXPlayer.play(step.swing, target) else nil
+	if self.onStep then
+		task.spawn(self.onStep, self.step, step)
+	end
+	return self.step
+end
+
+--- Call when the current swing connects. Plays the step's hit effect and holds the swing during its hit-stop.
+function Combo:hit(target: any, characters: { Instance }?)
+	local step = self.steps[self.step]
+	if not step or step.hit == "" then
+		return nil
+	end
+	local fx = FXPlayer.play(step.hit, target, characters)
+	if not self.landed then
+		self.landed = true
+		fx.swing = self.swing
+		for _, layer in ipairs(fx.layers) do
+			if layer.a.Kind == "hitstop" then
+				local held = layer.a.Dur * (1 - layer.a.Speed)
+				self.ready += held
+				self.expires += held
+			end
+		end
+	end
+	return fx
+end
+
+--- Starts over from step 1. Call when the player is stunned or dies.
+function Combo:reset()
+	self.step, self.queued = 0, nil
+end
+
+--- Creates one player's combo tracker. Set `onStep = function(index, step)` to play animations and time hitboxes (`step.at`).
+function FXPlayer.combo(name: string)
+	local folder = combos and combos:FindFirstChild(name)
+	if not folder then
+		error(`FXPlayer: no combo named "{name}"`, 2)
+	end
+	local steps = {}
+	for i = 1, #folder:GetChildren() do
+		local a = folder:FindFirstChild(tostring(i)):GetAttributes()
+		steps[i] = { swing = a.Swing, hit = a.Hit, at = a.At, next = a.Next, window = a.Window }
+	end
+	return setmetatable({ steps = steps, buffer = folder:GetAttribute("Buffer"), step = 0, ready = 0, expires = 0 }, Combo)
 end
 
 --- Loads every texture and sound up front so the first play does not pop in. Yields.
@@ -745,7 +896,8 @@ const TYPES = {
   mesh: { type:'mesh', name:'Mesh', on:true, start:0, dur:.4, offset:[0,0,0], rot:[0,0,0], mesh:'Crescent', look:'Glow', tex:'Sweep', mat:'Slate', stretch:[1,1,1], msize:[[0,3],[1,6]], tall:[[0,1],[1,1]], turn:0, ease:.6,
     copies:1, radius:0, fan:360, lean:0, out:0, rise:0, gravity:0, tumble:0, mixup:0, color:[[0,'#ffffff'],[1,'#ffffff']], trans:[[0,0],[1,1]], bright:1.6 },
   light: { type:'light', name:'Light', on:true, start:0, dur:.3, offset:[0,0,0], rot:[0,0,0], hue:'#ffffff', range:20, peak:6, curve:[[0,1],[1,0]] },
-  screen: { type:'screen', name:'Screen', on:true, start:0, dur:.2, offset:[0,0,0], rot:[0,0,0], curve:[[0,1],[1,0]], tint:'#ffffff', cbright:0, contrast:0, sat:0, shake:0, fov:0 },
+  screen: { type:'screen', name:'Screen', on:true, start:0, dur:.2, offset:[0,0,0], rot:[0,0,0], curve:[[0,1],[1,0]], tint:'#ffffff', cbright:0, contrast:0, sat:0, shake:0, fov:0, up:0, side:0, roll:0, push:0 },
+  hitstop: { type:'hitstop', name:'Hit-stop', on:true, start:.04, dur:.08, offset:[0,0,0], rot:[0,0,0], pace:0 },
   sound: { type:'sound', name:'Sound', on:true, start:0, dur:.1, offset:[0,0,0], rot:[0,0,0], sound:'Impact', volume:1, pitch:1, vary:.04, near:14, far:300, flat:false },
 };
 const ENUM = {
@@ -766,7 +918,7 @@ const N = { // [min, max, step] by key; anything not listed is a plain number
   width0:[0,100,.1], width1:[0,100,.1], curve0:[-100,100,.2], curve1:[-100,100,.2], segments:[1,60,1], texLength:[.1,200,.5], texSpeed:[-20,20,.1], grow:[0,10,.01], jitter:[0,30,.1],
   stretch:[.01,20,.05], turn:[-3600,3600,10], ease:[0,1,.05], copies:[1,24,1], radius:[0,100,.5], fan:[-360,360,5], lean:[-180,180,5], out:[-200,200,1], rise:[-200,200,1], gravity:[-500,500,5], tumble:[0,2000,10], mixup:[0,1,.05],
   inner:[0,60,.1], outer:[.1,60,.1], arc0:[-1080,1080,5], arc1:[-1080,1080,5], range:[0,60,1], peak:[0,40,.5],
-  cbright:[-1,1,.05], contrast:[-1,2,.05], sat:[-1,2,.05], shake:[0,15,.1], fov:[-50,50,1], volume:[0,4,.05], pitch:[.2,4,.01], offset:[-200,200,.1], rot:[-360,360,5], to:[-500,500,.5],
+  cbright:[-1,1,.05], contrast:[-1,2,.05], sat:[-1,2,.05], shake:[0,15,.1], fov:[-50,50,1], up:[-30,30,.5], side:[-30,30,.5], roll:[-45,45,.5], push:[-20,20,.5], pace:[0,1,.05], at:[0,2,.01], next:[.05,5,.01], window:[0,5,.01], buffer:[0,1,.01], volume:[0,4,.05], pitch:[.2,4,.01], offset:[-200,200,.1], rot:[-360,360,5], to:[-500,500,.5],
   seed:[0,999,1], thick:[0,1,.01], detail:[0,1,.01], sharp:[0,1,.01], drive:[1,30,.1], reverb:[0,1,.01], room:[.05,4,.05], loud:[-36,-8,.5], variations:[1,6,1], scale:[-2,2,.05], punch:[0,1,.01], glue:[0,1,.01], body:[-12,12,.5], air:[-12,12,.5], vary:[0,.3,.01], near:[1,500,1], far:[5,5000,5],
   hold:[0,8,.01], sweep:[.02,4,.01], uni:[1,9,1], detune:[0,100,1], ratio:[.1,12,.01], index:[0,20,.1], tone:[0,1,.01], density:[1,3000,1], drift:[0,1,.01], bite:[1,20,.1], wide:[0,1,.01], pan0:[-1,1,.05], pan1:[-1,1,.05], send:[0,2,.05],
   gain:[0,2,.01], delay:[0,5,.01], attack:[.001,3,.005], decay:[.01,6,.01], f0:[20,12000,1], f1:[20,12000,1], c0:[20,20000,10], c1:[20,20000,10], q:[.1,25,.1], vib:[0,1,.01], vibRate:[0,60,.5],
@@ -814,7 +966,7 @@ const textHash = t => { let h = 0; for (const c of t) h = Math.imul(h,31)+c.char
 const V2_SOUNDS = {"Slash":528589413,"Impact":303926022,"Slam":972806925,"Charge":-1517620178,"Thunder":1652227497,"Beam":2146808577,"Dash":1979558592,"Black Flash":-36533415,"Explosion":-1649494392,"Domain":-1870804244,"Wind":-2019560892,"Chime":-674143561,"Ice":-1450402156,"Splash":1168415279,"Pop":-435374444,"Brush":-1416676724,"Retro":1070008881,"Retro Up":-1952303707,"Soul":-1001348221,"Shield":-758749714};
 function conformProject(p) {
   if (!p || !Array.isArray(p.effects)) throw new Error('This file is not an FX Studio project.');
-  const out = { v:4, effects:[], textures:{}, sounds:{}, ids:{ tex:{}, snd:{} }, turnStrips: p.turnStrips === true };
+  const out = { v:5, effects:[], textures:{}, sounds:{}, ids:{ tex:{}, snd:{} }, turnStrips: p.turnStrips === true, combos:[] };
   const lib = presets();
   for (const [k,f,src] of [['textures',conformTex,p.textures],['sounds',conformPatch,p.sounds]]) {
     for (const n of Object.keys(src || {}).slice(0,2000)) if (nameOk(n,'') === n) out[k][n] = f(src[n]);
@@ -834,6 +986,8 @@ function conformProject(p) {
     out.effects.push(fx);
   }
   if (!out.effects.length) throw new Error('This project has no effects in it.');
+  const known = n => out.effects.some(e => e.name === n) ? n : '';
+  for (const c of (Array.isArray(p.combos) ? p.combos : []).slice(0,50)) if (c && typeof c === 'object') out.combos.push({ name:unique(nameOk(c.name,'Combo'),out.combos.map(x => x.name)), buffer:num('buffer',c.buffer,.25), steps:(Array.isArray(c.steps) ? c.steps : []).slice(0,12).filter(s => s && typeof s === 'object').map(s => ({ swing:known(s.swing), hit:known(s.hit), at:num('at',s.at,.08), next:num('next',s.next,.3), window:num('window',s.window,.4) })) });
   return out;
 }
 
@@ -1214,7 +1368,23 @@ function presets() {
       E('Embers','Spark',{ ...fly, dur:2.7, count:0, rate:14, offset:[0,-1,0], area:[3,1,3], life:[.8,1.6], speed:[7,15], spread:[18,18], size:[[0,.7],[1,0]], color:G('#fff0b8','#ff7a1f'), bright:1.7, trans:[[0,0],[1,0]] }),
       solid('Stones','Rock','Slate',{ dur:2.7, copies:9, radius:3.4, offset:[0,-2.9,0], msize:[[0,.75],[1,.75]], mixup:.4, trans:[[0,0],[1,0]], color:G('#7c736b','#7c736b') }),
       L('light','Fire light',{ dur:2.7, hue:'#ff9a3c', range:24, peak:4, curve:[[0,.8],[.2,1],[.45,.75],[.7,1],[1,.8]] }), L('sound','Fire',{ sound:'Fire Loop', dur:2.7 })));
-  return { v:4, effects, textures, sounds, ids:{ tex:{}, snd:{} }, turnStrips:false };
+  // Combat: swings play on every press, hits only when they connect, so a miss never freezes
+  group = 'Combat';
+  const swing = (name,sound,pitch,rot,flipped,side,o) => fx(name,.35,false,...slash(0,rot,flipped),
+    E('Swing sparks','Spark',{ ...fly, start:.05, count:6, offset:[0,0,-5.5], life:[.1,.22], speed:[18,40], spread:[50,30], dir:'Front', drag:4, size:[[0,1.2],[1,0]], squash:[[0,1.1],[1,1.6]], color:G('#ffffff','#5fd0ff'), bright:1.5, trans:[[0,0],[1,0]] }),
+    L('screen','Lean in',{ dur:.22, side, curve:[[0,0],[.35,1],[1,0]], ...o }), L('sound','Swing',{ sound, pitch, volume:.7 }));
+  const blow = (name,k,stop,o) => fx(name,.5,false,
+    E('Flash','Flare',{ count:1, life:[.08,.08], size:[[0,6*k],[1,.5]], color:G('#ffffff','#ffe9b0'), bright:1.4, zoff:3, trans:[[0,0],[1,0]] }),
+    E('Burst','Burst',{ le:.3, count:1, life:[.24,.24], size:[[0,3*k],[.25,6.5*k],[1,8*k]], color:G('#fff3c0','#ffb52e','#ff4a12'), bright:1, zoff:2.5, trans:[[0,0],[.7,0],[1,1]] }),
+    E('Sparks','Spark',{ ...fly, count:Math.round(14*k), life:[.15,.4], speed:[30*k,60*k], spread:[65,65], dir:'Front', drag:5, size:[[0,1.6*k],[1,0]], squash:[[0,1.2],[1,1.7]], color:G('#ffffff','#ffc04d','#ff5a1c'), bright:1.7, trans:[[0,0],[1,0]] }),
+    L('light','Hit light',{ dur:.2, hue:'#ffc46a', range:16*k, peak:2.5*k }), L('hitstop','Hit-stop',{ start:.04, dur:stop }), ...o);
+  effects.push(
+    swing('Swing Right','Slash',1.05,[-14,0,18],false,-1.5), swing('Swing Left','Slash',.95,[-8,0,-24],true,1.5), swing('Overhead Swing','Slash',.75,[0,0,82],false,0,{ dur:.3, up:2.5, push:-1.5 }),
+    blow('Light Hit',1,.06,[L('screen','Kick',{ dur:.18, shake:.5, up:.8, side:1 }), L('sound','Hit',{ sound:'Punch', volume:.8 })]),
+    blow('Heavy Hit',1.25,.09,[L('screen','Kick',{ dur:.22, shake:.9, up:1, side:-1.8, roll:1 }), L('sound','Hit',{ sound:'Punch', pitch:.85 })]),
+    blow('Finishing Blow',1.6,.16,[E('Shock ring','Ring',{ le:.55, start:.02, count:1, life:[.32,.32], size:[[0,3],[.3,15],[1,22]], color:G('#ffffff','#ff9d3c'), bright:1.28, zoff:1, trans:[[0,0],[.5,.3],[1,1]] }), L('screen','Impact frame',{ dur:.05, sat:-1, contrast:1.1, cbright:.1, curve:[[0,1],[.9,1],[1,0]] }), L('screen','Slam',{ dur:.45, shake:2.2, up:-3, roll:3, push:3, fov:-8 }), L('sound','Hit',{ sound:'Impact' })]));
+  const step = (swing,hit,at,next,window) => ({ swing, hit, at, next, window }), combos = [{ name:'Three Hit Combo', buffer:.25, steps:[step('Swing Right','Light Hit',.07,.28,.45), step('Swing Left','Heavy Hit',.07,.32,.45), step('Overhead Swing','Finishing Blow',.08,.7,.3)] }];
+  return { v:5, combos, effects, textures, sounds, ids:{ tex:{}, snd:{} }, turnStrips:false };
 }
 
 /* ---------- Styles: a texture finish plus colour and blending rules, applied to a copy of any effect ---------- */
@@ -1568,7 +1738,7 @@ function eachCopy(l, li, t, cb) {
 }
 const mulM = (a,b) => { const o = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push(a[r*3]*b[c]+a[r*3+1]*b[c+3]+a[r*3+2]*b[c+6]); return o; };
 
-const layerEnd = l => l.type === 'emitter' ? (l.rate > 0 ? l.start+l.dur : l.start)+l.life[1] : l.type === 'trail' ? l.start+l.dur+l.life : l.type === 'sound' ? l.start+(project.sounds[l.sound].loop ? l.dur+.2 : sndLen(project.sounds[l.sound])/(l.pitch*(1-l.vary))) : l.start+l.dur;
+const layerEnd = l => l.type === 'emitter' ? (l.rate > 0 ? l.start+l.dur : l.start)+l.life[1] : l.type === 'trail' ? l.start+l.dur+l.life : l.type === 'hitstop' ? l.start : l.type === 'sound' ? l.start+(project.sounds[l.sound].loop ? l.dur+.2 : sndLen(project.sounds[l.sound])/(l.pitch*(1-l.vary))) : l.start+l.dur;
 const fxEnd = fx => Math.max(.05, ...fx.layers.filter(l => l.on).map(layerEnd));
 let density = 1;
 /* Calls cb(random, age, life, index) for each particle of emitter `l` alive at local time t */
@@ -1648,9 +1818,9 @@ function buildTrail(l, t) {
 }
 /* Combined screen effects and lights at time t */
 function ambient(fx, T) {
-  const s = { cb:0, con:0, sat:0, tint:[1,1,1], shake:0, fov:0, lights:[] };
+  const s = { cb:0, con:0, sat:0, tint:[1,1,1], shake:0, fov:0, up:0, side:0, roll:0, push:0, lights:[] };
   cycles(fx,T,t => fx.layers.forEach(l => { const u = (t-l.start)/l.dur; if (!l.on || u < 0 || u >= 1) return;
-    if (l.type === 'screen') { const k = ev(l.curve,u), c = rgb(l.tint); s.cb += l.cbright*k; s.con += l.contrast*k; s.sat += l.sat*k; s.shake += l.shake*k; s.fov += l.fov*k; s.tint = s.tint.map((v,i) => lerp(v,c[i],clamp(k,0,1))); }
+    if (l.type === 'screen') { const k = ev(l.curve,u), c = rgb(l.tint); s.cb += l.cbright*k; s.con += l.contrast*k; s.sat += l.sat*k; s.shake += l.shake*k; s.fov += l.fov*k; for (const m of ['up','side','roll','push']) s[m] += l[m]*k; s.tint = s.tint.map((v,i) => lerp(v,c[i],clamp(k,0,1))); }
     if (l.type === 'light') s.lights.push([l.offset,l.range,sc(rgb(l.hue),l.peak*ev(l.curve,u))]); }));
   return s;
 }
@@ -1708,7 +1878,8 @@ function render(fx, T) {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const tg = resize(w,h), amb = ambient(fx,T), cp = Math.cos(cam.pitch);
   const eye = [Math.sin(cam.yaw)*cp*cam.dist, Math.max(-2.7,cam.y+Math.sin(cam.pitch)*cam.dist), Math.cos(cam.yaw)*cp*cam.dist];
-  let F = norm(sub([0,cam.y,0],eye)), R = norm(cross(F,[0,1,0])), U = cross(R,F); const sh = amb.shake;
+  let F = norm(sub([0,cam.y,0],eye)), R = norm(cross(F,[0,1,0])), U = cross(R,F); const sh = amb.shake; for (let i = 0; i < 3; i++) eye[i] += F[i]*amb.push;
+  if (amb.up || amb.side || amb.roll) { F = spin(F,R,amb.up); U = cross(R,F); F = spin(F,U,-amb.side); R = norm(cross(F,U)); U = spin(U,F,amb.roll); R = spin(R,F,amb.roll); }
   if (sh) { F = spin(F,R,sh*Math.sin(T*71)); U = cross(R,F); F = spin(F,U,sh*Math.sin(T*83+1)); R = norm(cross(F,U)); const a = sh*Math.sin(T*59+2); U = spin(U,F,a); R = spin(R,F,a); }
   const f = 1/Math.tan(clamp(60+amb.fov,5,120)*rad/2), n = .3, fa = 600, as = w/h, A = (fa+n)/(n-fa), B = 2*fa*n/(n-fa);
   const vp = new Float32Array(16); for (let i = 0; i < 3; i++) { vp[i*4] = R[i]*f/as; vp[i*4+1] = U[i]*f; vp[i*4+2] = -F[i]*A; vp[i*4+3] = F[i]; } vp[12] = -dot(R,eye)*f/as; vp[13] = -dot(U,eye)*f; vp[14] = dot(F,eye)*A+B; vp[15] = -dot(F,eye);
@@ -1903,7 +2074,9 @@ function attributes(o) { // Roblox binary attribute format: count, then (name, t
   for (const k of keys) { str(k); const v = o[k]; if (typeof v === 'string') { b.push(2); str(v); } else if (typeof v === 'boolean') b.push(3,+v); else { b.push(6); b.push(...new Uint8Array(new Float64Array([v]).buffer)); } }
   return btoa(String.fromCharCode(...b));
 }
+const known = n => project.effects.some(e => e.name === n) ? n : ''; // a combo step may name a deleted effect
 function rbxmx(effects) {
+  const has = n => !n || effects.some(e => e.name === n), combos = project.combos.map(c => ({ ...c, steps:c.steps.map(s => ({ ...s, swing:known(s.swing), hit:known(s.hit) })) })).filter(c => c.steps.length && c.steps.every(s => has(s.swing) && has(s.hit)) && c.steps.some(s => s.swing || s.hit));
   let ref = 0;
   const item = (cls, props, kids = '', id = `RBX${ref++}`) => `<Item class="${cls}" referent="${id}"><Properties>${props}</Properties>${kids}</Item>\n`;
   const P = (tag,name,v) => `<${tag} name="${name}">${v}</${tag}>`, S = (n,v) => P('string',n,esc(v)), F = (n,v) => P('float',n,f4(v)), B = (n,v) => P('bool',n,v), T = (n,v) => P('token',n,v), I = (n,v) => P('int',n,v);
@@ -1926,20 +2099,22 @@ function rbxmx(effects) {
       if (!solid) kids = item('Decal',S('Name','FX')+C('Texture',tid(l.tex))+F('Transparency',1)); }
     else if (l.type === 'light') { Object.assign(a,{ Peak:l.peak, Curve:keyText(l.curve) }); const [r,g,b] = rgb(l.hue).map(v => Math.round(v*255)); kids = item('PointLight',S('Name','FX')+B('Enabled',false)+P('Color3','Color',`<R>${f4(r/255)}</R><G>${f4(g/255)}</G><B>${f4(b/255)}</B>`)+F('Range',l.range)+F('Brightness',l.peak)+B('Shadows',false)); }
     else if (l.type === 'sound') { Object.assign(a,{ Looped:project.sounds[l.sound].loop, Flat:l.flat, Volume:l.volume, Pitch:l.pitch, Vary:l.vary, Near:l.near, Far:Math.max(l.near+1,l.far) }); const ids = takes(project,l.sound).map(n => project.ids.snd[n]).filter(Boolean); kids = (ids.length ? ids : [undefined]).map((id,i) => item('Sound',S('Name',i ? `FX${i+1}` : 'FX')+C('SoundId',id)+F('Volume',l.volume)+F('PlaybackSpeed',l.pitch))).join(''); }
-    else Object.assign(a,{ Curve:keyText(l.curve), Tint:l.tint, Brightness:l.cbright, Contrast:l.contrast, Saturation:l.sat, Shake:l.shake, Fov:l.fov });
+    else if (l.type === 'hitstop') a.Speed = l.pace;
+    else Object.assign(a,{ Curve:keyText(l.curve), Tint:l.tint, Brightness:l.cbright, Contrast:l.contrast, Saturation:l.sat, Shake:l.shake, Fov:l.fov, Up:l.up, Side:l.side, Roll:l.roll, Push:l.push });
     return item('Part',S('Name',l.name)+B('Anchored',true)+B('CanCollide',false)+B('CanQuery',false)+B('CanTouch',false)+B('CastShadow',false)+B('Massless',true)+F('Transparency',1)+V('size',size)+CF('CFrame',l.offset,rotM(l.rot))+A(a),kids);
   };
   const folder = fx => { const on = fx.layers.filter(l => l.on), vis = on.filter(l => l.type === 'emitter' || l.type === 'trail' || l.type === 'mesh').map(l => l.type === 'mesh' ? .3 : Array.isArray(l.life) ? l.life[1] : l.life);
     return item('Folder',S('Name',fx.name)+A({ Duration:fx.duration, Loop:fx.loop, Finish:fxEnd(fx), Tail:Math.max(.05,...vis) }),on.map(layer).join('')); };
-  return `<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="4">\n`+item('ModuleScript',S('Name','FXPlayer')+P('ProtectedString','Source',`<![CDATA[${LUAU}]]>`),item('Folder',S('Name','Effects'),effects.map(folder).join('')))+'</roblox>\n';
+  return `<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="4">\n`+item('ModuleScript',S('Name','FXPlayer')+P('ProtectedString','Source',`<![CDATA[${LUAU}]]>`),item('Folder',S('Name','Effects'),effects.map(folder).join(''))+(combos.length ? item('Folder',S('Name','Combos'),combos.map(c => item('Folder',S('Name',c.name)+A({ Buffer:c.buffer }),c.steps.map((s,i) => item('Folder',S('Name',String(i+1))+A({ Swing:s.swing, Hit:s.hit, At:s.at, Next:s.next, Window:s.window }))).join(''))).join('')) : ''))+'</roblox>\n';
 }
 
 /* ---------- App state ---------- */
 const STORE = 'roblox-fx-studio';
 let project; try { const raw = JSON.parse(localStorage.getItem(STORE)); project = conformProject(raw);
-  if (!(raw.v >= 2)) { const lib = presets(); for (const e of project.effects) if (lib.effects.some(x => x.group === 'Anime' && x.name === e.name)) e.group = 'Anime'; for (const e of lib.effects) if (e.group !== 'Anime' && e.group !== '3D') addPreset(project,lib,e.name); }
-  if (!(raw.v >= 4)) { const lib = presets(); for (const e of lib.effects) if (e.group === '3D') addPreset(project,lib,e.name); } } catch { project = presets(); }
-const ui = { fx:0, layer:0, tab:'layer', tex:Object.keys(project.textures)[0], snd:Object.keys(project.sounds)[0], part:0, t:0, playing:true, mute:false, dummy:true, day:false, speed:1 };
+  if (!(raw.v >= 2)) { const lib = presets(); for (const e of project.effects) if (lib.effects.some(x => x.group === 'Anime' && x.name === e.name)) e.group = 'Anime'; for (const e of lib.effects) if (!['Anime','3D','Combat'].includes(e.group)) addPreset(project,lib,e.name); }
+  if (!(raw.v >= 4)) { const lib = presets(); for (const e of lib.effects) if (e.group === '3D') addPreset(project,lib,e.name); }
+  if (!(raw.v >= 5)) { const lib = presets(); for (const e of lib.effects) if (e.group === 'Combat') addPreset(project,lib,e.name); project.combos = lib.combos; } } catch { project = presets(); }
+const ui = { combo:0, hold:null, tap:null, fx:0, layer:0, tab:'layer', tex:Object.keys(project.textures)[0], snd:Object.keys(project.sounds)[0], part:0, t:0, playing:true, mute:false, dummy:true, day:false, speed:1 };
 const $ = id => document.getElementById(id), fxNow = () => project.effects[ui.fx], layerNow = () => fxNow().layers[ui.layer];
 const undo = [], redo = []; let saved = JSON.stringify(project);
 function h(tag, props, ...kids) { const e = document.createElement(tag); for (const k in props) { const v = props[k]; if (k.startsWith('on')) e.addEventListener(k.slice(2),v); else if (k === 'style') e.style.cssText = v; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k,v); } e.append(...kids.flat().filter(k => k != null)); return e; }
@@ -1948,8 +2123,8 @@ let toastT; const toast = m => { $('toast').textContent = m; $('toast').classLis
 function commit(redraw = true) { const s = JSON.stringify(project); if (s !== saved) { undo.push(saved); if (undo.length > 100) undo.shift(); redo.length = 0; saved = s; store(); } if (redraw) drawAll(); else { drawMeter(); drawTime(); } }
 function store() { try { localStorage.setItem(STORE,saved); } catch { toast('Autosave is full or blocked. Use Save project.'); } }
 function travel(from, to) { if (!from.length) return; to.push(saved); saved = from.pop(); project = JSON.parse(saved); store(); fixSelection(); drawAll(); }
-function fixSelection() { ui.fx = clamp(ui.fx,0,project.effects.length-1); ui.layer = clamp(ui.layer,0,Math.max(0,fxNow().layers.length-1)); if (!project.textures[ui.tex]) ui.tex = Object.keys(project.textures)[0]; if (!project.sounds[ui.snd]) ui.snd = Object.keys(project.sounds)[0]; }
-const live = () => { if (!ui.playing) render(fxNow(),ui.t); };
+function fixSelection() { ui.fx = clamp(ui.fx,0,project.effects.length-1); ui.layer = clamp(ui.layer,0,Math.max(0,fxNow().layers.length-1)); if (!project.textures[ui.tex]) ui.tex = Object.keys(project.textures)[0]; ui.combo = clamp(ui.combo,0,Math.max(0,project.combos.length-1)); if (!project.sounds[ui.snd]) ui.snd = Object.keys(project.sounds)[0]; }
+const live = () => { if (!ui.playing) render(shown(),ui.t); };
 
 /* ---------- Fields ---------- */
 function numField(k, get, set, label) {
@@ -2012,7 +2187,8 @@ function layerPanel() {
     group('Motion'),num1(l,'turn','Turn (deg)'),slider(l,'ease','Slow to a stop'),num1(l,'out','Speed outward'),num1(l,'rise','Speed upward'),num1(l,'gravity','Gravity'),num1(l,'tumble','Tumble (deg/s)'),
     group('Copies'),num1(l,'copies','Count'),num1(l,'radius','Circle radius'),num1(l,'fan','Spread over (deg)'),num1(l,'lean','Lean outward (deg)'),slider(l,'mixup','Variation'));
   else if (l.type === 'light') out.push(num1(l,'dur','Duration (s)'),row('Color',colour(() => l.hue,v => l.hue = v,'Color')),num1(l,'range','Range'),num1(l,'peak','Brightness'),curveField(l,'curve','Brightness over time'));
-  else if (l.type === 'screen') out.push(num1(l,'dur','Duration (s)'),curveField(l,'curve','Strength over time'),group('Colour'),row('TintColor',colour(() => l.tint,v => l.tint = v,'TintColor')),slider(l,'cbright','Brightness'),slider(l,'contrast','Contrast'),slider(l,'sat','Saturation'),group('Camera'),num1(l,'shake','Shake (deg)'),num1(l,'fov','FOV change (deg)'));
+  else if (l.type === 'screen') out.push(num1(l,'dur','Duration (s)'),curveField(l,'curve','Strength over time'),group('Colour'),row('TintColor',colour(() => l.tint,v => l.tint = v,'TintColor')),slider(l,'cbright','Brightness'),slider(l,'contrast','Contrast'),slider(l,'sat','Saturation'),group('Camera'),num1(l,'shake','Shake (deg)'),num1(l,'fov','FOV change (deg)'),num1(l,'up','Kick up (deg)'),num1(l,'side','Kick right (deg)'),num1(l,'roll','Roll (deg)'),num1(l,'push','Push in (studs)'));
+  else if (l.type === 'hitstop') out.push(num1(l,'dur','Hold for (s)'),slider(l,'pace','Speed while held'),h('p',{ className:'note' },'Holds the effect for real time, then carries on. Place it just after contact, so the flash is visible while it holds. In Roblox it also freezes the characters you pass to FX.play. Trails keep fading.'));
   else out.push(soundPick(l),row('',h('button',{ onclick:() => { ui.snd = l.sound; ui.tab = 'sounds'; drawAll(); } },'Edit sound')),slider(l,'volume','Volume'),slider(l,'pitch','PlaybackSpeed'),slider(l,'vary','Random variation'),...(project.sounds[l.sound].loop ? [num1(l,'dur','Play for (s)')] : []),check(l,'flat','2D (no position)'),...(l.flat ? [] : [num1(l,'near','Full volume (studs)'),num1(l,'far','Silent at (studs)')]));
   if (l.type !== 'screen') out.push(group('Placement'),numN(l,'offset','Offset',XYZ),...(l.type === 'light' || l.type === 'sound' ? [] : [numN(l,'rot','Tilt (deg)',XYZ)]));
   return out;
@@ -2079,8 +2255,8 @@ function soundPanel() {
 let refreshNow = false;
 const SOURCES = { sine:'Sine', triangle:'Triangle', square:'Square', sawtooth:'Saw', fm:'FM', noise:'White noise', pink:'Pink noise', brown:'Brown noise', crackle:'Crackle', modal:'Struck object', debris:'Debris' }, struck_ = x => x.wave === 'modal' || x.wave === 'debris' ? `${x.material}${x.wave === 'debris' ? ' debris' : ''}` : SOURCES[x.wave];
 function exportPanel() {
-  const all = ui.exportAll === true, list = all ? project.effects : [fxNow()], u = usedAssets(list), miss = [...u.tex.filter(n => !project.ids.tex[n]),...u.snd.filter(n => !takes(project,n).some(t => project.ids.snd[t]))], extra = u.takes.length-u.snd.length;
-  return [row('Export',h('select',{ 'aria-label':'Effects to export', onchange:e => { ui.exportAll = e.target.value === 'all'; drawPanel(); } },h('option',{ value:'all', selected:all },`All ${project.effects.length} effects`),h('option',{ value:'one', selected:!all },`Only ${fxNow().name}`))),
+  const all = ui.exportSet === 'all', combo = project.combos[ui.exportSet], list = all ? project.effects : combo ? project.effects.filter(e => combo.steps.some(s => s.swing === e.name || s.hit === e.name)) : [fxNow()], u = usedAssets(list), miss = [...u.tex.filter(n => !project.ids.tex[n]),...u.snd.filter(n => !takes(project,n).some(t => project.ids.snd[t]))], extra = u.takes.length-u.snd.length;
+  return [row('Export',h('select',{ 'aria-label':'Effects to export', onchange:e => { ui.exportSet = e.target.value; drawPanel(); } },h('option',{ value:'all', selected:all },`All ${project.effects.length} effects`),h('option',{ value:'one', selected:!all && !combo },`Only ${fxNow().name}`),project.combos.map((c,i) => h('option',{ value:i, selected:c === combo },`Combo: ${c.name}`)))),
     h('ol',{},h('li',{},'Download the textures and sounds this export uses.',h('div',{ className:'bar', style:'margin:6px 0 0' },h('button',{ onclick:async e => { e.target.disabled = true; const f = []; try { for (const n of u.tex) { if (project.textures[n].gen === 'sim') e.target.textContent = `Waiting for ${n}`; await simDone(n); f.push([`textures/${n}.png`,await texPng(n)]); } } catch (err) { toast(err.message); return drawPanel(); } for (const [i,s] of u.takes.entries()) { e.target.textContent = `Rendering sound ${i+1} of ${u.takes.length}`; f.push([`sounds/${s.id}.wav`,wav(await renderPatch(project.sounds[s.name],s.v))]); } download('fx-assets.zip',zip(f)); drawPanel(); } },`Download ${u.tex.length} PNG and ${u.takes.length} WAV`))),
       h('li',{},'Unzip and upload them in Studio (View > Asset Manager > Bulk Import).'),h('li',{},'Copy each asset ID into the list below.'),h('li',{},'Download the model and drag it into Studio, under ReplicatedStorage.'),
       u.mesh ? h('li',{},'Once per game: download the 3D shapes, import them in Studio (File > Import 3D), and drag the result into FXPlayer.',h('div',{ className:'bar', style:'margin:6px 0 0' },h('button',{ onclick:() => download('FXMeshes.glb',glb(),'model/gltf-binary') },'Download FXMeshes.glb'))) : null),
@@ -2089,12 +2265,12 @@ function exportPanel() {
     check(project,'turnStrips','Turn strips 90°'),h('p',{ className:'note' },'Use this if beam and trail textures appear sideways in Studio, then upload the Bolt, Energy and Streak textures again.'),
     group('Texture IDs'),...u.tex.map(n => { const r = idField('tex',n); r.firstChild.textContent = n; return r; }),group('Sound IDs'),extra ? h('p',{ className:'note' },'Extra takes are optional. The player picks between the ones you upload, so repeated hits sound different.') : null,...u.takes.map(({ id:n }) => { const r = idField('snd',n); r.firstChild.textContent = n; return r; })];
 }
-const TABS = { layer:['Layer',layerPanel], textures:['Textures',texturePanel], sounds:['Sounds',soundPanel], export:['Export',exportPanel] };
-let lastTab; function drawPanel() { const el = $('panel'), y = lastTab === ui.tab ? el.scrollTop : 0; lastTab = ui.tab; $('tabs').replaceChildren(...Object.entries(TABS).map(([k,[t]]) => h('button',{ role:'tab', 'aria-selected':String(k === ui.tab), onclick:() => { ui.tab = k; drawPanel(); } },t))); el.replaceChildren(...TABS[ui.tab][1]().filter(Boolean)); el.scrollTop = y; }
+const TABS = { layer:['Layer',layerPanel], textures:['Textures',texturePanel], sounds:['Sounds',soundPanel], combos:['Combos',comboPanel], export:['Export',exportPanel] };
+let lastTab; function drawPanel() { const el = $('panel'), y = lastTab === ui.tab ? el.scrollTop : 0; lastTab = ui.tab; $('tabs').replaceChildren(...Object.entries(TABS).map(([k,[t]]) => h('button',{ role:'tab', 'aria-selected':String(k === ui.tab), onclick:() => { const was = shown(); ui.tab = k; if (shown() !== was) restart(); drawPanel(); } },t))); el.replaceChildren(...TABS[ui.tab][1]().filter(Boolean)); el.scrollTop = y; }
 
 /* ---------- Left, meter, timeline ---------- */
 function drawEffects() { const box = $('effects'), x = box.scrollLeft, y = box.scrollTop, groups = [...new Set(project.effects.map(f => f.group))];
-  box.replaceChildren(...groups.flatMap(g => [h('h3',{},g),...project.effects.map((f,i) => f.group === g && h('button',{ className:'fx', 'aria-current':String(i === ui.fx), onclick:() => { ui.fx = i; ui.layer = 0; restart(); drawAll(); } },f.name)).filter(Boolean)])); box.scrollLeft = x; box.scrollTop = y;
+  box.replaceChildren(...groups.flatMap(g => [h('h3',{},g),...project.effects.map((f,i) => f.group === g && h('button',{ className:'fx', 'aria-current':String(i === ui.fx), onclick:() => { ui.fx = i; ui.layer = 0; if (ui.tab === 'combos') ui.tab = 'layer'; restart(); drawAll(); } },f.name)).filter(Boolean)])); box.scrollLeft = x; box.scrollTop = y;
   const c = box.querySelector('[aria-current=true]'); if (c) { box.scrollTop = clamp(box.scrollTop,c.offsetTop+c.offsetHeight-box.clientHeight-box.offsetTop,c.offsetTop-box.offsetTop-24); box.scrollLeft = clamp(box.scrollLeft,c.offsetLeft+c.offsetWidth-box.clientWidth,c.offsetLeft-20); } }
 function drawMeter() {
   const b = budget(fxNow()), lvl = (v,a,c) => v > c ? 'bad' : v > a ? 'warn' : '', r = (t,v,c) => h('div',{ className:c },h('span',{},t),h('b',{},v));
@@ -2107,7 +2283,7 @@ let span = 1;
 function drawTime() {
   const fx = fxNow(); span = Math.max(fx.loop ? fx.duration : fxEnd(fx),.2)*1.08; const pc = t => `${t/span*100}%`, box = $('rows');
   const step = [.05,.1,.2,.25,.5,1,2,5].find(s => span/s < 14) || 10, ticks = []; for (let t = 0; t < span; t += step) ticks.push(h('span',{ style:`left:${pc(t)}` },`${+t.toFixed(2)}`));
-  const seek = e => { const r = ruler.lastChild.getBoundingClientRect(), t = clamp((e.clientX-r.left)/r.width,0,1)*span; ui.playing = false; hush(); ui.t = t; drawTransport(); render(fxNow(),t); place(); };
+  const seek = e => { const r = ruler.lastChild.getBoundingClientRect(), t = clamp((e.clientX-r.left)/r.width,0,1)*span; if (ui.tab === 'combos') { ui.tab = 'layer'; drawPanel(); } ui.playing = false; hush(); ui.hold = null; ui.t = t; drawTransport(); render(fxNow(),t); place(); };
   const ruler = h('div',{ className:'lane', id:'ruler' },h('div',{ className:'name' },h('span',{ style:'color:var(--dim)' },'Layers')),h('div',{ className:'track', onpointerdown:e => { e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.onpointermove = seek; seek(e); }, onpointerup:e => e.currentTarget.onpointermove = null },ticks));
   const lanes = fx.layers.map((l,i) => { const vis = l.type === 'sound' ? layerEnd(l)-l.start : l.type === 'emitter' && l.rate <= 0 ? 0 : l.dur;
     const clip = h('div',{ className:'clip', style:`left:${pc(l.start)};width:${pc(vis)}`, title:'Drag to move. Drag the right edge to change length.' },l.type === 'sound' || !vis ? null : h('i',{}));
@@ -2117,12 +2293,12 @@ function drawTime() {
       h('div',{ className:'track' },clip,h('div',{ className:'tail', style:`left:${pc(l.start+vis)};width:${pc(Math.max(0,layerEnd(l)-l.start-vis))}` }))); });
   const y = box.scrollTop; box.replaceChildren(ruler,...lanes,h('div',{ id:'head' })); box.scrollTop = y; place();
 }
-function place() { const hd = $('head'); if (!hd) return; const w = $('ruler').lastChild; const t = fxNow().loop ? ui.t%fxNow().duration : ui.t; hd.style.left = `${w.offsetLeft+t/span*w.clientWidth}px`; hd.style.height = `${$('rows').scrollHeight}px`; const o = $('clock'); if (o) o.textContent = `${t.toFixed(2)} / ${(fxNow().loop ? fxNow().duration : fxEnd(fxNow())).toFixed(2)} s`; }
+function place() { const hd = $('head'); if (!hd) return; hd.hidden = shown() !== fxNow(); const w = $('ruler').lastChild; const t = shown().loop ? ui.t%shown().duration : ui.t; hd.style.left = `${w.offsetLeft+t/span*w.clientWidth}px`; hd.style.height = `${$('rows').scrollHeight}px`; const o = $('clock'); if (o) o.textContent = `${t.toFixed(2)} / ${(shown().loop ? shown().duration : fxEnd(shown())).toFixed(2)} s`; }
 function drawTransport() {
   const fx = fxNow(), l = layerNow();
   $('transport').replaceChildren(...[h('button',{ className:'primary', style:'width:70px', onclick:toggle },ui.playing ? 'Pause' : 'Play'),h('button',{ onclick:() => { restart(); ui.playing = true; drawTransport(); } },'Restart'),h('output',{ id:'clock' }),
     h('select',{ style:'width:76px', 'aria-label':'Playback speed', onchange:e => ui.speed = +e.target.value },[1,.5,.25,.1].map(v => h('option',{ value:v, selected:v === ui.speed },`${v}×`))),
-    h('label',{},'Name',h('input',{ value:fx.name, style:'width:140px', onchange:e => { fx.name = unique(nameOk(e.target.value,fx.name),project.effects.filter(x => x !== fx).map(x => x.name)); commit(); } })),
+    h('label',{},'Name',h('input',{ value:fx.name, style:'width:140px', onchange:e => { const old = fx.name; fx.name = unique(nameOk(e.target.value,old),project.effects.filter(x => x !== fx).map(x => x.name)); for (const c of project.combos) for (const s of c.steps) for (const k of ['swing','hit']) if (s[k] === old) s[k] = fx.name; commit(); } })),
     h('label',{},h('input',{ type:'checkbox', checked:fx.loop, onchange:e => { fx.loop = e.target.checked; restart(); commit(); } }),'Loop'), fx.loop ? h('label',{},'every',numField('dur',() => fx.duration,v => fx.duration = Math.max(.1,v),'Loop length'),'s') : null,
     h('span',{ style:'flex:1' }),h('button',{ className:'quiet', disabled:!l, onclick:() => { fx.layers.splice(ui.layer+1,0,clone(l)); ui.layer++; commit(); } },'Duplicate layer'),h('button',{ className:'quiet', disabled:!l, onclick:removeLayer },'Delete layer'),
     h('button',{ className:'quiet', onclick:() => { const c = clone(fx); c.name = unique(fx.name,project.effects.map(x => x.name)); project.effects.splice(++ui.fx,0,c); commit(); } },'Duplicate effect'),h('button',{ className:'quiet', disabled:project.effects.length < 2, onclick:() => { project.effects.splice(ui.fx,1); fixSelection(); restart(); commit(); toast('Effect deleted. Undo brings it back.'); } },'Delete effect')].filter(Boolean));
@@ -2131,11 +2307,49 @@ function drawTransport() {
 const removeLayer = () => { if (!layerNow()) return; fxNow().layers.splice(ui.layer,1); fixSelection(); commit(); live(); };
 function drawAll() { drawEffects(); drawPanel(); drawMeter(); drawTime(); drawTransport(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; }
 
+/* ---------- Combos: steps become one long effect, so preview, sound and hit-stop need nothing special ---------- */
+const effectLayers = (name, at, z) => (project.effects.find(e => e.name === name)?.layers || []).filter(l => l.on).map(l => ({ ...l, start:l.start+at, offset:add(l.offset,[0,0,z]) }));
+const stepLayers = (s, t) => [...effectLayers(s.swing,t,0),...effectLayers(s.hit,t+s.at,-5.5)]; // the target stands 5.5 studs in front
+let comboMemo = {};
+function shown() { // what the preview plays: the effect, the combo, or the combo being tapped
+  const c = ui.tab === 'combos' && project.combos[ui.combo]; if (!c) return fxNow(); if (ui.tap) return ui.tap.fx;
+  if (comboMemo.key !== saved || comboMemo.c !== c) { let t = 0; const layers = []; for (const s of c.steps) { layers.push(...stepLayers(s,t)); t += s.next; } comboMemo = { key:saved, c, fx:{ name:c.name, duration:1, loop:false, layers } }; }
+  return comboMemo.fx;
+}
+/* One press at time `now`. Same rules as Combo:attack in FXPlayer.luau. Returns the step index to play, or -1. */
+function press(c, s, now) {
+  if (s.step >= 0 && now < s.ready) { if (s.ready-now <= c.buffer) s.queued = true; return -1; }
+  s.queued = false; s.step = s.step >= 0 && now <= s.expires ? (s.step+1)%c.steps.length : 0; const st = c.steps[s.step]; s.ready = now+st.next; s.expires = s.ready+st.window; return s.step;
+}
+function tap() {
+  const c = project.combos[ui.combo]; if (ui.tab !== 'combos' || !c?.steps.length || !ready) return;
+  if (!ui.tap || (ui.t > ui.tap.expires && ui.t > fxEnd(ui.tap.fx))) { hush(); ui.t = 0; ui.last = -1; ui.hold = null; ui.tap = { step:-1, ready:0, expires:0, queued:false, fx:{ name:c.name, duration:1, loop:false, layers:[] } }; }
+  if (!ui.playing) { ui.playing = true; drawTransport(); }
+  const i = press(c,ui.tap,ui.t); if (i >= 0) { ui.tap.fx.layers.push(...stepLayers(c.steps[i],ui.t+1e-6)); $('beat').textContent = `Step ${i+1} of ${c.steps.length}`; }
+}
+function comboPanel() {
+  const c = project.combos[ui.combo], names = [['','None'],...project.effects.map(e => e.name)];
+  const make = h('button',{ onclick:() => { ui.combo = project.combos.push({ name:unique('New combo',project.combos.map(x => x.name)), buffer:.25, steps:[{ swing:fxNow().name, hit:'', at:.08, next:.3, window:.4 }] })-1; restart(); commit(); } },'New combo');
+  if (!c) return [h('p',{ className:'note' },'A combo chains effects with the timing a player has to hit.'),make];
+  return [row('Combo',h('select',{ 'aria-label':'Combo', onchange:e => { ui.combo = +e.target.value; restart(); drawPanel(); } },project.combos.map((x,i) => h('option',{ value:i, selected:i === ui.combo },x.name)))),
+    h('div',{ className:'bar' },h('button',{ className:'primary', onpointerdown:tap, onclick:e => { if (!e.detail) tap(); } },'Attack (F)'),h('button',{ onclick:() => { restart(); ui.playing = true; drawTransport(); } },'Play all')),
+    h('p',{ className:'note', id:'beat', role:'status' },'Tap Attack to feel the timing. Every swing connects here.'),
+    row('Name',h('input',{ value:c.name, 'aria-label':'Combo name', onchange:e => { c.name = unique(nameOk(e.target.value,c.name),project.combos.filter(x => x !== c).map(x => x.name)); commit(); } })), num1(c,'buffer','Early press kept (s)'),
+    ...c.steps.flatMap((s,i) => [group(`Step ${i+1}`),pick(s,'swing','Swing',names),pick(s,'hit','On hit',names),num1(s,'at','Contact at (s)'),num1(s,'next','Next press from (s)'),num1(s,'window','Stays open (s)'),row('',h('button',{ disabled:c.steps.length < 2, 'aria-label':`Remove step ${i+1}`, onclick:() => { c.steps.splice(i,1); restart(); commit(); } },'Remove step'))]),
+    h('div',{ className:'bar' },h('button',{ disabled:c.steps.length > 11, onclick:() => { c.steps.push(clone(c.steps.at(-1))); commit(); } },'Add step'),make,h('button',{ onclick:() => { project.combos.splice(ui.combo,1); fixSelection(); restart(); commit(); toast('Combo deleted. Undo brings it back.'); } },'Delete combo'))];
+}
+
 /* ---------- Playback ---------- */
+/* Moves the clock. A hit-stop holds the effect's own time while real time passes, so scrubbing stays exact. */
+function advance(fx, dt) {
+  if (ui.hold) { ui.t += Math.min(dt,ui.hold.left)*ui.hold.pace; if ((ui.hold.left -= dt) <= 0) ui.hold = null; return; }
+  const a = ui.t; ui.t += dt;
+  for (const l of fx.layers) { if (!l.on || l.type !== 'hitstop') continue; const at = l.start+(fx.loop ? Math.floor(ui.t/fx.duration)*fx.duration : 0); if (at <= ui.t && (at > a || (at === 0 && ui.last < 0))) { ui.t = at; ui.hold = { left:l.dur, pace:l.pace }; } }
+}
 /* Playback holds at the first frame until the effect's sounds are rendered, so they always land on time. */
 let ready = true, armed = 0;
-function arm() { const id = ++armed; ready = false; Promise.all(fxNow().layers.filter(l => l.on && l.type === 'sound').map(l => renderPatch(project.sounds[l.sound],0))).catch(e => toast(`A sound failed to render: ${e.message}`)).finally(() => { if (id === armed) ready = true; }); }
-function restart() { hush(); ui.t = 0; ui.last = -1; if (!ui.mute) arm(); }
+function arm() { const id = ++armed; ready = false; Promise.all(shown().layers.filter(l => l.on && l.type === 'sound').map(l => renderPatch(project.sounds[l.sound],0))).catch(e => toast(`A sound failed to render: ${e.message}`)).finally(() => { if (id === armed) ready = true; }); }
+function restart() { hush(); ui.hold = ui.tap = null; ui.t = 0; ui.last = -1; if (!ui.mute) arm(); }
 function toggle() { ui.playing = !ui.playing; if (!ui.playing) hush(); else ui.last = ui.t; drawTransport(); }
 const lastTake = {};
 function fireSounds(fx, a, b) {
@@ -2152,12 +2366,12 @@ function fireSounds(fx, a, b) {
 let prev = performance.now();
 function frame(now) {
   const dt = Math.min(.1,(now-prev)/1000); prev = now;
-  if (ui.playing && ready) { const fx = fxNow(); ui.t += dt*ui.speed; if (!fx.loop && ui.t > fxEnd(fx)+.45) restart(); fireSounds(fx,ui.last ?? -1,ui.t); ui.last = ui.t; render(fx,ui.t); place(); }
+  if (ui.playing && ready) { if (ui.tap?.queued && ui.t >= ui.tap.ready) tap(); let fx = shown(); advance(fx,dt*ui.speed); if (!fx.loop && !ui.tap && ui.t > fxEnd(fx)+.45) { restart(); fx = shown(); } fireSounds(fx,ui.last ?? -1,ui.t); ui.last = ui.t; render(fx,ui.t); place(); }
   requestAnimationFrame(frame);
 }
 
 /* ---------- Wiring ---------- */
-$('adders').lastElementChild.replaceChildren(...[['emitter','Particles'],['beam','Beam'],['trail','Trail'],['mesh','3D mesh'],['light','Light'],['screen','Screen'],['sound','Sound']].map(([t,n]) => h('button',{ style:`--c:var(--${t})`, onclick:() => { const l = clone(TYPES[t]); if (l.tex && !project.textures[l.tex]) l.tex = Object.keys(project.textures).find(k => project.textures[k].grid === 1) || Object.keys(project.textures)[0]; if (l.sound && !project.sounds[l.sound]) l.sound = Object.keys(project.sounds)[0]; if (t === 'sound') l.dur = 1; if (t === 'emitter') { l.count = 12; l.speed = [6,14]; l.spread = [180,180]; l.size = [[0,2],[1,0]]; } ui.layer = fxNow().layers.push(l)-1; ui.tab = 'layer'; commit(); } },h('i',{ className:'dot' }),n)));
+$('adders').lastElementChild.replaceChildren(...[['emitter','Particles'],['beam','Beam'],['trail','Trail'],['mesh','3D mesh'],['light','Light'],['screen','Screen'],['hitstop','Hit-stop'],['sound','Sound']].map(([t,n]) => h('button',{ style:`--c:var(--${t})`, onclick:() => { const l = clone(TYPES[t]); if (l.tex && !project.textures[l.tex]) l.tex = Object.keys(project.textures).find(k => project.textures[k].grid === 1) || Object.keys(project.textures)[0]; if (l.sound && !project.sounds[l.sound]) l.sound = Object.keys(project.sounds)[0]; if (t === 'sound') l.dur = 1; if (t === 'emitter') { l.count = 12; l.speed = [6,14]; l.spread = [180,180]; l.size = [[0,2],[1,0]]; } ui.layer = fxNow().layers.push(l)-1; ui.tab = 'layer'; commit(); } },h('i',{ className:'dot' }),n)));
 $('newfx').onclick = () => { ui.fx = project.effects.push({ name:unique('New effect',project.effects.map(x => x.name)), group:'My effects', duration:1, loop:false, layers:[L('emitter','Particles',{ count:12, speed:[6,14], spread:[180,180], size:[[0,2],[1,0]] })] })-1; ui.layer = 0; restart(); commit(); };
 $('style').replaceChildren(...Object.entries(STYLES).map(([k,v]) => h('option',{ value:k },v.label))); ($('style').onchange = () => $('stylenote').textContent = STYLES[$('style').value].note)();
 $('restyle').onclick = () => { const c = restyle(project,fxNow(),$('style').value); project.effects.splice(++ui.fx,0,c); ui.layer = 0; restart(); commit(); toast(`Made ${c.name}.`); };
@@ -2177,9 +2391,9 @@ canvas.addEventListener('wheel',e => { e.preventDefault(); cam.dist = clamp(cam.
 /* Phones only start audio during a tap, and sounds render after it. Also play when an iPhone is on silent. */
 for (const t of ['pointerup','keydown']) addEventListener(t,() => { if (navigator.audioSession) navigator.audioSession.type = 'playback'; actx ??= new AudioContext({ latencyHint:'interactive' }); if (actx.state !== 'running') actx.resume(); });
 addEventListener('resize',() => { live(); place(); });
-addEventListener('keydown',e => { const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName); if ((e.ctrlKey||e.metaKey) && !typing && /^[zy]$/i.test(e.key)) { e.preventDefault(); e.key.toLowerCase() === 'y' || e.shiftKey ? travel(redo,undo) : travel(undo,redo); } else if (e.key === ' ' && !typing && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); } else if (e.key === 'Delete' && !typing) removeLayer(); });
+addEventListener('keydown',e => { const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName); if ((e.ctrlKey||e.metaKey) && !typing && /^[zy]$/i.test(e.key)) { e.preventDefault(); e.key.toLowerCase() === 'y' || e.shiftKey ? travel(redo,undo) : travel(undo,redo); } else if (e.key === ' ' && !typing && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); } else if (/^f$/i.test(e.key) && !typing && !e.repeat && !e.ctrlKey && !e.metaKey) tap(); else if (e.key === 'Delete' && !typing && ui.tab !== 'combos') removeLayer(); });
 canvas.addEventListener('webglcontextlost',() => toast('The graphics context was lost. Reload the page; your work is autosaved.'));
-window.FX = { simsReady, simDone, sims, runSim, simKey, MESHES, glb, eachCopy, get project() { return project; }, set project(p) { project = conformProject(p); fixSelection(); commit(); }, ui, cam, presets, conformProject, render, rbxmx, renderPatch, restyle, STYLES, wav, takes, loops, voices, get ready() { return ready; }, texPng, zip, budget, fxEnd, LUAU, drawAll };
+window.FX = { shown, advance, press, tap, restart, simsReady, simDone, sims, runSim, simKey, MESHES, glb, eachCopy, get project() { return project; }, set project(p) { project = conformProject(p); fixSelection(); commit(); }, ui, cam, presets, conformProject, render, rbxmx, renderPatch, restyle, STYLES, wav, takes, loops, voices, get ready() { return ready; }, texPng, zip, budget, fxEnd, LUAU, drawAll };
 drawAll(); requestAnimationFrame(frame);
 
 </script>

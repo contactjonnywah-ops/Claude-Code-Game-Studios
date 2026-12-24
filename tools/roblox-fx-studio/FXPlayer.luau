@@ -34,6 +34,7 @@ local LOOP_FADE = 0.2 -- seconds a looping sound takes to fade in or out
 local MUFFLE_DB = -26 -- treble lost by a sound at its far distance
 
 local effects = script:WaitForChild("Effects")
+local combos = script:FindFirstChild("Combos")
 local pools = {}
 local active = {}
 local running = false
@@ -285,7 +286,61 @@ local function silence(fx)
 	end
 end
 
+local frozen = {} -- [character] = { count, tracks = { [track] = normal speed } }
+
+-- Slows an effect's particles, and those of the swing that caused it. 1 is normal.
+local function setSpeed(fx, speed)
+	fx.speed = speed
+	for _, layer in ipairs(fx.layers) do
+		if layer.a.Kind == "emitter" then
+			layer.object.TimeScale = speed
+		end
+	end
+	if fx.swing and not fx.swing.done then
+		setSpeed(fx.swing, speed)
+	end
+end
+
+local function endHold(fx)
+	if not fx.hold then
+		return
+	end
+	fx.hold = nil
+	setSpeed(fx, 1)
+	for _, character in ipairs(fx.characters) do
+		local entry = frozen[character]
+		entry.count -= 1
+		if entry.count == 0 then
+			frozen[character] = nil
+			for track, speed in pairs(entry.tracks) do
+				track:AdjustSpeed(speed)
+			end
+		end
+	end
+end
+
+-- Hit-stop: holds the effect and the animations of the characters passed to play.
+local function startHold(fx, seconds, speed)
+	endHold(fx)
+	fx.hold = seconds
+	setSpeed(fx, speed)
+	for _, character in ipairs(fx.characters) do
+		local entry = frozen[character]
+		if not entry then
+			entry = { count = 0, tracks = {} }
+			frozen[character] = entry
+			local animator = character:FindFirstChildWhichIsA("Animator", true)
+			for _, track in ipairs(if animator then animator:GetPlayingAnimationTracks() else {}) do
+				entry.tracks[track] = track.Speed
+				track:AdjustSpeed(track.Speed * speed)
+			end
+		end
+		entry.count += 1
+	end
+end
+
 local function release(fx)
+	endHold(fx)
 	silence(fx)
 	for _, layer in ipairs(fx.layers) do
 		if layer.a.Kind == "sound" then
@@ -427,6 +482,10 @@ local function stepLayer(fx, layer, t, cf)
 		end
 	elseif a.Kind == "sound" then
 		stepSound(fx, layer, t, cf, starting)
+	elseif a.Kind == "hitstop" then
+		if starting then
+			startHold(fx, a.Dur, a.Speed)
+		end
 	elseif a.Kind == "screen" and inside and not FXPlayer.reduceFlashes then
 		local distance = listenerDistance(cf)
 		local fade = 1 - math.clamp((distance - SCREEN_NEAR) / (SCREEN_FAR - SCREEN_NEAR), 0, 1)
@@ -437,6 +496,10 @@ local function stepLayer(fx, layer, t, cf)
 		screen.tint = screen.tint:Lerp(Color3.fromHex(a.Tint), math.clamp(k, 0, 1))
 		screen.shake += a.Shake * k
 		screen.fov += a.Fov * k
+		screen.up += a.Up * k
+		screen.side += a.Side * k
+		screen.roll += a.Roll * k
+		screen.push += a.Push * k
 	end
 end
 
@@ -465,14 +528,15 @@ local function applyScreen()
 		correction.Saturation = screen.saturation
 		correction.TintColor = screen.tint
 	end
-	if screen.shake > 0 then
+	if screen.shake ~= 0 or screen.up ~= 0 or screen.side ~= 0 or screen.roll ~= 0 or screen.push ~= 0 then
 		local s, now = math.rad(screen.shake), os.clock()
 		unshaken = camera.CFrame
 		camera.CFrame = unshaken
+			* CFrame.new(0, 0, -screen.push)
 			* CFrame.Angles(
-				s * math.sin(now * 71),
-				s * math.sin(now * 83 + 1),
-				s * math.sin(now * 59 + 2)
+				math.rad(screen.up) + s * math.sin(now * 71),
+				-math.rad(screen.side) + s * math.sin(now * 83 + 1),
+				-math.rad(screen.roll) + s * math.sin(now * 59 + 2)
 			)
 		shaken = camera.CFrame
 	end
@@ -510,10 +574,16 @@ local function stepEffect(fx, dt)
 		end
 		return fx.fading > 0
 	end
+	if fx.hold then
+		fx.hold -= dt
+		if fx.hold <= 0 then
+			endHold(fx)
+		end
+	end
 	for _, layer in ipairs(fx.layers) do
 		stepLayer(fx, layer, fx.t, fx.cf)
 	end
-	fx.t += dt
+	fx.t += dt * fx.speed
 	if fx.loop and fx.t >= fx.duration then
 		fx.t %= fx.duration
 		for _, layer in ipairs(fx.layers) do
@@ -524,7 +594,7 @@ local function stepEffect(fx, dt)
 end
 
 local function clearScreen()
-	screen = { brightness = 0, contrast = 0, saturation = 0, shake = 0, fov = 0, tint = Color3.new(1, 1, 1) }
+	screen = { brightness = 0, contrast = 0, saturation = 0, shake = 0, fov = 0, up = 0, side = 0, roll = 0, push = 0, tint = Color3.new(1, 1, 1) }
 end
 
 local function step(dt)
@@ -552,13 +622,15 @@ end
 
 local function stop(fx)
 	if not fx.fading and not fx.done then
+		endHold(fx)
 		silence(fx)
 		fx.fading = fx.tail
 	end
 end
 
 --- Plays an effect at a CFrame, or attached to a BasePart or Attachment. Returns a handle with :stop().
-function FXPlayer.play(name: string, target: any?)
+--- Hit-stop layers also freeze the animations of `characters`, usually { attacker, victim }.
+function FXPlayer.play(name: string, target: any?, characters: { Instance }?)
 	pools[name] = pools[name] or {}
 	local instance = table.remove(pools[name]) or build(name)
 	if not instance then
@@ -576,6 +648,8 @@ function FXPlayer.play(name: string, target: any?)
 		finish = folder:GetAttribute("Finish"),
 		tail = folder:GetAttribute("Tail"),
 		loop = folder:GetAttribute("Loop"),
+		speed = 1,
+		characters = characters or {},
 		stop = stop,
 	}
 	for _, layer in ipairs(fx.layers) do
@@ -583,6 +657,7 @@ function FXPlayer.play(name: string, target: any?)
 		if layer.a.Kind == "emitter" then
 			layer.object:Clear()
 			layer.object.Rate = layer.a.Rate * FXPlayer.quality
+			layer.object.TimeScale = 1
 		end
 	end
 	folder.Parent = workspace
@@ -593,6 +668,82 @@ function FXPlayer.play(name: string, target: any?)
 		RunService:BindToRenderStep(STEP_NAME, Enum.RenderPriority.Camera.Value + 1, step)
 	end
 	return fx
+end
+
+local Combo = {}
+Combo.__index = Combo
+
+--- Call on every attack press. Plays the next swing at `target` and returns its step number, or nil if it is too early.
+--- A press just before the next step opens is remembered and plays on time.
+function Combo:attack(target: any)
+	local now = os.clock()
+	if self.step > 0 and now < self.ready then
+		if self.ready - now <= self.buffer and not self.queued then
+			local token = {}
+			self.queued = token
+			task.spawn(function()
+				while self.queued == token and os.clock() < self.ready do
+					task.wait()
+				end
+				if self.queued == token then
+					self.queued = nil
+					self:attack(target)
+				end
+			end)
+		end
+		return nil
+	end
+	self.queued = nil
+	self.step = if self.step > 0 and now <= self.expires then self.step % #self.steps + 1 else 1
+	local step = self.steps[self.step]
+	self.ready = now + step.next
+	self.expires = self.ready + step.window
+	self.landed = false
+	self.swing = if step.swing ~= "" then FXPlayer.play(step.swing, target) else nil
+	if self.onStep then
+		task.spawn(self.onStep, self.step, step)
+	end
+	return self.step
+end
+
+--- Call when the current swing connects. Plays the step's hit effect and holds the swing during its hit-stop.
+function Combo:hit(target: any, characters: { Instance }?)
+	local step = self.steps[self.step]
+	if not step or step.hit == "" then
+		return nil
+	end
+	local fx = FXPlayer.play(step.hit, target, characters)
+	if not self.landed then
+		self.landed = true
+		fx.swing = self.swing
+		for _, layer in ipairs(fx.layers) do
+			if layer.a.Kind == "hitstop" then
+				local held = layer.a.Dur * (1 - layer.a.Speed)
+				self.ready += held
+				self.expires += held
+			end
+		end
+	end
+	return fx
+end
+
+--- Starts over from step 1. Call when the player is stunned or dies.
+function Combo:reset()
+	self.step, self.queued = 0, nil
+end
+
+--- Creates one player's combo tracker. Set `onStep = function(index, step)` to play animations and time hitboxes (`step.at`).
+function FXPlayer.combo(name: string)
+	local folder = combos and combos:FindFirstChild(name)
+	if not folder then
+		error(`FXPlayer: no combo named "{name}"`, 2)
+	end
+	local steps = {}
+	for i = 1, #folder:GetChildren() do
+		local a = folder:FindFirstChild(tostring(i)):GetAttributes()
+		steps[i] = { swing = a.Swing, hit = a.Hit, at = a.At, next = a.Next, window = a.Window }
+	end
+	return setmetatable({ steps = steps, buffer = folder:GetAttribute("Buffer"), step = 0, ready = 0, expires = 0 }, Combo)
 end
 
 --- Loads every texture and sound up front so the first play does not pop in. Yields.

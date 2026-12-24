@@ -39,7 +39,7 @@ await run('export is valid XML within Roblox limits', async () => {
     const p = JSON.parse(JSON.stringify(FX.project)); p.ids.tex.Glow = '123'; p.effects[0].layers[0].name = 'A & B <c>'; FX.project = p;
     const d = new DOMParser().parseFromString(FX.rbxmx(FX.project.effects), 'application/xml'), ids = new Set([...d.querySelectorAll('Item')].map(i => i.getAttribute('referent')));
     const seqs = [...d.querySelectorAll('NumberSequence,ColorSequence')].map(s => { const v = s.textContent.trim().split(/\s+/).map(Number), n = s.tagName === 'NumberSequence' ? 3 : 5, t = v.filter((_, i) => i % n === 0); return v.length % n === 0 && v.every(Number.isFinite) && t.length >= 2 && t.length <= 20 && t[0] === 0 && t.at(-1) === 1 && t.every((x, i) => !i || x >= t[i - 1]); });
-    return { bad: d.querySelector('parsererror')?.textContent, seqs, refs: [...d.querySelectorAll('Ref')].every(r => ids.has(r.textContent)), url: d.querySelectorAll('url')[0]?.textContent, effects: d.querySelectorAll('Item[class=Folder]').length - FX.project.effects.length };
+    return { bad: d.querySelector('parsererror')?.textContent, seqs, refs: [...d.querySelectorAll('Ref')].every(r => ids.has(r.textContent)), url: d.querySelectorAll('url')[0]?.textContent, effects: d.querySelectorAll('Item[class=Folder]').length - FX.project.effects.length - FX.project.combos.reduce((n, c) => n + 1 + c.steps.length, 1) };
   });
   assert.equal(r.bad, undefined); assert.ok(r.seqs.length > 50 && r.seqs.every(Boolean)); assert.ok(r.refs); assert.equal(r.url, 'rbxassetid://123'); assert.equal(r.effects, 1);
 });
@@ -74,6 +74,28 @@ await run('a new simulation runs, differs from the built-in one and replaces the
     FX.project = FX.presets(); const shipped = await hash(), d = FX.project.textures['Sim Smoke']; d.seed = 7; const key = FX.simKey(d); FX.runSim(d, 24); const stand = await hash(), done = await wait(key), fresh = await hash(); FX.project = keep; return { stand: stand === shipped, done, differs: fresh !== shipped };
   });
   assert.deepEqual(r, { stand: true, done: true, differs: true });
+});
+
+await run('hit-stop holds the clock for real time, then continues, in loops too', async () => {
+  const r = await page.evaluate(() => {
+    const go = (loop, n) => { const fx = { duration: 1, loop, layers: [{ type: 'hitstop', on: true, start: .1, dur: .2, pace: 0 }] }; Object.assign(FX.ui, { t: 0, last: -1, hold: null }); for (let i = 0; i < n; i++) { FX.advance(fx, .01); FX.ui.last = FX.ui.t; } return FX.ui.t; };
+    return [go(false, 20), go(false, 50), go(true, 240)];
+  });
+  assert.ok(Math.abs(r[0] - .1) < 1e-6, `held at ${r[0]}`); assert.ok(Math.abs(r[1] - .3) < .02, `resumed to ${r[1]}`); assert.ok(Math.abs(r[2] - 2 + 0) < .03, `looped to ${r[2]}`);
+});
+
+await run('combo presses are refused, kept, chained and dropped by the timing rules', async () => {
+  const r = await page.evaluate(() => { const c = { buffer: .1, steps: [{ next: .3, window: .4 }, { next: .3, window: .4 }] }, s = { step: -1, ready: 0, expires: 0 }; return [[0], [.1], [.25], [.3], [.6], [2]].map(([t]) => [FX.press(c, s, t), !!s.queued]); });
+  assert.deepEqual(r, [[0, false], [-1, false], [-1, true], [1, false], [0, false], [0, false]]);
+});
+
+await run('combos are cleaned, exported with their steps, and left out when an effect is missing', async () => {
+  const r = await page.evaluate(() => {
+    const p = FX.presets(), names = p.combos[0].steps.flatMap(s => [s.swing, s.hit]), q = FX.conformProject({ ...JSON.parse(JSON.stringify(p)), combos: [...p.combos, { name: '<b>', steps: [{ swing: 'Nope', at: 'x', next: -5 }, null] }] }), keep = FX.project; FX.project = p;
+    const count = list => { const d = new DOMParser().parseFromString(FX.rbxmx(list), 'application/xml'); return [...d.querySelectorAll('Item[class=Folder]')].filter(e => /Buffer|Contact|Swing/.test(atob(e.querySelector(':scope > Properties > [name=AttributesSerialize]')?.textContent || ''))).length; };
+    const out = { bad: q.combos[1], all: count(p.effects.filter(e => names.includes(e.name))), one: count([p.effects[0]]) }; FX.project = keep; return out;
+  });
+  assert.deepEqual(r.bad, { name: 'b', buffer: .25, steps: [{ swing: '', hit: '', at: .08, next: .05, window: .4 }] }); assert.equal(r.all, 4); assert.equal(r.one, 0);
 });
 
 await run('every sound renders to clean, mastered 48 kHz stereo', async () => {
