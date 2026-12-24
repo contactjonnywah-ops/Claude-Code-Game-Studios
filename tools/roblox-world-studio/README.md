@@ -58,7 +58,7 @@ Textures tab, PNG, JPEG or WebP. Pictures are scaled to 512 × 512 and saved ins
 
 ## Checks
 
-- `node test.mjs`, or one part at a time: `plants`, `land`, `app`, `culling`, `pop`. Needs Playwright with Chromium.
+- `node test.mjs`, or one part at a time: `plants`, `land`, `app`, `start`, `culling`, `pop`. Needs Playwright with Chromium.
 - `node plugin/test.mjs` checks that the plugin makes the same land and plants (needs `npm install --no-save luau-web`).
 
 `plugin/*.luau` repeats the browser's code: change both together, then run `node plugin/build.mjs`.
