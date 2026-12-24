@@ -153,8 +153,9 @@ local FXPlayer = {
 	meshTurn = 0,
 }
 
-local STEP_NAME = "FXPlayerStep"
-local RESTORE_NAME = "FXPlayerRestore"
+local INSTANCE = tostring({}) -- unique, so two copies of this module (the Studio plugin) do not unbind each other
+local STEP_NAME = "FXPlayerStep" .. INSTANCE
+local RESTORE_NAME = "FXPlayerRestore" .. INSTANCE
 local SCREEN_NEAR, SCREEN_FAR = 40, 120 -- studs over which screen effects fade out
 local POOL_LIMIT = 8 -- idle copies kept per effect
 local LOOP_FADE = 0.2 -- seconds a looping sound takes to fade in or out
@@ -197,6 +198,7 @@ local function soundBus()
 	if not bus then
 		bus = Instance.new("SoundGroup")
 		bus.Name = "FXPlayer"
+		bus.Archivable = false -- never saved with the place
 		local compressor = Instance.new("CompressorSoundEffect")
 		compressor.Threshold = -9
 		compressor.Ratio = 5
@@ -646,6 +648,7 @@ local function applyScreen()
 	if lit and not correction then
 		correction = Instance.new("ColorCorrectionEffect")
 		correction.Name = "FXPlayerScreen"
+		correction.Archivable = false
 		correction.Parent = Lighting
 	end
 	if correction then
@@ -2086,7 +2089,7 @@ function rbxmx(effects) {
   const A = o => P('BinaryString','AttributesSerialize',attributes(o)), E = (k,v) => ENUM[k].indexOf(v), keyText = k => k.map(p => p.map(f4).join(',')).join(';'), ONE = [1,0,0,0,1,0,0,0,1];
   const tid = n => project.ids.tex[n], att = (n,p,m = ONE) => { const id = `RBX${ref++}`; return [item('Attachment',S('Name',n)+CF('CFrame',p,m),'',id),id]; };
   const layer = l => {
-    const a = { Kind:l.type, Start:l.start, Dur:l.dur }; let kids = '', size = [.05,.05,.05];
+    const a = { Kind:l.type, Start:l.start, Dur:l.dur }; if (l.sound) Object.assign(a,{ Asset:l.sound, Takes:project.sounds[l.sound].variations }); else if (l.tex && l.look !== 'Solid') a.Asset = l.tex; /* Asset and Takes are for the Studio plugin */ let kids = '', size = [.05,.05,.05];
     const look = () => CS('Color',l.color)+F('LightEmission',l.le)+F('LightInfluence',0)+F('Brightness',l.bright)+C('Texture',tid(l.tex))+NS('Transparency',l.trans)+B('Enabled',false)+S('Name','FX');
     if (l.type === 'emitter') { size = l.area; Object.assign(a,{ Count:l.count, Rate:l.rate }); const g = project.textures[l.tex].grid;
       kids = item('ParticleEmitter',look()+NR('Lifetime',l.life)+NR('Speed',l.speed)+F('Rate',l.rate)+NS('Size',l.size)+NS('Squash',l.squash)+NR('Rotation',l.rotation)+NR('RotSpeed',l.rotSpeed)+P('Vector2','SpreadAngle',`<X>${f4(l.spread[0])}</X><Y>${f4(l.spread[1])}</Y>`)+V('Acceleration',l.accel)+F('Drag',l.drag)+F('ZOffset',l.zoff)+B('LockedToPart',l.locked)+T('Orientation',E('orient',l.orient))+T('EmissionDirection',E('dir',l.dir))+T('Shape',E('shape',l.shape))+T('ShapeStyle',E('style',l.style))+T('ShapeInOut',E('inout',l.inout))+T('FlipbookLayout',Math.log2(g))+T('FlipbookMode',E('flip',l.flip))+NR('FlipbookFramerate',[l.fps,l.fps])+B('FlipbookStartRandom',l.flip === 'Random')+B('FlipbookBlendFrames',l.blend)); }
@@ -2104,7 +2107,7 @@ function rbxmx(effects) {
     return item('Part',S('Name',l.name)+B('Anchored',true)+B('CanCollide',false)+B('CanQuery',false)+B('CanTouch',false)+B('CastShadow',false)+B('Massless',true)+F('Transparency',1)+V('size',size)+CF('CFrame',l.offset,rotM(l.rot))+A(a),kids);
   };
   const folder = fx => { const on = fx.layers.filter(l => l.on), vis = on.filter(l => l.type === 'emitter' || l.type === 'trail' || l.type === 'mesh').map(l => l.type === 'mesh' ? .3 : Array.isArray(l.life) ? l.life[1] : l.life);
-    return item('Folder',S('Name',fx.name)+A({ Duration:fx.duration, Loop:fx.loop, Finish:fxEnd(fx), Tail:Math.max(.05,...vis) }),on.map(layer).join('')); };
+    return item('Folder',S('Name',fx.name)+A({ Group:fx.group, Duration:fx.duration, Loop:fx.loop, Finish:fxEnd(fx), Tail:Math.max(.05,...vis) }),on.map(layer).join('')); };
   return `<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="4">\n`+item('ModuleScript',S('Name','FXPlayer')+P('ProtectedString','Source',`<![CDATA[${LUAU}]]>`),item('Folder',S('Name','Effects'),effects.map(folder).join(''))+(combos.length ? item('Folder',S('Name','Combos'),combos.map(c => item('Folder',S('Name',c.name)+A({ Buffer:c.buffer }),c.steps.map((s,i) => item('Folder',S('Name',String(i+1))+A({ Swing:s.swing, Hit:s.hit, At:s.at, Next:s.next, Window:s.window }))).join(''))).join('')) : ''))+'</roblox>\n';
 }
 

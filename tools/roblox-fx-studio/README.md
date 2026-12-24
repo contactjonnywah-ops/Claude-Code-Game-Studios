@@ -120,6 +120,23 @@ combo:reset()
 
 Effects are built around `HumanoidRootPart` height, 3 studs above the ground. They play on the client. To show one to everybody, send its name and position through a RemoteEvent and call `FX.play` on each client.
 
+## Studio plugin
+
+`plugin/FXStudio.rbxmx` is a Roblox Studio plugin with every preset built in. It plays effects in your own scene and adds them to your game.
+
+1. In Studio, open the **Plugins** tab and choose **Plugins Folder**.
+2. Copy `FXStudio.rbxmx` into that folder, then restart Studio.
+3. Click **FX Studio** in the **Plugins** tab.
+
+- **Play:** click an effect. It plays where the camera is looking, or on the character or part you have selected.
+- **Asset IDs:** particles use a stand-in picture until you upload the PNG files from the browser app and paste their IDs. The plugin remembers them, and also picks up IDs from an exported `FXPlayer` already in `ReplicatedStorage`.
+- **Add to game:** puts the effect in `ReplicatedStorage.FXPlayer`, creating it if needed. Studio may ask you to allow the plugin to insert scripts. Undo removes it.
+- **3D shapes:** import `FXMeshes.glb` once. The plugin finds it and moves it into `FXPlayer` when you add an effect that needs it.
+- **Your own effects:** put an exported `FXPlayer` in `ReplicatedStorage` and they appear under **In your game**.
+- **Sound:** Studio does not play sounds in Edit mode. Press Play, then use the plugin window there.
+
+Changing layers, timing and combos still happens in the browser app.
+
 ## Check on your first import
 
 The preview is close to Roblox but not identical. These points could not be confirmed outside Studio:
@@ -136,4 +153,4 @@ The preview is close to Roblox but not identical. These points could not be conf
 
 ## Change the code
 
-`index.html` holds a copy of `FXPlayer.luau`. After editing the Luau file, paste it into the `<script id="luau">` block. `node test.mjs` fails if the two differ, and also checks the presets, export, sounds and file handling (it needs Playwright).
+`index.html` holds a copy of `FXPlayer.luau`. After editing the Luau file, paste it into the `<script id="luau">` block. Then run `node plugin/build.mjs` to rebuild the plugin. `node test.mjs` fails if any copy is out of date, and also checks the presets, export, sounds and file handling (it needs Playwright).

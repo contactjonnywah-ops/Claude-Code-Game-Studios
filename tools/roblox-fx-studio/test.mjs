@@ -17,6 +17,11 @@ const run = (name, fn) => fn().then(() => console.log('ok  ', name), e => { cons
 await run('embedded player matches FXPlayer.luau', async () =>
   assert.equal(await page.evaluate(() => FX.LUAU), readFileSync(new URL('FXPlayer.luau', here), 'utf8')));
 
+await run('built plugin matches plugin.luau and FXPlayer.luau', async () => {
+  const built = readFileSync(new URL('plugin/FXStudio.rbxmx', here), 'utf8');
+  for (const f of ['plugin/plugin.luau', 'FXPlayer.luau']) assert.ok(built.includes(readFileSync(new URL(f, here), 'utf8')), `run node plugin/build.mjs: ${f} changed`);
+});
+
 await run('every preset draws particles that change the frame', async () => {
   const r = await page.evaluate(() => {
     FX.ui.playing = false;

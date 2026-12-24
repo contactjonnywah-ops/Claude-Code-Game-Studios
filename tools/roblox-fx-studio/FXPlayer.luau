@@ -26,8 +26,9 @@ local FXPlayer = {
 	meshTurn = 0,
 }
 
-local STEP_NAME = "FXPlayerStep"
-local RESTORE_NAME = "FXPlayerRestore"
+local INSTANCE = tostring({}) -- unique, so two copies of this module (the Studio plugin) do not unbind each other
+local STEP_NAME = "FXPlayerStep" .. INSTANCE
+local RESTORE_NAME = "FXPlayerRestore" .. INSTANCE
 local SCREEN_NEAR, SCREEN_FAR = 40, 120 -- studs over which screen effects fade out
 local POOL_LIMIT = 8 -- idle copies kept per effect
 local LOOP_FADE = 0.2 -- seconds a looping sound takes to fade in or out
@@ -70,6 +71,7 @@ local function soundBus()
 	if not bus then
 		bus = Instance.new("SoundGroup")
 		bus.Name = "FXPlayer"
+		bus.Archivable = false -- never saved with the place
 		local compressor = Instance.new("CompressorSoundEffect")
 		compressor.Threshold = -9
 		compressor.Ratio = 5
@@ -519,6 +521,7 @@ local function applyScreen()
 	if lit and not correction then
 		correction = Instance.new("ColorCorrectionEffect")
 		correction.Name = "FXPlayerScreen"
+		correction.Archivable = false
 		correction.Parent = Lighting
 	end
 	if correction then
