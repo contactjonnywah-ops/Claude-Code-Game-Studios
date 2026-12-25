@@ -8,6 +8,7 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 |---|---|---|
 | Choose a piece | Right mouse or Q opens the wheel | Tap the piece button |
 | Place | Click | Tap the spot, then Place |
+| Set the height of a foundation on open ground | Look or move up and down, click to build, right mouse or Esc to cancel | Drag up and down, then Build or Cancel |
 | Turn a piece, or change the shape of a window, door, archway or roof | R | Turn |
 | Styles | 1 to 6 | Tap a style |
 | Hammer: restyle, turn, remove | H, then click, R or X | Hammer |
@@ -15,6 +16,7 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 | Walk | W A S D, Space, Shift | Left thumb walks, right thumb looks |
 
 - Blue means the piece fits. Red means it does not, and a short line says why. Amber means it will stand but has weak support.
+- A foundation on open ground stays a blueprint after the first click, so that you can raise or lower it. It goes from level with the highest ground under it to about 16 studs above the lowest. One that joins a neighbour takes over its height and is built at once.
 - Support works as in Rust. Foundations stand firm and every piece further away is weaker. Remove a wall and whatever only that wall held up falls down.
 - Pieces: foundation, floor and roof as squares and triangles, wall, doorway, window, archway, half wall, railing, steps, stairs. Stairs cut their own opening in the floor above.
 - Windows, doors and archways have three shapes in every style: arches, circles, ovals, moon gates and points.
