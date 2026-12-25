@@ -19,8 +19,10 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 - A foundation on open ground stays a blueprint after the first click, so that you can raise or lower it. The height goes in whole studs, one stud being about a foot, from the lowest ground under it to 24 studs above that. One that joins a neighbour takes over its height and is built at once.
 - Foundations can go into a slope, up to 24 studs deep. The land is dug out round them, with a bank, and filled in again when they are removed.
 - Support works as in Rust. Foundations stand firm and every piece further away is weaker. Remove a wall and whatever only that wall held up falls down.
-- Pieces: foundation, floor and roof as squares and triangles, wall, doorway, window, archway, half wall, railing, steps, and three kinds of stairs: turning, straight and spiral.
+- Pieces: foundation, floor and roof as squares and triangles, wall, doorway, window, archway, half wall, railing, steps, and four kinds of stairs: turning, straight, spiral and tower.
 - Stairs turn themselves towards the floor they should reach, and their landing runs up to it. With a floor right above they cut an opening in it, with a railing round. Turn goes through four directions, then the mirror image.
+- On triangles every kind of stairs becomes tower stairs: they wind up along the edge over three triangles in a row round one point. The next flight goes on where the last one ends. Turn winds them the other way.
+- A new piece flies from your hand in chunks of its material and builds up from the bottom, in about two and a half seconds. You can walk on it at once.
 - Windows, doors and archways have three shapes in every style: arches, circles, ovals, moon gates and points.
 - Six triangles in a ring become a round tower, with bent walls and a cone or toadstool roof. A side goes straight again when something joins on there.
 - Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
