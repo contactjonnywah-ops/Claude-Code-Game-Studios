@@ -11,6 +11,8 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 | Set the height of a foundation on open ground | Look or move up and down, click to build, right mouse or Esc to cancel | Drag up and down, then Build or Cancel |
 | Turn a piece, or change the shape of a window, door, archway or roof | R | Turn |
 | Styles | 1 to 6 | Tap a style |
+| Decorate | G, then right mouse or Q for the wheel | The lantern button, tap it again for the wheel |
+| Colours | C | The brush button |
 | Open or close a door or shutters | Look or point at it, E | Aim at it, then the button that appears |
 | Hammer: restyle, turn, remove | H, then click, R or X | Hammer |
 | Walk or overview | V | Buttons at the top |
@@ -36,19 +38,25 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 - Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
 - Timbers are thick and bent: posts swell at head and foot, beams bow, brackets carry the eaves, ridges sag and rise at the gables, gable boards end in a curl and pointed roofs in a bent tip.
 - Banners, ivy, blossom and mushrooms appear as a building grows.
+- Decorations, each with its own look in every style: lantern, sign, flower box and banner on walls, table, chair, bed, bookcase, rug and plant on floors.
+  - On a wall they go where you aim, in half studs, on the side you look from, and slide to the nearest free place beside a window or door. A flower box goes under the window. Turn changes the picture on a sign or banner and the flowers in a box.
+  - Furniture turns its back to a wall close by, or else faces you. Turn moves it an eighth of a circle. You walk round it and can stand on it. A rug can lie under other furniture.
+  - A decoration falls with its wall or floor. When a wall changes shape, it moves to the nearest free place, or goes when there is none.
+- Colours: three or four parts of each style, such as roof, walls, timber, doors and shutters, with seven choices each. They go on every new piece. The hammer puts them on one piece, a whole roof at a time, and "Use on all" on every piece of that style.
 - Menu: six example buildings that build themselves, time of day, save and open. The building is also kept in the browser.
 
 ## How it is put together
 
-One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kind, style, y, v, turn }`, where `v` holds its corners on the ground plan and `y` its height. A door or window that is open also has `open: true`.
+One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kind, style, y, v, turn }`, where `v` holds its corners on the ground plan and `y` its height. A door or window that is open also has `open: true`. A decoration has the corners of its wall or floor and `spot`: `[along, height, side]` on a wall, `[x, z, angle]` on a floor. `paint` holds one digit for each part that can be coloured, 0 for the original.
 
 1. **Rules** (`sockets`, `refusal`, `strength`, `without`): where a piece can snap, why it cannot, how firmly it stands and what falls.
 2. **Joining** (`units`, `assemble`): splits the building into walls, posts, cells and whole roofs, and draws again only those whose surroundings changed. Walls are cut along the curve of an opening (`block`, `skin`, `carve`) and each frame is one unbroken moulding (`sweep`).
 3. **Styles** (`STYLES`, and `EXTRA` for porches, balconies, bays and roof windows): how a wall, post, railing, floor and roof look. A new style is one more entry.
-4. **Doors and shutters** (`drawLeaves`, `leaf` in each style): drawn shut, with the hinge and the opening angle stored for each corner, so that opening one draws nothing again.
-5. **Drawing and controls**: only for the browser.
+4. **Decorations and colours** (`DECOR`, `decorWhy`, `fitDecor`, `drawDecor`; `PAINT`, `painter`): sizes and rules, how they look, and which drawn colours belong to which part. The light and dark of a colour stay when it is repainted.
+5. **Doors and shutters** (`drawLeaves`, `leaf` in each style): drawn shut, with the hinge and the opening angle stored for each corner, so that opening one draws nothing again.
+6. **Drawing and controls**: only for the browser.
 
-Parts 1 to 4 use no browser features, so they can move to Roblox as they are.
+Parts 1 to 5 use no browser features, so they can move to Roblox as they are.
 
 ## For the Roblox version
 
@@ -64,6 +72,7 @@ Decided, not built yet:
 - Open door leaves do not stand in your way, you walk through them. You cannot walk on roofs.
 - The walls of a round tower stick out under a roof that is not part of the ring.
 - The glass of a roof window glows, but you cannot see through it.
+- Decorations go on full walls and on floors, not on porches, balconies, bridges or railings.
 - Aiming treats a roof as flat, so the hammer can miss near a high ridge.
 
 ## Test
