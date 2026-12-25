@@ -11,6 +11,7 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 | Set the height of a foundation on open ground | Look or move up and down, click to build, right mouse or Esc to cancel | Drag up and down, then Build or Cancel |
 | Turn a piece, or change the shape of a window, door, archway or roof | R | Turn |
 | Styles | 1 to 6 | Tap a style |
+| Open or close a door or shutters | Look or point at it, E | Aim at it, then the button that appears |
 | Hammer: restyle, turn, remove | H, then click, R or X | Hammer |
 | Walk or overview | V | Buttons at the top |
 | Walk | W A S D, Space, Shift | Left thumb walks, right thumb looks |
@@ -24,6 +25,7 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 - On triangles every kind of stairs becomes tower stairs: they wind up along the edge over three triangles in a row round one point. The next flight goes on where the last one ends. Turn winds them the other way.
 - A new piece flies from your hand in chunks of its material and builds up from the bottom, in about two and a half seconds. You can walk on it at once.
 - Windows, doors and archways have three shapes in every style: arches, circles, ovals, moon gates and points.
+- Doors have two leaves that swing inwards, windows have a pair of shutters that swing outwards, each style with its own. A shut door blocks the way. New ones are shut. Files and the browser keep what is open.
 - Six triangles in a ring become a round tower, with bent walls and a cone or toadstool roof. A side goes straight again when something joins on there.
 - Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
 - Banners, ivy, blossom and mushrooms appear as a building grows.
@@ -31,19 +33,28 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 
 ## How it is put together
 
-One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kind, style, y, v, turn }`, where `v` holds its corners on the ground plan and `y` its height.
+One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kind, style, y, v, turn }`, where `v` holds its corners on the ground plan and `y` its height. A door or window that is open also has `open: true`.
 
 1. **Rules** (`sockets`, `refusal`, `strength`, `without`): where a piece can snap, why it cannot, how firmly it stands and what falls.
 2. **Joining** (`units`, `assemble`): splits the building into walls, posts, cells and whole roofs, and draws again only those whose surroundings changed. Walls are cut along the curve of an opening (`block`, `skin`, `carve`) and each frame is one unbroken moulding (`sweep`).
 3. **Styles** (`STYLES`): how a wall, post, railing, floor and roof look. A new style is one more entry.
-4. **Drawing and controls**: only for the browser.
+4. **Doors and shutters** (`drawLeaves`, `leaf` in each style): drawn shut, with the hinge and the opening angle stored for each corner, so that opening one draws nothing again.
+5. **Drawing and controls**: only for the browser.
 
-Parts 1 to 3 use no browser features, so they can move to Roblox as they are.
+Parts 1 to 4 use no browser features, so they can move to Roblox as they are.
+
+## For the Roblox version
+
+Decided, not built yet:
+
+- The interface must match the game's own interface, not this page's blue one.
+- Building costs resources, and which ones depends on the style. Still open: which resources and how many for each piece, what restyling costs, and what you get back when you remove a piece.
+- The server checks the cost, the place and who may open a door. The player's device only shows the blueprint.
 
 ## Limits
 
 - Building is free: no wood or stone to collect, no locks, no damage.
-- Doors stand open. You cannot walk on roofs.
+- Open door leaves do not stand in your way, you walk through them. You cannot walk on roofs.
 - The walls of a round tower stick out under a roof that is not part of the ring.
 - Aiming treats a roof as flat, so the hammer can miss near a high ridge.
 
