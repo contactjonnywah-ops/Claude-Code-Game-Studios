@@ -29,6 +29,7 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 - Windows have clear, lightly tinted glass (Twig has none). So have the panes in Wood doors. Sunlight falls through them.
 - Six triangles in a ring become a round tower, with bent walls and a cone or toadstool roof. A side goes straight again when something joins on there.
 - Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
+- Timbers are thick and bent: posts swell at head and foot, beams bow, brackets carry the eaves, ridges sag and rise at the gables, gable boards end in a curl and pointed roofs in a bent tip.
 - Banners, ivy, blossom and mushrooms appear as a building grows.
 - Menu: five example buildings that build themselves, time of day, save and open. The building is also kept in the browser.
 
