@@ -32,7 +32,7 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 - Windows, doors and archways have three shapes in every style: arches, circles, ovals, moon gates and points.
 - Doors have two leaves that swing inwards, windows have a pair of shutters that swing outwards, each style with its own. A shut door blocks the way. New ones are shut. Files and the browser keep what is open.
 - Windows have clear, lightly tinted glass (Twig has none). So have the panes in Wood doors. Sunlight falls through them.
-- Six triangles in a ring become a round tower, with bent walls and a cone or toadstool roof. It bulges at each storey, widens towards the top, leans a little and its tip bends over. It stays straight up to the highest floor where something joins on, and that side goes flat.
+- Six triangles in a ring become a round tower, with bent walls and a cone or toadstool roof. It bulges a little at each storey, widens slightly towards the top, and its tip bends over. It stays straight up to the highest floor where something joins on, and that side goes flat.
 - Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
 - Timbers are thick and bent: posts swell at head and foot, beams bow, brackets carry the eaves, ridges sag and rise at the gables, gable boards end in a curl and pointed roofs in a bent tip.
 - Banners, ivy, blossom and mushrooms appear as a building grows.
