@@ -26,7 +26,7 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 - A new piece flies from your hand in chunks of its material and builds up from the bottom, in about two and a half seconds. You can walk on it at once.
 - Windows, doors and archways have three shapes in every style: arches, circles, ovals, moon gates and points.
 - Doors have two leaves that swing inwards, windows have a pair of shutters that swing outwards, each style with its own. A shut door blocks the way. New ones are shut. Files and the browser keep what is open.
-- Windows have clear, lightly tinted glass (Twig has none). Sunlight falls through them.
+- Windows have clear, lightly tinted glass (Twig has none). So have the panes in Wood doors. Sunlight falls through them.
 - Six triangles in a ring become a round tower, with bent walls and a cone or toadstool roof. A side goes straight again when something joins on there.
 - Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
 - Banners, ivy, blossom and mushrooms appear as a building grows.
