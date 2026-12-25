@@ -20,18 +20,23 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 - A foundation on open ground stays a blueprint after the first click, so that you can raise or lower it. The height goes in whole studs, one stud being about a foot, from the lowest ground under it to 24 studs above that. One that joins a neighbour takes over its height and is built at once.
 - Foundations can go into a slope, up to 24 studs deep. The land is dug out round them, with a bank, and filled in again when they are removed.
 - Support works as in Rust. Foundations stand firm and every piece further away is weaker. Remove a wall and whatever only that wall held up falls down.
-- Pieces: foundation, floor and roof as squares and triangles, wall, doorway, window, archway, half wall, railing, steps, and four kinds of stairs: turning, straight, spiral and tower.
+- Pieces: foundation, floor and roof as squares and triangles, wall, doorway, window, archway, half wall, railing, steps, and four kinds of stairs: turning, straight, spiral and tower, and five pieces that hang on a building:
+  - **Porch**: at the edge of a foundation, with round steps down to the ground. Straight under a balcony, floor or bridge it has no roof of its own and its posts carry what is above.
+  - **Balcony**: at a free edge of an upper floor. Put a door or an archway behind it.
+  - **Bay window**: a wall with a glass bow in front and a seat inside.
+  - **Roof window**: at the edge of a roof. A gable turns into a slope there.
+  - **Bridge**: starts at a free edge of a floor or foundation. Pieces in a row share one arch.
 - Stairs turn themselves towards the floor they should reach, and their landing runs up to it. With a floor right above they cut an opening in it, with a railing round. Turn goes through four directions, then the mirror image.
 - On triangles every kind of stairs becomes tower stairs: they wind up along the edge over three triangles in a row round one point. The next flight goes on where the last one ends. Turn winds them the other way.
 - A new piece flies from your hand in chunks of its material and builds up from the bottom, in about two and a half seconds. You can walk on it at once.
 - Windows, doors and archways have three shapes in every style: arches, circles, ovals, moon gates and points.
 - Doors have two leaves that swing inwards, windows have a pair of shutters that swing outwards, each style with its own. A shut door blocks the way. New ones are shut. Files and the browser keep what is open.
 - Windows have clear, lightly tinted glass (Twig has none). So have the panes in Wood doors. Sunlight falls through them.
-- Six triangles in a ring become a round tower, with bent walls and a cone or toadstool roof. A side goes straight again when something joins on there.
+- Six triangles in a ring become a round tower, with bent walls and a cone or toadstool roof. It bulges at each storey, widens towards the top, leans a little and its tip bends over. It stays straight up to the highest floor where something joins on, and that side goes flat.
 - Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
 - Timbers are thick and bent: posts swell at head and foot, beams bow, brackets carry the eaves, ridges sag and rise at the gables, gable boards end in a curl and pointed roofs in a bent tip.
 - Banners, ivy, blossom and mushrooms appear as a building grows.
-- Menu: five example buildings that build themselves, time of day, save and open. The building is also kept in the browser.
+- Menu: six example buildings that build themselves, time of day, save and open. The building is also kept in the browser.
 
 ## How it is put together
 
@@ -39,7 +44,7 @@ One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kin
 
 1. **Rules** (`sockets`, `refusal`, `strength`, `without`): where a piece can snap, why it cannot, how firmly it stands and what falls.
 2. **Joining** (`units`, `assemble`): splits the building into walls, posts, cells and whole roofs, and draws again only those whose surroundings changed. Walls are cut along the curve of an opening (`block`, `skin`, `carve`) and each frame is one unbroken moulding (`sweep`).
-3. **Styles** (`STYLES`): how a wall, post, railing, floor and roof look. A new style is one more entry.
+3. **Styles** (`STYLES`, and `EXTRA` for porches, balconies, bays and roof windows): how a wall, post, railing, floor and roof look. A new style is one more entry.
 4. **Doors and shutters** (`drawLeaves`, `leaf` in each style): drawn shut, with the hinge and the opening angle stored for each corner, so that opening one draws nothing again.
 5. **Drawing and controls**: only for the browser.
 
@@ -58,6 +63,7 @@ Decided, not built yet:
 - Building is free: no wood or stone to collect, no locks, no damage.
 - Open door leaves do not stand in your way, you walk through them. You cannot walk on roofs.
 - The walls of a round tower stick out under a roof that is not part of the ring.
+- The glass of a roof window glows, but you cannot see through it.
 - Aiming treats a roof as flat, so the hammer can miss near a high ridge.
 
 ## Test
