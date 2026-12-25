@@ -16,7 +16,8 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 | Walk | W A S D, Space, Shift | Left thumb walks, right thumb looks |
 
 - Blue means the piece fits. Red means it does not, and a short line says why. Amber means it will stand but has weak support.
-- A foundation on open ground stays a blueprint after the first click, so that you can raise or lower it. It goes from level with the highest ground under it to about 16 studs above the lowest. One that joins a neighbour takes over its height and is built at once.
+- A foundation on open ground stays a blueprint after the first click, so that you can raise or lower it. The height goes in whole studs, one stud being about a foot, from the lowest ground under it to 24 studs above that. One that joins a neighbour takes over its height and is built at once.
+- Foundations can go into a slope, up to 24 studs deep. The land is dug out round them, with a bank, and filled in again when they are removed.
 - Support works as in Rust. Foundations stand firm and every piece further away is weaker. Remove a wall and whatever only that wall held up falls down.
 - Pieces: foundation, floor and roof as squares and triangles, wall, doorway, window, archway, half wall, railing, steps, stairs. Stairs cut their own opening in the floor above.
 - Windows, doors and archways have three shapes in every style: arches, circles, ovals, moon gates and points.
