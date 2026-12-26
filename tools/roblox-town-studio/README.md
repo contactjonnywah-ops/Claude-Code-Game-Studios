@@ -10,6 +10,15 @@ This is the version to try the ideas in. The Roblox Studio plugin comes after it
 2. **Plans the town.** Main streets climb along the slope from the ways in to the square. Lanes loop out and come back, so there are few dead ends. Short stairs cut between levels. The town hall or temple looks over the square. Shops and the inn stand in the middle, cottages with gardens at the edge, the smithy off to one side, and a windmill on high ground or a lighthouse.
 3. **Handles height.** Houses are cut into the hill, raised on stone, or stand on posts. Steps lead up to doors. Walls hold back the land beside streets.
 4. **Designs every building from rules.** Crooked gables, floors that jut out, hanging turrets, balconies, domes, roof gardens, mushroom caps, and houses joined over a lane. No two are the same.
+5. **Lays out districts.** With *Districts* on (from 36 buildings), each district has its own square, flag colour and buildings:
+
+| District | Buildings |
+|---|---|
+| Market | Numbered empty places for players' own stalls, stalls of townspeople, feed store, tool store, equipment store |
+| Adventurers | League of Explorers, tavern, expeditions office |
+| Artisan | Great forge, crafting shop, architect, jeweller |
+| Science | Observatory, creature research lab, alchemist |
+| Heroes | Battle arena you can walk into, Hall of Heroes |
 
 | Theme | What you get |
 |---|---|
@@ -20,11 +29,14 @@ This is the version to try the ideas in. The Roblox Studio plugin comes after it
 ## Using it
 
 - **Look**: drag to turn, two fingers or the wheel to zoom, right drag or two fingers to slide. Tap a house for *Another design*, *Keep*, *Remove* and a *Move* pin. Tap a street to change all its houses.
-- **Plan**: drag the square and the ways in. The rest of the town follows. Arrow keys move a pin too.
+- **Move**: drag the pin. A ghost shows the building in its new place: blue is what comes, red is what goes, and the card says what changes. *Place here* does it, *Cancel* leaves the town as it was. Where nothing can stand, the ghost is red and the card says why.
+- **Lock buildings**: every other building and street stays where it is while you move one. Only a path to the new door may be added. Without the lock the town plans itself again round the building. *New town* and the other planning controls are off while it is locked.
+- **Plan**: drag the square, the districts and the ways in. The rest of the town follows. Arrow keys move a pin too.
 - **Walk**: W A S D and drag, or the left and right halves of a touch screen.
 - **Whimsy** goes from tidy to wild. **Slopes** goes from gentle to steep.
 - **New town** keeps the land and the houses you kept. **New land** and another theme start clean.
-- **Menu** saves a town to a file and opens it again. The last town also comes back by itself.
+- **Menu, Textures**: import your own picture for walls, roof tiles, thatch, wood, stone blocks, smooth stone, paving, lanes, tree trunks, grass or cliff rock. Set how many studs one picture covers, keep the town's colours or use the picture's own, or reset it. Pictures are cut to a square of 512 pixels, and should be seamless.
+- **Menu** saves a town to a file and opens it again, textures included. The last town also comes back by itself.
 
 The same settings always give the same town.
 
@@ -32,6 +44,7 @@ The same settings always give the same town.
 
 - The outside of buildings only. No rooms, town walls or towns above 60 buildings yet.
 - The town fits in a square of 448 studs.
+- Player stall places are drawn only. The game has to make them work.
 - A new town holds up the page while it is worked out: about a second on a computer, longer on a phone.
 - A building has 2,000 to 16,000 triangles, split by surface. The inn is the heaviest.
 
@@ -39,4 +52,4 @@ The same settings always give the same town.
 
 `index.html` holds everything. The planner (`makePlan`), the shapes (`Kit`, `drawTown`) and the walking rules (`floorsAt`, `solidAt`) use nothing from the browser, so that they can move to Luau. Plants, the renderer and the shape kit were copied from `../roblox-build-studio`.
 
-`node test.mjs` walks through 36 towns on foot and checks that every door, deck and way in is reached, that nothing overlaps, and that the page's controls work. It needs Playwright.
+`node test.mjs` walks through 36 towns on foot and checks that every door, deck, district and way in is reached, that nothing overlaps, that a locked move leaves everything else in place, that a ghost shows what you get, and that the page's controls work. It needs Playwright.
