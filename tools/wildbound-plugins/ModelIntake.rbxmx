@@ -1108,6 +1108,104 @@ function Land.groups(self: any, marks: buffer, found: (number, number, number, {
 end
 
 return Land
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Literal"><Properties><string name="Name">Literal</string><ProtectedString name="Source"><![CDATA[-- Finds and changes single values inside a table written in a script's text, leaving the rest of the text as it was.
+-- For the game's plain data files: names, strings, numbers, calls, nested tables and comments.
+local Literal = {}
+
+-- Past spaces and comments
+local function past(text: string, i: number): number
+	while true do
+		i = string.match(text, "^%s*()", i) :: any
+		if string.sub(text, i, i + 1) ~= "--" then
+			return i
+		end
+		local equals = string.match(text, "^%-%-%[(=*)%[", i)
+		local _, to = string.find(text, if equals then `]{equals}]` else "\n", i, true)
+		i = (to or #text) + 1
+	end
+end
+
+-- Where the value that starts at i ends
+local function ending(text: string, i: number): number
+	local depth, last = 0, i
+	while true do
+		i = past(text, i)
+		local char = string.sub(text, i, i)
+		local long = string.match(text, "^%[(=*)%[", i)
+		if char == "" or depth == 0 and (char == "," or char == ";" or char == "}") then
+			assert(char ~= "", "the table never closes")
+			return last
+		elseif char == '"' or char == "'" then
+			i += 1
+			while string.sub(text, i, i) ~= char do
+				assert(i <= #text, "a string never closes")
+				i += if string.sub(text, i, i) == "\\" then 2 else 1
+			end
+		elseif long then
+			i = assert(select(2, string.find(text, `]{long}]`, i, true)), "a string never closes")
+		elseif string.find(char, "[%(%[{]") then
+			depth += 1
+		elseif string.find(char, "[%)%]}]") then
+			depth -= 1
+		end
+		last = i
+		i += 1
+	end
+end
+
+-- The value of `key` (a name, or a place in the list) in the table that opens at `open`: from, to. If it isn't there: nil, the end of the last value.
+local function inside(text: string, open: number, key: any): (number?, number)
+	local i, last, count = open + 1, open, 0
+	while true do
+		i = past(text, i)
+		if string.sub(text, i, i) == "}" then
+			return nil, last
+		end
+		local name, start = string.match(text, "^([%a_][%w_]*)%s*=%s*()", i)
+		if not name then
+			name, start = string.match(text, '^%[%s*"([^"]*)"%s*%]%s*=%s*()', i)
+		end
+		if not name then
+			count += 1
+			name, start = count :: any, i :: any
+		end
+		local to = ending(text, start :: any)
+		if name == key then
+			return start :: any, to
+		end
+		last, i = to, past(text, to + 1)
+		if string.find(string.sub(text, i, i), "[,;]") then
+			i += 1
+		end
+	end
+end
+
+-- head: the text up to the table's first bracket, such as "local Day = {". Returns the value at the path as written, or nil; and where it is.
+function Literal.find(text: string, head: string, path: { any }): (string?, number, number)
+	local _, open = string.find(text, head, 1, true)
+	assert(open, `"{head}" isn't in the file any more`)
+	for i, key in path do
+		assert(string.sub(text, open, open) == "{", `{tostring(path[i - 1])} isn't a plain table in the file`)
+		local from, to = inside(text, open :: number, key)
+		if not from then
+			assert(i == #path, `{tostring(key)} isn't in the file`)
+			return nil, to + 1, to
+		elseif i == #path then
+			return string.sub(text, from, to), from, to
+		end
+		open = from
+	end
+	error("no path")
+end
+
+-- The text with that value changed, or added at the end of its table
+function Literal.put(text: string, head: string, path: { any }, value: string): string
+	local old, from, to = Literal.find(text, head, path)
+	local new = if old then value elseif string.sub(text, to, to) == "{" then ` {path[#path]} = {value} ` else `, {path[#path]} = {value}`
+	return string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1)
+end
+
+return Literal
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Place"><Properties><string name="Name">Place</string><ProtectedString name="Source"><![CDATA[-- Is the open place Wildbound? Returns true, or false and what is missing.
 return function(): (boolean, string?)
 	for _, path in { "ReplicatedStorage.GameCore", "ReplicatedStorage.CreatureKit", "ReplicatedStorage.TurnKit", "Workspace.Town", "Workspace.Wilds" } do
@@ -1335,7 +1433,6 @@ end
 
 return Source
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Ui"><Properties><string name="Name">Ui</string><ProtectedString name="Source"><![CDATA[-- One look for every Wildbound plugin: a button on the Wildbound toolbar that opens a panel following Studio's light or dark theme.
--- (A colour field comes with the first plugin that needs one.)
 local Ui = {}
 Ui.__index = Ui
 local BOLD, PLAIN = Enum.Font.BuilderSansBold, Enum.Font.BuilderSans
@@ -1474,6 +1571,77 @@ function Ui.slider(self: any, name: string, low: number, high: number, step: num
 			end
 		end
 	end)
+end
+
+-- A colour with its swatch and code. Click it for sliders, or type the code.
+function Ui.colourField(self: any, name: string, value: Color3, onChange: (Color3) -> (), parent: Instance?)
+	local box, open = self:group(parent), nil
+	local head, swatch, code
+	local function show()
+		head.Text, swatch.BackgroundColor3 = name, value
+		if code then
+			code.Text = "#" .. string.upper(value:ToHex())
+		end
+	end
+	local function change(new: Color3)
+		value = new
+		show()
+		onChange(new)
+	end
+	local function toggle()
+		if open then
+			self:remove(open)
+			open, code = nil, nil
+			return
+		end
+		open = self:group(box)
+		code = self:add("TextBox", open, { Size = UDim2.new(1, 0, 0, 28), Font = PLAIN, TextSize = 16, ClearTextOnFocus = false }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+		show()
+		code.FocusLost:Connect(function()
+			local hex = string.match(code.Text, "^%s*#?(%x%x%x%x%x%x)%s*$")
+			if hex and string.upper(hex) ~= string.upper(value:ToHex()) then
+				change(Color3.fromHex(hex))
+				toggle() -- drawn again, so the sliders follow
+				toggle()
+			else
+				show()
+			end
+		end)
+		local parts, ready = { value:ToHSV() }, false
+		for i, words in { "Hue", "Strength", "Lightness" } do
+			self:slider(words, 0, 1, if i == 1 then 1 / 360 else 0.01, parts[i], function(v)
+				return tostring(math.round(v * (if i == 1 then 360 else 100)))
+			end, function(v)
+				if ready then
+					parts[i] = v
+					change(Color3.fromHSV(parts[1], parts[2], parts[3]))
+				end
+			end, open)
+		end
+		ready = true
+	end
+	head = self:button("", false, toggle, box)
+	head.TextXAlignment = Enum.TextXAlignment.Left
+	self:add("UIPadding", head, { PaddingLeft = UDim.new(0, 40) })
+	swatch = self:add("Frame", head, { Position = UDim2.fromOffset(-32, 6), Size = UDim2.fromOffset(24, 20) })
+	show()
+end
+
+-- The button every plugin that changes scripts has: shows the change log's summary, selected, to paste into the main account's chat
+function Ui.summary(self: any, text: () -> string, parent: Instance?)
+	local holder = self:group(parent)
+	local field
+	self:button("Copy summary for Claude", false, function()
+		if field then
+			self:remove(field)
+		end
+		local words = text()
+		field = self:add("TextBox", holder, { Text = words, Size = UDim2.new(1, 0, 0, 120), Font = PLAIN, TextSize = 14, MultiLine = true, TextWrapped = true, ClearTextOnFocus = false, ClipsDescendants = true,
+			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+		field:CaptureFocus()
+		field.CursorPosition, field.SelectionStart = #words + 1, 1
+	end, holder)
+	self:text("Then press Ctrl+C and paste it into your main Claude chat, so the change isn't overwritten.", "dim", holder)
 end
 
 -- A bar with a Cancel button. Returns { set(words, 0 to 1), hide() }.

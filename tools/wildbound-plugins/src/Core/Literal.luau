@@ -1,0 +1,98 @@
+-- Finds and changes single values inside a table written in a script's text, leaving the rest of the text as it was.
+-- For the game's plain data files: names, strings, numbers, calls, nested tables and comments.
+local Literal = {}
+
+-- Past spaces and comments
+local function past(text: string, i: number): number
+	while true do
+		i = string.match(text, "^%s*()", i) :: any
+		if string.sub(text, i, i + 1) ~= "--" then
+			return i
+		end
+		local equals = string.match(text, "^%-%-%[(=*)%[", i)
+		local _, to = string.find(text, if equals then `]{equals}]` else "\n", i, true)
+		i = (to or #text) + 1
+	end
+end
+
+-- Where the value that starts at i ends
+local function ending(text: string, i: number): number
+	local depth, last = 0, i
+	while true do
+		i = past(text, i)
+		local char = string.sub(text, i, i)
+		local long = string.match(text, "^%[(=*)%[", i)
+		if char == "" or depth == 0 and (char == "," or char == ";" or char == "}") then
+			assert(char ~= "", "the table never closes")
+			return last
+		elseif char == '"' or char == "'" then
+			i += 1
+			while string.sub(text, i, i) ~= char do
+				assert(i <= #text, "a string never closes")
+				i += if string.sub(text, i, i) == "\\" then 2 else 1
+			end
+		elseif long then
+			i = assert(select(2, string.find(text, `]{long}]`, i, true)), "a string never closes")
+		elseif string.find(char, "[%(%[{]") then
+			depth += 1
+		elseif string.find(char, "[%)%]}]") then
+			depth -= 1
+		end
+		last = i
+		i += 1
+	end
+end
+
+-- The value of `key` (a name, or a place in the list) in the table that opens at `open`: from, to. If it isn't there: nil, the end of the last value.
+local function inside(text: string, open: number, key: any): (number?, number)
+	local i, last, count = open + 1, open, 0
+	while true do
+		i = past(text, i)
+		if string.sub(text, i, i) == "}" then
+			return nil, last
+		end
+		local name, start = string.match(text, "^([%a_][%w_]*)%s*=%s*()", i)
+		if not name then
+			name, start = string.match(text, '^%[%s*"([^"]*)"%s*%]%s*=%s*()', i)
+		end
+		if not name then
+			count += 1
+			name, start = count :: any, i :: any
+		end
+		local to = ending(text, start :: any)
+		if name == key then
+			return start :: any, to
+		end
+		last, i = to, past(text, to + 1)
+		if string.find(string.sub(text, i, i), "[,;]") then
+			i += 1
+		end
+	end
+end
+
+-- head: the text up to the table's first bracket, such as "local Day = {". Returns the value at the path as written, or nil; and where it is.
+function Literal.find(text: string, head: string, path: { any }): (string?, number, number)
+	local _, open = string.find(text, head, 1, true)
+	assert(open, `"{head}" isn't in the file any more`)
+	for i, key in path do
+		assert(string.sub(text, open, open) == "{", `{tostring(path[i - 1])} isn't a plain table in the file`)
+		local from, to = inside(text, open :: number, key)
+		if not from then
+			assert(i == #path, `{tostring(key)} isn't in the file`)
+			return nil, to + 1, to
+		elseif i == #path then
+			return string.sub(text, from, to), from, to
+		end
+		open = from
+	end
+	error("no path")
+end
+
+-- The text with that value changed, or added at the end of its table
+function Literal.put(text: string, head: string, path: { any }, value: string): string
+	local old, from, to = Literal.find(text, head, path)
+	local new = if old then value elseif string.sub(text, to, to) == "{" then ` {path[#path]} = {value} ` else `, {path[#path]} = {value}`
+	return string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1)
+end
+
+return Literal

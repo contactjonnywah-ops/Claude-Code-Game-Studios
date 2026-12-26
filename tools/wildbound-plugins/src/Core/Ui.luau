@@ -1,5 +1,4 @@
 -- One look for every Wildbound plugin: a button on the Wildbound toolbar that opens a panel following Studio's light or dark theme.
--- (A colour field comes with the first plugin that needs one.)
 local Ui = {}
 Ui.__index = Ui
 local BOLD, PLAIN = Enum.Font.BuilderSansBold, Enum.Font.BuilderSans
@@ -138,6 +137,77 @@ function Ui.slider(self: any, name: string, low: number, high: number, step: num
 			end
 		end
 	end)
+end
+
+-- A colour with its swatch and code. Click it for sliders, or type the code.
+function Ui.colourField(self: any, name: string, value: Color3, onChange: (Color3) -> (), parent: Instance?)
+	local box, open = self:group(parent), nil
+	local head, swatch, code
+	local function show()
+		head.Text, swatch.BackgroundColor3 = name, value
+		if code then
+			code.Text = "#" .. string.upper(value:ToHex())
+		end
+	end
+	local function change(new: Color3)
+		value = new
+		show()
+		onChange(new)
+	end
+	local function toggle()
+		if open then
+			self:remove(open)
+			open, code = nil, nil
+			return
+		end
+		open = self:group(box)
+		code = self:add("TextBox", open, { Size = UDim2.new(1, 0, 0, 28), Font = PLAIN, TextSize = 16, ClearTextOnFocus = false }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+		show()
+		code.FocusLost:Connect(function()
+			local hex = string.match(code.Text, "^%s*#?(%x%x%x%x%x%x)%s*$")
+			if hex and string.upper(hex) ~= string.upper(value:ToHex()) then
+				change(Color3.fromHex(hex))
+				toggle() -- drawn again, so the sliders follow
+				toggle()
+			else
+				show()
+			end
+		end)
+		local parts, ready = { value:ToHSV() }, false
+		for i, words in { "Hue", "Strength", "Lightness" } do
+			self:slider(words, 0, 1, if i == 1 then 1 / 360 else 0.01, parts[i], function(v)
+				return tostring(math.round(v * (if i == 1 then 360 else 100)))
+			end, function(v)
+				if ready then
+					parts[i] = v
+					change(Color3.fromHSV(parts[1], parts[2], parts[3]))
+				end
+			end, open)
+		end
+		ready = true
+	end
+	head = self:button("", false, toggle, box)
+	head.TextXAlignment = Enum.TextXAlignment.Left
+	self:add("UIPadding", head, { PaddingLeft = UDim.new(0, 40) })
+	swatch = self:add("Frame", head, { Position = UDim2.fromOffset(-32, 6), Size = UDim2.fromOffset(24, 20) })
+	show()
+end
+
+-- The button every plugin that changes scripts has: shows the change log's summary, selected, to paste into the main account's chat
+function Ui.summary(self: any, text: () -> string, parent: Instance?)
+	local holder = self:group(parent)
+	local field
+	self:button("Copy summary for Claude", false, function()
+		if field then
+			self:remove(field)
+		end
+		local words = text()
+		field = self:add("TextBox", holder, { Text = words, Size = UDim2.new(1, 0, 0, 120), Font = PLAIN, TextSize = 14, MultiLine = true, TextWrapped = true, ClearTextOnFocus = false, ClipsDescendants = true,
+			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+		field:CaptureFocus()
+		field.CursorPosition, field.SelectionStart = #words + 1, 1
+	end, holder)
+	self:text("Then press Ctrl+C and paste it into your main Claude chat, so the change isn't overwritten.", "dim", holder)
 end
 
 -- A bar with a Cancel button. Returns { set(words, 0 to 1), hide() }.
