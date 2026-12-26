@@ -1,10 +1,8 @@
 --!native
 --!optimize 2
 -- Everything Map Doctor looks for. Checks.run(scope, spot, progress) reads the place and returns the findings; it changes nothing.
-local MaterialService = game:GetService("MaterialService")
 local Core = script.Parent.Core
-local Data, Ground, Slots = require(Core.Data), require(Core.Ground), require(Core.Slots)
-local Land = require(script.Parent.Land)
+local Data, Ground, Land, Slots, Zones = require(Core.Data), require(Core.Ground), require(Core.Land), require(Core.Slots), require(Core.Zones)
 local terrain = workspace.Terrain
 local Checks = {}
 
@@ -23,27 +21,10 @@ Checks.KINDS = {
 	{ "helper", "Helpers", "A travel post you can see but not use, or the reverse." },
 }
 
-local EDGE = 250 -- studs that a zone's ground may wander over its border
 local ROCK = { [3] = true, [8] = true, [13] = true, [21] = true, [29] = true, [34] = true, [57] = true, [58] = true, [61] = true, [62] = true }
 local LOST, DAYLIGHT, PLACE, SPIKE, PIT, LEAN, LEAN_SOFT = 1, 2, 3, 4, 5, 6, 7
 local LEAST = { [LOST] = 1, [DAYLIGHT] = 1, [PLACE] = 3, [SPIKE] = 1, [PIT] = 1, [LEAN] = 150, [LEAN_SOFT] = 600 } -- cells, 16 square studs each
 local LEAN_FROM, LEAN_TO = math.tan(math.rad(35)) ^ 2, math.tan(math.rad(65)) ^ 2
-
--- What is wrong with each slot, if anything. missing: slots that are set, but whose picture has gone.
-local function slotFaults(): ({ [number]: string }, { [number]: string })
-	local lost, missing = {}, {}
-	for slot = 2, 63 do
-		local known, material, picture = Slots[slot], terrain:GetMaterialSlot(slot)
-		if not material then
-			lost[slot] = `slot {slot} isn't set to anything`
-		elseif known.unused then
-			lost[slot] = `slot {slot}, {string.lower(known.name)}, isn't used by any zone`
-		elseif picture and picture ~= "" and not MaterialService:FindFirstChild(picture, true) then
-			missing[slot] = picture
-		end
-	end
-	return lost, missing
-end
 
 -- The squares of the zone map to read. scope: "view" (about 1,000 studs round the spot), "zone" (the spot's) or "map"
 local function squares(map: any, scope: string, spot: Vector3): { { number } }
@@ -119,7 +100,7 @@ function Checks.run(scope: string, spot: Vector3, progress: (string, number) -> 
 	if #blocks == 0 then
 		error("You aren't looking at any zone. Move the camera over one, or choose The whole map.", 0)
 	end
-	local lost, missing = slotFaults()
+	local lost, missing = Zones.faults()
 	local land = Land.read(map, blocks, lost, function(n, of)
 		pause("Reading the land", n / of * 0.6)
 	end)
@@ -157,37 +138,7 @@ function Checks.run(scope: string, spot: Vector3, progress: (string, number) -> 
 	end
 
 	-- The ground itself, one cell at a time
-	local allowed, bit = {}, {} -- which zones lie within EDGE of each square
-	for n, id in map.ids do
-		bit[id] = 2 ^ n
-	end
-	local belongs, shown = {}, {}
-	for slot, s in Slots do
-		local bits = 0
-		for _, id in s.zones or {} do
-			bits += bit[id]
-		end
-		belongs[slot] = if s.built or s.unused or s.cave then 0 else bits
-	end
-	local ring = math.ceil(EDGE / map.CELL)
-	local function zonesNear(x: number, z: number): number
-		local i, k = (x - map.X0) // map.CELL, (z - map.Z0) // map.CELL
-		local key = k * 4096 + i
-		if not allowed[key] then
-			local bits = 0
-			for a = i - ring, i + ring do
-				for b = k - ring, k + ring do
-					local row = map.rows[b + 1]
-					local digit = if row and a >= 0 and a < #row then string.byte(row, a + 1) - 48 else 0
-					if digit > 0 then
-						bits = bit32.bor(bits, 2 ^ digit)
-					end
-				end
-			end
-			allowed[key] = bits
-		end
-		return allowed[key]
-	end
+	local zones, shown = Zones.new(map), {}
 	local function tall(i: number): number
 		return buffer.readi16(heights, i * 2)
 	end
@@ -228,11 +179,8 @@ function Checks.run(scope: string, spot: Vector3, progress: (string, number) -> 
 				code = LOST
 			elseif known and known.cave then
 				code = if hole then 0 else DAYLIGHT
-			elseif known and belongs[slot] > 0 then
-				local x, z = land.x0 + a * 4 + 2, land.z0 + row * 4 + 2
-				if bit32.band(zonesNear(x, z), belongs[slot]) == 0 and map.zoneAt(x, z) then -- (the sea bed and the town belong to no zone)
-					code = PLACE
-				end
+			elseif not zones:fits(slot, land.x0 + a * 4 + 2, land.z0 + row * 4 + 2) then
+				code = PLACE
 			end
 			if code == 0 and not wet and not hole and a > 2 and a < wide - 3 and row > 2 and row < land.deep - 3 and not bit32.btest(flag, Land.DECK) then
 				if isSpike(i, tall(i)) then

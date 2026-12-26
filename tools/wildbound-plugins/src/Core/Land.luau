@@ -31,7 +31,7 @@ function Land.read(map: any, blocks: { { number } }, lost: { [number]: string },
 	local size = wide * deep
 	local heights, slots, flags, bad = buffer.create(size * 2), buffer.create(size), buffer.create(size), buffer.create(size)
 	local self = setmetatable({ x0 = map.X0 + i0 * map.CELL, z0 = map.Z0 + k0 * map.CELL, wide = wide, deep = deep, size = size,
-		heights = heights, slots = slots, flags = flags, bad = bad }, Land) -- slots: 0 = no land or not read, 1 = land of no known slot
+		heights = heights, slots = slots, flags = flags, bad = bad, spans = {} }, Land) -- slots: 0 = no land or not read, 1 = land of no known slot
 	for n, b in blocks do
 		local left, back = (b[1] - i0) * SIDE, (b[2] - k0) * SIDE
 		local x0, z0 = self.x0 + left * 4, self.z0 + back * 4
@@ -49,6 +49,7 @@ function Land.read(map: any, blocks: { { number } }, lost: { [number]: string },
 		if high >= low then
 			local bottom, top = (low // 4 - 2) * 4, (high // 4 + 3) * 4
 			local layers, wet = (top - bottom) / 4, false
+			self.spans[back // SIDE * 4096 + left // SIDE] = { x = x0, z = z0, bottom = bottom, top = top } -- what was read of this block
 			local voxels = terrain:ReadVoxelChannels(Region3.new(Vector3.new(x0, bottom, z0), Vector3.new(x0 + SIDE * 4, top, z0 + SIDE * 4)), 4, { "SolidMaterialIndex", "LiquidOccupancy" })
 			local solid, liquid = voxels.SolidMaterialIndex, voxels.LiquidOccupancy
 			for a = 1, SIDE do
@@ -107,6 +108,9 @@ function Land.cell(self: any, x: number, z: number): number?
 end
 function Land.at(self: any, i: number): Vector3
 	return Vector3.new(self.x0 + i % self.wide * 4 + 2, self:height(i), self.z0 + i // self.wide * 4 + 2)
+end
+function Land.span(self: any, i: number): any
+	return self.spans[i // self.wide // SIDE * 4096 + i % self.wide // SIDE]
 end
 function Land.height(self: any, i: number): number
 	return buffer.readi16(self.heights, i * 2) / FINE
@@ -203,8 +207,8 @@ function Land.walk(self: any, seeds: { number }, fromEdge: boolean, pause: (numb
 	end
 end
 
--- Joins touching cells with the same number in `marks` (which it empties). Calls found(number, how many cells, the one nearest the middle).
-function Land.groups(self: any, marks: buffer, found: (number, number, number) -> (), pause: (number, number) -> ())
+-- Joins touching cells with the same number in `marks` (which it empties). Calls found(number, how many cells, the one nearest the middle, all of them).
+function Land.groups(self: any, marks: buffer, found: (number, number, number, { number }) -> (), pause: (number, number) -> ())
 	local wide, size = self.wide, self.size
 	for start = 0, size - 1 do
 		local code = buffer.readu8(marks, start)
@@ -237,7 +241,7 @@ function Land.groups(self: any, marks: buffer, found: (number, number, number) -
 					best, near = i, d
 				end
 			end
-			found(code, #cells, best)
+			found(code, #cells, best, cells)
 		end
 		if start % 200000 == 0 then
 			pause(start, size)

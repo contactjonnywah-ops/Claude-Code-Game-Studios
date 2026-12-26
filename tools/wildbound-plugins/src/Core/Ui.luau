@@ -1,5 +1,5 @@
 -- One look for every Wildbound plugin: a button on the Wildbound toolbar that opens a panel following Studio's light or dark theme.
--- (Sliders and colour fields come with the first plugin that needs them.)
+-- (A colour field comes with the first plugin that needs one.)
 local Ui = {}
 Ui.__index = Ui
 local BOLD, PLAIN = Enum.Font.BuilderSansBold, Enum.Font.BuilderSans
@@ -76,8 +76,8 @@ function Ui.text(self: any, words: string, style: string?, parent: Instance?): T
 end
 
 -- A column to put things in, so they can be taken away together with Ui:remove
-function Ui.group(self: any): Frame
-	local frame = self:add("Frame", self.page, { Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
+function Ui.group(self: any, parent: Instance?): Frame
+	local frame = self:add("Frame", parent or self.page, { Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
 	self:add("UIListLayout", frame, { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
 	return frame
 end
@@ -89,10 +89,11 @@ function Ui.button(self: any, words: string, main: boolean, onClick: () -> (), p
 	return item
 end
 
--- A row of buttons of which one is chosen. options: { { id, words }, ... }
-function Ui.choice(self: any, options: { { string } }, chosen: string, onPick: (string) -> ())
-	local row, items = self:add("Frame", self.page, { Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1 }), {}
-	self:add("UIListLayout", row, { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+-- Buttons of which one is chosen, `columns` to a row. options: { { id, words, colour? }, ... }. Returns a function that shows another choice.
+function Ui.choice(self: any, options: { any }, chosen: any, onPick: (any) -> (), parent: Instance?, columns: number?): (any) -> ()
+	local across, items = columns or #options, {}
+	local row = self:add("Frame", parent or self.page, { Size = UDim2.new(1, 0, 0, math.ceil(#options / across) * 38 - 6), BackgroundTransparency = 1 })
+	self:add("UIGridLayout", row, { CellSize = UDim2.new(1 / across, -6, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
 	local function show(id)
 		for key, item in items do
 			local on = key == id
@@ -101,12 +102,42 @@ function Ui.choice(self: any, options: { { string } }, chosen: string, onPick: (
 		end
 	end
 	for _, option in options do
-		items[option[1]] = self:button(option[2], false, function()
+		local item = self:button(option[2], false, function()
 			show(option[1])
 			onPick(option[1])
-		end, row, UDim2.new(1 / #options, -6, 1, 0))
+		end, row)
+		items[option[1]] = item
+		if option[3] then
+			item.TextXAlignment, item.TextSize = Enum.TextXAlignment.Left, 15
+			self:add("UIPadding", item, { PaddingLeft = UDim.new(0, 28) })
+			self:add("Frame", item, { Position = UDim2.fromOffset(-22, 8), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = option[3] })
+		end
 	end
 	show(chosen)
+	return show
+end
+
+-- A slider with its value beside it. show(value) gives the words.
+function Ui.slider(self: any, name: string, low: number, high: number, step: number, value: number, show: (number) -> string, onChange: (number) -> (), parent: Instance?)
+	local box = self:group(parent)
+	local words = self:text("", nil, box)
+	local track = self:add("TextButton", box, { Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1 })
+	self:add("Frame", track, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4) }, { BackgroundColor3 = "DimmedText" })
+	local knob = self:add("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 20) }, { BackgroundColor3 = "DialogMainButton" })
+	local function set(new)
+		value = math.clamp(low + math.round((new - low) / step) * step, low, high)
+		words.Text, knob.Position = `{name}: {show(value)}`, UDim2.fromScale((value - low) / (high - low), 0.5)
+		onChange(value)
+	end
+	set(value)
+	track.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			while input.UserInputState ~= Enum.UserInputState.End and track.Parent do
+				set(low + (high - low) * math.clamp((self.widget:GetRelativeMousePosition().X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1))
+				task.wait()
+			end
+		end
+	end)
 end
 
 -- A bar with a Cancel button. Returns { set(words, 0 to 1), hide() }.

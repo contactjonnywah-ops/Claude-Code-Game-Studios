@@ -18,6 +18,7 @@ C.__mul = function(c, b) local s, o, isV = math.sin(c.a), math.cos(c.a), getmeta
 local CFrame = { new = function(x, y, z) return frame(if getmetatable(x) == V then x else vec(x or 0, y or 0, z or 0)) end, lookAt = function(a, b) local d = b - a return frame(a, 0, d * (1 / d.Magnitude)) end }
 local Region3 = { new = function(a, b) return { a = a, b = b } end }
 local function pack(...) return { ... } end
+local Vector2 = { new = pack }
 local UDim2, UDim, DockWidgetPluginGuiInfo, Color3 = { new = pack, fromScale = pack, fromOffset = pack }, { new = pack }, { new = pack }, { fromRGB = pack }
 local Enum = setmetatable({}, { __index = function(_, k) return setmetatable({}, { __index = function(_, n) return k .. "." .. n end }) end })
 local RaycastParams, OverlapParams = { new = function() return {} end }, { new = function() return {} end }

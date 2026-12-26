@@ -17,7 +17,7 @@ local Planter = require(script:WaitForChild("Planter"))
 local Grass = require(script:WaitForChild("Grass"))
 local Kit = require(script:WaitForChild("Kit"))
 local Core = script:WaitForChild("Core") -- shared with the Wildbound plugins: knows which land that game must keep
-local Protect, Slots = require(Core.Protect), require(Core.Slots)
+local Protect, Slots, Zones = require(Core.Protect), require(Core.Slots), require(Core.Zones)
 local WILDBOUND = require(Core.Place)()
 local Data = HttpService:JSONDecode(require(script:WaitForChild("Data"))) -- presets, landforms, plants, ranges and biomes from the browser app
 
@@ -512,17 +512,6 @@ local function slotFor(stroke, material, x, y, z)
 	return stroke.slots[material]
 end
 
--- The cliff ground of the Wildbound zone at x, z
-local function cliffSlot(x, z)
-	local zone = protect and protect.map.zoneAt(x, z)
-	for slot, ground in Slots do
-		if zone and ground.role == "cliff" and table.find(ground.zones or {}, zone) then
-			return slot
-		end
-	end
-	return nil
-end
-
 -- The slot for ground a brush has just exposed or built: a generated map's own rule, elsewhere whatever ground is there already.
 local function groundFor(map, slotOf, old, x, y, z, i, j, k, up)
 	local below = nil
@@ -531,7 +520,7 @@ local function groundFor(map, slotOf, old, x, y, z, i, j, k, up)
 		if slot > 1 then
 			below = slot
 			if WILDBOUND and step > 3 and up <= 0.7 then
-				below = cliffSlot(x * CELL, z * CELL) or slot -- a new cliff face, not grass stretched down it
+				below = Zones.cliff(protect.map.zoneAt(x * CELL, z * CELL)) or slot -- a new cliff face, not grass stretched down it
 			end
 			break
 		end
@@ -635,7 +624,7 @@ local function paintStroke()
 		return
 	end
 	stroking = true
-	local stroke = { tool = tool, r = brush.r, k = brush.k, mat = brush.mat - 1, y = start.Y / CELL - 0.5, slots = {} }
+	local stroke = { tool = tool, r = brush.r, k = brush.k, mat = brush.mat - 1, y = (start.Y - 2) / CELL - 0.5, slots = {} }
 	if tool == "cliff" then
 		stroke.y += 4 + brush.k * 34
 	end
