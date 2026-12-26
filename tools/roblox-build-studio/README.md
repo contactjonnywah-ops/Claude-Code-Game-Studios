@@ -28,11 +28,13 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
   - **Bay window**: a wall with a glass bow in front and a seat inside.
   - **Roof window**: at the edge of a roof. A gable turns into a slope there.
   - **Bridge**: starts at a free edge of a floor or foundation. Pieces in a row share one arch.
-- Stairs turn themselves towards the floor they should reach, and their landing runs up to it. With a floor right above they cut an opening in it, with a railing round. Turn goes through four directions, then the mirror image.
+- Stairs turn themselves towards the floor they should reach, and their landing runs up to it. They keep their foot and their top away from walls, and doors free. Turn leaves out the ways that end at a wall, unless fewer than two would remain. With a floor right above they cut an opening in it, with a railing round. Turn goes round the directions, then the mirror images.
 - On triangles every kind of stairs becomes tower stairs: they wind up along the edge over three triangles in a row round one point. The next flight goes on where the last one ends. Turn winds them the other way.
 - A new piece flies from your hand in chunks of its material and builds up from the bottom, in about two and a half seconds. You can walk on it at once.
 - Windows, doors and archways have three shapes in every style: arches, circles, ovals, moon gates and points.
-- Doors have two leaves that swing inwards, windows have a pair of shutters that swing outwards, each style with its own. A shut door blocks the way. New ones are shut. Files and the browser keep what is open.
+- Doors have two leaves that swing inwards, windows have a pair of shutters that swing outwards, each style with its own. A shut door blocks the way, and so does each leaf of an open one. New ones are shut. Files and the browser keep what is open.
+- You can walk on every roof, on roof windows and on porch roofs. Gable walls stop you, and you cannot get through a roof from above or below.
+- Sound: every style has its own knocks and hinges. You hear pieces fly in and land, the hammer, doors and shutters, and what falls, from the side it comes from. The volume is in the menu and is kept. Browsers stay silent until the first tap or key.
 - Windows have clear, lightly tinted glass (Twig has none). So have the panes in Wood doors. Sunlight falls through them.
 - Six triangles in a ring become a round tower, with bent walls and a cone or toadstool roof. It bulges a little at each storey, widens slightly towards the top, and its tip bends over. It stays straight up to the highest floor where something joins on, and that side goes flat.
 - Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
@@ -54,14 +56,17 @@ One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kin
 3. **Styles** (`STYLES`, and `EXTRA` for porches, balconies, bays and roof windows): how a wall, post, railing, floor and roof look. A new style is one more entry.
 4. **Decorations and colours** (`DECOR`, `decorWhy`, `fitDecor`, `drawDecor`; `PAINT`, `painter`): sizes and rules, how they look, and which drawn colours belong to which part. The light and dark of a colour stay when it is repainted.
 5. **Doors and shutters** (`drawLeaves`, `leaf` in each style): drawn shut, with the hinge and the opening angle stored for each corner, so that opening one draws nothing again.
-6. **Drawing and controls**: only for the browser.
+6. **Walking** (`floorAt`, `pushOut`, `roofTops`, `roofStops`, `openLeaves`): what you stand on and bump into. Roblox parts do this by themselves.
+7. **Sounds** (`STRIKE`, `CREAK`, `SOUNDS`): each gives plain samples. For Roblox they have to be saved as audio files and uploaded once.
+8. **Drawing and controls**: only for the browser.
 
-Parts 1 to 5 use no browser features, so they can move to Roblox as they are.
+Parts 1 to 7 use no browser features. Parts 1 to 5 can move to Roblox as they are.
 
 ## For the Roblox version
 
 Decided, not built yet:
 
+- Every player has a private island, and homes are mostly decoration: nothing can damage them, and only one player's buildings are on screen.
 - The interface must match the game's own interface, not this page's blue one.
 - Building costs resources, and which ones depends on the style. Still open: which resources and how many for each piece, what restyling costs, and what you get back when you remove a piece.
 - The server checks the cost, the place and who may open a door. The player's device only shows the blueprint.
@@ -69,7 +74,8 @@ Decided, not built yet:
 ## Limits
 
 - Building is free: no wood or stone to collect, no locks, no damage.
-- Open door leaves do not stand in your way, you walk through them. You cannot walk on roofs.
+- Open shutters do not stand in your way, nor do chimneys and the tips of roofs.
+- Walls that you add after the stairs do not turn the stairs round. Use the hammer's Turn.
 - The walls of a round tower stick out under a roof that is not part of the ring.
 - The glass of a roof window glows, but you cannot see through it.
 - Decorations go on full walls and on floors, not on porches, balconies, bridges or railings.
