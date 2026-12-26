@@ -886,7 +886,51 @@ function Preview.rescue()
 end
 
 return Preview
-]]></ProtectedString></Properties></Item><Item class="Folder" referent="Core/Core"><Properties><string name="Name">Core</string></Properties><Item class="ModuleScript" referent="Core/ChangeLog"><Properties><string name="Name">ChangeLog</string><ProtectedString name="Source"><![CDATA[-- The list of script changes the main account copies into src/: ServerStorage.WildboundTools.ChangeLog, a ModuleScript returning entries.
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="Core/Core"><Properties><string name="Name">Core</string></Properties><Item class="ModuleScript" referent="Core/BattleSpot"><Properties><string name="Name">BattleSpot</string><ProtectedString name="Source"><![CDATA[-- Is there room for a battle on this spot, where five creatures a side and four players stand? Returns what is wrong, in plain words.
+-- frame: the spot's. scene: the game's Data/BattleScene. ignore: what may be in the way.
+local Ground, Land = require(script.Parent.Ground), require(script.Parent.Land)
+return function(frame: CFrame, scene: any, ignore: { Instance }): { string }
+	local low, high, wet, problems = math.huge, -math.huge, false, {}
+	local function stand(x: number, z: number)
+		local p = frame * Vector3.new(x, 0, z)
+		local y, water = Ground(p.X, p.Z), Land.toWater(p.X, p.Z)
+		if y then
+			low, high = math.min(low, y), math.max(high, y)
+		end
+		wet = wet or water ~= nil and water.Material == Enum.Material.Water
+	end
+	for i = 1, 5 do
+		stand(scene.slot("hero", i, 5))
+		stand(scene.slot("enemy", i, 5))
+	end
+	for i = 1, 4 do
+		stand(scene.trainer(i))
+	end
+	if high - low > 3 then
+		table.insert(problems, `uneven by {string.format("%.1f", high - low)} studs`)
+	end
+	if wet then
+		table.insert(problems, "some of them stand in water")
+	end
+	if high >= low then
+		local touching = OverlapParams.new()
+		touching.FilterType = Enum.RaycastFilterType.Exclude
+		touching.FilterDescendantsInstances = ignore
+		local floor = CFrame.new(0, low - frame.Position.Y, 0) * frame
+		local inWay = {}
+		for _, part in workspace:GetPartBoundsInBox(floor * CFrame.new(0, 6.5, -3), Vector3.new(34, 9, 26), touching) do
+			if part.Transparency < 1 then
+				table.insert(inWay, if part.Parent and part.Parent:IsA("Model") then part.Parent.Name else part.Name)
+			end
+		end
+		if #inWay > 0 then
+			table.sort(inWay)
+			table.insert(problems, `{inWay[1]} is in the way{if #inWay > 1 then `, and {#inWay - 1} more` else ""}`)
+		end
+	end
+	return problems
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/ChangeLog"><Properties><string name="Name">ChangeLog</string><ProtectedString name="Source"><![CDATA[-- The list of script changes the main account copies into src/: ServerStorage.WildboundTools.ChangeLog, a ModuleScript returning entries.
 local Editor = game:GetService("ScriptEditorService")
 local ServerStorage = game:GetService("ServerStorage")
 local ChangeLog = {}
@@ -1124,6 +1168,45 @@ function Land.deck(self: any, a: { number }, b: { number }, half: number)
 	end
 end
 
+-- The map's bridges and causeway
+function Land.decks(self: any, map: any)
+	for _, b in map.bridges do
+		self:deck({ b[1], b[3], b[2] }, { b[4], b[6], b[5] }, 6)
+	end
+	local c = map.causeway
+	self:deck({ c[1], math.max(c[3], 7), c[2] }, { c[4], math.max(c[6], 7), c[5] }, 7)
+end
+
+-- How the land lies within `radius` studs: the share steeper than `degrees`, and the share under water
+function Land.lie(self: any, x: number, z: number, radius: number, degrees: number): (number, number)
+	local wide, slots, heights, limit = self.wide, self.slots, self.heights, math.tan(math.rad(degrees)) ^ 2
+	local cells, steep, wet = 0, 0, 0
+	local function tall(i)
+		return buffer.readi16(heights, i * 2)
+	end
+	self:around(x, z, radius, function(i)
+		local a, row = i % wide, i // wide
+		cells += 1
+		if self:is(i, WET) then
+			wet += 1
+		elseif a > 0 and a < wide - 1 and row > 0 and row < self.deep - 1
+			and buffer.readu8(slots, i - 1) > 0 and buffer.readu8(slots, i + 1) > 0 and buffer.readu8(slots, i - wide) > 0 and buffer.readu8(slots, i + wide) > 0
+			and ((tall(i + 1) - tall(i - 1)) / 64) ^ 2 + ((tall(i + wide) - tall(i - wide)) / 64) ^ 2 > limit then
+			steep += 1
+		end
+	end)
+	return steep / math.max(cells, 1), wet / math.max(cells, 1)
+end
+
+-- After Land.walk: can you walk to somewhere within `radius` studs?
+function Land.reachable(self: any, x: number, z: number, radius: number): boolean
+	local yes = false
+	self:around(x, z, radius, function(i)
+		yes = yes or self:is(i, REACHED)
+	end)
+	return yes
+end
+
 -- Marks the cells you can walk to from the seeds (REACHED) and those you can walk back from (RETURNS)
 function Land.walk(self: any, seeds: { number }, fromEdge: boolean, pause: (number, number) -> ())
 	local wide, size, heights, slots, flags = self.wide, self.size, self.heights, self.slots, self.flags
@@ -1320,6 +1403,27 @@ function Literal.put(text: string, head: string, path: { any }, value: string): 
 	return string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1)
 end
 
+-- The text with a value added at the end of the list at the path
+function Literal.add(text: string, head: string, path: { any }, value: string): string
+	local list, open = Literal.find(text, head, path)
+	assert(list, `{tostring(path[#path])} isn't in the file`)
+	local _, last = inside(text, open, {}) -- (a key that is never there)
+	return string.sub(text, 1, last) .. (if last == open then ` {value} ` else `, {value}`) .. string.sub(text, last + 1)
+end
+
+-- The text without the value at the path, and without its comma
+function Literal.remove(text: string, head: string, path: { any }): string
+	local old, from, to = Literal.find(text, head, path)
+	assert(old, `{tostring(path[#path])} isn't in the file`)
+	local before, after = string.sub(text, 1, from - 1), string.sub(text, to + 1)
+	local rest = string.match(after, "^%s*,%s*()") :: any
+	if rest then
+		return before .. string.sub(after, rest)
+	end
+	local comma = string.match(before, "^.*(),%s*$") :: any -- the last of its list
+	return (if comma then string.sub(before, 1, comma - 1) else before) .. after
+end
+
 return Literal
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Place"><Properties><string name="Name">Place</string><ProtectedString name="Source"><![CDATA[-- Is the open place Wildbound? Returns true, or false and what is missing.
 return function(): (boolean, string?)
@@ -1332,7 +1436,8 @@ return function(): (boolean, string?)
 	return true
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Protect"><Properties><string name="Name">Protect</string><ProtectedString name="Source"><![CDATA[-- The land plugins must leave alone (production document, section 7). Protect.new() reads the live place and data;
--- protect:why(position, radius) gives nil, or a plain reason such as "a creature ground in the Tar Pits".
+-- protect:why(position, radius) gives nil, or a plain reason such as "a creature ground in the Tar Pits". An optional third value,
+-- skip(place), leaves places out: a place has a kind (area, tree, bush, post, sign, cave, town, harbour, outpost, battle, bridge, causeway).
 local Data = require(script.Parent.Data)
 local Protect = {}
 Protect.__index = Protect
@@ -1356,70 +1461,70 @@ function Protect.new()
 	for _, zone in Data("GameCore.Data.WildZones") do
 		names[zone.id] = zone.name
 	end
-	local rounds, boxes, lines = {}, { { box = TOWN, gap = 0, what = "the town" } }, {}
-	local function round(x, z, r, what)
-		table.insert(rounds, { x = x, z = z, r = r, what = what })
+	local rounds, boxes, lines = {}, { { box = TOWN, gap = 0, what = "the town", kind = "town" } }, {}
+	local function round(x, z, r, what, kind)
+		table.insert(rounds, { x = x, z = z, r = r, what = what, kind = kind })
 	end
-	local function box(folder, gap, what)
+	local function box(folder, gap, what, kind)
 		local b = folder and boundsOf(folder)
 		if b then
-			table.insert(boxes, { box = b, gap = gap, what = what })
+			table.insert(boxes, { box = b, gap = gap, what = what, kind = kind })
 		end
 	end
 	for _, id in map.ids do
-		for _, kind in { { map.areas, map.AREA, "a creature ground" }, { map.trees, 6, "a choppable tree" }, { map.forage, 6, "a berry bush" } } do
+		for _, kind in { { map.areas, map.AREA, "a creature ground", "area" }, { map.trees, 6, "a choppable tree", "tree" }, { map.forage, 6, "a berry bush", "bush" } } do
 			for _, p in kind[1][id] or {} do
-				round(p[1], p[2], kind[2], `{kind[3]} in {names[id]}`)
+				round(p[1], p[2], kind[2], `{kind[3]} in {names[id]}`, kind[4])
 			end
 		end
 		local post = map.posts[id]
 		if post then
-			round(post[1], post[2], 20, `the travel post in {names[id]}`)
+			round(post[1], post[2], 20, `the travel post in {names[id]}`, "post")
 		end
 	end
 	for _, s in map.signs do
-		round(s[2], s[3], 20, `a sign for {names[s[1]]}`)
+		round(s[2], s[3], 20, `a sign for {names[s[1]]}`, "sign")
 	end
 	for _, c in caves.list do
-		table.insert(boxes, { box = { x0 = c.cx - caves.HALF, z0 = c.cz - caves.HALF, x1 = c.cx + caves.HALF, z1 = c.cz + caves.HALF }, gap = 0, what = "a cave" })
-		round(c.x, c.z, 80, "the way into a cave")
+		table.insert(boxes, { box = { x0 = c.cx - caves.HALF, z0 = c.cz - caves.HALF, x1 = c.cx + caves.HALF, z1 = c.cz + caves.HALF }, gap = 0, what = "a cave", kind = "cave" })
+		round(c.x, c.z, 80, "the way into a cave", "cave")
 	end
 	for _, b in map.bridges do
-		table.insert(lines, { b[1], b[2], b[4], b[5], what = "a bridge" })
+		table.insert(lines, { b[1], b[2], b[4], b[5], what = "a bridge", kind = "bridge" })
 	end
 	local c = map.causeway
-	table.insert(lines, { c[1], c[2], c[4], c[5], what = "the causeway" })
+	table.insert(lines, { c[1], c[2], c[4], c[5], what = "the causeway", kind = "causeway" })
 	local town, outposts, arenas = workspace:FindFirstChild("Town"), workspace:FindFirstChild("Outposts"), workspace:FindFirstChild("BattleArenas")
-	box(town and town:FindFirstChild("Harbour"), 0, "the harbour")
+	box(town and town:FindFirstChild("Harbour"), 0, "the harbour", "harbour")
 	for _, home in if outposts then outposts:GetChildren() else {} do
-		box(home, 20, `the outpost in {names[home.Name] or home.Name}`)
+		box(home, 20, `the outpost in {names[home.Name] or home.Name}`, "outpost")
 	end
 	for _, spot in if arenas then arenas:GetChildren() else {} do
 		if spot:IsA("BasePart") then
-			round(spot.Position.X, spot.Position.Z, 45, "a battle spot")
+			round(spot.Position.X, spot.Position.Z, 45, "a battle spot", "battle")
 		end
 	end
 	return setmetatable({ map = map, rounds = rounds, boxes = boxes, lines = lines }, Protect)
 end
 
 -- shortcut: looks through all 2,300 or so places each time; sort them into squares if a brush ever feels slow
-function Protect.why(self: any, position: Vector3, radius: number?): string?
+function Protect.why(self: any, position: Vector3, radius: number?, skip: ((any) -> boolean)?): string?
 	local x, z, r = position.X, position.Z, radius or 0
 	for _, q in self.boxes do
 		local dx, dz = math.max(q.box.x0 - x, 0, x - q.box.x1), math.max(q.box.z0 - z, 0, z - q.box.z1)
-		if dx * dx + dz * dz <= (q.gap + r) ^ 2 then
+		if dx * dx + dz * dz <= (q.gap + r) ^ 2 and not (skip and skip(q)) then
 			return q.what
 		end
 	end
 	for _, q in self.rounds do
-		if (q.x - x) ^ 2 + (q.z - z) ^ 2 < (q.r + r) ^ 2 then
+		if (q.x - x) ^ 2 + (q.z - z) ^ 2 < (q.r + r) ^ 2 and not (skip and skip(q)) then
 			return q.what
 		end
 	end
 	for _, q in self.lines do
 		local ax, az = q[3] - q[1], q[4] - q[2]
 		local t = math.clamp(((x - q[1]) * ax + (z - q[2]) * az) / (ax * ax + az * az), 0, 1)
-		if (q[1] + ax * t - x) ^ 2 + (q[2] + az * t - z) ^ 2 < (20 + r) ^ 2 then
+		if (q[1] + ax * t - x) ^ 2 + (q[2] + az * t - z) ^ 2 < (20 + r) ^ 2 and not (skip and skip(q)) then
 			return q.what
 		end
 	end

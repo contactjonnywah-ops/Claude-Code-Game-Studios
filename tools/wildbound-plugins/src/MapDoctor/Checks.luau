@@ -2,7 +2,7 @@
 --!optimize 2
 -- Everything Map Doctor looks for. Checks.run(scope, spot, progress) reads the place and returns the findings; it changes nothing.
 local Core = script.Parent.Core
-local Data, Ground, Land, Slots, Zones = require(Core.Data), require(Core.Ground), require(Core.Land), require(Core.Slots), require(Core.Zones)
+local BattleSpot, Data, Ground, Land, Slots, Zones = require(Core.BattleSpot), require(Core.Data), require(Core.Ground), require(Core.Land), require(Core.Slots), require(Core.Zones)
 local terrain = workspace.Terrain
 local Checks = {}
 
@@ -107,11 +107,7 @@ function Checks.run(scope: string, spot: Vector3, progress: (string, number) -> 
 	local wide, slots, flags, heights = land.wide, land.slots, land.flags, land.heights
 
 	-- Walking: bridges first, then everywhere you can get to from the posts, the signs and the town
-	for _, b in map.bridges do
-		land:deck({ b[1], b[3], b[2] }, { b[4], b[6], b[5] }, 6)
-	end
-	local c = map.causeway
-	land:deck({ c[1], math.max(c[3], 7), c[2] }, { c[4], math.max(c[6], 7), c[5] }, 7)
+	land:decks(map)
 	local seeds = {}
 	local function seed(x, z)
 		local i = land:cell(x, z)
@@ -225,37 +221,19 @@ function Checks.run(scope: string, spot: Vector3, progress: (string, number) -> 
 	end)
 
 	-- Creature grounds, trees, bushes, posts and signs
-	local function reachable(x: number, z: number, radius: number): boolean
-		local yes = false
-		land:around(x, z, radius, function(i)
-			yes = yes or land:is(i, Land.REACHED)
-		end)
-		return yes
-	end
 	for _, id in map.ids do
-		local limit = math.tan(math.rad(if id == "volcano" then 50 else 40)) ^ 2
+		local degrees = if id == "volcano" then 50 else 40
 		for _, p in map.areas[id] or {} do
 			if land:cell(p[1], p[2]) then
-				local cells, steep, wet = 0, 0, 0
-				land:around(p[1], p[2], map.AREA, function(i)
-					local a, row = i % wide, i // wide
-					cells += 1
-					if land:is(i, Land.WET) then
-						wet += 1
-					elseif a > 0 and a < wide - 1 and row > 0 and row < land.deep - 1
-						and buffer.readu8(slots, i - 1) > 0 and buffer.readu8(slots, i + 1) > 0 and buffer.readu8(slots, i - wide) > 0 and buffer.readu8(slots, i + wide) > 0
-						and ((tall(i + 1) - tall(i - 1)) / 64) ^ 2 + ((tall(i + wide) - tall(i - wide)) / 64) ^ 2 > limit then
-						steep += 1
-					end
-				end)
+				local steep, wet = land:lie(p[1], p[2], map.AREA, degrees)
 				local at = land:at(land:cell(p[1], p[2]))
-				if steep / cells > 0.25 then
-					report("area", `{names[id]}: {math.round(steep / cells * 100)}% of a creature ground is too steep`, at)
+				if steep > 0.25 then
+					report("area", `{names[id]}: {math.round(steep * 100)}% of a creature ground is too steep`, at)
 				end
-				if wet / cells > 0.3 then
-					report("area", `{names[id]}: {math.round(wet / cells * 100)}% of a creature ground is under water`, at)
+				if wet > 0.3 then
+					report("area", `{names[id]}: {math.round(wet * 100)}% of a creature ground is under water`, at)
 				end
-				if not reachable(p[1], p[2], 24) then
+				if not land:reachable(p[1], p[2], 24) then
 					report("area", `{names[id]}: no way found to walk to a creature ground`, at)
 				end
 			end
@@ -265,7 +243,7 @@ function Checks.run(scope: string, spot: Vector3, progress: (string, number) -> 
 				local i = land:cell(p[1], p[2])
 				if i and land:is(i, Land.WET) then
 					report("point", `{names[id]}: {kind[2]} is in the water`, land:at(i))
-				elseif i and not reachable(p[1], p[2], 9) then
+				elseif i and not land:reachable(p[1], p[2], 9) then
 					report("point", `{names[id]}: no way found to walk to {kind[2]}`, land:at(i))
 				elseif not i and scope == "map" then
 					report("point", `{names[id]}: {kind[2]} has no land under it`, Vector3.new(p[1], 0, p[2]))
@@ -342,41 +320,8 @@ function Checks.run(scope: string, spot: Vector3, progress: (string, number) -> 
 	local arenas = workspace:FindFirstChild("BattleArenas")
 	for _, mark in if arenas then arenas:GetChildren() else {} do
 		if mark:IsA("BasePart") and land:cell(mark.Position.X, mark.Position.Z) then
-			local name, low, high, wet = names[mark.Name] or mark.Name, math.huge, -math.huge, false
-			local function stand(x, z)
-				local p = mark.CFrame * Vector3.new(x, 0, z)
-				local y, water = Ground(p.X, p.Z), Land.toWater(p.X, p.Z)
-				if y then
-					low, high = math.min(low, y), math.max(high, y)
-				end
-				wet = wet or water ~= nil and water.Material == Enum.Material.Water
-			end
-			for i = 1, 5 do
-				stand(scene.slot("hero", i, 5))
-				stand(scene.slot("enemy", i, 5))
-			end
-			for i = 1, 4 do
-				stand(scene.trainer(i))
-			end
-			if high - low > 3 then
-				report("battle", `{name}: uneven by {string.format("%.1f", high - low)} studs`, mark.Position)
-			end
-			if wet then
-				report("battle", `{name}: some of them stand in water`, mark.Position)
-			end
-			if high >= low then
-				touching.FilterDescendantsInstances = { arenas, terrain }
-				local floor = CFrame.new(0, low - mark.Position.Y, 0) * mark.CFrame
-				local inWay = {}
-				for _, part in workspace:GetPartBoundsInBox(floor * CFrame.new(0, 6.5, -3), Vector3.new(34, 9, 26), touching) do
-					if part.Transparency < 1 then
-						table.insert(inWay, if part.Parent and part.Parent:IsA("Model") then part.Parent.Name else part.Name)
-					end
-				end
-				if #inWay > 0 then
-					table.sort(inWay)
-					report("battle", `{name}: {inWay[1]} is in the way{if #inWay > 1 then `, and {#inWay - 1} more` else ""}`, mark.Position)
-				end
+			for _, problem in BattleSpot(mark.CFrame, scene, { arenas, terrain }) do
+				report("battle", `{names[mark.Name] or mark.Name}: {problem}`, mark.Position)
 			end
 		end
 	end

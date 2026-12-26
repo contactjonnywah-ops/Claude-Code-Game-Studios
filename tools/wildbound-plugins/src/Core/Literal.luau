@@ -95,4 +95,25 @@ function Literal.put(text: string, head: string, path: { any }, value: string): 
 	return string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1)
 end
 
+-- The text with a value added at the end of the list at the path
+function Literal.add(text: string, head: string, path: { any }, value: string): string
+	local list, open = Literal.find(text, head, path)
+	assert(list, `{tostring(path[#path])} isn't in the file`)
+	local _, last = inside(text, open, {}) -- (a key that is never there)
+	return string.sub(text, 1, last) .. (if last == open then ` {value} ` else `, {value}`) .. string.sub(text, last + 1)
+end
+
+-- The text without the value at the path, and without its comma
+function Literal.remove(text: string, head: string, path: { any }): string
+	local old, from, to = Literal.find(text, head, path)
+	assert(old, `{tostring(path[#path])} isn't in the file`)
+	local before, after = string.sub(text, 1, from - 1), string.sub(text, to + 1)
+	local rest = string.match(after, "^%s*,%s*()") :: any
+	if rest then
+		return before .. string.sub(after, rest)
+	end
+	local comma = string.match(before, "^.*(),%s*$") :: any -- the last of its list
+	return (if comma then string.sub(before, 1, comma - 1) else before) .. after
+end
+
 return Literal

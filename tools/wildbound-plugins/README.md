@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake** and **Zone Look Studio**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio** and **World Data Editor**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the four `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the five `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -90,9 +90,32 @@ It shows each zone's own sky, light, fog and colours while you edit, and lets yo
 - The preview leaves out lines of wind, lanterns lighting up at night, and the light in caves.
 - Tested against the game's own sky script in a stand-in for Studio, not in Studio itself.
 
+## World Data Editor
+
+It shows the places the game reads from its data, and lets you drag them: creature grounds, trees to chop, berry bushes, zone signs, travel posts, bridges and battle spots.
+
+1. Choose what to show, and a zone. The places appear as rings, lines and arrows in the view.
+2. Click one, or press **Next** to fly to each in turn.
+3. Drag it over the land. When you let go, the panel says whether it is a good place.
+4. Press **Save it here** or **Put it back**. Only one place changes at a time.
+5. When you're done, press **Copy summary for Claude** and paste that into the main Claude chat. Otherwise the next push from there overwrites it.
+
+**Good to know**
+
+- It won't save a place that is in the water, off the land or outside its zone. Steep slopes, places it can't find a way to walk to, and places close to something else are only warnings.
+- Signs, travel posts and bridges take their models and unseen helper parts along. The panel says how many it found. If it finds none, only the data changes.
+- To undo a move, use **Take the last save back**, not Ctrl+Z. Ctrl+Z may put the model back and leave the data, or the other way round. Battle spots are the exception: they are only parts, so Ctrl+Z is fine.
+- **Take the last save back** remembers one save, until you close Studio.
+- Ground 1 should be the nearest to town and the last one, the alpha's, the farthest. **Swap it with another** changes the order.
+- Every zone has 18 grounds, and that can't be changed here. Adding or taking out a tree or bush asks first, because every zone is meant to have the same number.
+- A bridge keeps its length. Drag it by its middle and turn it. Its ends go to the land's height.
+- An outpost and its paths don't move with their travel post.
+- Trees and bushes themselves only appear when the game runs.
+- Tested on the game's own data in a stand-in for Studio, with made-up flat land, not in Studio itself.
+
 ## For whoever changes this
 
-- `src/Core` is the shared code. `build.mjs` puts a copy in each plugin: `Place`, `Data`, `Source`, `ChangeLog`, `Slots`, `Protect`, `Ground`, `Record` (one undo step), `Land` (a survey of the surface), `Zones` (which ground belongs where), `Literal` (changes one value in a data file's text) and `Ui`. World Studio's build uses some of them too, and Ground Painter uses World Studio's `Generator` for shaping.
+- `src/Core` is the shared code. `build.mjs` puts a copy in each plugin: `Place`, `Data`, `Source`, `ChangeLog`, `Slots`, `Protect`, `Ground`, `Record` (one undo step), `Land` (a survey of the surface), `Zones` (which ground belongs where), `Literal` (changes, adds or removes one value in a data file's text), `BattleSpot` (is there room for a battle) and `Ui`. World Studio's build uses some of them too, and Ground Painter uses World Studio's `Generator` for shaping.
 - What is only true of Wildbound is in `Place`, `Data`, `Slots`, `Protect` and `Zones`. A version for other games would replace those.
 - Run `node build.mjs` after a change, then `node test.mjs` (needs `npm install --no-save luau-web`). Set `KIT` to the plugin kit's `reference/src` to check against the game's real data.
 - The game's own code and data are not in this folder, on purpose.

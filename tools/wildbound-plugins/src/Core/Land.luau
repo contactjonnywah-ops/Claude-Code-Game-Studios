@@ -151,6 +151,45 @@ function Land.deck(self: any, a: { number }, b: { number }, half: number)
 	end
 end
 
+-- The map's bridges and causeway
+function Land.decks(self: any, map: any)
+	for _, b in map.bridges do
+		self:deck({ b[1], b[3], b[2] }, { b[4], b[6], b[5] }, 6)
+	end
+	local c = map.causeway
+	self:deck({ c[1], math.max(c[3], 7), c[2] }, { c[4], math.max(c[6], 7), c[5] }, 7)
+end
+
+-- How the land lies within `radius` studs: the share steeper than `degrees`, and the share under water
+function Land.lie(self: any, x: number, z: number, radius: number, degrees: number): (number, number)
+	local wide, slots, heights, limit = self.wide, self.slots, self.heights, math.tan(math.rad(degrees)) ^ 2
+	local cells, steep, wet = 0, 0, 0
+	local function tall(i)
+		return buffer.readi16(heights, i * 2)
+	end
+	self:around(x, z, radius, function(i)
+		local a, row = i % wide, i // wide
+		cells += 1
+		if self:is(i, WET) then
+			wet += 1
+		elseif a > 0 and a < wide - 1 and row > 0 and row < self.deep - 1
+			and buffer.readu8(slots, i - 1) > 0 and buffer.readu8(slots, i + 1) > 0 and buffer.readu8(slots, i - wide) > 0 and buffer.readu8(slots, i + wide) > 0
+			and ((tall(i + 1) - tall(i - 1)) / 64) ^ 2 + ((tall(i + wide) - tall(i - wide)) / 64) ^ 2 > limit then
+			steep += 1
+		end
+	end)
+	return steep / math.max(cells, 1), wet / math.max(cells, 1)
+end
+
+-- After Land.walk: can you walk to somewhere within `radius` studs?
+function Land.reachable(self: any, x: number, z: number, radius: number): boolean
+	local yes = false
+	self:around(x, z, radius, function(i)
+		yes = yes or self:is(i, REACHED)
+	end)
+	return yes
+end
+
 -- Marks the cells you can walk to from the seeds (REACHED) and those you can walk back from (RETURNS)
 function Land.walk(self: any, seeds: { number }, fromEdge: boolean, pause: (number, number) -> ())
 	local wide, size, heights, slots, flags = self.wide, self.size, self.heights, self.slots, self.flags
