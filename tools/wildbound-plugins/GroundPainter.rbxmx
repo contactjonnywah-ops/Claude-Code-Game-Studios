@@ -1576,23 +1576,29 @@ end
 
 return ChangeLog
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Data"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[-- Reads the game's data fresh: Data("GameCore.Data.Mainland"). `require` would remember the first answer after an edit.
-return function(path: string): any
+-- Several paths at once share what they require: change a table in one and the others see it.
+return function(...: string): ...any
 	local box = Instance.new("Folder")
 	for _, name in { "GameCore", "CreatureKit", "TurnKit" } do -- together: they require each other
 		game:GetService("ReplicatedStorage"):FindFirstChild(name):Clone().Parent = box
 	end
-	local module: Instance? = box
-	for step in string.gmatch(path, "[^%.]+") do
-		module = module and module:FindFirstChild(step)
+	local results = {}
+	for i, path in { ... } do
+		local module: Instance? = box
+		for step in string.gmatch(path, "[^%.]+") do
+			module = module and module:FindFirstChild(step)
+		end
+		local ok, result = pcall(function()
+			return require(assert(module, "it isn't there") :: ModuleScript)
+		end)
+		if not ok then
+			box:Destroy()
+			error(`Couldn't read {path}: {result}`, 0)
+		end
+		results[i] = result
 	end
-	local ok, result = pcall(function()
-		return require(assert(module, "it isn't there") :: ModuleScript)
-	end)
 	box:Destroy()
-	if not ok then
-		error(`Couldn't read {path}: {result}`, 0)
-	end
-	return result
+	return table.unpack(results)
 end
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Ground"><Properties><string name="Name">Ground</string><ProtectedString name="Source"><![CDATA[-- The land's height at x, z the way the game finds it (World.groundY), or nil where there is none.
 local params = RaycastParams.new()
@@ -2134,6 +2140,25 @@ return function(label: string, change: () -> ()): (boolean, string?)
 	ChangeHistoryService:FinishRecording(id, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
 	return ok, if ok then nil else tostring(message)
 end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Same"><Properties><string name="Name">Same</string><ProtectedString name="Source"><![CDATA[-- Do two pieces of data say the same? (Functions always count as the same.)
+local function same(a: any, b: any): boolean
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return a == b or type(a) == "function" and type(b) == "function"
+	end
+	for key, each in a do
+		if not same(each, b[key]) then
+			return false
+		end
+	end
+	for key in b do
+		if a[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+return same
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Slots"><Properties><string name="Name">Slots</string><ProtectedString name="Source"><![CDATA[-- Plain names for Wildbound's ground slots (production document, section 13). The slot number is what counts, never the material.
 -- zones: where it belongs; built: paths and lawns of the town, the quarry and the outposts; cave: inside that cave only;
 -- road: always a road (other slots called paths are ordinary ground too).
@@ -2212,6 +2237,25 @@ local function write(target: LuaSourceContainer, before: string, after: string):
 		return if current == before then after else nil -- somebody typed in it meanwhile
 	end)
 	return Editor:GetEditorSource(target) == after
+end
+
+-- The lines that differ between two texts, as one piece that is in the old text only once: old, new
+function Source.lines(text: string, new: string): (string, string)
+	local a, b = string.split(text, "\n"), string.split(new, "\n")
+	local from, to, last = 1, #a, #b
+	while from < to and from < last and a[from] == b[from] do
+		from += 1
+	end
+	while to > from and last > from and a[to] == b[last] do
+		to -= 1
+		last -= 1
+	end
+	local old = table.concat(a, "\n", from, to)
+	while from > 1 and string.find(text, old, (string.find(text, old, 1, true) :: number) + 1, true) do
+		from -= 1
+		old = table.concat(a, "\n", from, to)
+	end
+	return old, table.concat(b, "\n", from, last)
 end
 
 -- entry: { plugin, what } for the log. check: optional, returns an error message if the changed file is wrong; the old text then comes back.
@@ -2359,16 +2403,19 @@ function Ui.choice(self: any, options: { any }, chosen: any, onPick: (any) -> ()
 	return show
 end
 
--- A slider with its value beside it. show(value) gives the words.
-function Ui.slider(self: any, name: string, low: number, high: number, step: number, value: number, show: (number) -> string, onChange: (number) -> (), parent: Instance?)
+-- A slider with its value beside it. show(value) gives the words. Returns a function that moves it without calling onChange.
+function Ui.slider(self: any, name: string, low: number, high: number, step: number, value: number, show: (number) -> string, onChange: (number) -> (), parent: Instance?): (number) -> ()
 	local box = self:group(parent)
 	local words = self:text("", nil, box)
 	local track = self:add("TextButton", box, { Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1 })
 	self:add("Frame", track, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4) }, { BackgroundColor3 = "DimmedText" })
 	local knob = self:add("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 20) }, { BackgroundColor3 = "DialogMainButton" })
-	local function set(new)
+	local function move(new)
 		value = math.clamp(low + math.round((new - low) / step) * step, low, high)
 		words.Text, knob.Position = `{name}: {show(value)}`, UDim2.fromScale((value - low) / (high - low), 0.5)
+	end
+	local function set(new)
+		move(new)
 		onChange(value)
 	end
 	set(value)
@@ -2380,6 +2427,7 @@ function Ui.slider(self: any, name: string, low: number, high: number, step: num
 			end
 		end
 	end)
+	return move
 end
 
 -- A colour with its swatch and code. Click it for sliders, or type the code.

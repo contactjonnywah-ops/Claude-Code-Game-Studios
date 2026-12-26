@@ -116,16 +116,19 @@ function Ui.choice(self: any, options: { any }, chosen: any, onPick: (any) -> ()
 	return show
 end
 
--- A slider with its value beside it. show(value) gives the words.
-function Ui.slider(self: any, name: string, low: number, high: number, step: number, value: number, show: (number) -> string, onChange: (number) -> (), parent: Instance?)
+-- A slider with its value beside it. show(value) gives the words. Returns a function that moves it without calling onChange.
+function Ui.slider(self: any, name: string, low: number, high: number, step: number, value: number, show: (number) -> string, onChange: (number) -> (), parent: Instance?): (number) -> ()
 	local box = self:group(parent)
 	local words = self:text("", nil, box)
 	local track = self:add("TextButton", box, { Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1 })
 	self:add("Frame", track, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4) }, { BackgroundColor3 = "DimmedText" })
 	local knob = self:add("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 20) }, { BackgroundColor3 = "DialogMainButton" })
-	local function set(new)
+	local function move(new)
 		value = math.clamp(low + math.round((new - low) / step) * step, low, high)
 		words.Text, knob.Position = `{name}: {show(value)}`, UDim2.fromScale((value - low) / (high - low), 0.5)
+	end
+	local function set(new)
+		move(new)
 		onChange(value)
 	end
 	set(value)
@@ -137,6 +140,7 @@ function Ui.slider(self: any, name: string, low: number, high: number, step: num
 			end
 		end
 	end)
+	return move
 end
 
 -- A colour with its swatch and code. Click it for sliders, or type the code.

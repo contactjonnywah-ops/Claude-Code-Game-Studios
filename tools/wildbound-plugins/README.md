@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser** and **Sound Desk**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk** and **Creature Workshop**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the seven `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the eight `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -172,6 +172,38 @@ It plays every sound in the game, and lets you try others and choose.
 - The tutorial's chime, blip and fanfare aren't listed, because they are empty on purpose.
 - In the game most sounds also fade with distance. Here you hear them close up.
 - Tested in a stand-in for Studio, which makes no sound. Whether you hear them in real Studio is the first thing to check.
+
+## Creature Workshop
+
+It shows the creatures side by side, moving and attacking, and lets you shape their attacks. They stand in front of your camera while you look at them. They are never part of your place and are never saved with it.
+
+**Line-up**
+
+- Choose any creatures. They stand at true size, with a person 5.2 studs tall for scale.
+- Play **Stand**, **Walk**, **Run**, **Attack**, **Cast** or **Hurt** at any speed. Drag **Time** to stop at one moment.
+- See the normal, shiny and albino colours, and which creatures have no picture for them.
+- Choose just one creature to change its size.
+
+**Attacks**
+
+1. Choose a creature. Its own attack is chosen for you.
+2. Press **Drawn back** or **The blow**: the two poses an attack is made of.
+3. Click a joint (the small crosses), then drag one of its three rings, or use the sliders.
+4. Press **Play it** to see it move.
+5. Save it. An attack can belong to several creatures, and the button names them all. **Save as its own attack** changes only this creature.
+6. Press **Copy summary for Claude** and paste it into your main Claude chat.
+
+**Cross-breeds**
+
+Choose two parents to see a child between them, bred by the game's own rules. Next to it are its parts on the shared skeleton. Only parts that are separate models with bones can hang there. The others are listed by name.
+
+**Good to know**
+
+- Creatures made of simple shapes can't move yet, here or in the game.
+- Size changes only how big a creature looks, not its strength.
+- In a battle the attacker also runs in and hops back. That part isn't shown here.
+- **Take the last save back** undoes the last save only.
+- Tested in a stand-in for Studio with the game's own movement code and made-up models. Whether the real models bend while editing can only be seen in Studio itself.
 
 ## For whoever changes this
 

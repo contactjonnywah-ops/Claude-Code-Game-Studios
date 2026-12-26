@@ -1,7 +1,7 @@
 -- The places in Data/Mainland (and the battle spots, which are parts): what there is, where it may go, and writing it.
 -- An entry is a row as in the file: grounds, trees and bushes { x, z }; signs { zone, x, z, dx, dz }; posts and battle spots { x, z, dx, dz }; bridges { x, z, y, x2, z2, y2 }.
 local Core = script.Parent.Core
-local BattleSpot, Data, Ground, Land, Literal, Source = require(Core.BattleSpot), require(Core.Data), require(Core.Ground), require(Core.Land), require(Core.Literal), require(Core.Source)
+local BattleSpot, Data, Ground, Land, Literal, Same, Source = require(Core.BattleSpot), require(Core.Data), require(Core.Ground), require(Core.Land), require(Core.Literal), require(Core.Same), require(Core.Source)
 local Spots = {}
 
 local HEAD = "local Mainland = {"
@@ -257,22 +257,6 @@ local function copy(value: any): any
 	end
 	return out
 end
-local function same(a: any, b: any): boolean
-	if type(a) ~= "table" or type(b) ~= "table" then
-		return a == b or type(a) == "function" and type(b) == "function"
-	end
-	for key, each in a do
-		if not same(each, b[key]) then
-			return false
-		end
-	end
-	for key in b do
-		if a[key] == nil then
-			return false
-		end
-	end
-	return true
-end
 local function inList(data: any, path: { any }): (any, any)
 	for i = 1, #path - 1 do
 		data = data[path[i]]
@@ -355,14 +339,14 @@ function Spots.save(map: any, steps: { any }, entry: { plugin: string, what: str
 	end
 	local old, put = piece(text, new)
 	local fine, why = Source.replace(target, old, put, entry, function()
-		return if same(Data("GameCore.Data.Mainland"), after) then nil else "The game's own copy of the data doesn't agree"
+		return if Same(Data("GameCore.Data.Mainland"), after) then nil else "The game's own copy of the data doesn't agree"
 	end)
 	return if fine then { target = target, old = old, new = put, map = map } else nil, why
 end
 
 function Spots.back(saved: any, entry: { plugin: string, what: string }): (boolean, string?)
 	return Source.replace(saved.target, saved.new, saved.old, entry, function()
-		return if same(Data("GameCore.Data.Mainland"), saved.map) then nil else "The game's own copy of the data doesn't agree"
+		return if Same(Data("GameCore.Data.Mainland"), saved.map) then nil else "The game's own copy of the data doesn't agree"
 	end)
 end
 

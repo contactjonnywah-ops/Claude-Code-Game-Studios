@@ -164,21 +164,7 @@ local function save()
 				new = Literal.put(new, Fields.HEAD[file], change.path, Fields.text(change.new))
 				table.insert(what, `{change.words} = {Fields.text(change.new)}`)
 			end
-			-- the lines that differ, as one piece that is in the file only once
-			local a, b = string.split(text, "\n"), string.split(new, "\n")
-			local from, to = 1, #a
-			while a[from] == b[from] do
-				from += 1
-			end
-			while a[to] == b[to] do
-				to -= 1
-			end
-			local old = table.concat(a, "\n", from, to)
-			while from > 1 and string.find(text, old, (string.find(text, old, 1, true) :: number) + 1, true) do
-				from -= 1
-				old = table.concat(a, "\n", from, to)
-			end
-			local put = table.concat(b, "\n", from, to)
+			local old, put = Source.lines(text, new)
 			local good, reason = Source.replace(target, old, put, { plugin = NAME, what = table.concat(what, "; ") })
 			if not good then
 				error(reason, 0)
