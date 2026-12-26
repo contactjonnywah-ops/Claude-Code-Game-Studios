@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor** and **Set Dresser**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser** and **Sound Desk**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the six `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the seven `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -146,6 +146,32 @@ It places and scatters the game's own props and trees, so they sit on the land a
 - The line at the top counts the triangles in view. Above 1.1 million the game may run slowly on a PC. Phones haven't been measured.
 - It has no grass, flowers or bushes: World Studio plants those.
 - Tested in a stand-in for Studio with made-up land and models, not in Studio itself.
+
+## Sound Desk
+
+It plays every sound in the game, and lets you try others and choose.
+
+**Listen**
+
+1. Choose a group, such as Farming.
+2. Press **Play**. It uses the game's speed and loudness for that sound. Sounds with several versions also have **Play any**, which picks one at random as the game does.
+3. **Loudness here** is only for listening. It doesn't change the game.
+
+**Try another**
+
+1. Press **Try another** and paste an asset id or a Creator Store link. You can also add a sound from Studio's Toolbox, select it in the Explorer and press **Take the selected sound**.
+2. Play the present one and the new one, then press **Use the new one**.
+3. Press **Copy summary for Claude** and paste it into your main Claude chat. **Put the old one back** undoes the last change.
+
+**Good to know**
+
+- **Dr. Fenwick** lists all the tutorial lines with their words, ready for recordings.
+- **Check that every sound loads** names the ones that don't. A sound's owner may not allow it in your game.
+- It never uploads anything. You upload your own recordings on Roblox, then paste their ids.
+- It can't add or remove versions, or change how loud a sound is in the game.
+- The tutorial's chime, blip and fanfare aren't listed, because they are empty on purpose.
+- In the game most sounds also fade with distance. Here you hear them close up.
+- Tested in a stand-in for Studio, which makes no sound. Whether you hear them in real Studio is the first thing to check.
 
 ## For whoever changes this
 

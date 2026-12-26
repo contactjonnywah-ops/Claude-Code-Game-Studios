@@ -18,6 +18,11 @@ await run('doctor', 'MapDoctor.rbxmx', 'test_doctor.luau');
 await run('painter', 'GroundPainter.rbxmx', 'test_painter.luau');
 await run('intake', 'ModelIntake.rbxmx', 'test_intake.luau');
 await run('dresser', 'SetDresser.rbxmx', 'test_dresser.luau');
+{ const files = { Config: 'GameCore/Config', TutorialVoice: 'GameCore/Data/TutorialVoice', TutorialSteps: 'GameCore/Data/TutorialSteps', Music: 'ReplicatedFirst/Music.client' }, on = kit && existsSync(kit); // the game's own scripts, or else small ones in the test
+  extra.sounds = `${read('test_light.luau')}\nlocal TEXT = ${on ? `{ ${Object.entries(files).map(([n, f]) => `${n} = ${long(game(f))}`)} }` : 'nil'}\nlocal STEPS = ${on ? `function() ${bare(game(files.TutorialSteps))}\nend` : 'nil'}`;
+  await run('sounds', 'SoundDesk.rbxmx', 'test_sounds.luau', async out => { const [words, ...pairs] = out.split('\u0001'), s = await LuauState.createAsync(), changed = []; // the saved files are real Luau, and only the chosen ids are different
+    for (let i = 0; i < pairs.length; i += 2) { const a = pairs[i].split('\n'), b = pairs[i + 1].split('\n'); assert.equal(a.length, b.length); s.loadstring(pairs[i + 1], 'saved', true); a.forEach((l, n) => { if (l !== b[n]) { const x = l.match(/"[^"]*"/g), y = b[n].match(/"[^"]*"/g); assert.equal(l.replace(/"[^"]*"/g, ''), b[n].replace(/"[^"]*"/g, '')); x.forEach((v, k) => { if (v !== y[k]) changed.push(y[k]); }); } }); }
+    assert.deepEqual(changed, ['"rbxassetid://456"', '"rbxassetid://123"', '"rbxassetid://789"', '"rbxassetid://321"']); return words; }); }
 await run('core', 'MapDoctor.rbxmx', 'test_core.luau', async out => { const [log] = out.split('\u0001'), s = await LuauState.createAsync(); // the log is real Luau, and gives the old and new text back exactly
   const [t] = await s.loadstring(`local l = (function() ${log} end)() return table.concat({ #l, l[1].what, l[1].old, l[1].new, l[1].script, l[1].when, l[2].new }, "|")`, 'log', true)(); assert.equal(t, '2|the "pop" sound|1 -- 50% (sure)|7 -- 60%\n(%1)|ReplicatedStorage.Config|2026-12-27 14:05|C = 5'); return 'edits, log, undo, data, protected land'; });
 if (kit && existsSync(kit)) await run('real', 'MapDoctor.rbxmx', 'test_real.luau');
