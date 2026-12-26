@@ -16,13 +16,16 @@ local Generator = require(script:WaitForChild("Generator"))
 local Planter = require(script:WaitForChild("Planter"))
 local Grass = require(script:WaitForChild("Grass"))
 local Kit = require(script:WaitForChild("Kit"))
+local Core = script:WaitForChild("Core") -- shared with the Wildbound plugins: knows which land that game must keep
+local Protect, Slots = require(Core.Protect), require(Core.Slots)
+local WILDBOUND = require(Core.Place)()
 local Data = HttpService:JSONDecode(require(script:WaitForChild("Data"))) -- presets, landforms, plants, ranges and biomes from the browser app
 
 local CELL = 4 -- studs per voxel
 local HEIGHT = Generator.HEIGHT
 local BLOCK = 32 -- columns written at a time
 local MAP_ATTRIBUTE = "TerrainStudio" -- on Terrain: where the last map is and how its materials were chosen
-local CHANNELS = { "SolidMaterial", "SolidOccupancy", "LiquidOccupancy" }
+local CHANNELS = { "SolidMaterialIndex", "SolidOccupancy", "LiquidOccupancy" } -- the ground slot, not the material: a slot has a picture and tint of its own
 local AIR = Enum.Material.Air
 local M = Enum.Material
 
@@ -51,10 +54,12 @@ local TILE_SIZE = { 4, 96, 1, 24 }
 local DOWNWARD = { canyon = true, valley = true, basin = true }
 
 local terrain = workspace.Terrain
-local project, place -- place = centre of the map in voxels
+local project, place -- place = centre of the map in voxels, nil until somebody chooses one
 local selected = 1
 local tool = nil -- a brush name, or "place" while choosing where a landform goes
-local brush = { r = 9, k = 0.5, mat = 1 }
+local brush = { r = 9, k = 0.5, mat = 1, slot = 23 }
+local confirming = false -- the main button was pressed once and waits for a second press
+local protect = nil -- the land Wildbound must keep, read again each time the window opens
 local job = nil -- the build in progress
 local status = ""
 local openChoice = nil
@@ -169,14 +174,26 @@ local function decode(text)
 	return if ok then conform(raw) else nil
 end
 
+-- Why this land must be left alone, or nil. Only Wildbound has such land.
+local function keepOff(x, z, radius)
+	if not WILDBOUND then
+		return nil
+	end
+	protect = protect or Protect.new()
+	return protect:why(Vector3.new(x, 0, z), radius)
+end
+
 local function save()
 	pcall(plugin.SetSetting, plugin, "project", HttpService:JSONEncode(project)) -- losing the autosave must not stop the work
-	plugin:SetSetting("place", place)
 end
 
 local function changed()
 	save()
 	showGuides()
+	if confirming then -- what was agreed to is no longer what would happen
+		confirming = false
+		redraw(true)
+	end
 end
 
 -- Where the map's corner goes, in voxels. Its ground level sits at height 0.
@@ -309,7 +326,7 @@ function build()
 					x = x0, y = y0, z = z0, size = plan.size, biome = plan.biome, water = plan.global.water, snow = plan.global.snow, turf = plan.global.turf,
 				}))
 				Kit.clear(name) -- they would be left standing in the air
-				if plugin:GetSetting("colours") ~= false then
+				if not WILDBOUND and plugin:GetSetting("colours") ~= false then
 					applyColours(plan.biome)
 				end
 			end)
@@ -333,19 +350,30 @@ plantRay.FilterType = Enum.RaycastFilterType.Include
 plantRay.FilterDescendantsInstances = { terrain }
 plantRay.IgnoreWater = false -- nothing is planted under water
 
+-- What to plant. Wildbound grows its own lawn and has its own trees, so there it's only the flowers, bushes and rocks.
+local function kindsOf(plan)
+	local list = {}
+	for _, kind in Planter.kinds(plan, Data.types) do
+		if not WILDBOUND or not (kind.use == "lawn" or kind.use == "tuft" or kind.use == "edge" or Data.types[kind.plant.type].group == "tree") then
+			table.insert(list, kind)
+		end
+	end
+	return list
+end
+
 local function plant(upload)
 	local x, y, z = corner()
 	local name, map = mapName(), lastMap()
 	work(if upload then "Uploading" else "Planting", function(pause, plan)
-		local kinds = Planter.kinds(plan, Data.types)
+		local kinds = kindsOf(plan)
 		if #kinds == 0 then
-			return "There are no plants in the list. Add one first."
+			return if WILDBOUND then "Nothing to plant: Wildbound has its own grass and trees. Add flowers, bushes or rocks." else "There are no plants in the list. Add one first."
 		end
 		local keep = upload or Kit.missing(kinds, Data.types, uploads) == 0
 		local soft = BIOME_MATERIALS[if map and BIOME_MATERIALS[map.biome] then map.biome else plan.biome][1]
 		local function look(px, py, pz, depth)
 			local hit = workspace:Raycast(Vector3.new(px, py, pz), Vector3.new(0, -depth, 0), plantRay)
-			if not hit or hit.Material == M.Water or hit.Material == M.CrackedLava then
+			if not hit or hit.Material == M.Water or hit.Material == M.CrackedLava or keepOff(px, pz, 4) then
 				return nil
 			end
 			local ground = Planter.OTHER
@@ -371,7 +399,7 @@ local function plant(upload)
 		local ok, message = record("Plant the map", function()
 			Kit.place(name, plan, Data.types, kinds, made, layout, keep, pause)
 			local lawn = kinds[1].use == "lawn" and kinds[1].plant
-			if lawn and (soft == M.Grass or soft == M.LeafyGrass) and plugin:GetSetting("colours") ~= false then -- ground the colour of the grass hides the gaps between blades
+			if lawn and (soft == M.Grass or soft == M.LeafyGrass) and not WILDBOUND and plugin:GetSetting("colours") ~= false then -- ground the colour of the grass hides the gaps between blades
 				terrain:SetMaterialColor(soft, Color3.fromHex(lawn.dark):Lerp(Color3.fromHex(lawn.light), 0.45))
 			end
 		end)
@@ -438,6 +466,9 @@ ball.Parent = guides
 -- Outlines the map, and marks the selected landform with a circle and a pole.
 function showGuides()
 	frame:Clear()
+	if not place then
+		return
+	end
 	local x, y, z = corner()
 	local size, from = project.size * CELL, Vector3.new(x, y, z) * CELL
 	local base = from + Vector3.new(0, project.global.ground, 0)
@@ -469,25 +500,56 @@ local function aim()
 	return if hit then hit.Position else nil, ray
 end
 
--- The rule a generated map uses, for ground a brush has just exposed or built. Other terrain keeps its own materials.
-local function materialFor(map, palette, old, x, y, z, i, j, k, up)
+-- The slot Roblox uses for a material here. It is found by writing one voxel, reading its slot back and restoring it.
+local function slotFor(stroke, material, x, y, z)
+	if not stroke.slots[material] then
+		local spot = region(x, y, z, 1, 1, 1)
+		local old = terrain:ReadVoxelChannels(spot, CELL, CHANNELS)
+		terrain:WriteVoxelChannels(spot, CELL, { SolidMaterial = { { { material } } }, SolidOccupancy = { { { 1 } } }, LiquidOccupancy = { { { 0 } } } })
+		stroke.slots[material] = terrain:ReadVoxelChannels(spot, CELL, CHANNELS).SolidMaterialIndex[1][1][1]
+		terrain:WriteVoxelChannels(spot, CELL, { SolidMaterialIndex = old.SolidMaterialIndex, SolidOccupancy = old.SolidOccupancy, LiquidOccupancy = old.LiquidOccupancy })
+	end
+	return stroke.slots[material]
+end
+
+-- The cliff ground of the Wildbound zone at x, z
+local function cliffSlot(x, z)
+	local zone = protect and protect.map.zoneAt(x, z)
+	for slot, ground in Slots do
+		if zone and ground.role == "cliff" and table.find(ground.zones or {}, zone) then
+			return slot
+		end
+	end
+	return nil
+end
+
+-- The slot for ground a brush has just exposed or built: a generated map's own rule, elsewhere whatever ground is there already.
+local function groundFor(map, slotOf, old, x, y, z, i, j, k, up)
 	local below = nil
-	for step = 0, 3 do
-		local m = old[i][math.max(1, j - step)][k]
-		if m ~= AIR then
-			below = m
+	for step = 0, if WILDBOUND then j - 1 else 3 do
+		local slot = old[i][j - step] and old[i][j - step][k] or 0
+		if slot > 1 then
+			below = slot
+			if WILDBOUND and step > 3 and up <= 0.7 then
+				below = cliffSlot(x * CELL, z * CELL) or slot -- a new cliff face, not grass stretched down it
+			end
 			break
 		end
 	end
 	if map and x >= map.x and z >= map.z and x < map.x + map.size and z < map.z + map.size and y >= map.y and y < map.y + HEIGHT then
-		local hot = if below == M.Basalt or below == M.CrackedLava then 1 else 0
-		return palette[Generator.material(map, x - map.x, y - map.y, z - map.z, up, hot)]
+		local hot = if below and (below == slotOf(6) or below == slotOf(7)) then 1 else 0
+		return slotOf(Generator.material(map, x - map.x, y - map.y, z - map.z, up, hot))
 	end
-	return below or (if up > 0.7 then palette[1] else palette[2])
+	return below or slotOf(if up > 0.7 then 1 else 2)
 end
 
 -- One touch of the brush at a world position: reads the voxels around it, changes them and writes them back.
 local function touch(stroke, position)
+	local why = keepOff(position.X, position.Z, (stroke.r + 2) * CELL)
+	if why then
+		stroke.kept = why
+		return
+	end
 	local map = lastMap()
 	local palette = paletteFor(if map and BIOME_MATERIALS[map.biome] then map.biome else project.biome)
 	local at = position / CELL - Vector3.one / 2 -- voxel values sit at voxel centres
@@ -500,10 +562,13 @@ local function touch(stroke, position)
 	local h = y1 - y0 + 1
 	local box = region(x0, y0, z0, w, h, w)
 	local voxels = terrain:ReadVoxelChannels(box, CELL, CHANNELS)
-	local solid, fill, liquid = voxels.SolidMaterial, voxels.SolidOccupancy, voxels.LiquidOccupancy
+	local solid, fill, liquid = voxels.SolidMaterialIndex, voxels.SolidOccupancy, voxels.LiquidOccupancy
 	local D, paint = Generator.distances(fill, w, h, w), buffer.create(w * h * w)
 	Generator.dab(Generator.volume(D, paint, x0, y0, z0, w, h, w), stroke, at.X, at.Y, at.Z)
 
+	local function slotOf(kind)
+		return slotFor(stroke, palette[kind], x0, y0, z0)
+	end
 	local row, layer = w * 4, w * w * 4
 	local touched = false
 	for y = h - 1, 2, -1 do -- downwards, so water runs into what is dug
@@ -514,7 +579,7 @@ local function touch(stroke, position)
 				if stroke.tool == "paint" then
 					local painted = buffer.readu8(paint, i // 4)
 					if painted > 0 and was > 0 then
-						solid[x][y][z] = palette[painted]
+						solid[x][y][z] = if WILDBOUND then brush.slot else slotOf(painted)
 						touched = true
 					end
 				elseif math.abs(now - was) > 0.004 then
@@ -523,9 +588,9 @@ local function touch(stroke, position)
 						local a = buffer.readf32(D, i - 4) - buffer.readf32(D, i + 4)
 						local b = buffer.readf32(D, i - layer) - buffer.readf32(D, i + layer)
 						local c = buffer.readf32(D, i - row) - buffer.readf32(D, i + row)
-						solid[x][y][z] = materialFor(map, palette, solid, x0 + x - 1, y0 + y - 1, z0 + z - 1, x, y, z, b / math.max(1e-6, math.sqrt(a * a + b * b + c * c)))
+						solid[x][y][z] = groundFor(map, slotOf, solid, x0 + x - 1, y0 + y - 1, z0 + z - 1, x, y, z, b / math.max(1e-6, math.sqrt(a * a + b * b + c * c)))
 					else
-						solid[x][y][z] = AIR
+						solid[x][y][z] = 0
 					end
 					fill[x][y][z] = now
 					if now < was and liquid[x][y][z] == 0 then
@@ -539,7 +604,7 @@ local function touch(stroke, position)
 		end
 	end
 	if touched then
-		terrain:WriteVoxelChannels(box, CELL, { SolidMaterial = solid, SolidOccupancy = fill, LiquidOccupancy = liquid })
+		terrain:WriteVoxelChannels(box, CELL, { SolidMaterialIndex = solid, SolidOccupancy = fill, LiquidOccupancy = liquid })
 	end
 end
 
@@ -550,6 +615,10 @@ local function stopTool()
 end
 
 local function setTool(name)
+	if name == "place" and not place then
+		setStatus("Choose where the map goes first.")
+		return
+	end
 	if tool == name or not name then
 		stopTool()
 		plugin:Deactivate()
@@ -566,7 +635,7 @@ local function paintStroke()
 		return
 	end
 	stroking = true
-	local stroke = { tool = tool, r = brush.r, k = brush.k, mat = brush.mat - 1, y = start.Y / CELL - 0.5 }
+	local stroke = { tool = tool, r = brush.r, k = brush.k, mat = brush.mat - 1, y = start.Y / CELL - 0.5, slots = {} }
 	if tool == "cliff" then
 		stroke.y += 4 + brush.k * 34
 	end
@@ -599,7 +668,9 @@ local function paintStroke()
 	stroking = false
 	if not ok then
 		setStatus(`That stroke was not applied: {message}`)
-	elseif Kit.has(mapName()) then
+	elseif stroke.kept then
+		setStatus(`Part of that stroke was left out, to keep {stroke.kept} as it is.`)
+	elseif place and Kit.has(mapName()) then
 		setStatus("When you are done sculpting, plant again to fit the plants to the new ground.")
 	end
 end
@@ -867,13 +938,7 @@ local function drawLand()
 				setStatus("That is not a World Studio project. Use Save in the browser app to make one.")
 			end
 		end },
-		{ "Centre on view", false, function()
-			local camera = workspace.CurrentCamera.CFrame
-			local reach = if camera.LookVector.Y < -0.05 then math.min(2000, math.max(0, camera.Position.Y) / -camera.LookVector.Y) else 0
-			local spot = (camera.Position + camera.LookVector * reach) / CELL
-			place = { x = math.round(spot.X), z = math.round(spot.Z) }
-			changed()
-		end },
+		{ "Centre on view", false, centreOnView },
 		{ "Centre on world", false, function()
 			place = { x = 0, z = 0 }
 			changed()
@@ -966,6 +1031,10 @@ local function drawLand()
 	global("snow", "Snow above", function(value)
 		return if value >= 500 then "Off" else tostring(value)
 	end)
+	if WILDBOUND then
+		label("This is Wildbound, so its ground colours and pictures are never changed.", body, "dim")
+		return
+	end
 	local colours = plugin:GetSetting("colours") ~= false
 	textButton(`Set material colours: {if colours then "On" else "Off"}`, body, false, function()
 		plugin:SetSetting("colours", not colours)
@@ -1123,6 +1192,10 @@ local function drawPlants()
 			setStatus("Plant again to see the new arrangement.")
 		end },
 		{ "Remove from map", false, function()
+			if not place then
+				setStatus("Choose where the map is first.")
+				return
+			end
 			local ok, message = record("Remove plants", function()
 				Kit.clear(mapName())
 			end)
@@ -1135,6 +1208,10 @@ end
 
 local function drawTextures()
 	label("Ground pictures", body, "title")
+	if WILDBOUND then
+		label("This is Wildbound, so its ground colours and pictures are never changed.", body, "dim")
+		return
+	end
 	label("Upload a seamless picture to Roblox, then enter its image id. Leaf, bark, blade and rock pictures are in the Plants tab.", body, "dim")
 	for i, name in MATERIAL_NAMES do
 		local key = tostring(i)
@@ -1185,6 +1262,18 @@ local function drawTools()
 		end)
 	elseif tool == "paint" then
 		local names = {}
+		if WILDBOUND then
+			for slot = 2, 63 do
+				local ground = Slots[slot]
+				if not ground.unused and not ground.cave then
+					table.insert(names, { slot, `{ground.name} ({slot})` })
+				end
+			end
+			choice("Ground", brush.slot, names, function(slot)
+				brush.slot = slot
+			end)
+			return
+		end
 		for i, name in MATERIAL_NAMES do
 			table.insert(names, { i, name })
 		end
@@ -1204,8 +1293,16 @@ local function clear(parent)
 	end
 end
 
-local confirming = false
 local drawnJob = nil -- the build the Cancel button belongs to
+
+-- The ground under the middle of the view, in voxels
+local function centreOnView()
+	local camera = workspace.CurrentCamera.CFrame
+	local reach = if camera.LookVector.Y < -0.05 then math.min(2000, math.max(0, camera.Position.Y) / -camera.LookVector.Y) else 0
+	local spot = (camera.Position + camera.LookVector * reach) / CELL
+	place = { x = math.round(spot.X), z = math.round(spot.Z) }
+	changed()
+end
 local function drawHead()
 	clear(head)
 	local map = lastMap()
@@ -1215,8 +1312,14 @@ local function drawHead()
 				job.cancelled = true
 			end
 		end)
+	elseif not place then
+		textButton("Put the map where I'm looking", head, true, function()
+			centreOnView()
+			redraw()
+			setStatus("The outline shows where the map goes. Nothing has changed yet.")
+		end)
 	elseif tab ~= "land" then
-		local missing = Kit.missing(Planter.kinds(project, Data.types), Data.types, uploads)
+		local missing = Kit.missing(kindsOf(project), Data.types, uploads)
 		buttonGrid({
 			{ if missing > 0 then "Plant (preview)" else "Plant", true, function()
 				confirming = false
@@ -1235,13 +1338,17 @@ local function drawHead()
 			end },
 		}, 2, head)
 	else
-		textButton(if confirming then "Build and lose sculpting" else "Build terrain", head, true, function()
-			local x, _, z = corner()
-			local overlaps = map and map.sculpted and math.abs(map.x + map.size / 2 - x - project.size / 2) < (map.size + project.size) / 2
-				and math.abs(map.z + map.size / 2 - z - project.size / 2) < (map.size + project.size) / 2
-			if overlaps and not confirming then
+		textButton(if confirming then "Clear the square and build" else "Build terrain", head, true, function()
+			local reach = project.size * CELL / 2
+			local why = keepOff(place.x * CELL, place.z * CELL, reach * math.sqrt(2))
+			if why then
+				setStatus(`Can't build here: the square is on or too close to {why}. Choose another spot or a smaller map.`)
+				return
+			end
+			local again = map and not map.sculpted and map.size == project.size and map.x == place.x - map.size / 2 and map.z == place.z - map.size / 2
+			if not again and not confirming then -- rebuilding an untouched map of its own loses nothing
 				confirming = true
-				setStatus("Building replaces the brush work on this map. Press again to go ahead.")
+				setStatus(`This removes ALL terrain in the outlined square, {reach * 2} studs wide around {place.x * CELL}, {place.z * CELL}{if map and map.sculpted then ", brush work included" else ""}. Look at the outline, then press again to go ahead.`)
 				return
 			end
 			confirming = false
@@ -1326,6 +1433,7 @@ end
 local function refresh()
 	button:SetActive(widget.Enabled)
 	frame.Visible = widget.Enabled
+	protect = nil
 	if widget.Enabled then
 		showGuides()
 		open()
@@ -1336,9 +1444,12 @@ local function refresh()
 end
 
 project = decode(plugin:GetSetting("project") or "") or conform(Data.presets[1][2])
-place = plugin:GetSetting("place") or { x = 0, z = 0 }
+do -- only a map that is already in this place says where it goes
+	local map = lastMap()
+	place = if map then { x = map.x + map.size / 2, z = map.z + map.size / 2 } else nil
+end
 uploads = plugin:GetSetting("uploads") or {}
-status = "Building fills the outlined square and replaces any terrain inside it."
+status = if place then "Building fills the outlined square and replaces any terrain inside it." else "Fly to where the map should go, then press the button. The brushes work without a map."
 button.Click:Connect(function()
 	widget.Enabled = not widget.Enabled
 end)

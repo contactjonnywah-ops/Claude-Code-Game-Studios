@@ -1,4 +1,4 @@
-// Run: npm install --no-save luau-web && node test.mjs [plants | preset name]   Checks that the Luau files make the same land and plants as
+// Run: npm install --no-save luau-web && node test.mjs [plants | plugin | preset name]   Checks that the Luau files make the same land and plants as
 // ../index.html, and that planting that land follows its rules. The parts can run side by side.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ const js = new Function(`let project;${cut('const TAU =', '/* ---------- Plants.
 const luau = f => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/--\[\[[\s\S]*?\]\]/g, '');
 const strokes = ['raise', 'lower', 'smooth', 'flatten', 'cliff', 'dig', 'paint'].map((tool, i) => ({ tool, r: 9, k: .6, mat: 4, y: 40, at: [24 + i * 13, 24, 60, 26 + i * 13, 25.5, 63.5] }));
 const lua = v => v == null ? 'nil' : typeof v === 'string' ? JSON.stringify(v) : Array.isArray(v) ? `{${v.map(lua)}}` : typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `[${JSON.stringify(k)}]=${lua(x)}`)}}` : String(v);
-const names = process.argv[2] === 'plants' ? [] : process.argv[2] ? [process.argv[2]] : ['Twin peaks', 'Volcano', 'Caldera lake', 'Red mesas', 'Glacier valley', 'Sea cliffs']; // together these use every landform
+const names = ['plants', 'plugin'].includes(process.argv[2]) ? [] : process.argv[2] ? [process.argv[2]] : ['Twin peaks', 'Volcano', 'Caldera lake', 'Red mesas', 'Glacier valley', 'Sea cliffs']; // together these use every landform
 for (const name of names) {
   const a = js.land(name, strokes), state = await LuauState.createAsync(), Q = 129 * 129, g = a.project.global;
   const code = `local Generator = (function() ${luau('Generator.luau')} end)()
@@ -46,5 +46,13 @@ if (!process.argv[2] || process.argv[2] === 'plants') {
     local edge = 0 for _, tile in a.tiles do assert(tile.x < 0, "grass on bare rock") for i = 0, tile.count - 1 do local at = i * 8 local g = at // 3 * 4 + 1 local v = 0 for k = g, g + 3 do v = v * 64 + string.byte(tile.data, k) - 48 end local kind = v // 256 ^ (2 - at % 3) % 256 assert(kinds[kind], "unknown kind") if kinds[kind].use == "edge" then edge += 1 assert(tile.x == -32, "edge grass away from the cliff") end end end assert(edge > 30, "no edge grass: " .. edge)
     return a.patches .. " patches, " .. edge .. " along the cliff, " .. #a.singles .. " trees, bushes and rocks"`, 'planter', true)();
   console.log(text);
+}
+if (!process.argv[2] || process.argv[2] === 'plugin') { // the built plugin's buttons and brushes, in Wildbound and anywhere else
+  const near = f => readFileSync(new URL(f, import.meta.url), 'utf8'), other = near('../../roblox-postfx-studio/plugin/test_studio.luau'), json = other.slice(other.indexOf('local JSON = {}'), other.indexOf('local game = make'));
+  const root = { kids: [] }, stack = [root], sources = {};
+  for (const m of near('WorldStudio.rbxmx').matchAll(/<Item class="(\w+)"|<string name="Name">([^<]*)<|<!\[CDATA\[([\s\S]*?)\]\]>|(<\/Item>)/g)) { const top = stack.at(-1); if (m[1]) { const n = { class: m[1], kids: [] }; top.kids.push(n); stack.push(n); } else if (m[2] != null) top.name = m[2]; else if (m[3] != null) sources[(stack.at(-2).name === 'Core' ? 'Core/' : '') + top.name] = m[3].replace(/--\[\[[\s\S]*?\]\]/g, ''); else stack.pop(); }
+  const shape = n => `{ c = "${n.class}", n = "${n.name}", k = {${n.kids.map(shape)}} }`;
+  for (const game of [true, false]) { const state = await LuauState.createAsync(), [text] = await state.loadstring(`${near('../../wildbound-plugins/test_studio.luau')}\n${json}\nlocal GAME, Random, Vector2 = ${game}, { new = function() return {} end }, { new = pack }\n${Object.entries(sources).map(([n, s]) => `loaders["${n}"] = function(script) ${s}\nend`).join('\n')}
+    local function build(t) local o = make(t.c) o.Name = t.n for _, k in t.k do build(k).Parent = o end return o end local pluginScript = build(${shape(root.kids[0])}) local function start() go(function() loaders.WorldStudio(pluginScript) end) end\n${near('test_plugin.luau')}`, 'plugin', true)(); console.log(`plugin ${game ? 'in Wildbound' : 'elsewhere'}: ok, ${text}`); }
 }
 process.exit(0);

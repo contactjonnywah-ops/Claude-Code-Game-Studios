@@ -1,0 +1,19 @@
+// Run: npm install --no-save luau-web && node build.mjs && node test.mjs [part]   Runs the built plugins in a stand-in for Studio.
+// KIT=path to the plugin kit's reference/src also checks them against the game's real data.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { LuauState } from 'luau-web';
+const read = f => readFileSync(new URL(f, import.meta.url), 'utf8'), bare = s => s.replace(/--\[\[[\s\S]*?\]\]/g, ''), want = process.argv[2];
+const load = file => { const root = { kids: [] }, stack = [root], sources = {}; // the built file, as a tree
+  for (const m of read(file).matchAll(/<Item class="(\w+)"|<string name="Name">([^<]*)<|<!\[CDATA\[([\s\S]*?)\]\]>|(<\/Item>)/g)) { const top = stack.at(-1); if (m[1]) { const n = { class: m[1], kids: [] }; top.kids.push(n); stack.push(n); } else if (m[2] != null) top.name = m[2]; else if (m[3] != null) sources[top.name] = m[3]; else stack.pop(); }
+  const shape = n => `{ c = "${n.class}", n = "${n.name}", k = {${n.kids.map(shape)}} }`, top = root.kids[0];
+  return `${Object.entries(sources).map(([n, s]) => `loaders["${n}"] = function(script) ${bare(s)}\nend`).join('\n')}
+    local function build(t) local o = make(t.c) o.Name = t.n for _, k in t.k do build(k).Parent = o end return o end local pluginScript = build(${shape(top)}) local core = pluginScript.Core
+    local function start() go(function() loaders["${top.name}"](pluginScript) end) end\n`; };
+const kit = process.env.KIT, real = kit ? ['Mainland', 'Caves', 'BattleScene', 'WildZones'].map(n => `REAL.${n} = function(script) ${bare(readFileSync(`${kit}/GameCore/Data/${n}.lua`, 'utf8'))}\nend`).join('\n') : '';
+const run = async (name, file, script, more = out => out) => { if (want && want !== name) return; const state = await LuauState.createAsync(), t = Date.now(); const out = (await state.loadstring(`${read('test_studio.luau')}\n${load(file)}\nlocal REAL = {}\n${real}\n${read(script)}`, name, true)())[0]; console.log(`${name}: ok, ${await more(out)} (${((Date.now() - t) / 1000).toFixed(1)} s)`); return out; };
+await run('doctor', 'MapDoctor.rbxmx', 'test_doctor.luau');
+await run('core', 'MapDoctor.rbxmx', 'test_core.luau', async out => { const [log] = out.split('\u0001'), s = await LuauState.createAsync(); // the log is real Luau, and gives the old and new text back exactly
+  const [t] = await s.loadstring(`local l = (function() ${log} end)() return table.concat({ #l, l[1].what, l[1].old, l[1].new, l[1].script, l[1].when, l[2].new }, "|")`, 'log', true)(); assert.equal(t, '2|the "pop" sound|1 -- 50% (sure)|7 -- 60%\n(%1)|ReplicatedStorage.Config|2026-12-27 14:05|C = 5'); return 'edits, log, undo, data, protected land'; });
+if (kit && existsSync(kit)) await run('real', 'MapDoctor.rbxmx', 'test_real.luau');
+process.exit(0);

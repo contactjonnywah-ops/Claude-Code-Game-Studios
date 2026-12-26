@@ -38,7 +38,7 @@ Textures tab, PNG, JPEG or WebP. Pictures are scaled to 512 × 512 and saved ins
 `plugin/WorldStudio.rbxmx` builds the same land in Studio's own terrain and plants it, grass on the cliffs included. It replaces the Terrain Studio plugin: delete `TerrainStudio.rbxmx` if you have it.
 
 1. In Studio, open the **Plugins** tab, choose **Plugins Folder**, copy `WorldStudio.rbxmx` into it and restart Studio.
-2. Click **World Studio**. In the **Land** tab, pick a landscape and press **Build terrain**. This replaces the terrain in the outlined square.
+2. Click **World Studio**. Fly to where the map should go and press **Put the map where I'm looking**. In the **Land** tab, pick a landscape and press **Build terrain**. It shows what will be cleared and asks before it replaces the terrain in the outlined square.
 3. In the **Plants** tab, press **Plant (preview)**. Change plants, colours or amounts and plant again as often as you like.
 4. When you like it, press **Upload and keep**.
 
@@ -46,6 +46,8 @@ Textures tab, PNG, JPEG or WebP. Pictures are scaled to 512 × 512 and saved ins
 - **Browser projects:** press **Save** in the browser, then **Open project** in the plugin.
 - **After sculpting or moving land,** plant again. Building terrain removes the old plants of that map.
 - **Your own textures:** upload the picture to Roblox and enter its image id. Ground pictures are in the **Textures** tab, leaf, bark, blade and rock pictures in the **Plants** tab. Pictures inside a browser project cannot come across.
+- **Sculpting land that is there already** keeps its ground pictures and tints: brushes work with ground slots, not plain materials.
+- **In Wildbound** the plugin knows the game. Building, brushes and planting leave the town, bridges, creature grounds, trees, bushes, posts, signs, caves, outposts and battle spots alone. **Paint** offers the game's own grounds. The shared ground colours and pictures are never changed, and it plants no lawn or trees, because the game has its own.
 - **In the game:** trees, bushes and rocks are in `Workspace.WorldStudio`. Grass and flowers are stored as text in `ReplicatedStorage.WorldStudio`, and a small script shows them around each player. **Shown within** sets how far; phones use 60% of it.
 - Turn off **Decoration** on Terrain if Roblox's own grass shows too.
 
@@ -59,6 +61,6 @@ Textures tab, PNG, JPEG or WebP. Pictures are scaled to 512 × 512 and saved ins
 ## Checks
 
 - `node test.mjs`, or one part at a time: `plants`, `land`, `app`, `start`, `culling`, `pop`. Needs Playwright with Chromium.
-- `node plugin/test.mjs` checks that the plugin makes the same land and plants (needs `npm install --no-save luau-web`).
+- `node plugin/test.mjs` checks that the plugin makes the same land and plants, and that its buttons and brushes are safe (needs `npm install --no-save luau-web`).
 
 `plugin/*.luau` repeats the browser's code: change both together, then run `node plugin/build.mjs`.
