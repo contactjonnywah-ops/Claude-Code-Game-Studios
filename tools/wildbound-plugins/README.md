@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk** and **Creature Workshop**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop** and **Content Editor**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the eight `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the nine `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -204,6 +204,41 @@ Choose two parents to see a child between them, bred by the game's own rules. Ne
 - In a battle the attacker also runs in and hops back. That part isn't shown here.
 - **Take the last save back** undoes the last save only.
 - Tested in a stand-in for Studio with the game's own movement code and made-up models. Whether the real models bend while editing can only be seen in Studio itself.
+
+## Content Editor
+
+It finds every item in the game, shows what earns what, and changes prices, times, amounts, texts and drop chances without touching code.
+
+**Find**
+
+- Type a name, an id or a kind, such as `iron`, `seed` or `potion`. Click an item to see its picture, where it comes from and what it's used for.
+- Click a line, such as **Made at the Forge**, to see its numbers. Type over one to change it. Nothing is in the game until you save.
+- In a list of ingredients you can change the amounts or the things: `Iron Ore 4, Hardwood Log 2`.
+- **Copy this one and change it** adds a new item. A crop brings its seed along. A potion brings its recipe, text and battle entry.
+- **Sell it in a shop** adds it to a shop's list.
+
+**Economy**
+
+Coins a minute for each crop, what each recipe adds, what shops ask compared with the price it sells back for, and what everything sells for. Click a line to open the item. Changes that aren't saved yet are counted in.
+
+**Changes**
+
+1. Look at the list of changes, old and new. Below it are the prices that move because of them, such as every ingot when an ore changes.
+2. Put right what is under **Must be put right first**. You can't save before that.
+3. Press **Save**. All the changes go in, or none.
+4. Press **Copy summary for Claude** and paste it into your main Claude chat.
+
+**Good to know**
+
+- It never suggests a price. It shows numbers and you decide.
+- Prices of crafted things are worked out by the game from their ingredients, so they can't be typed.
+- Ids never change. A new item's id is made from its name.
+- A copy does what the original does. A copied elixir has the same effect until the code gives it one of its own.
+- A new item has no picture until one is added to `Data/ItemIcons`. The game shows its name instead.
+- Placeable things, battle berries, saplings and logs can't be copied here, because they need more than data.
+- It doesn't delete anything, or add new drops and finds.
+- **Take the last save back** undoes the last save only.
+- Your game's own tests haven't been run on a changed file. Your main Claude chat does that.
 
 ## For whoever changes this
 

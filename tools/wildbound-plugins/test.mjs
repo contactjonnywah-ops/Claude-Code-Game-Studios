@@ -1,7 +1,7 @@
 // Run: npm install --no-save luau-web && node build.mjs && node test.mjs [part]   Runs the built plugins in a stand-in for Studio.
 // KIT=path to the plugin kit's reference/src also checks them against the game's real data.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { LuauState } from 'luau-web';
 const read = f => readFileSync(new URL(f, import.meta.url), 'utf8'), bare = s => s.replace(/--\[\[[\s\S]*?\]\]/g, ''), want = process.argv[2];
 const load = file => { const root = { kids: [] }, stack = [root], sources = {}; // the built file, as a tree
@@ -13,7 +13,7 @@ const load = file => { const root = { kids: [] }, stack = [root], sources = {}; 
 const kit = process.env.KIT, game = f => readFileSync(`${kit}/${f}.lua`, 'utf8'), long = s => `[====[\n${s.replace(/\r/g, '')}]====]`;
 const real = kit ? ['Mainland', 'Caves', 'BattleScene', 'WildZones'].map(n => `REAL.${n} = function(script) ${bare(readFileSync(`${kit}/GameCore/Data/${n}.lua`, 'utf8'))}\nend`).join('\n') : '';
 const extra = { painter: read('test_land.luau'), looks: read('test_light.luau'), dresser: `${read('test_light.luau')}\n${read('test_frames.luau')}` };
-const run = async (name, file, script, more = out => out) => { if (want && want !== name) return; const state = await LuauState.createAsync(), t = Date.now(); const code = `${read('test_studio.luau')}\n${extra[name] ?? ''}\n${load(file)}\nlocal REAL = {}\n${real}\n${read(script)}`; const out = (await state.loadstring(code, name, true)().catch(e => { const at = +String(e).match(/:(\d+):(?!.*:\d+:)/s)?.[1]; throw new Error(`${name}: ${e}\n${code.split('\n')[at - 1]?.slice(0, 600)}`); }))[0]; console.log(`${name}: ok, ${await more(out)} (${((Date.now() - t) / 1000).toFixed(1)} s)`); return out; };
+const run = async (name, file, script, more = out => out) => { if (want && want !== name) return; const state = await LuauState.createAsync({ compile: (text, name) => state.loadstring(text, name, true) }), t = Date.now(); const code = `${read('test_studio.luau')}\n${extra[name] ?? ''}\n${load(file)}\nlocal REAL = {}\n${real}\n${read(script)}`; const out = (await state.loadstring(code, name, true)().catch(e => { const at = +String(e).match(/:(\d+):(?!.*:\d+:)/s)?.[1]; throw new Error(`${name}: ${e}\n${code.split('\n')[at - 1]?.slice(0, 600)}`); }))[0]; console.log(`${name}: ok, ${await more(out)} (${((Date.now() - t) / 1000).toFixed(1)} s)`); return out; };
 await run('doctor', 'MapDoctor.rbxmx', 'test_doctor.luau');
 await run('painter', 'GroundPainter.rbxmx', 'test_painter.luau');
 await run('intake', 'ModelIntake.rbxmx', 'test_intake.luau');
@@ -29,6 +29,10 @@ if (kit && existsSync(kit)) { const names = ['Assembly', 'Skeleton', 'Config', '
     const flat = async t => JSON.parse((await s.loadstring(`local out = {} local function walk(v, at) if type(v) == "table" then for k, x in v do walk(x, at .. "/" .. tostring(k)) end else table.insert(out, string.format("%q:%q", at, tostring(v))) end end walk((function() ${bare(t)} end)(), "") return "{" .. table.concat(out, ",") .. "}"`, 'saved', true)())[0]);
     const differ = async (a, b) => { const x = await flat(a), y = await flat(b); return Object.keys({ ...x, ...y }).filter(k => x[k] !== y[k]).sort().map(k => `${k.slice(1)} ${x[k]} ${y[k]}`); };
     assert.deepEqual(await differ(old[1], species), ['raptor/size 1.1 1.5']); const d = await differ(old[0], attacks); assert(d.every(l => /^(moves\/(claw|wolfStrike)\/|of\/wolf bite wolfStrike)/.test(l)) && d.some(l => l.startsWith('of/wolf')) && d.some(l => l.startsWith('moves/claw')), d.join('\n')); return words; }); }
+if (kit && existsSync(kit)) { const list = d => readdirSync(`${kit}/${d}`).filter(f => f.endsWith('.lua')).map(f => `${d}/${f.slice(0, -4)}`), files = [...list('GameCore/Data'), ...list('GameCore/Engine'), 'GameCore/Config', ...list('TurnKit/Data')];
+  extra.content = `${read('test_light.luau')}\nlocal FILES = { ${files.map(f => `["${f}"] = ${long(game(f))}`).join(', ')} }`;
+  await run('content', 'ContentEditor.rbxmx', 'test_content.luau', async out => { const [words, ...pairs] = out.split('\u0001'), changed = []; // the saved files: only the chosen numbers, texts and lines are different
+    for (let i = 0; i < pairs.length; i += 3) { const a = pairs[i + 1].split('\n'), b = pairs[i + 2].split('\n'), plus = b.filter(l => !a.includes(l)), less = a.filter(l => !b.includes(l)); assert(a.length <= b.length); changed.push(`${pairs[i]} -${less.length} +${plus.length}`); plus.forEach(l => assert(!/\+=|continue|:: /.test(l))); } assert.deepEqual(changed.sort(), ['Crafting -1 +4', 'Crops -0 +2', 'Items -2 +4', 'Vendors -0 +1'], JSON.stringify(changed)); return words; }); }
 await run('core', 'MapDoctor.rbxmx', 'test_core.luau', async out => { const [log] = out.split('\u0001'), s = await LuauState.createAsync(); // the log is real Luau, and gives the old and new text back exactly
   const [t] = await s.loadstring(`local l = (function() ${log} end)() return table.concat({ #l, l[1].what, l[1].old, l[1].new, l[1].script, l[1].when, l[2].new }, "|")`, 'log', true)(); assert.equal(t, '2|the "pop" sound|1 -- 50% (sure)|7 -- 60%\n(%1)|ReplicatedStorage.Config|2026-12-27 14:05|C = 5'); return 'edits, log, undo, data, protected land'; });
 if (kit && existsSync(kit)) await run('real', 'MapDoctor.rbxmx', 'test_real.luau');

@@ -1065,18 +1065,28 @@ end
 
 return ChangeLog
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Data"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[-- Reads the game's data fresh: Data("GameCore.Data.Mainland"). `require` would remember the first answer after an edit.
+-- A table first gives some scripts other text, to try a change before it is saved: Data({ ["GameCore.Data.Items"] = text }, "GameCore.Data.Items")
 -- Several paths at once share what they require: change a table in one and the others see it.
-return function(...: string): ...any
+return function(...: any): ...any
 	local box = Instance.new("Folder")
 	for _, name in { "GameCore", "CreatureKit", "TurnKit" } do -- together: they require each other
 		game:GetService("ReplicatedStorage"):FindFirstChild(name):Clone().Parent = box
 	end
-	local results = {}
-	for i, path in { ... } do
+	local function find(path: string): any
 		local module: Instance? = box
 		for step in string.gmatch(path, "[^%.]+") do
 			module = module and module:FindFirstChild(step)
 		end
+		return module
+	end
+	local paths, results = { ... }, {}
+	if type(paths[1]) == "table" then
+		for path, text in table.remove(paths, 1) :: any do
+			find(path).Source = text
+		end
+	end
+	for i, path in paths do
+		local module = find(path)
 		local ok, result = pcall(function()
 			return require(assert(module, "it isn't there") :: ModuleScript)
 		end)
@@ -1410,6 +1420,9 @@ end
 local function ending(text: string, i: number): number
 	local depth, last = 0, i
 	while true do
+		if depth > 0 then
+			i = string.match(text, "^[%w%s_=%.,;]*()", i) :: any -- nothing in these matters inside brackets
+		end
 		i = past(text, i)
 		local char = string.sub(text, i, i)
 		local long = string.match(text, "^%[(=*)%[", i)
@@ -1434,7 +1447,7 @@ local function ending(text: string, i: number): number
 	end
 end
 
--- The value of `key` (a name, or a place in the list) in the table that opens at `open`: from, to. If it isn't there: nil, the end of the last value.
+-- The value of `key` (a name, a place in the list, or { id = "..." } for the one in the list with that id) in the table that opens at `open`: from, to. If it isn't there: nil, the end of the last value.
 local function inside(text: string, open: number, key: any): (number?, number)
 	local i, last, count = open + 1, open, 0
 	while true do
@@ -1451,7 +1464,7 @@ local function inside(text: string, open: number, key: any): (number?, number)
 			name, start = count :: any, i :: any
 		end
 		local to = ending(text, start :: any)
-		if name == key then
+		if name == key or type(key) == "table" and key.id and string.match(string.sub(text, start :: any, to), '[^%w_]id%s*=%s*"([^"]*)"') == key.id then
 			return start :: any, to
 		end
 		last, i = to, past(text, to + 1)
@@ -1466,6 +1479,7 @@ function Literal.find(text: string, head: string, path: { any }): (string?, numb
 	local _, open = string.find(text, head, 1, true)
 	assert(open, `"{head}" isn't in the file any more`)
 	for i, key in path do
+		open = string.match(text, "^[%a_][%w_]*%(%s*(){", open) or open -- a table inside a call: R({ ... })
 		assert(string.sub(text, open, open) == "{", `{tostring(path[i - 1])} isn't a plain table in the file`)
 		local from, to = inside(text, open :: number, key)
 		if not from then
@@ -1492,6 +1506,19 @@ function Literal.add(text: string, head: string, path: { any }, value: string): 
 	assert(list, `{tostring(path[#path])} isn't in the file`)
 	local _, last = inside(text, open, {}) -- (a key that is never there)
 	return string.sub(text, 1, last) .. (if last == open then ` {value} ` else `, {value}`) .. string.sub(text, last + 1)
+end
+
+-- The text with a new entry (as written, with its name if it has one) after the one at the path, laid out the same way
+function Literal.after(text: string, head: string, path: { any }, entry: string): string
+	local old, from, to = Literal.find(text, head, path)
+	assert(old, `{tostring(path[#path])} isn't in the file`)
+	local before, rest = string.sub(text, 1, to), string.sub(text, to + 1)
+	local indent = string.match(string.match(string.sub(text, 1, from - 1), "[^\n]*$") :: string, "^%s*")
+	local comma, line = string.match(rest, "^(,?)([^\n]*)")
+	if string.find(line :: string, "^%s*$") or string.find(line :: string, "^%s*%-%-") then
+		return `{before},{line}\n{indent}{entry}{comma}{string.sub(rest, #(comma :: string) + #(line :: string) + 1)}`
+	end
+	return `{before}, {entry}{rest}`
 end
 
 -- The text without the value at the path, and without its comma
@@ -1917,6 +1944,23 @@ function Ui.slider(self: any, name: string, low: number, high: number, step: num
 		end
 	end)
 	return move
+end
+
+-- A box to type in, with its name above it. onDone gets the new words when they have changed. Returns a function that shows another name and value.
+function Ui.field(self: any, name: string, value: string, onDone: (string) -> (), parent: Instance?): (string, string) -> ()
+	local box = self:group(parent)
+	local label = self:text(name, "dim", box)
+	local field = self:add("TextBox", box, { Text = value, Size = UDim2.new(1, 0, 0, 28), AutomaticSize = Enum.AutomaticSize.Y, Font = PLAIN, TextSize = 16, TextWrapped = true, ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+	field.FocusLost:Connect(function()
+		if field.Text ~= value then
+			onDone(field.Text)
+		end
+	end)
+	return function(words, new)
+		value = new
+		label.Text, field.Text = words, new
+	end
 end
 
 -- A colour with its swatch and code. Click it for sliders, or type the code.

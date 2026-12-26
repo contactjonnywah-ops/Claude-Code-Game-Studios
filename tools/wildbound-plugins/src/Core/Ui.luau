@@ -143,6 +143,23 @@ function Ui.slider(self: any, name: string, low: number, high: number, step: num
 	return move
 end
 
+-- A box to type in, with its name above it. onDone gets the new words when they have changed. Returns a function that shows another name and value.
+function Ui.field(self: any, name: string, value: string, onDone: (string) -> (), parent: Instance?): (string, string) -> ()
+	local box = self:group(parent)
+	local label = self:text(name, "dim", box)
+	local field = self:add("TextBox", box, { Text = value, Size = UDim2.new(1, 0, 0, 28), AutomaticSize = Enum.AutomaticSize.Y, Font = PLAIN, TextSize = 16, TextWrapped = true, ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+	field.FocusLost:Connect(function()
+		if field.Text ~= value then
+			onDone(field.Text)
+		end
+	end)
+	return function(words, new)
+		value = new
+		label.Text, field.Text = words, new
+	end
+end
+
 -- A colour with its swatch and code. Click it for sliders, or type the code.
 function Ui.colourField(self: any, name: string, value: Color3, onChange: (Color3) -> (), parent: Instance?)
 	local box, open = self:group(parent), nil

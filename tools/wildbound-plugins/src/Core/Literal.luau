@@ -19,6 +19,9 @@ end
 local function ending(text: string, i: number): number
 	local depth, last = 0, i
 	while true do
+		if depth > 0 then
+			i = string.match(text, "^[%w%s_=%.,;]*()", i) :: any -- nothing in these matters inside brackets
+		end
 		i = past(text, i)
 		local char = string.sub(text, i, i)
 		local long = string.match(text, "^%[(=*)%[", i)
@@ -43,7 +46,7 @@ local function ending(text: string, i: number): number
 	end
 end
 
--- The value of `key` (a name, or a place in the list) in the table that opens at `open`: from, to. If it isn't there: nil, the end of the last value.
+-- The value of `key` (a name, a place in the list, or { id = "..." } for the one in the list with that id) in the table that opens at `open`: from, to. If it isn't there: nil, the end of the last value.
 local function inside(text: string, open: number, key: any): (number?, number)
 	local i, last, count = open + 1, open, 0
 	while true do
@@ -60,7 +63,7 @@ local function inside(text: string, open: number, key: any): (number?, number)
 			name, start = count :: any, i :: any
 		end
 		local to = ending(text, start :: any)
-		if name == key then
+		if name == key or type(key) == "table" and key.id and string.match(string.sub(text, start :: any, to), '[^%w_]id%s*=%s*"([^"]*)"') == key.id then
 			return start :: any, to
 		end
 		last, i = to, past(text, to + 1)
@@ -75,6 +78,7 @@ function Literal.find(text: string, head: string, path: { any }): (string?, numb
 	local _, open = string.find(text, head, 1, true)
 	assert(open, `"{head}" isn't in the file any more`)
 	for i, key in path do
+		open = string.match(text, "^[%a_][%w_]*%(%s*(){", open) or open -- a table inside a call: R({ ... })
 		assert(string.sub(text, open, open) == "{", `{tostring(path[i - 1])} isn't a plain table in the file`)
 		local from, to = inside(text, open :: number, key)
 		if not from then
@@ -101,6 +105,19 @@ function Literal.add(text: string, head: string, path: { any }, value: string): 
 	assert(list, `{tostring(path[#path])} isn't in the file`)
 	local _, last = inside(text, open, {}) -- (a key that is never there)
 	return string.sub(text, 1, last) .. (if last == open then ` {value} ` else `, {value}`) .. string.sub(text, last + 1)
+end
+
+-- The text with a new entry (as written, with its name if it has one) after the one at the path, laid out the same way
+function Literal.after(text: string, head: string, path: { any }, entry: string): string
+	local old, from, to = Literal.find(text, head, path)
+	assert(old, `{tostring(path[#path])} isn't in the file`)
+	local before, rest = string.sub(text, 1, to), string.sub(text, to + 1)
+	local indent = string.match(string.match(string.sub(text, 1, from - 1), "[^\n]*$") :: string, "^%s*")
+	local comma, line = string.match(rest, "^(,?)([^\n]*)")
+	if string.find(line :: string, "^%s*$") or string.find(line :: string, "^%s*%-%-") then
+		return `{before},{line}\n{indent}{entry}{comma}{string.sub(rest, #(comma :: string) + #(line :: string) + 1)}`
+	end
+	return `{before}, {entry}{rest}`
 end
 
 -- The text without the value at the path, and without its comma
