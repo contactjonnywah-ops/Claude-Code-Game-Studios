@@ -1,8 +1,8 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor** and **Ground Painter**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter** and **Model Intake**.
 
-Install both the same way: see Map Doctor below.
+Install them all the same way: see Map Doctor below.
 
 ## Map Doctor
 
@@ -11,8 +11,8 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy `MapDoctor.rbxmx` and `GroundPainter.rbxmx` into it and restart Studio.
-3. In the **Plugins** tab, under **Wildbound**, press **Map Doctor** or **Ground Painter**.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy `MapDoctor.rbxmx`, `GroundPainter.rbxmx` and `ModelIntake.rbxmx` into it and restart Studio.
+3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
 
@@ -48,6 +48,27 @@ It paints and gently shapes the land with the game's own grounds. Every stroke i
 - Water, and land touching it, is never shaped.
 - Painting over a path only gives a warning.
 - Repair looks about 280 studs around the middle of your view, and only near the surface. It picks the ground most common around each spot.
+- Tested in a stand-in for Studio, not in Studio itself.
+
+## Model Intake
+
+It tidies a model you brought in with Import 3D and puts it where the game looks for it.
+
+1. Import the model with Roblox's own **Import 3D**. If its name matches one in the game, such as `town_bakery`, step 3 is done for you.
+2. Open **Model Intake** and select the model.
+3. Choose what it is, then its name.
+4. Look at the pink arrow. It must point out of the model's front. If not, press **Turn the arrow a quarter**.
+5. Read the lines about it, then press **Prepare**. That is one undo step.
+
+**Good to know**
+
+- **Stops it** lines must be fixed first. **Look at this** lines are only warnings.
+- It copies settings such as collision and shadows from the finished models of the same kind.
+- A model it replaces is kept in `ServerStorage.WildboundTools.Replaced`, with the date. Copies already standing in the world keep their old look.
+- Only the colour picture is kept. Extra pictures for bumps or shine are left out.
+- A creature is used by the game as soon as it is prepared. Its size isn't changed unless you ask.
+- A field's soil height is a slider. Check it in Play with something planted.
+- It has no place for pickaxes, axes, rare trees, wild bushes and tree saplings yet.
 - Tested in a stand-in for Studio, not in Studio itself.
 
 ## For whoever changes this

@@ -1,0 +1,1573 @@
+<roblox version="4"><Item class="Script" referent="ModelIntake/ModelIntake"><Properties><string name="Name">ModelIntake</string><ProtectedString name="Source"><![CDATA[--[[
+	Model Intake: tidies a model from Import 3D and puts it where Wildbound looks for it.
+	Built into ModelIntake.rbxmx by build.mjs; edit the files in src, not that one.
+]]
+local RunService = game:GetService("RunService")
+if RunService:IsRunning() then
+	return
+end
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local Selection = game:GetService("Selection")
+local Core = script:WaitForChild("Core")
+local Place, Record, Ui = require(Core.Place), require(Core.Record), require(Core.Ui)
+local Intake = require(script.Intake)
+
+local MANY = 10000 -- shortcut: a round number for "heavy", set it from a phone test
+local IN_VIEW = 1100000 -- triangles in view that still ran at 60 frames a second on Jonny's PC
+
+local ui = Ui.new(plugin, "ModelIntake", "Model Intake", "It tidies a model you brought in with Import 3D and puts it where the game looks for it.")
+local ok, why = Place()
+if not ok then
+	ui:text(`{why} Model Intake only works in your game's place.`)
+	plugin.Unloading:Connect(function()
+		ui.changed:Disconnect()
+	end)
+	return
+end
+
+local kinds, options = {}, nil
+for _, kind in Intake.KINDS do
+	kinds[kind.id] = kind
+end
+local kind, option, item = kinds.prop, nil, nil -- what it is, which one, and the selected import
+local turn, fit, lift, everything = 0, true, 0, false
+local refresh
+
+local marks = Instance.new("Folder")
+marks.Name, marks.Archivable, marks.Parent = "WildboundModelIntakeMarks", false, game:GetService("CoreGui")
+local arrow = Instance.new("WireframeHandleAdornment")
+arrow.Adornee, arrow.AlwaysOnTop, arrow.Thickness, arrow.Color3, arrow.Parent = workspace.Terrain, true, 4, Color3.fromRGB(255, 70, 160), marks
+
+---------------------------------------------------------------- Panel
+
+local result = ui:text("Import a model, select it, then choose what it is.")
+local showKind
+ui:text("What is it?", "section")
+local kindList = {}
+for _, each in Intake.KINDS do
+	table.insert(kindList, { each.id, each.name })
+end
+local list, panel -- the names to choose from, and what is known about the model
+local names, model
+
+local function choose(new)
+	option, turn = new, 0
+	fit = kind.id ~= "creature" -- creatures of one body differ in height on purpose
+	lift = 0
+	if new and new.def and new.def.kind == "field" then
+		local old = game:GetService("ReplicatedStorage").GameAssets:FindFirstChild("Buildings")
+		old = old and old:FindFirstChild(new.id)
+		lift = old and old:GetAttribute("CropLift") or 0
+	end
+	refresh()
+end
+
+local function drawNames()
+	if list then
+		ui:remove(list)
+	end
+	list = ui:group(names)
+	local new, there, byId = {}, {}, {}
+	for _, each in options[kind.id] do
+		byId[each.id] = each
+		table.insert(if each.there then there else new, { each.id, each.name })
+	end
+	local showNew, showThere
+	local function pick(id)
+		showNew(id)
+		if showThere then
+			showThere(id)
+		end
+		choose(byId[id])
+	end
+	ui:text(if #new == 0 then "All of these have a model already." else "Still without a model:", "dim", list)
+	showNew = ui:choice(new, option and option.id, pick, list, 2)
+	if #there > 0 then
+		ui:button(if everything then "Hide those that have a model" else `Show the {#there} that have a model`, false, function()
+			everything = not everything
+			drawNames()
+		end, list)
+		if everything then
+			showThere = ui:choice(there, option and option.id, pick, list, 2)
+		end
+	end
+end
+
+local function setKind(id: string)
+	kind = kinds[id]
+	showKind(id)
+	drawNames()
+end
+
+local function prepare()
+	local target, what, which, up = item, kind, option, if option.def and option.def.kind == "field" then lift else nil
+	local made, kept
+	local done, message = Record(`Prepare {which.name}`, function()
+		local found = Intake.look(target, what, which, options[what.id], turn, fit) -- again: it may have been moved
+		if #found.stop > 0 then
+			error(found.stop[1], 0)
+		end
+		made, kept = Intake.prepare(target, what, which, found, up)
+	end)
+	if not done then
+		result.Text = `Nothing was changed. {message}`
+		return
+	end
+	options = Intake.options()
+	option, item = nil, nil
+	result.Text = `Done: {made:GetFullName()}.{if kept then ` The old one is kept as "{kept}" in ServerStorage.WildboundTools.Replaced.` else ""} Undo takes it back.`
+	drawNames()
+	refresh()
+	Selection:Set({ made })
+end
+
+refresh = function()
+	arrow:Clear()
+	if panel then
+		ui:remove(panel)
+		panel = nil
+	end
+	if not item or not option then
+		return
+	end
+	panel = ui:group(model)
+	local here, now = panel, option
+	ui:text(`{item.Name}, as {option.name}`, "section", here)
+	local fine, found = pcall(Intake.look, item, kind, option, options[kind.id], turn, fit)
+	if not fine then
+		ui:text(`Couldn't look at it: {found}`, nil, here)
+		return
+	end
+	for _, line in found.stop do
+		ui:text(`Stops it: {line}`, nil, here)
+	end
+	for _, line in found.warn do
+		ui:text(`Look at this: {line}`, nil, here)
+	end
+	for _, line in found.good do
+		ui:text(`Good: {line}`, "dim", here)
+	end
+	local heavy = ui:text("Counting triangles...", "dim", here)
+	if found.foot then
+		local size, foot = found.size, found.foot
+		local long, wide, y = size.Z / 2 + math.max(size.X, size.Z) * 0.6, size.X * 0.2, size.Y * 0.1
+		local function at(x, z, up)
+			return foot * Vector3.new(x, up or y, z)
+		end
+		arrow:AddPath({ at(0, 0), at(0, -long), at(-wide, -long + wide * 1.5), at(0, -long), at(wide, -long + wide * 1.5) }, false)
+		ui:text("The pink arrow must point out of its front.", nil, here)
+		if kind.id == "creature" then
+			ui:text("If it doesn't, turn the creature in your modelling program and import it again.", "dim", here)
+		else
+			ui:button("Turn the arrow a quarter", false, function()
+				turn = (turn + 1) % 4
+				refresh()
+			end, here)
+		end
+		ui:button(`Make it the expected size: {if fit then "On" else "Off"}`, false, function()
+			fit = not fit
+			refresh()
+		end, here)
+		if option.def and option.def.kind == "field" then
+			ui:slider("Its soil, compared with a plain block field", -1, 3, 0.05, lift, function(value)
+				return if value == 0 then "the same height" else `{math.abs(math.round(value * 100) / 100)} studs {if value > 0 then "higher" else "lower"}`
+			end, function(value)
+				lift = math.round(value * 100) / 100
+			end, here)
+		end
+	end
+	if #found.stop == 0 then
+		ui:text(`It goes to {kind.path}.{if option.there == "pieces" then " Its old loose pieces stay, unused." elseif option.there then " The one there now is kept in ServerStorage.WildboundTools.Replaced." else ""}{if option.there and kind.id == "prop" then " Copies already standing in the world keep their old look." else ""}{if kind.id == "creature" then " The game uses it from that moment." else ""}`, "dim", here)
+		ui:button(`Prepare {option.name}`, true, prepare, here)
+	end
+	task.spawn(function()
+		local count = Intake.triangles(found.meshes)
+		if panel == here and option == now then
+			heavy.Text = if not count then "Studio wouldn't count its triangles. Your modelling program shows them."
+				elseif count > MANY then `Look at this: {count} triangles is heavy. About {math.floor(IN_VIEW / count)} in view would fill what ran smoothly on your PC.`
+				else `Good: {count} triangles.`
+		end
+	end)
+end
+
+-- An import named after something in the game is taken to be that
+local function guess(name: string): (string?, any)
+	local id = string.gsub(string.lower(name), "[^%w]+", "_")
+	for _, each in Intake.KINDS do
+		for _, one in options[each.id] do
+			if one.id == id then
+				return each.id, one
+			end
+		end
+	end
+	return nil
+end
+
+local function selected()
+	if not ui.widget.Enabled or not options then
+		return
+	end
+	local picked = Selection:Get()
+	local first = picked[1]
+	local reason = if #picked == 0 then nil elseif #picked > 1 then "Select one model at a time." else Intake.refuse(first)
+	if #picked ~= 1 or reason then
+		if item and reason then
+			result.Text = reason
+		end
+		item = nil
+		refresh()
+		return
+	end
+	if first == item then
+		return
+	end
+	item = first
+	local id, one = guess(first.Name)
+	if id then
+		kind = kinds[id]
+		option = one
+		everything = everything or one.there
+		setKind(id)
+		choose(one)
+		result.Text = `Its name says it is {one.name}. Choose another if that's wrong.`
+	else
+		choose(option)
+		result.Text = if option then "Check that this is still the right name." else "Now choose what it is."
+	end
+end
+
+local function fresh() -- read the game again: it may have changed since
+	local good, answer = pcall(Intake.options)
+	if not good then
+		result.Text = `Couldn't read the game's lists. {answer}`
+		return
+	end
+	options = answer
+	option, item = nil, nil
+	setKind(kind.id)
+	refresh()
+	selected()
+end
+
+showKind = ui:choice(kindList, kind.id, function(id)
+	if options then
+		option, everything = nil, false
+		setKind(id)
+		refresh()
+	end
+end, nil, 2)
+names, model = ui:group(), ui:group()
+Selection.SelectionChanged:Connect(selected)
+local function undone()
+	if ui.widget.Enabled then
+		result.Text = "Something was undone or redone, so I looked again."
+		fresh()
+	end
+end
+ChangeHistoryService.OnUndo:Connect(undone)
+ChangeHistoryService.OnRedo:Connect(undone)
+ui.widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+	arrow:Clear()
+	if ui.widget.Enabled then
+		fresh()
+	end
+end)
+if ui.widget.Enabled then
+	fresh()
+end
+plugin.Unloading:Connect(function()
+	ui.changed:Disconnect()
+	marks:Destroy()
+end)
+]]></ProtectedString></Properties><Item class="ModuleScript" referent="ModelIntake/Intake"><Properties><string name="Name">Intake</string><ProtectedString name="Source"><![CDATA[-- What becomes of an imported model: where it goes, how it is set up, and what is wrong with it.
+local ReplicatedStorage, ServerStorage = game:GetService("ReplicatedStorage"), game:GetService("ServerStorage")
+local Data = require(script.Parent.Core.Data)
+local Sizes = require(script.Parent.Sizes)
+local Intake = {}
+
+-- one: a single mesh, not a Model
+Intake.KINDS = {
+	{ id = "prop", name = "Town or world prop", path = "ServerStorage.TownModels", one = true },
+	{ id = "building", name = "Building or decoration", path = "ReplicatedStorage.GameAssets.Buildings" },
+	{ id = "rock", name = "Rock to mine", path = "ReplicatedStorage.GameAssets.Nodes" },
+	{ id = "crop", name = "Crop", path = "ReplicatedStorage.GameAssets.Crops", one = true },
+	{ id = "creature", name = "Creature", path = "ReplicatedStorage.GameAssets.CreatureParts" },
+}
+local GROWING = { "sprout_leaf", "sprout_grass", "sprout_root", "grow_bush", "grow_grain", "grow_corn", "grow_vine", "grow_root", "grow_gold" } -- young crops, shared (GameCore.Visuals)
+local GAME = { "Town", "Wilds", "Outposts", "Mine", "BattleArenas" } -- the world itself: never an import
+local BONES = { "Hips", "Spine", "Chest", "Neck", "Head" }
+-- Set the way most finished models of the same kind have them
+local SHARED = { "Material", "MaterialVariant", "CanCollide", "CanTouch", "CanQuery", "CastShadow", "CollisionFidelity", "RenderFidelity", "DoubleSided", "Massless", "Reflectance" }
+local GRID = 4 -- studs in a building's grid cell
+
+local function folder(kind: any): Instance?
+	local at: Instance? = game
+	for step in string.gmatch(kind.path, "[^%.]+") do
+		at = at and at:FindFirstChild(step)
+	end
+	return at
+end
+
+local function meshes(root: Instance): { MeshPart }
+	local list = if root:IsA("MeshPart") then { root } else {}
+	for _, item in root:GetDescendants() do
+		if item:IsA("MeshPart") then
+			table.insert(list, item)
+		end
+	end
+	return list :: any
+end
+
+local function round(v: number): number
+	return math.round(v * 10) / 10
+end
+local function studs(size: Vector3): string
+	return `{round(size.X)} wide, {round(size.Y)} high, {round(size.Z)} deep`
+end
+
+-- The box around parts, along the axes of `turn`: its size, and the middle of its underside facing the way `turn` looks
+local function box(parts: { any }, turn: CFrame): (Vector3, CFrame)
+	local low, high = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	local back = turn:Inverse()
+	for _, part in parts do
+		local c, s = back * part.CFrame, part.Size / 2
+		local r, u, l = c.RightVector, c.UpVector, c.LookVector
+		local half = Vector3.new(math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z, math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z, math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z)
+		local a, b = c.Position - half, c.Position + half
+		low = Vector3.new(math.min(low.X, a.X), math.min(low.Y, a.Y), math.min(low.Z, a.Z))
+		high = Vector3.new(math.max(high.X, b.X), math.max(high.Y, b.Y), math.max(high.Z, b.Z))
+	end
+	return high - low, turn * CFrame.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2)
+end
+
+-- Which way a creature's Root bone says it looks (CreatureKit.Assembly turns that bone half round)
+local function gaze(root: any): CFrame
+	local look = root.WorldCFrame.LookVector
+	return CFrame.lookAt(Vector3.new(0, 0, 0), Vector3.new(-look.X, 0, -look.Z))
+end
+local function rootBone(parts: { Instance }): any
+	for _, part in parts do
+		if part.Name == "RootPart" then
+			return part:FindFirstChild("Root")
+		end
+	end
+	return nil
+end
+local function solids(root: Instance): { any }
+	local list = {}
+	for _, item in root:GetDescendants() do
+		if item:IsA("BasePart") then
+			table.insert(list, item)
+		end
+	end
+	return list
+end
+
+-- A mesh's picture, wherever the importer put it
+local function picture(mesh: any): string
+	local coat = mesh:FindFirstChildOfClass("SurfaceAppearance")
+	return if coat and coat.ColorMap ~= "" then coat.ColorMap else mesh.TextureID
+end
+
+---------------------------------------------------------------- What a kind can be
+
+-- { [kind]: { { id, name, size, there, def } } }, read from the game now
+function Intake.options(): { [string]: { any } }
+	local all = {}
+	local function words(id)
+		local text = string.gsub(id, "_", " ")
+		return string.upper(string.sub(text, 1, 1)) .. string.sub(text, 2)
+	end
+	for _, kind in Intake.KINDS do
+		local list, seen, place = {}, {}, folder(kind)
+		all[kind.id] = list
+		local function add(id, name, size, def)
+			if not seen[id] then
+				seen[id] = true
+				local there: any = place ~= nil and place:FindFirstChild(id) ~= nil
+				if kind.id == "creature" and not there and place and place:FindFirstChild(id .. "_body") then
+					there = "pieces" -- the first two creatures are loose pieces; a Model named after them wins (CreatureKit.Assembly)
+				end
+				table.insert(list, { id = id, name = name or words(id), size = size and Vector3.new(size[1], size[2], size[3]), there = there, def = def })
+			end
+		end
+		if kind.id == "prop" then
+			for id, size in Sizes.props do
+				add(id, nil, size)
+			end
+			for _, item in if place then place:GetChildren() else {} do
+				add(item.Name)
+			end
+		elseif kind.id == "building" then
+			for _, def in Data("GameCore.Data.Buildings").list do
+				add(def.id, def.name, Sizes.others[def.id], def)
+			end
+		else
+			local from = if kind.id == "rock" then "GameCore.Data.MineNodes" elseif kind.id == "crop" then "GameCore.Data.Crops" else "CreatureKit.Data.Species"
+			for id, def in Data(from) do
+				add(id, def.name, if kind.id == "crop" then Sizes.others[id] else nil, def)
+			end
+			if kind.id == "crop" then
+				for _, id in GROWING do
+					add(id)
+				end
+			end
+		end
+		table.sort(list, function(a, b)
+			return a.name < b.name or a.name == b.name and a.id < b.id
+		end)
+	end
+	return all
+end
+
+---------------------------------------------------------------- Looking (changes nothing)
+
+-- Why this can't be an import, or nil
+function Intake.refuse(item: Instance): string?
+	local top = item
+	while top.Parent and top.Parent ~= workspace do
+		top = top.Parent
+	end
+	if top.Parent ~= workspace then
+		return "Select the model that Import 3D put in Workspace."
+	elseif table.find(GAME, top.Name) then
+		return `That's part of the game's world ({top.Name}), not an import.`
+	elseif not (item:IsA("Model") or item:IsA("MeshPart") or item:IsA("Folder")) then
+		return "Select the imported model itself."
+	end
+	return nil
+end
+
+-- The size it should be: planned, or that of the one it replaces, or for a creature a usual one with the same body
+local function expected(kind: any, option: any, options: { any }): (Vector3?, string?)
+	if option.size then
+		return option.size, "planned"
+	end
+	local place = folder(kind) :: Instance
+	local old = place:FindFirstChild(option.id)
+	if kind.id ~= "creature" then
+		local parts = if old then meshes(old) else {}
+		if #parts > 0 then
+			return box(parts, (old :: any):GetPivot().Rotation), "the present one"
+		end
+		return nil
+	end
+	local sizes = {}
+	for _, other in options do
+		local model = place:FindFirstChild(other.id)
+		local bone = other.def.body == option.def.body and model and rootBone(solids(model))
+		if bone then
+			table.insert(sizes, (box(meshes(model :: Instance), gaze(bone))))
+		end
+	end
+	table.sort(sizes, function(a, b)
+		return a.Y < b.Y
+	end)
+	return sizes[math.ceil(#sizes / 2)], `a usual {option.def.body}`
+end
+
+-- options: that kind's list. turn: quarter turns of the arrow. fit: make it the expected size.
+-- Returns { stop, warn, good (lines of text), meshes, foot (the arrow), size, k (how much bigger it will be) }
+function Intake.look(item: Instance, kind: any, option: any, options: { any }, turn: number, fit: boolean): any
+	local found = { stop = {}, warn = {}, good = {}, meshes = meshes(item), k = 1 }
+	local function say(list, words)
+		table.insert(found[list], words)
+	end
+	local place, list = folder(kind), found.meshes
+	if not place then
+		say("stop", `The folder {kind.path} is missing.`)
+	end
+	if #list == 0 then
+		say("stop", "There's no mesh in it.")
+	end
+	if #found.stop > 0 then
+		return found
+	end
+	if kind.one and #list > 1 then
+		say("stop", `It has {#list} pieces and this must be one. Select one of them, or join them in your modelling program and import again.`)
+	end
+	local bare = 0
+	for _, mesh in list do
+		if picture(mesh) == "" then
+			bare += 1
+		end
+	end
+	if bare > 0 then
+		say("stop", `{if #list == 1 then "It has no picture" else `{bare} of its {#list} pieces have no picture`}. Import it again with its picture file beside it.`)
+	else
+		say("good", "Its picture is there.")
+	end
+
+	-- which way it faces: files from Import 3D arrive backwards
+	local way = CFrame.Angles(0, math.pi + turn * math.pi / 2, 0)
+	if kind.id == "creature" then
+		local bone = rootBone(solids(item))
+		if bone then
+			way = gaze(bone)
+			local missing = {}
+			for _, name in BONES do
+				if not item:FindFirstChild(name, true) then
+					table.insert(missing, name)
+				end
+			end
+			if option.def.body == "serpent" then
+				say("warn", "The game has no shared skeleton for serpents yet, so it may not move.")
+			elseif #missing > 0 then
+				say("warn", `Missing bones: {table.concat(missing, ", ")}. It may not move well.`)
+			else
+				say("good", "Its main bones are there.")
+			end
+		else
+			say("stop", "It has no RootPart with a bone called Root, so it can't move. Import it again with its skeleton.")
+		end
+		local paint = picture(list[1])
+		for _, mesh in list do
+			if picture(mesh) ~= paint then
+				say("warn", "It uses more than one picture. Creatures bred in other colours will only use the first.")
+				break
+			end
+		end
+		if not (place :: Instance):FindFirstChild("deer_paint") then
+			say("stop", "deer_paint is missing from CreatureParts, and its coat is a copy of that.")
+		end
+	elseif kind.id == "crop" and math.abs(list[1].CFrame.UpVector.Y) < 0.99 then
+		say("stop", "It lies on its side inside the file. Apply its rotation in your modelling program and import again.")
+	end
+	found.size, found.foot = box(list, way)
+
+	-- its size
+	local size = found.size
+	local want, whose = expected(kind, option, options)
+	if want then
+		local by = if kind.id == "creature" or want.Y >= math.max(want.X, want.Z) then "Y" elseif want.X >= want.Z then "X" else "Z"
+		local off = (want :: any)[by] / math.max((size :: any)[by], 0.001)
+		if fit then
+			found.k = off
+		end
+		size *= found.k
+		say(if fit or math.abs(off - 1) < 0.1 then "good" else "warn", `It will be {studs(size)}. {if whose == "planned" then "Planned" else `Like {whose}`}: {studs(want)}.`)
+		if kind.id ~= "creature" then
+			for _, axis in { "X", "Y", "Z" } do
+				local a, b = (size :: any)[axis], (want :: any)[axis] * found.k / off
+				if math.abs(a - b) > math.max(1, b * 0.25) then
+					say("warn", "Its shape is different from that. Is it the right model, and does the arrow point out of its front?")
+					break
+				end
+			end
+		end
+	else
+		say("warn", `It will be {studs(size)}. There's no planned size to compare with.`)
+	end
+	if kind.id == "building" and (size.X > option.def.w * GRID + 0.5 or size.Z > option.def.d * GRID + 0.5) then
+		say("warn", `It sticks out of its place on the grid, which is {option.def.w * GRID} by {option.def.d * GRID} studs.`)
+	end
+	return found
+end
+
+local counted: { [string]: number } = {}
+-- How many triangles the meshes have, or nil if Studio won't say. Waits.
+function Intake.triangles(list: { MeshPart }): number?
+	local sum = 0
+	for _, mesh in list do
+		local id = mesh.MeshId
+		if not counted[id] then
+			local ok, open = pcall(function()
+				return game:GetService("AssetService"):CreateEditableMeshAsync(Content.fromUri(id))
+			end)
+			if not ok or not open then
+				return nil
+			end
+			counted[id] = #open:GetFaces()
+			open:Destroy()
+		end
+		sum += counted[id]
+	end
+	return sum
+end
+
+---------------------------------------------------------------- Preparing (call inside Record)
+
+-- What most finished models of this kind have for a property, or nil if there are none
+local function usual(examples: { any }, property: string): any
+	local votes, best = {}, nil
+	for _, mesh in examples do
+		local value = mesh[property]
+		votes[value] = (votes[value] or 0) + 1
+		if best == nil or votes[value] > votes[best] then
+			best = value
+		end
+	end
+	return best
+end
+
+-- lift: a field's CropLift. Returns what was made, and the old one's new name if there was one.
+function Intake.prepare(item: Instance, kind: any, option: any, found: any, lift: number?): (Instance, string?)
+	local place = folder(kind) :: Instance
+	local creature = kind.id == "creature"
+	local examples = {}
+	for _, mesh in meshes(place) do
+		if mesh.Name ~= option.id and (not creature or (mesh.Parent :: Instance):IsA("Model")) then
+			table.insert(examples, mesh)
+		end
+	end
+
+	-- a new Model, so it counts as unscaled: the game scales creatures from there
+	local bench = Instance.new("Model")
+	local parts = {}
+	for _, original in if creature then solids(item) else found.meshes do
+		local part = original:Clone()
+		if part:IsA("MeshPart") then
+			local paint = picture(part)
+			for _, inside in part:GetChildren() do
+				if not inside:IsA("Bone") then
+					inside:Destroy()
+				end
+			end
+			part.TextureID = paint
+			for _, property in SHARED do
+				local value = usual(examples, property)
+				if value ~= nil then
+					part[property] = value
+				end
+			end
+		end
+		for _, inside in part:GetDescendants() do
+			if inside:IsA("BasePart") or inside:IsA("JointInstance") or inside:IsA("WeldConstraint") or not creature and inside:IsA("Bone") then
+				inside:Destroy()
+			end
+		end
+		part.Anchored, part.Color = true, Color3.new(1, 1, 1)
+		if kind.id == "prop" then
+			part.Material = Enum.Material.Plaster
+		elseif kind.id == "crop" or creature then
+			part.CanCollide = false
+		end
+		if creature then
+			part.CanTouch = false
+		end
+		part.Parent = bench
+		table.insert(parts, part)
+	end
+	if math.abs(found.k - 1) > 0.001 then
+		bench:ScaleTo(found.k)
+	end
+
+	local made: any
+	if creature then
+		made = Instance.new("Model")
+		for _, part in parts do
+			part.Parent = made
+		end
+		made.PrimaryPart = made:FindFirstChild("RootPart")
+	else -- its foot at 0, 0, 0 and its front towards -Z
+		local _, foot = box(parts, found.foot.Rotation)
+		local back = foot:Inverse()
+		for _, part in parts do
+			part.CFrame = back * part.CFrame
+		end
+		parts[1].PivotOffset = parts[1].CFrame:Inverse()
+		if kind.one then
+			made = parts[1]
+		else
+			made = Instance.new("Model")
+			for _, part in parts do
+				part.Parent = made
+			end
+			made.PrimaryPart = parts[1]
+			if kind.id == "building" then
+				made:SetAttribute("Height", round(found.size.Y * found.k))
+				made:SetAttribute("CropLift", lift)
+			end
+		end
+	end
+	made.Name = option.id
+
+	-- the old one is kept, with the date
+	local kept
+	local function setAside(name: string)
+		local old = place:FindFirstChild(name)
+		if old then
+			local tools = ServerStorage:FindFirstChild("WildboundTools") or Instance.new("Folder")
+			tools.Name, tools.Parent = "WildboundTools", ServerStorage
+			local replaced = tools:FindFirstChild("Replaced") or Instance.new("Folder")
+			replaced.Name, replaced.Parent = "Replaced", tools
+			old.Name = `{name} {os.date("%Y-%m-%d")}`
+			old.Parent = replaced
+			kept = kept or old.Name
+		end
+	end
+	setAside(option.id)
+	if creature then
+		local coat = (place :: any).deer_paint:Clone()
+		setAside(option.id .. "_paint")
+		coat.Name, coat.ColorMap = option.id .. "_paint", picture(found.meshes[1])
+		coat.Parent = place
+	end
+	made.Parent = place -- last: from here on the game uses it
+	item.Parent = nil
+	bench:Destroy()
+	return made, kept
+end
+
+return Intake
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="ModelIntake/Sizes"><Properties><string name="Name">Sizes</string><ProtectedString name="Source"><![CDATA[-- The planned size of each object in studs (width, height, depth), from the production kit's object sheets.
+return {
+	props = {
+		town_general_store = { 37, 32, 30 }, town_market_office = { 37, 32, 30 }, town_bank = { 33, 37, 30 }, town_bakery = { 37, 32, 30 },
+		town_harbourmaster = { 23, 40, 22 }, town_ferry_office = { 15, 22, 14 }, town_fish_market = { 31, 27, 24 }, town_inn = { 35, 42, 30 },
+		town_warehouse = { 33, 34, 28 }, town_shipwright = { 45, 33, 32 }, town_lighthouse = { 23, 79, 23 }, town_beach_hut = { 11, 17, 12 },
+		town_forge = { 28, 41, 25 }, town_architect = { 29, 40, 25 }, town_carpenter = { 28, 40, 25 }, town_weaver = { 28, 37, 25 },
+		town_alchemist = { 24, 52, 24 }, town_clockmaker = { 22, 46, 24 }, town_lab = { 45, 34, 33 }, town_infirmary = { 29, 40, 26 },
+		town_supplies = { 27, 38, 24 }, town_stables = { 47, 39, 32 }, town_arena = { 95, 33, 94 }, town_hall = { 41, 64, 32 },
+		town_league = { 41, 41, 32 }, town_museum = { 35, 29, 27 }, town_library = { 31, 49, 28 }, town_observatory = { 31, 74, 30 },
+		town_cottage_a = { 19, 26, 17 }, town_cottage_b = { 18, 30, 18 }, town_gate = { 48, 46, 14 }, town_monument = { 24, 40, 24 },
+		galleon = { 46, 46, 16 }, fishing_boat = { 16, 18, 9 }, ferry_boat = { 13, 14, 6 }, pier_section = { 12, 8, 12 },
+		harbour_gate = { 42, 26, 5 }, island_portal = { 12, 14, 2 }, market_stall = { 11, 10, 9 }, vendor_stall = { 14, 13, 9 },
+		store_counter = { 14, 8, 6 }, market_booth = { 6, 8, 4 }, arena_desk = { 12, 10, 3 }, league_desk = { 12, 9, 3 },
+		architect_desk = { 10, 7, 4 }, prop_plants = { 4, 4, 2 }, prop_lanterns = { 6, 6, 1 }, prop_banner = { 3, 8, 1 },
+		prop_fossil = { 4, 4, 2 }, prop_crystals = { 3, 4, 3 }, travel_post = { 5, 12, 5 }, zone_sign = { 13, 9, 2 },
+		signpost = { 3, 9, 1 }, street_lantern = { 2, 9, 2 }, bridge_section = { 14, 5, 12 }, causeway_section = { 14, 4, 12 },
+		wild_ribcage = { 16, 12, 26 }, wild_skull = { 14, 12, 18 }, wild_basalt = { 14, 20, 12 }, wild_reeds = { 6, 8, 6 },
+		wild_ice = { 10, 15, 8 }, wild_boulder = { 9, 7, 8 }, wild_crystals = { 10, 15, 8 }, wild_tar_pool = { 14, 2, 12 },
+		wild_mushrooms = { 7, 8, 6 }, wild_root = { 18, 14, 5 }, wild_vent = { 8, 7, 8 }, wild_amber = { 6, 5, 5 },
+		ruin_arch = { 24, 20, 5 }, ruin_pillar = { 5, 20, 5 }, ruin_pillar_broken = { 5, 9, 5 }, ruin_fallen = { 16, 5, 6 },
+		ruin_tomb = { 6, 4, 10 }, ruin_altar = { 10, 6, 6 }, mine_frame = { 14, 13, 2 }, mine_rail = { 6, 1, 10 },
+		mine_cart = { 5, 5, 7 }, mine_hoist = { 10, 24, 10 }, mine_brazier = { 4, 6, 4 }, mine_sign = { 12, 9, 2 },
+		geode = { 8, 7, 7 }, buried_skeleton = { 10, 4, 9 }, great_amber = { 6, 8, 6 }, crystal_heart = { 7, 8, 6 },
+		sealed_reliquary = { 7, 7, 5 }, relic_pedestal = { 4, 6, 4 }, exp_gate = { 14, 14, 3 }, exp_mural = { 8, 7, 2 },
+		exp_ember = { 4, 4, 4 }, exp_tracks = { 5, 1, 7 }, exp_specimen = { 5, 5, 4 }, exp_wall = { 14, 14, 3 },
+		tree_wishing = { 24, 41, 24 }, tree_hollow = { 30, 50, 30 }, out_treetop_lodge = { 34, 46, 34 }, out_owl_post = { 26, 46, 26 },
+		out_woodcarver_loft = { 30, 46, 30 }, out_fern_hut = { 20, 28, 34 }, out_elder_hut = { 22, 30, 36 }, out_dig_office = { 29, 35, 23 },
+		out_glimmer_hall = { 31, 24, 29 }, out_geode_lodge = { 31, 33, 27 }, out_lampworks = { 23, 38, 22 }, out_miner_cabin = { 19, 28, 17 },
+		out_marsh_house = { 20, 28, 34 }, out_marsh_inn = { 26, 35, 38 }, out_great_forge = { 39, 48, 34 }, out_smith_hall = { 33, 34, 28 },
+		out_smith_house = { 20, 29, 19 }, out_snow_cabin = { 19, 28, 17 }, out_great_hearth = { 39, 35, 30 }, out_sled_house = { 21, 26, 17 },
+		out_broken_temple = { 48, 22, 48 }, out_reading_pavilion = { 29, 23, 25 }, camp_fire = { 7, 6, 7 }, camp_bench = { 7, 2, 2 },
+		camp_lantern = { 3, 9, 3 }, rope_bridge = { 6, 6, 14 }, canvas_tent = { 14, 12, 14 }, bone_arch = { 22, 25, 3 },
+	},
+	others = {
+		feed_mill = { 11, 10, 11 }, well = { 6, 7, 5 }, incubator = { 7, 6, 7 }, nest = { 7, 2, 7 },
+		den = { 12, 6, 12 }, ranch = { 12, 8, 8 }, cooking_pot = { 5, 6, 5 }, farmhand_hut = { 7, 5, 7 },
+		seed_maker = { 3, 5, 3 }, bee_hive = { 3, 4, 3 }, rain_barrel = { 3, 3, 3 }, royal_sprinkler = { 2, 4, 2 },
+		creature_bed = { 4, 2, 4 }, training_post = { 4, 6, 4 }, storage_chest = { 4, 3, 3 }, grove = { 12, 1, 12 },
+		fence = { 4, 3, 1 }, path = { 4, 1, 4 }, workbench_2 = { 7, 6, 3 }, workbench_3 = { 7, 7, 3 },
+		forge_2 = { 8, 10, 8 }, forge_3 = { 8, 11, 8 }, grand_lantern = { 3, 11, 3 }, elder_throne = { 5, 8, 5 },
+		picket_fence = { 4, 3, 1 }, flower_bed = { 8, 2, 4 }, garden_bench = { 6, 3, 2 }, postbox = { 2, 5, 2 },
+		bird_bath = { 3, 4, 3 }, rose_arch = { 8, 7, 2 }, scarecrow = { 4, 7, 2 }, hay_bale = { 3, 2, 2 },
+		barrel_stack = { 3, 4, 2 }, crate_pile = { 4, 4, 3 }, wheelbarrow = { 2, 2, 5 }, weathervane = { 2, 9, 4 },
+		log_bench = { 7, 2, 1 }, stump_table = { 3, 3, 3 }, woodpile = { 7, 3, 1 }, fire_pit = { 3, 2, 3 },
+		hanging_lantern = { 3, 7, 1 }, carved_totem = { 5, 6, 2 }, stone_bench = { 6, 2, 2 }, planter_urn = { 3, 5, 3 },
+		stone_lantern = { 3, 5, 3 }, sundial = { 3, 4, 3 }, statue_plinth = { 3, 6, 3 }, fountain = { 8, 5, 8 },
+		feeding_bowl = { 3, 1, 2 }, toy_ball = { 3, 2, 2 }, paw_stones = { 3, 1, 3 }, scratching_post = { 3, 6, 3 },
+		creature_kennel = { 7, 5, 6 }, creature_statue = { 4, 5, 5 }, hedge_wall = { 4, 4, 2 }, topiary = { 2, 6, 2 },
+		gold_lamp_post = { 4, 9, 2 }, marble_statue = { 3, 6, 3 }, gazebo = { 11, 12, 11 }, gilded_fountain = { 8, 7, 8 },
+		birdhouse = { 3, 8, 3 }, giant_fern = { 10, 5, 10 }, marsh_lantern = { 4, 8, 2 }, fur_rug = { 7, 1, 5 },
+		tree = { 7, 14, 7 }, lamp = { 2, 8, 2 }, ribcage_arch = { 12, 12, 2 }, crystal_lamp = { 3, 6, 3 },
+		ember_brazier = { 3, 6, 3 }, ice_sculpture = { 3, 6, 3 }, ancient_column = { 4, 11, 4 }, stone_guardian = { 6, 10, 6 },
+		wheat = { 1, 3, 1 }, corn = { 2, 4, 2 }, pumpkin = { 3, 2, 3 }, golden_grain = { 1, 3, 1 },
+		sunsquash = { 3, 2, 3 }, starfruit = { 2, 3, 2 }, berries = { 2, 3, 2 }, honeyberry = { 2, 3, 2 },
+		pumpberry = { 2, 3, 2 }, sweetroot = { 1, 2, 1 }, cleanse_cherry = { 2, 3, 2 }, ironbark = { 2, 3, 2 },
+		mendberry = { 2, 3, 2 }, zestberry = { 2, 3, 2 }, workers_berry = { 2, 3, 2 }, quickberry = { 2, 3, 2 },
+		emberberry = { 2, 3, 2 }, lucky_berry = { 2, 3, 2 }, phoenix_plum = { 2, 3, 2 }, vigour_berry = { 2, 3, 2 },
+		might_berry = { 2, 3, 2 }, guard_berry = { 2, 3, 2 }, wit_berry = { 2, 3, 2 }, swift_berry = { 2, 3, 2 },
+	},
+}
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="Core/Core"><Properties><string name="Name">Core</string></Properties><Item class="ModuleScript" referent="Core/ChangeLog"><Properties><string name="Name">ChangeLog</string><ProtectedString name="Source"><![CDATA[-- The list of script changes the main account copies into src/: ServerStorage.WildboundTools.ChangeLog, a ModuleScript returning entries.
+local Editor = game:GetService("ScriptEditorService")
+local ServerStorage = game:GetService("ServerStorage")
+local ChangeLog = {}
+local EMPTY = "return {\n}\n"
+
+local function find(): ModuleScript?
+	local folder = ServerStorage:FindFirstChild("WildboundTools")
+	return folder and folder:FindFirstChild("ChangeLog") :: ModuleScript?
+end
+
+-- Adds one entry. Returns nil, or why it couldn't.
+function ChangeLog.add(plugin: string, target: Instance, what: string, old: string, new: string): string?
+	local log = find()
+	if not log then
+		local folder = ServerStorage:FindFirstChild("WildboundTools") or Instance.new("Folder")
+		folder.Name = "WildboundTools"
+		folder.Parent = ServerStorage
+		log = Instance.new("ModuleScript")
+		log.Name = "ChangeLog"
+		log.Source = EMPTY
+		log.Parent = folder
+	end
+	local text = Editor:GetEditorSource(log)
+	local head = string.match(text, "^(.*)}%s*$")
+	if not head then
+		return "The change log isn't in its usual form"
+	end
+	local after = `{head}\t\{ when = {string.format("%q", os.date("%Y-%m-%d %H:%M"))}, plugin = {string.format("%q", plugin)}, script = {string.format("%q", target:GetFullName())},\n`
+		.. `\t\twhat = {string.format("%q", what)}, old = {string.format("%q", old)}, new = {string.format("%q", new)} \},\n\}\n`
+	Editor:UpdateSourceAsync(log, function()
+		return after
+	end)
+	return if Editor:GetEditorSource(log) == after then nil else "The change log couldn't be written"
+end
+
+function ChangeLog.entries(): { any }
+	local log = find()
+	if not log then
+		return {}
+	end
+	local copy = log:Clone() -- `require` would remember the first answer
+	local list = require(copy) :: any
+	copy:Destroy()
+	return list
+end
+
+-- Plain text for Jonny to paste into the main account's chat
+function ChangeLog.summary(): string
+	local lines = { "Script changes made in Studio with the Wildbound plugins. Please copy them into src/, run the tests, then empty ServerStorage.WildboundTools.ChangeLog." }
+	for i, e in ChangeLog.entries() do
+		table.insert(lines, `\n{i}. {e.what} ({e.plugin}, {e.when})\nScript: {e.script}\nOld: {e.old}\nNew: {e.new}`)
+	end
+	return table.concat(lines, "\n")
+end
+
+return ChangeLog
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Data"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[-- Reads the game's data fresh: Data("GameCore.Data.Mainland"). `require` would remember the first answer after an edit.
+return function(path: string): any
+	local box = Instance.new("Folder")
+	for _, name in { "GameCore", "CreatureKit", "TurnKit" } do -- together: they require each other
+		game:GetService("ReplicatedStorage"):FindFirstChild(name):Clone().Parent = box
+	end
+	local module: Instance? = box
+	for step in string.gmatch(path, "[^%.]+") do
+		module = module and module:FindFirstChild(step)
+	end
+	local ok, result = pcall(function()
+		return require(assert(module, "it isn't there") :: ModuleScript)
+	end)
+	box:Destroy()
+	if not ok then
+		error(`Couldn't read {path}: {result}`, 0)
+	end
+	return result
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Ground"><Properties><string name="Name">Ground</string><ProtectedString name="Source"><![CDATA[-- The land's height at x, z the way the game finds it (World.groundY), or nil where there is none.
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Include
+params.FilterDescendantsInstances = { workspace.Terrain }
+params.IgnoreWater = true
+return function(x: number, z: number): number?
+	local hit = workspace:Raycast(Vector3.new(x, 1300, z), Vector3.new(0, -1400, 0), params)
+	return if hit then hit.Position.Y else nil
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Land"><Properties><string name="Name">Land</string><ProtectedString name="Source"><![CDATA[--!native
+--!optimize 2
+-- The land as a grid of 4-stud cells: how high it is, its ground slot, whether it is under water, and where you can walk.
+local Land = {}
+Land.__index = Land
+Land.WET, Land.REACHED, Land.RETURNS, Land.HOLE, Land.DECK = 1, 2, 4, 8, 16
+local WET, REACHED, RETURNS, DECK = 1, 2, 4, 16
+local SIDE, STEP, FINE = 16, 4, 8 -- cells along a block's side; the highest step you can walk or jump up; height steps in a stud
+local terrain = workspace.Terrain
+
+local function rays(water: boolean)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { terrain }
+	params.IgnoreWater = not water
+	return function(x: number, z: number): RaycastResult?
+		return workspace:Raycast(Vector3.new(x, 1300, z), Vector3.new(0, -1400, 0), params)
+	end
+end
+local toGround, toWater = rays(false), rays(true)
+Land.toWater = toWater
+
+-- blocks: { { i, k }, ... } squares of the zone map to read. lost: slots that shouldn't be anywhere. pause(done, of) lets Studio breathe.
+function Land.read(map: any, blocks: { { number } }, lost: { [number]: string }, pause: (number, number) -> ())
+	assert(map.CELL == SIDE * 4, "The zone map's squares aren't 64 studs any more. Map Doctor needs an update.")
+	local i0, k0, i1, k1 = math.huge, math.huge, -math.huge, -math.huge
+	for _, b in blocks do
+		i0, k0, i1, k1 = math.min(i0, b[1]), math.min(k0, b[2]), math.max(i1, b[1]), math.max(k1, b[2])
+	end
+	local wide, deep = (i1 - i0 + 1) * SIDE, (k1 - k0 + 1) * SIDE
+	local size = wide * deep
+	local heights, slots, flags, bad = buffer.create(size * 2), buffer.create(size), buffer.create(size), buffer.create(size)
+	local self = setmetatable({ x0 = map.X0 + i0 * map.CELL, z0 = map.Z0 + k0 * map.CELL, wide = wide, deep = deep, size = size,
+		heights = heights, slots = slots, flags = flags, bad = bad, spans = {} }, Land) -- slots: 0 = no land or not read, 1 = land of no known slot
+	for n, b in blocks do
+		local left, back = (b[1] - i0) * SIDE, (b[2] - k0) * SIDE
+		local x0, z0 = self.x0 + left * 4, self.z0 + back * 4
+		local low, high, found = math.huge, -math.huge, {}
+		for a = 1, SIDE do
+			for c = 1, SIDE do
+				local hit = toGround(x0 + a * 4 - 2, z0 + c * 4 - 2)
+				if hit then
+					local y = hit.Position.Y
+					found[(a - 1) * SIDE + c] = y
+					low, high = math.min(low, y), math.max(high, y)
+				end
+			end
+		end
+		if high >= low then
+			local bottom, top = (low // 4 - 2) * 4, (high // 4 + 3) * 4
+			local layers, wet = (top - bottom) / 4, false
+			self.spans[back // SIDE * 4096 + left // SIDE] = { x = x0, z = z0, bottom = bottom, top = top } -- what was read of this block
+			local voxels = terrain:ReadVoxelChannels(Region3.new(Vector3.new(x0, bottom, z0), Vector3.new(x0 + SIDE * 4, top, z0 + SIDE * 4)), 4, { "SolidMaterialIndex", "LiquidOccupancy" })
+			local solid, liquid = voxels.SolidMaterialIndex, voxels.LiquidOccupancy
+			for a = 1, SIDE do
+				local plane, waters = solid[a], liquid[a]
+				for y = 1, layers do
+					local row, water = plane[y], waters[y]
+					for c = 1, SIDE do
+						if water[c] > 0 then
+							wet = true
+						end
+						if lost[row[c]] then
+							buffer.writeu8(bad, (back + c - 1) * wide + left + a - 1, row[c])
+						end
+					end
+				end
+				for c = 1, SIDE do
+					local h = found[(a - 1) * SIDE + c]
+					if h then
+						local i, y = (back + c - 1) * wide + left + a - 1, math.min(layers, (h - bottom) // 4 + 1)
+						local slot = plane[y][c]
+						while slot < 2 and y > 1 do -- the surface shows a little above the top voxel
+							y -= 1
+							slot = plane[y][c]
+						end
+						buffer.writeu8(slots, i, math.max(slot, 1))
+						buffer.writei16(heights, i * 2, math.round(h * FINE))
+					end
+				end
+			end
+			if wet then
+				for a = 1, SIDE do
+					for c = 1, SIDE do
+						local h = found[(a - 1) * SIDE + c]
+						local hit = h and toWater(x0 + a * 4 - 2, z0 + c * 4 - 2)
+						if hit and hit.Material == Enum.Material.Water and hit.Position.Y - h > 3 then
+							local i = (back + c - 1) * wide + left + a - 1
+							buffer.writeu8(flags, i, WET)
+							buffer.writei16(heights, i * 2, math.round(hit.Position.Y * FINE)) -- you swim at the top
+						end
+					end
+				end
+			end
+		end
+		pause(n, #blocks)
+	end
+	return self
+end
+
+function Land.cell(self: any, x: number, z: number): number?
+	local a, c = (x - self.x0) // 4, (z - self.z0) // 4
+	if a < 0 or c < 0 or a >= self.wide or c >= self.deep then
+		return nil
+	end
+	local i = c * self.wide + a
+	return if buffer.readu8(self.slots, i) > 0 then i else nil
+end
+function Land.at(self: any, i: number): Vector3
+	return Vector3.new(self.x0 + i % self.wide * 4 + 2, self:height(i), self.z0 + i // self.wide * 4 + 2)
+end
+function Land.span(self: any, i: number): any
+	return self.spans[i // self.wide // SIDE * 4096 + i % self.wide // SIDE]
+end
+function Land.height(self: any, i: number): number
+	return buffer.readi16(self.heights, i * 2) / FINE
+end
+function Land.is(self: any, i: number, flag: number): boolean
+	return bit32.btest(buffer.readu8(self.flags, i), flag)
+end
+function Land.set(self: any, i: number, flag: number)
+	buffer.writeu8(self.flags, i, bit32.bor(buffer.readu8(self.flags, i), flag))
+end
+-- Calls visit(cell) for every cell of land within `radius` studs
+function Land.around(self: any, x: number, z: number, radius: number, visit: (number) -> ())
+	for px = x - radius, x + radius, 4 do
+		for pz = z - radius, z + radius, 4 do
+			local i = (px - x) ^ 2 + (pz - z) ^ 2 <= radius * radius and self:cell(px, pz)
+			if i then
+				visit(i)
+			end
+		end
+	end
+end
+
+-- A bridge from { x, y, z } to { x, y, z }: you walk on it, not on the river bed
+function Land.deck(self: any, a: { number }, b: { number }, half: number)
+	local ax, az = b[1] - a[1], b[3] - a[3]
+	local long = math.sqrt(ax * ax + az * az)
+	local seen = {}
+	for d = -3, long + 3, 2 do
+		for s = -half, half, 2 do
+			local i = self:cell(a[1] + (ax * d - az * s) / long, a[3] + (az * d + ax * s) / long)
+			if i and not seen[i] then
+				seen[i] = true
+				local deck = a[2] + (b[2] - a[2]) * math.clamp(d / long, 0, 1)
+				buffer.writei16(self.heights, i * 2, math.round(math.max(deck, self:height(i)) * FINE))
+				buffer.writeu8(self.flags, i, DECK)
+			end
+		end
+	end
+end
+
+-- Marks the cells you can walk to from the seeds (REACHED) and those you can walk back from (RETURNS)
+function Land.walk(self: any, seeds: { number }, fromEdge: boolean, pause: (number, number) -> ())
+	local wide, size, heights, slots, flags = self.wide, self.size, self.heights, self.slots, self.flags
+	local queue = buffer.create(size * 4)
+	for pass, flag in { REACHED, RETURNS } do
+		local first, last = 0, 0
+		local function add(i)
+			local f = buffer.readu8(flags, i)
+			if not bit32.btest(f, flag) then
+				buffer.writeu8(flags, i, bit32.bor(f, flag))
+				buffer.writeu32(queue, last * 4, i)
+				last += 1
+			end
+		end
+		for _, i in seeds do
+			add(i)
+		end
+		if fromEdge then -- a part of the map: you may have walked in from anywhere round it
+			for i = 0, size - 1 do
+				if buffer.readu8(slots, i) > 0 then
+					local a = i % wide
+					if a == 0 or a == wide - 1 or i < wide or i >= size - wide or buffer.readu8(slots, i - 1) == 0 or buffer.readu8(slots, i + 1) == 0
+						or buffer.readu8(slots, i - wide) == 0 or buffer.readu8(slots, i + wide) == 0 then
+						add(i)
+					end
+				end
+			end
+		end
+		while first < last do
+			local i = buffer.readu32(queue, first * 4)
+			first += 1
+			local h, a, onDeck = buffer.readi16(heights, i * 2), i % wide, bit32.btest(buffer.readu8(flags, i), DECK)
+			for side = 1, 4 do
+				local n = if side == 1 then i - 1 elseif side == 2 then i + 1 elseif side == 3 then i - wide else i + wide
+				if (side ~= 1 or a > 0) and (side ~= 2 or a < wide - 1) and n >= 0 and n < size and buffer.readu8(slots, n) > 0 then
+					local f = buffer.readu8(flags, n)
+					if not bit32.btest(f, flag) then
+						local up = buffer.readi16(heights, n * 2) - h
+						if pass == 2 then
+							up = -up
+						end
+						if up <= (if onDeck or bit32.btest(f, DECK) then STEP * 2 else STEP) * FINE then -- (a bridge's ends are only roughly known)
+							buffer.writeu8(flags, n, bit32.bor(f, flag))
+							buffer.writeu32(queue, last * 4, n)
+							last += 1
+						end
+					end
+				end
+			end
+			if first % 20000 == 0 then
+				pause((pass - 1) * size + first, size * 2)
+			end
+		end
+	end
+end
+
+-- Joins touching cells with the same number in `marks` (which it empties). Calls found(number, how many cells, the one nearest the middle, all of them).
+function Land.groups(self: any, marks: buffer, found: (number, number, number, { number }) -> (), pause: (number, number) -> ())
+	local wide, size = self.wide, self.size
+	for start = 0, size - 1 do
+		local code = buffer.readu8(marks, start)
+		if code > 0 then
+			local cells, n, sx, sz = { start }, 1, 0, 0
+			buffer.writeu8(marks, start, 0)
+			while n <= #cells do
+				local i = cells[n]
+				n += 1
+				local a, c = i % wide, i // wide
+				sx, sz = sx + a, sz + c
+				for p = math.max(a - 1, 0), math.min(a + 1, wide - 1) do
+					for q = math.max(c - 1, 0), math.min(c + 1, self.deep - 1) do
+						local j = q * wide + p
+						if buffer.readu8(marks, j) == code then
+							buffer.writeu8(marks, j, 0)
+							table.insert(cells, j)
+						end
+					end
+				end
+				if n % 20000 == 0 then
+					pause(start, size)
+				end
+			end
+			sx, sz = sx / #cells, sz / #cells
+			local best, near = start, math.huge
+			for _, i in cells do
+				local d = (i % wide - sx) ^ 2 + (i // wide - sz) ^ 2
+				if d < near then
+					best, near = i, d
+				end
+			end
+			found(code, #cells, best, cells)
+		end
+		if start % 200000 == 0 then
+			pause(start, size)
+		end
+	end
+end
+
+return Land
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Place"><Properties><string name="Name">Place</string><ProtectedString name="Source"><![CDATA[-- Is the open place Wildbound? Returns true, or false and what is missing.
+return function(): (boolean, string?)
+	for _, path in { "ReplicatedStorage.GameCore", "ReplicatedStorage.CreatureKit", "ReplicatedStorage.TurnKit", "Workspace.Town", "Workspace.Wilds" } do
+		local service, name = string.match(path, "(%w+)%.(%w+)")
+		if not game:GetService(service):FindFirstChild(name) then
+			return false, `This place isn't Wildbound: {path} is missing.`
+		end
+	end
+	return true
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Protect"><Properties><string name="Name">Protect</string><ProtectedString name="Source"><![CDATA[-- The land plugins must leave alone (production document, section 7). Protect.new() reads the live place and data;
+-- protect:why(position, radius) gives nil, or a plain reason such as "a creature ground in the Tar Pits".
+local Data = require(script.Parent.Data)
+local Protect = {}
+Protect.__index = Protect
+local TOWN = { x0 = -330, z0 = -340, x1 = 260, z1 = 340 }
+
+local function boundsOf(folder: Instance): { x0: number, z0: number, x1: number, z1: number }?
+	local box = nil
+	for _, part in folder:GetDescendants() do
+		if part:IsA("BasePart") then
+			local p, r = part.Position, part.Size.Magnitude / 2
+			box = box or { x0 = math.huge, z0 = math.huge, x1 = -math.huge, z1 = -math.huge }
+			box.x0, box.z0 = math.min(box.x0, p.X - r), math.min(box.z0, p.Z - r)
+			box.x1, box.z1 = math.max(box.x1, p.X + r), math.max(box.z1, p.Z + r)
+		end
+	end
+	return box
+end
+
+function Protect.new()
+	local map, caves, names = Data("GameCore.Data.Mainland"), Data("GameCore.Data.Caves"), {}
+	for _, zone in Data("GameCore.Data.WildZones") do
+		names[zone.id] = zone.name
+	end
+	local rounds, boxes, lines = {}, { { box = TOWN, gap = 0, what = "the town" } }, {}
+	local function round(x, z, r, what)
+		table.insert(rounds, { x = x, z = z, r = r, what = what })
+	end
+	local function box(folder, gap, what)
+		local b = folder and boundsOf(folder)
+		if b then
+			table.insert(boxes, { box = b, gap = gap, what = what })
+		end
+	end
+	for _, id in map.ids do
+		for _, kind in { { map.areas, map.AREA, "a creature ground" }, { map.trees, 6, "a choppable tree" }, { map.forage, 6, "a berry bush" } } do
+			for _, p in kind[1][id] or {} do
+				round(p[1], p[2], kind[2], `{kind[3]} in {names[id]}`)
+			end
+		end
+		local post = map.posts[id]
+		if post then
+			round(post[1], post[2], 20, `the travel post in {names[id]}`)
+		end
+	end
+	for _, s in map.signs do
+		round(s[2], s[3], 20, `a sign for {names[s[1]]}`)
+	end
+	for _, c in caves.list do
+		table.insert(boxes, { box = { x0 = c.cx - caves.HALF, z0 = c.cz - caves.HALF, x1 = c.cx + caves.HALF, z1 = c.cz + caves.HALF }, gap = 0, what = "a cave" })
+		round(c.x, c.z, 80, "the way into a cave")
+	end
+	for _, b in map.bridges do
+		table.insert(lines, { b[1], b[2], b[4], b[5], what = "a bridge" })
+	end
+	local c = map.causeway
+	table.insert(lines, { c[1], c[2], c[4], c[5], what = "the causeway" })
+	local town, outposts, arenas = workspace:FindFirstChild("Town"), workspace:FindFirstChild("Outposts"), workspace:FindFirstChild("BattleArenas")
+	box(town and town:FindFirstChild("Harbour"), 0, "the harbour")
+	for _, home in if outposts then outposts:GetChildren() else {} do
+		box(home, 20, `the outpost in {names[home.Name] or home.Name}`)
+	end
+	for _, spot in if arenas then arenas:GetChildren() else {} do
+		if spot:IsA("BasePart") then
+			round(spot.Position.X, spot.Position.Z, 45, "a battle spot")
+		end
+	end
+	return setmetatable({ map = map, rounds = rounds, boxes = boxes, lines = lines }, Protect)
+end
+
+-- shortcut: looks through all 2,300 or so places each time; sort them into squares if a brush ever feels slow
+function Protect.why(self: any, position: Vector3, radius: number?): string?
+	local x, z, r = position.X, position.Z, radius or 0
+	for _, q in self.boxes do
+		local dx, dz = math.max(q.box.x0 - x, 0, x - q.box.x1), math.max(q.box.z0 - z, 0, z - q.box.z1)
+		if dx * dx + dz * dz <= (q.gap + r) ^ 2 then
+			return q.what
+		end
+	end
+	for _, q in self.rounds do
+		if (q.x - x) ^ 2 + (q.z - z) ^ 2 < (q.r + r) ^ 2 then
+			return q.what
+		end
+	end
+	for _, q in self.lines do
+		local ax, az = q[3] - q[1], q[4] - q[2]
+		local t = math.clamp(((x - q[1]) * ax + (z - q[2]) * az) / (ax * ax + az * az), 0, 1)
+		if (q[1] + ax * t - x) ^ 2 + (q[2] + az * t - z) ^ 2 < (20 + r) ^ 2 then
+			return q.what
+		end
+	end
+	return nil
+end
+
+return Protect
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Record"><Properties><string name="Name">Record</string><ProtectedString name="Source"><![CDATA[-- Runs `change` as one undo step, in edit mode only. Returns true, or false and why; a change that fails is taken back.
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+return function(label: string, change: () -> ()): (boolean, string?)
+	if not game:GetService("RunService"):IsEdit() then
+		return false, "Stop the game first. This only works while editing."
+	end
+	local id = ChangeHistoryService:TryBeginRecording(label)
+	if not id then
+		return false, "Studio is busy with another change. Nothing was changed; try again."
+	end
+	local ok, message = pcall(change)
+	ChangeHistoryService:FinishRecording(id, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	return ok, if ok then nil else tostring(message)
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Slots"><Properties><string name="Name">Slots</string><ProtectedString name="Source"><![CDATA[-- Plain names for Wildbound's ground slots (production document, section 13). The slot number is what counts, never the material.
+-- zones: where it belongs; built: paths and lawns of the town, the quarry and the outposts; cave: inside that cave only.
+return {
+	[2] = { name = "Clover meadow", role = "second grass", zones = { "meadow", "ruins" } },
+	[3] = { name = "Worn stone", role = "cliff", built = true },
+	[4] = { name = "Trodden earth", role = "path edge", built = true },
+	[5] = { name = "Sooty cobbles", role = "path", built = true },
+	[6] = { name = "Shell beach sand", role = "beach", zones = { "meadow", "forest", "fern" } },
+	[7] = { name = "Plain planks", unused = true },
+	[8] = { name = "Meadowlands cliff", role = "cliff", zones = { "meadow" } },
+	[9] = { name = "Blue lake ice", role = "frozen lakes, never slopes", zones = { "frost" } },
+	[10] = { name = "Packed snow", role = "main, snow", zones = { "caves", "frost" } },
+	[11] = { name = "Plain sandstone", unused = true },
+	[12] = { name = "Peaty mud", role = "earth, shore", zones = { "marsh" } },
+	[13] = { name = "Black cliff", role = "cliff", zones = { "volcano" } },
+	[14] = { name = "Mossy meadow", role = "third grass", zones = { "meadow" } },
+	[15] = { name = "Lava", role = "lava", zones = { "volcano" } },
+	[16] = { name = "Plain asphalt", unused = true },
+	[17] = { name = "Warm cobbles", role = "path", built = true },
+	[18] = { name = "Short town grass", role = "grass with no blades or plants", built = true },
+	[19] = { name = "Deep woodland grass", role = "second grass", zones = { "forest" } },
+	[20] = { name = "Plain salt", unused = true },
+	[21] = { name = "Fernwild cliff", role = "cliff", zones = { "fern" } },
+	[22] = { name = "Cool cobbles", role = "path", built = true },
+	[23] = { name = "Meadow grass", role = "main", zones = { "meadow" } },
+	[24] = { name = "Fernwild grass", role = "main", zones = { "fern" } },
+	[25] = { name = "Marsh grass", role = "main", zones = { "marsh" } },
+	[26] = { name = "Bare earth", role = "earth", zones = { "meadow" } },
+	[27] = { name = "Wet sand", role = "path, shore", zones = { "tarpits" } },
+	[28] = { name = "Teal moss", role = "second", zones = { "caves" } },
+	[29] = { name = "Violet stone", role = "main", zones = { "caves" } },
+	[30] = { name = "Woodland moss", role = "main", zones = { "forest" } },
+	[31] = { name = "Ember ash", role = "main, shore", zones = { "volcano" } },
+	[32] = { name = "Grass through slabs", role = "main", zones = { "ruins" } },
+	[33] = { name = "Village dirt road", role = "path", zones = { "meadow" } },
+	[34] = { name = "Ice-grey cliff", role = "cliff", zones = { "frost" } },
+	[35] = { name = "Pink heather", role = "second", zones = { "ruins" } },
+	[36] = { name = "Moss and leaves", role = "path, earth", zones = { "forest", "marsh" } },
+	[37] = { name = "Fern clover", role = "second grass", zones = { "fern" } },
+	[38] = { name = "Fern litter", role = "path, earth", zones = { "fern" } },
+	[39] = { name = "Pink coral sand", role = "beach", zones = { "ruins" } },
+	[40] = { name = "Cave wall", role = "wall", cave = "quarry" },
+	[41] = { name = "Cave floor", role = "floor", cave = "quarry" },
+	[42] = { name = "Cave deepest wall", role = "deepest wall", cave = "quarry" },
+	[43] = { name = "Cave wall", role = "wall", cave = "cliffs" },
+	[44] = { name = "Cave floor", role = "floor", cave = "cliffs" },
+	[45] = { name = "Cave deepest wall", role = "deepest wall", cave = "cliffs" },
+	[46] = { name = "Cave wall", role = "wall", cave = "amber" },
+	[47] = { name = "Cave floor", role = "floor", cave = "amber" },
+	[48] = { name = "Cave deepest wall", role = "deepest wall", cave = "amber" },
+	[49] = { name = "Cave wall", role = "wall", cave = "crystal" },
+	[50] = { name = "Cave floor", role = "floor", cave = "crystal" },
+	[51] = { name = "Cave deepest wall", role = "deepest wall", cave = "crystal" },
+	[52] = { name = "Cave wall", role = "wall", cave = "ruins" },
+	[53] = { name = "Cave floor", role = "floor", cave = "ruins" },
+	[54] = { name = "Cave deepest wall", role = "deepest wall", cave = "ruins" },
+	[55] = { name = "Sun-baked ground", role = "main", zones = { "tarpits" } },
+	[56] = { name = "Red clay", role = "second, earth", zones = { "tarpits" } },
+	[57] = { name = "Red canyon rock", role = "cliff", zones = { "tarpits" } },
+	[58] = { name = "Violet cliff", role = "cliff", zones = { "caves" } },
+	[59] = { name = "Violet scree", role = "path, earth", zones = { "caves", "frost" } },
+	[60] = { name = "Dark marsh moss", role = "second grass", zones = { "marsh" } },
+	[61] = { name = "Green-grey cliff", role = "cliff", zones = { "forest", "marsh" } },
+	[62] = { name = "Temple rock", role = "cliff, path, earth", zones = { "ruins" } },
+	[63] = { name = "Charcoal scree", role = "second, path, earth", zones = { "volcano" } },
+}
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Source"><Properties><string name="Name">Source</string><ProtectedString name="Source"><![CDATA[-- Changes exactly one piece of text in a script, checks it, and writes it in the change log.
+-- Not undone by Ctrl+Z for certain: Source.replace with old and new swapped puts it back.
+local Editor = game:GetService("ScriptEditorService")
+local ChangeLog = require(script.Parent.ChangeLog)
+local Source = {}
+
+local function write(target: LuaSourceContainer, before: string, after: string): boolean
+	Editor:UpdateSourceAsync(target, function(current)
+		return if current == before then after else nil -- somebody typed in it meanwhile
+	end)
+	return Editor:GetEditorSource(target) == after
+end
+
+-- entry: { plugin, what } for the log. check: optional, returns an error message if the changed file is wrong; the old text then comes back.
+function Source.replace(target: LuaSourceContainer, old: string, new: string, entry: { plugin: string, what: string }, check: (() -> string?)?): (boolean, string?)
+	if not game:GetService("RunService"):IsEdit() then
+		return false, "Stop the game first. This only works while editing."
+	end
+	local text = Editor:GetEditorSource(target)
+	local from, to = string.find(text, old, 1, true)
+	if not from then
+		return false, "The text wasn't found: the file has changed."
+	elseif string.find(text, old, from + 1, true) then
+		return false, "The text is there more than once."
+	end
+	local after = string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1)
+	if not write(target, text, after) then
+		return false, "Studio didn't take the change. Nothing was changed."
+	end
+	local ok, problem = pcall(function()
+		return (if check then check() else nil) or ChangeLog.add(entry.plugin, target, entry.what, old, new)
+	end)
+	if not ok or problem then
+		local back = write(target, after, text)
+		return false, `{problem}. {if back then "The old text is back." else "THE OLD TEXT COULD NOT BE PUT BACK: undo it by hand."}`
+	end
+	return true
+end
+
+return Source
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Ui"><Properties><string name="Name">Ui</string><ProtectedString name="Source"><![CDATA[-- One look for every Wildbound plugin: a button on the Wildbound toolbar that opens a panel following Studio's light or dark theme.
+-- (A colour field comes with the first plugin that needs one.)
+local Ui = {}
+Ui.__index = Ui
+local BOLD, PLAIN = Enum.Font.BuilderSansBold, Enum.Font.BuilderSans
+
+-- about: one line answering "What does this do?"
+function Ui.new(plugin: Plugin, id: string, name: string, about: string)
+	local self = setmetatable({ painted = {}, count = 0 }, Ui)
+	local studio = settings().Studio
+	local button = plugin:CreateToolbar("Wildbound"):CreateButton(id, about, "", name)
+	button.ClickableWhenViewportHidden = true
+	local widget = plugin:CreateDockWidgetPluginGuiAsync("Wildbound" .. id, DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 360, 620, 280, 300))
+	widget.Name, widget.Title = "Wildbound" .. id, name
+	self.widget = widget
+	button.Click:Connect(function()
+		widget.Enabled = not widget.Enabled
+	end)
+	local function shown()
+		button:SetActive(widget.Enabled)
+	end
+	widget:GetPropertyChangedSignal("Enabled"):Connect(shown)
+	shown()
+	self.changed = studio.ThemeChanged:Connect(function()
+		for item, colours in self.painted do
+			self:colour(item, colours)
+		end
+	end)
+	self.page = self:add("ScrollingFrame", widget, { Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 8 }, { BackgroundColor3 = "MainBackground" })
+	self:add("UIPadding", self.page, { PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 16) })
+	self:add("UIListLayout", self.page, { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
+	self:text(name, "title")
+	self:text("What does this do? " .. about, "dim")
+	return self
+end
+
+function Ui.colour(self: any, item: any, colours: { [string]: string })
+	for property, name in colours do
+		item[property] = settings().Studio.Theme:GetColor((Enum.StudioStyleGuideColor :: any)[name])
+	end
+end
+
+-- colours: { property = a StudioStyleGuideColor name }, kept right when the theme changes
+function Ui.add(self: any, class: string, parent: Instance, values: { [string]: any }, colours: { [string]: string }?): any
+	local item = Instance.new(class) :: any
+	if item:IsA("GuiObject") then
+		self.count += 1
+		item.LayoutOrder, item.BorderSizePixel = self.count, 0
+	end
+	for key, value in values do
+		item[key] = value
+	end
+	if colours then
+		self:colour(item, colours)
+		self.painted[item] = colours
+	end
+	item.Parent = parent
+	return item
+end
+
+-- Takes something off the panel for good
+function Ui.remove(self: any, item: Instance)
+	self.painted[item] = nil
+	for _, inside in item:GetDescendants() do
+		self.painted[inside] = nil
+	end
+	item:Destroy()
+end
+
+-- style: "title", "section", "dim" or nothing
+function Ui.text(self: any, words: string, style: string?, parent: Instance?): TextLabel
+	return self:add("TextLabel", parent or self.page, {
+		Text = words, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left, Font = if style == "title" or style == "section" then BOLD else PLAIN, TextSize = if style == "title" then 20 else 16,
+	}, { TextColor3 = if style == "dim" then "DimmedText" else "MainText" })
+end
+
+-- A column to put things in, so they can be taken away together with Ui:remove
+function Ui.group(self: any, parent: Instance?): Frame
+	local frame = self:add("Frame", parent or self.page, { Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
+	self:add("UIListLayout", frame, { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	return frame
+end
+
+function Ui.button(self: any, words: string, main: boolean, onClick: () -> (), parent: Instance?, width: UDim2?): TextButton
+	local item = self:add("TextButton", parent or self.page, { Text = words, Size = width or UDim2.new(1, 0, 0, 32), Font = PLAIN, TextSize = 16, TextWrapped = true },
+		if main then { BackgroundColor3 = "DialogMainButton", TextColor3 = "DialogMainButtonText" } else { BackgroundColor3 = "Button", TextColor3 = "ButtonText" })
+	item.Activated:Connect(onClick)
+	return item
+end
+
+-- Buttons of which one is chosen, `columns` to a row. options: { { id, words, colour? }, ... }. Returns a function that shows another choice.
+function Ui.choice(self: any, options: { any }, chosen: any, onPick: (any) -> (), parent: Instance?, columns: number?): (any) -> ()
+	local across, items = columns or #options, {}
+	local row = self:add("Frame", parent or self.page, { Size = UDim2.new(1, 0, 0, math.ceil(#options / across) * 38 - 6), BackgroundTransparency = 1 })
+	self:add("UIGridLayout", row, { CellSize = UDim2.new(1 / across, -6, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	local function show(id)
+		for key, item in items do
+			local on = key == id
+			self.painted[item] = if on then { BackgroundColor3 = "DialogMainButton", TextColor3 = "DialogMainButtonText" } else { BackgroundColor3 = "Button", TextColor3 = "ButtonText" }
+			self:colour(item, self.painted[item])
+		end
+	end
+	for _, option in options do
+		local item = self:button(option[2], false, function()
+			show(option[1])
+			onPick(option[1])
+		end, row)
+		items[option[1]] = item
+		if option[3] then
+			item.TextXAlignment, item.TextSize = Enum.TextXAlignment.Left, 15
+			self:add("UIPadding", item, { PaddingLeft = UDim.new(0, 28) })
+			self:add("Frame", item, { Position = UDim2.fromOffset(-22, 8), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = option[3] })
+		end
+	end
+	show(chosen)
+	return show
+end
+
+-- A slider with its value beside it. show(value) gives the words.
+function Ui.slider(self: any, name: string, low: number, high: number, step: number, value: number, show: (number) -> string, onChange: (number) -> (), parent: Instance?)
+	local box = self:group(parent)
+	local words = self:text("", nil, box)
+	local track = self:add("TextButton", box, { Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1 })
+	self:add("Frame", track, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4) }, { BackgroundColor3 = "DimmedText" })
+	local knob = self:add("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 20) }, { BackgroundColor3 = "DialogMainButton" })
+	local function set(new)
+		value = math.clamp(low + math.round((new - low) / step) * step, low, high)
+		words.Text, knob.Position = `{name}: {show(value)}`, UDim2.fromScale((value - low) / (high - low), 0.5)
+		onChange(value)
+	end
+	set(value)
+	track.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			while input.UserInputState ~= Enum.UserInputState.End and track.Parent do
+				set(low + (high - low) * math.clamp((self.widget:GetRelativeMousePosition().X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1))
+				task.wait()
+			end
+		end
+	end)
+end
+
+-- A bar with a Cancel button. Returns { set(words, 0 to 1), hide() }.
+function Ui.progress(self: any, onCancel: () -> ())
+	local box = self:group()
+	local words = self:text("", nil, box)
+	local track = self:add("Frame", box, { Size = UDim2.new(1, 0, 0, 8) }, { BackgroundColor3 = "InputFieldBackground" })
+	local bar = self:add("Frame", track, { Size = UDim2.fromScale(0, 1) }, { BackgroundColor3 = "DialogMainButton" })
+	self:button("Cancel", false, onCancel, box)
+	box.Visible = false
+	return {
+		set = function(text: string, done: number)
+			box.Visible = true
+			words.Text, bar.Size = `{text} ({math.floor(done * 100)}%)`, UDim2.fromScale(done, 1)
+		end,
+		hide = function()
+			box.Visible = false
+		end,
+	}
+end
+
+return Ui
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Zones"><Properties><string name="Name">Zones</string><ProtectedString name="Source"><![CDATA[-- Which ground belongs where. Zones.new(map):fits(slot, x, z) is false for one zone's ground far inside another.
+local MaterialService = game:GetService("MaterialService")
+local Slots = require(script.Parent.Slots)
+local Zones = {}
+Zones.__index = Zones
+local EDGE = 250 -- studs that a zone's ground may wander over its border
+
+-- lost: slots no ground should have, and why. missing: slots that are set, but whose picture has gone.
+function Zones.faults(): ({ [number]: string }, { [number]: string })
+	local lost, missing = {}, {}
+	for slot = 2, 63 do
+		local known, material, picture = Slots[slot], workspace.Terrain:GetMaterialSlot(slot)
+		if not material then
+			lost[slot] = `slot {slot} isn't set to anything`
+		elseif known.unused then
+			lost[slot] = `slot {slot}, {string.lower(known.name)}, isn't used by any zone`
+		elseif picture and picture ~= "" and not MaterialService:FindFirstChild(picture, true) then
+			missing[slot] = picture
+		end
+	end
+	return lost, missing
+end
+
+-- The slot of a zone's cliffs
+function Zones.cliff(zone: string?): number?
+	for slot = 2, 63 do
+		local ground = Slots[slot]
+		if zone and ground.zones and table.find(ground.zones, zone) and string.find(ground.role, "cliff", 1, true) then
+			return slot
+		end
+	end
+	return nil
+end
+
+function Zones.new(map: any)
+	local bit, belongs = {}, {}
+	for n, id in map.ids do
+		bit[id] = 2 ^ n
+	end
+	for slot, ground in Slots do -- paths, lawns and caves lie anywhere: 0
+		local bits = 0
+		for _, id in if ground.built or ground.unused or ground.cave then {} else ground.zones or {} do
+			bits += bit[id]
+		end
+		belongs[slot] = bits
+	end
+	return setmetatable({ map = map, belongs = belongs, near = {}, ring = math.ceil(EDGE / map.CELL) }, Zones)
+end
+
+function Zones.fits(self: any, slot: number, x: number, z: number): boolean
+	local map, own = self.map, self.belongs[slot] or 0
+	if own == 0 then
+		return true
+	end
+	local i, k = (x - map.X0) // map.CELL, (z - map.Z0) // map.CELL
+	local key = k * 4096 + i
+	local bits = self.near[key]
+	if not bits then
+		bits = 0
+		for a = i - self.ring, i + self.ring do
+			for b = k - self.ring, k + self.ring do
+				local row = map.rows[b + 1]
+				local digit = if row and a >= 0 and a < #row then string.byte(row, a + 1) - 48 else 0
+				if digit > 0 then
+					bits = bit32.bor(bits, 2 ^ digit)
+				end
+			end
+		end
+		self.near[key] = bits
+	end
+	return bit32.band(bits, own) > 0 or map.zoneAt(x, z) == nil -- (the sea bed and the town belong to no zone)
+end
+
+return Zones
+]]></ProtectedString></Properties></Item></Item></Item></roblox>

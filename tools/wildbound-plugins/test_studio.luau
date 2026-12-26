@@ -1,6 +1,6 @@
 -- A small stand-in for Roblox Studio, for test.mjs: instances, a plugin window, scripts to edit, and land described by LAND.
 local clock, waiting, editing, settingsKept, scriptsById = 0, {}, true, {}, {}
-local os = { clock = function() clock += 0.0005 return clock end, date = function() return "2026-12-27 14:05" end }
+local os = { clock = function() clock += 0.0005 return clock end, date = function(how) return if how == "%Y-%m-%d" then "2026-12-27" else "2026-12-27 14:05" end }
 local function go(f, ...) local t = coroutine.create(f) local ok, why = coroutine.resume(t, ...) assert(ok, why) end
 local task = { wait = function() table.insert(waiting, coroutine.running()) coroutine.yield() end }
 local function tick(most) local n = 0 while #waiting > 0 and n < (most or 1e9) do n += 1 local now = waiting waiting = {} for _, t in now do local ok, why = coroutine.resume(t) assert(ok, why) end end end
