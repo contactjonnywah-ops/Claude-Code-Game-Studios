@@ -7,8 +7,8 @@ This is the version to try the ideas in. The Roblox Studio plugin comes after it
 ## What it does
 
 1. **Reads the land.** It looks for a flat, dry place for the square, and for ways in from outside.
-2. **Plans the town.** Main streets climb along the slope from the ways in to the square. Lanes loop out and come back, so there are few dead ends. Short stairs cut between levels. The town hall or temple looks over the square. Shops and the inn stand in the middle, cottages with gardens at the edge, the smithy off to one side, and a windmill on high ground or a lighthouse.
-3. **Handles height.** Houses are cut into the hill, raised on stone, or stand on posts. Steps lead up to doors. Walls hold back the land beside streets.
+2. **Plans the town.** Main streets climb along the slope from the ways in to the square. Lanes loop out and come back, so there are few dead ends, and more are laid until there is room for every house. Short stairs cut between levels. The town hall or temple looks over the square, with a ring of shops round it. In the middle, houses stand wall to wall in rows that bend with the street, and a house at a street corner gets a tower there. The inn is on a main street near a way in. Cottages with gardens are at the edge, the smithy off to one side, and a windmill on high ground or a lighthouse. No shop comes twice while there are other trades left. A way in or a harbour that no street can climb from moves to where one can.
+3. **Handles height.** Houses are cut into the hill, raised on stone, or stand on posts. On a sloping street the floor is level with the upper corner and the door is at that end. Steps lead up to doors. Walls hold back the land beside streets.
 4. **Designs every building from rules.** Crooked gables, floors that jut out, hanging turrets, balconies, domes, roof gardens, mushroom caps, and houses joined over a lane. No two are the same. The look follows hand-painted animated films: aged plaster with cracks and patches of bare brick, steep straight roofs in dusty clay, rose and slate with rows of tiny dormers, copper turret caps, coloured shutters, dark panes with curtains, ivy, striped banners and washing lines. Colours, exposure and sky were matched by measuring official film stills; no picture from a film is in this folder.
 5. **Lays out districts.** With *Districts* on (from 36 buildings), each district has its own square, flag colour and buildings:
 
@@ -49,11 +49,11 @@ The same settings always give the same town.
 - Player stall places are drawn only. The game has to make them work.
 - A new town holds up the page while it is worked out: about a second on a computer, longer on a phone.
 - A building has 2,000 to 18,000 triangles, split by surface. The arena has 22,000, at most 19,000 of them in one surface.
-- Towns saved before the landmarks grew open with the same land and settings, but without the single buildings that were moved, kept, removed or redesigned.
+- Towns saved before the houses stood in rows open with the same land and settings, but without the single buildings that were moved, kept, removed or redesigned.
 - Moss and the painted wear are colours on the corners of the shapes. The big clouds belong to this page only.
 
 ## For developers
 
 `index.html` holds everything. The planner (`makePlan`), the shapes (`Kit`, `drawTown`) and the walking rules (`floorsAt`, `solidAt`) use nothing from the browser, so that they can move to Luau. Plants, the renderer and the shape kit were copied from `../roblox-build-studio`.
 
-`node test.mjs` walks through 36 towns on foot and checks that every door, deck, district and way in is reached, that nothing overlaps, that a locked move leaves everything else in place, that a ghost shows what you get, and that the page's controls work. It needs Playwright.
+`node test.mjs` walks through 36 towns on foot and checks that every door, deck, district and way in is reached, that nothing overlaps or is buried, that the town is nearly as big as asked, that a locked move leaves everything else in place, that a ghost shows what you get, and that the page's controls work. It needs Playwright.
