@@ -13,8 +13,8 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 | Styles | 1 to 6 | Tap a style |
 | Decorate | G, then right mouse or Q for the wheel | The lantern button, tap it again for the wheel |
 | Colours | C | The brush button |
-| Open or close a door or shutters | Look or point at it, E | Aim at it, then the button that appears |
-| Hammer: restyle, turn, remove | H, then click, R or X | Hammer |
+| Use a door, shutters, a gate, a lamp, a fireplace or curtains, sit or lie down (in Walk) | Look or point at it, E | Aim at it, then the button that appears |
+| Hammer: restyle, turn, move, remove, copy | H, then click, R, M, X or K | Hammer |
 | Walk or overview | V | Buttons at the top |
 | Walk | W A S D, Space, Shift | Left thumb walks, right thumb looks |
 
@@ -40,21 +40,27 @@ A building tool that works like the one in Rust. You pick a piece, see it as a b
 - Styles: Twig, Wood, Stone, Crystal, Lantern, Grove. They can be mixed in one building.
 - Timbers are thick and bent: posts swell at head and foot, beams bow, brackets carry the eaves, ridges sag and rise at the gables, gable boards end in a curl and pointed roofs in a bent tip.
 - Banners, ivy, blossom and mushrooms appear as a building grows.
-- Decorations, each with its own look in every style: lantern, sign, flower box and banner on walls, table, chair, bed, bookcase, rug and plant on floors.
+- Decorations, each with its own look in every style: lantern, sign, flower box and banner on walls, wall shelf and curtains too, table, chair, bed, bookcase, rug, plant, fireplace, kitchen counter, wardrobe and sofa on floors, and a lamp on ceilings.
   - On a wall they go where you aim, in half studs, on the side you look from, and slide to the nearest free place beside a window or door. A flower box goes under the window. Turn changes the picture on a sign or banner and the flowers in a box.
   - Furniture turns its back to a wall close by, or else faces you. Turn moves it an eighth of a circle. You walk round it and can stand on it. A rug can lie under other furniture.
   - A decoration falls with its wall or floor. When a wall changes shape, it moves to the nearest free place, or goes when there is none.
+- Garden pieces stand on open ground: fence, gate, path, lamp post, flower bed, bench and well. A fence, gate or path goes on from the end of the last one, in steps of 15 degrees; the others face you and turn by 15 degrees. They follow the land. Grass keeps off paths and beds. A house built over one takes its place.
+- Move: the hammer picks up a decoration and you put it down somewhere else. It keeps its look. Building pieces cannot be moved, but they can be copied.
+- Things to use: lamps and fireplaces go on and off, curtains open and close, and in Walk you can sit on chairs, sofas and benches and lie in beds. Any step gets you up again, where you were. None of this counts as a building step for Undo.
+- Finishes for the inside: plaster, stripes, panelling, blossom or night sky for walls, and boards, parquet, chequered tiles, flagstones or straw mats for floors. They are in the Colours panel and go on the same way. The outside does not change.
+- Copies: point at a building with the hammer and press Copy, then take the room or the whole house with everything in it. A copy is one blueprint: it stands on open ground or snaps to a foundation, and goes up piece by piece. The last 24 are kept in the browser. Undo takes back a whole copy.
 - Colours: three or four parts of each style, such as roof, walls, timber, doors and shutters, with seven choices each. They go on every new piece. The hammer puts them on one piece, a whole roof at a time, and "Use on all" on every piece of that style.
 - Menu: six example buildings that build themselves, time of day, save and open. The building is also kept in the browser.
 
 ## How it is put together
 
-One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kind, style, y, v, turn }`, where `v` holds its corners on the ground plan and `y` its height. A door or window that is open also has `open: true`. A decoration has the corners of its wall or floor and `spot`: `[along, height, side]` on a wall, `[x, z, angle]` on a floor. `paint` holds one digit for each part that can be coloured, 0 for the original.
+One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kind, style, y, v, turn }`, where `v` holds its corners on the ground plan and `y` its height. A door or window that is open also has `open: true`. A decoration has the corners of its wall or floor and `spot`: `[along, height, side]` on a wall, `[x, z, angle]` on a floor. A lamp that is out or curtains that are shut have `off: true`, and `lining` is the number of the finish on a wall or floor. `paint` holds one digit for each part that can be coloured, 0 for the original.
 
 1. **Rules** (`sockets`, `refusal`, `strength`, `without`): where a piece can snap, why it cannot, how firmly it stands and what falls.
 2. **Joining** (`units`, `assemble`): splits the building into walls, posts, cells and whole roofs, and draws again only those whose surroundings changed. Walls are cut along the curve of an opening (`block`, `skin`, `carve`) and each frame is one unbroken moulding (`sweep`).
 3. **Styles** (`STYLES`, and `EXTRA` for porches, balconies, bays and roof windows): how a wall, post, railing, floor and roof look. A new style is one more entry.
-4. **Decorations and colours** (`DECOR`, `decorWhy`, `fitDecor`, `drawDecor`; `PAINT`, `painter`): sizes and rules, how they look, and which drawn colours belong to which part. The light and dark of a colour stay when it is repainted.
+4. **Decorations, finishes and colours** (`DECOR`, `decorWhy`, `gardenWhy`, `fitDecor`, `drawDecor`, `homeParts`; `LININGS`, `drawLining`; `PAINT`, `painter`): sizes and rules, how they look, and which drawn colours belong to which part. The light and dark of a colour stay when it is repainted.
+   **Copies** (`roomOf`, `houseOf`, `takeCopy`, `proposeCopy`): what belongs to a room or house and where a copy fits.
 5. **Doors and shutters** (`drawLeaves`, `leaf` in each style): drawn shut, with the hinge and the opening angle stored for each corner, so that opening one draws nothing again.
 6. **Walking** (`floorAt`, `pushOut`, `roofTops`, `roofStops`, `openLeaves`): what you stand on and bump into. Roblox parts do this by themselves.
 7. **Sounds** (`STRIKE`, `CREAK`, `SOUNDS`): each gives plain samples. For Roblox they have to be saved as audio files and uploaded once.
@@ -79,8 +85,10 @@ Decided, not built yet:
 - The walls of a round tower stick out under a roof that is not part of the ring.
 - The glass of a roof window glows, but you cannot see through it.
 - Decorations go on full walls and on floors, not on porches, balconies, bridges or railings.
+- A copy always starts on the ground: a room from upstairs gets a foundation. It leaves out the garden, and what a room shares with its neighbour is copied with it.
+- A fence or path has straight pieces of one length, so the last gap may not close.
 - Aiming treats a roof as flat, so the hammer can miss near a high ridge.
 
 ## Test
 
-`node test.mjs` runs everything. `rules`, `mesh`, `app`, `walk` and `start` run one part each and can run side by side. The last three need Playwright with Chromium.
+`node test.mjs` runs everything. `rules`, `mesh`, `app`, `decorate`, `sound`, `home`, `walk` and `start` run one part each and can run side by side. All but the first two need Playwright with Chromium.
