@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop**, **Content Editor**, **Decoration Designer** and **Cave Editor**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop**, **Content Editor**, **Decoration Designer**, **Cave Editor** and **Battle Stage Director**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the eleven `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the twelve `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -289,9 +289,30 @@ Below that is what each floor gives: how many rocks, which kinds the game usuall
 - The walk goes round scenery, but not round other rocks. Don't fill a narrow tunnel with them.
 - If you change a cave's scenery, choose the cave again to walk through it anew.
 
+## Battle Stage Director
+
+It shows a battle spot the way a battle there looks, without starting a fight, and checks it.
+
+1. Choose a **battle spot**. The view jumps to the battle camera, with creatures and players standing where the game puts them. The boxes show where the menu, the health list and the turn order sit.
+2. Set the **line-up**: 1 to 5 creatures a side, small, wolf-sized, huge or mixed, with an alpha if you like, and 1 to 4 players watching.
+3. Set the **screen**: computer, tablet or phone. Dark bars show what falls outside it.
+4. Read **Look at this**. It says if the ground is uneven or wet, if something is in the way or hides a creature, if a creature is off the screen or behind a panel, and if the spot is close to something it shouldn't be.
+5. **Drag it over the land**, or turn it with **Left** and **Right**. Everyone comes along. Each move is one Undo step. **From above** is easier for dragging.
+6. **Check every spot** does the same checks for all ten.
+7. **Put away** gives your own view back.
+
+**The camera (shared by every spot)** has the camera's place, aim and lens. Moving a slider only shows the change. **Save this camera** asks again first, because it changes every battle in the game. It can be taken back.
+
+**Good to know**
+
+- The creatures, people and boxes aren't part of your place and are never saved.
+- The game puts the camera at a height above the marker, not above the ground. If a marker floats or is sunk, press **Put it on the ground**.
+- Real battles have the creatures players own, so sizes differ. Check with **Huge** too.
+- The panels' sizes are copied from the game's battle screen. If that screen is redesigned, this plugin needs an update.
+
 ## For whoever changes this
 
-- `src/Core` is the shared code. `build.mjs` puts a copy in each plugin: `Place`, `Data`, `Source`, `ChangeLog`, `Slots`, `Protect`, `Ground`, `Meshes` (how big a model is, and setting it up like the finished ones), `Names` (ids), `Record` (one undo step), `Land` (a survey of the surface), `Zones` (which ground belongs where), `Literal` (changes, adds or removes one value in a data file's text), `BattleSpot` (is there room for a battle) and `Ui`. World Studio's build uses some of them too, and Ground Painter uses World Studio's `Generator` for shaping.
+- `src/Core` is the shared code. `build.mjs` puts a copy in each plugin: `Place`, `Data`, `Source`, `ChangeLog`, `Slots`, `Protect`, `Ground`, `Meshes` (how big a model is, and setting it up like the finished ones), `Names` (ids), `Record` (one undo step), `Land` (a survey of the surface), `Zones` (which ground belongs where), `Literal` (changes, adds or removes one value in a data file's text), `BattleSpot` (is there room for a battle) and `Ui`. World Studio's build uses some of them too, and Ground Painter uses World Studio's `Generator` for shaping. Battle Stage Director uses Creature Workshop's `Creatures`.
 - What is only true of Wildbound is in `Place`, `Data`, `Slots`, `Protect` and `Zones`. A version for other games would replace those.
 - Run `node build.mjs` after a change, then `node test.mjs` (needs `npm install --no-save luau-web`). Set `KIT` to the plugin kit's `reference/src` to check against the game's real data.
 - The game's own code and data are not in this folder, on purpose.
