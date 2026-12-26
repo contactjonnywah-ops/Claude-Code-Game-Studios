@@ -31,7 +31,7 @@ function Protect.new()
 	local function box(folder, gap, what, kind)
 		local b = folder and boundsOf(folder)
 		if b then
-			table.insert(boxes, { box = b, gap = gap, what = what, kind = kind })
+			table.insert(boxes, { box = b, gap = gap, what = what, kind = kind, folder = folder })
 		end
 	end
 	for _, id in map.ids do

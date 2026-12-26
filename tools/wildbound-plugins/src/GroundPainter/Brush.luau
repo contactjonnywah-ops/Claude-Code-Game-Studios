@@ -9,7 +9,7 @@ local SKIN = 3 -- voxels deep that ground is painted, as the game's own path pai
 local STEEP = math.tan(math.rad(30))
 
 local function pathLike(slot: number): boolean
-	return slot == 4 or slot == 5 or slot == 17 or slot == 22 or slot == 33
+	return Slots[slot] ~= nil and Slots[slot].road == true
 end
 
 -- How far the brush's edge wanders at a voxel, so an outline is never a circle or a grid

@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio** and **World Data Editor**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor** and **Set Dresser**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the five `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the six `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -112,6 +112,40 @@ It shows the places the game reads from its data, and lets you drag them: creatu
 - An outpost and its paths don't move with their travel post.
 - Trees and bushes themselves only appear when the game runs.
 - Tested on the game's own data in a stand-in for Studio, with made-up flat land, not in Studio itself.
+
+## Set Dresser
+
+It places and scatters the game's own props and trees, so they sit on the land and stay out of the way.
+
+**Place one**
+
+1. Press **Place one**, choose a group, then a picture.
+2. Move the mouse over the land. The box is blue for a good spot, yellow for "look at this" and red for "not allowed". The arrow is the prop's front.
+3. Set the turn, size and lean, then click.
+
+**Scatter**
+
+1. Press **Scatter** and choose one or more pictures.
+2. Set the brush, spacing, sizes, steepest slope and how much it groups, then drag over the land. You see outlines only.
+3. Press **Place** to make them, or **Forget these**. All of them are one undo step.
+
+**Tidy what is selected**
+
+- **Settle on the ground** lowers or lifts props that float or are buried.
+- **Slide to flatter ground** looks up to 24 studs round each one.
+- **Swap for** changes them for the picture you chose. More than 20 at a time asks first.
+
+**Good to know**
+
+- It never places on a road, on creature grounds, or close to travel posts, signs, bridges, battle spots, cave mouths, trees to chop or berry bushes.
+- Some zones use the same ground for paths and for ordinary land. There it only gives a warning.
+- Props go in the zone's folder in `Workspace.Wilds`, or in `Buildings` in the town or an outpost.
+- Travel posts, zone signs, portals and lanterns placed here are only the look. They don't work.
+- It leaves alone whatever has an unseen working part, and what the town and outposts were built with.
+- At most 400 props go in one scatter.
+- The line at the top counts the triangles in view. Above 1.1 million the game may run slowly on a PC. Phones haven't been measured.
+- It has no grass, flowers or bushes: World Studio plants those.
+- Tested in a stand-in for Studio with made-up land and models, not in Studio itself.
 
 ## For whoever changes this
 

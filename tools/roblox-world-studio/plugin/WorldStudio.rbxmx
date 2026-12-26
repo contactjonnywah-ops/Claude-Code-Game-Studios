@@ -4785,7 +4785,7 @@ function Protect.new()
 	local function box(folder, gap, what, kind)
 		local b = folder and boundsOf(folder)
 		if b then
-			table.insert(boxes, { box = b, gap = gap, what = what, kind = kind })
+			table.insert(boxes, { box = b, gap = gap, what = what, kind = kind, folder = folder })
 		end
 	end
 	for _, id in map.ids do
@@ -4850,12 +4850,13 @@ end
 
 return Protect
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="CoreSlots"><Properties><string name="Name">Slots</string><ProtectedString name="Source"><![CDATA[-- Plain names for Wildbound's ground slots (production document, section 13). The slot number is what counts, never the material.
--- zones: where it belongs; built: paths and lawns of the town, the quarry and the outposts; cave: inside that cave only.
+-- zones: where it belongs; built: paths and lawns of the town, the quarry and the outposts; cave: inside that cave only;
+-- road: always a road (other slots called paths are ordinary ground too).
 return {
 	[2] = { name = "Clover meadow", role = "second grass", zones = { "meadow", "ruins" } },
 	[3] = { name = "Worn stone", role = "cliff", built = true },
-	[4] = { name = "Trodden earth", role = "path edge", built = true },
-	[5] = { name = "Sooty cobbles", role = "path", built = true },
+	[4] = { name = "Trodden earth", role = "path edge", built = true, road = true },
+	[5] = { name = "Sooty cobbles", role = "path", built = true, road = true },
 	[6] = { name = "Shell beach sand", role = "beach", zones = { "meadow", "forest", "fern" } },
 	[7] = { name = "Plain planks", unused = true },
 	[8] = { name = "Meadowlands cliff", role = "cliff", zones = { "meadow" } },
@@ -4867,12 +4868,12 @@ return {
 	[14] = { name = "Mossy meadow", role = "third grass", zones = { "meadow" } },
 	[15] = { name = "Lava", role = "lava", zones = { "volcano" } },
 	[16] = { name = "Plain asphalt", unused = true },
-	[17] = { name = "Warm cobbles", role = "path", built = true },
+	[17] = { name = "Warm cobbles", role = "path", built = true, road = true },
 	[18] = { name = "Short town grass", role = "grass with no blades or plants", built = true },
 	[19] = { name = "Deep woodland grass", role = "second grass", zones = { "forest" } },
 	[20] = { name = "Plain salt", unused = true },
 	[21] = { name = "Fernwild cliff", role = "cliff", zones = { "fern" } },
-	[22] = { name = "Cool cobbles", role = "path", built = true },
+	[22] = { name = "Cool cobbles", role = "path", built = true, road = true },
 	[23] = { name = "Meadow grass", role = "main", zones = { "meadow" } },
 	[24] = { name = "Fernwild grass", role = "main", zones = { "fern" } },
 	[25] = { name = "Marsh grass", role = "main", zones = { "marsh" } },
@@ -4883,7 +4884,7 @@ return {
 	[30] = { name = "Woodland moss", role = "main", zones = { "forest" } },
 	[31] = { name = "Ember ash", role = "main, shore", zones = { "volcano" } },
 	[32] = { name = "Grass through slabs", role = "main", zones = { "ruins" } },
-	[33] = { name = "Village dirt road", role = "path", zones = { "meadow" } },
+	[33] = { name = "Village dirt road", role = "path", zones = { "meadow" }, road = true },
 	[34] = { name = "Ice-grey cliff", role = "cliff", zones = { "frost" } },
 	[35] = { name = "Pink heather", role = "second", zones = { "ruins" } },
 	[36] = { name = "Moss and leaves", role = "path, earth", zones = { "forest", "marsh" } },
