@@ -1,6 +1,8 @@
 -- What becomes of an imported model: where it goes, how it is set up, and what is wrong with it.
 local ReplicatedStorage, ServerStorage = game:GetService("ReplicatedStorage"), game:GetService("ServerStorage")
-local Data = require(script.Parent.Core.Data)
+local Core = script.Parent.Core
+local Data, Meshes = require(Core.Data), require(Core.Meshes)
+local box, meshes, picture = Meshes.box, Meshes.list, Meshes.picture
 local Sizes = require(script.Parent.Sizes)
 local Intake = {}
 
@@ -15,8 +17,6 @@ Intake.KINDS = {
 local GROWING = { "sprout_leaf", "sprout_grass", "sprout_root", "grow_bush", "grow_grain", "grow_corn", "grow_vine", "grow_root", "grow_gold" } -- young crops, shared (GameCore.Visuals)
 local GAME = { "Town", "Wilds", "Outposts", "Mine", "BattleArenas" } -- the world itself: never an import
 local BONES = { "Hips", "Spine", "Chest", "Neck", "Head" }
--- Set the way most finished models of the same kind have them
-local SHARED = { "Material", "MaterialVariant", "CanCollide", "CanTouch", "CanQuery", "CastShadow", "CollisionFidelity", "RenderFidelity", "DoubleSided", "Massless", "Reflectance" }
 local GRID = 4 -- studs in a building's grid cell
 
 local function folder(kind: any): Instance?
@@ -27,36 +27,11 @@ local function folder(kind: any): Instance?
 	return at
 end
 
-local function meshes(root: Instance): { MeshPart }
-	local list = if root:IsA("MeshPart") then { root } else {}
-	for _, item in root:GetDescendants() do
-		if item:IsA("MeshPart") then
-			table.insert(list, item)
-		end
-	end
-	return list :: any
-end
-
 local function round(v: number): number
 	return math.round(v * 10) / 10
 end
 local function studs(size: Vector3): string
 	return `{round(size.X)} wide, {round(size.Y)} high, {round(size.Z)} deep`
-end
-
--- The box around parts, along the axes of `turn`: its size, and the middle of its underside facing the way `turn` looks
-local function box(parts: { any }, turn: CFrame): (Vector3, CFrame)
-	local low, high = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
-	local back = turn:Inverse()
-	for _, part in parts do
-		local c, s = back * part.CFrame, part.Size / 2
-		local r, u, l = c.RightVector, c.UpVector, c.LookVector
-		local half = Vector3.new(math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z, math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z, math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z)
-		local a, b = c.Position - half, c.Position + half
-		low = Vector3.new(math.min(low.X, a.X), math.min(low.Y, a.Y), math.min(low.Z, a.Z))
-		high = Vector3.new(math.max(high.X, b.X), math.max(high.Y, b.Y), math.max(high.Z, b.Z))
-	end
-	return high - low, turn * CFrame.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2)
 end
 
 -- Which way a creature's Root bone says it looks (CreatureKit.Assembly turns that bone half round)
@@ -80,12 +55,6 @@ local function solids(root: Instance): { any }
 		end
 	end
 	return list
-end
-
--- A mesh's picture, wherever the importer put it
-local function picture(mesh: any): string
-	local coat = mesh:FindFirstChildOfClass("SurfaceAppearance")
-	return if coat and coat.ColorMap ~= "" then coat.ColorMap else mesh.TextureID
 end
 
 ---------------------------------------------------------------- What a kind can be
@@ -306,19 +275,6 @@ end
 
 ---------------------------------------------------------------- Preparing (call inside Record)
 
--- What most finished models of this kind have for a property, or nil if there are none
-local function usual(examples: { any }, property: string): any
-	local votes, best = {}, nil
-	for _, mesh in examples do
-		local value = mesh[property]
-		votes[value] = (votes[value] or 0) + 1
-		if best == nil or votes[value] > votes[best] then
-			best = value
-		end
-	end
-	return best
-end
-
 -- lift: a field's CropLift. Returns what was made, and the old one's new name if there was one.
 function Intake.prepare(item: Instance, kind: any, option: any, found: any, lift: number?): (Instance, string?)
 	local place = folder(kind) :: Instance
@@ -336,19 +292,7 @@ function Intake.prepare(item: Instance, kind: any, option: any, found: any, lift
 	for _, original in if creature then solids(item) else found.meshes do
 		local part = original:Clone()
 		if part:IsA("MeshPart") then
-			local paint = picture(part)
-			for _, inside in part:GetChildren() do
-				if not inside:IsA("Bone") then
-					inside:Destroy()
-				end
-			end
-			part.TextureID = paint
-			for _, property in SHARED do
-				local value = usual(examples, property)
-				if value ~= nil then
-					part[property] = value
-				end
-			end
+			Meshes.tidy(part, examples)
 		end
 		for _, inside in part:GetDescendants() do
 			if inside:IsA("BasePart") or inside:IsA("JointInstance") or inside:IsA("WeldConstraint") or not creature and inside:IsA("Bone") then

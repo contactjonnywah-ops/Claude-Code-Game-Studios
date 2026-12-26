@@ -3,7 +3,7 @@
 local Editor = game:GetService("ScriptEditorService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Core = script.Parent.Core
-local Data, Literal, Same, Source = require(Core.Data), require(Core.Literal), require(Core.Same), require(Core.Source)
+local Data, Literal, Names, Same, Source = require(Core.Data), require(Core.Literal), require(Core.Names), require(Core.Same), require(Core.Source)
 local Content = {}
 
 ---------------------------------------------------------------- The files
@@ -522,24 +522,6 @@ function Content.fields(world: any, record: any): { any }
 	return out
 end
 
--- An item by its name or id
-function Content.item(world: any, words: string): (string?, string?)
-	words = string.lower(string.match(words, "^%s*(.-)%s*$") :: string)
-	if world.Items[words] then
-		return words
-	end
-	local found
-	for _, id in world.ids do
-		if world.Items[id] and string.lower(world.names[id]) == words then
-			if found then
-				return nil, `There are two items called "{words}". Type its id instead: {found} or {id}.`
-			end
-			found = id
-		end
-	end
-	return found, if found then nil else `There is no item called "{words}".`
-end
-
 -- Typed words -> a change, { key, file, what, apply }, or nil and why. A change to what it was already: nil, nil.
 function Content.change(world: any, record: any, field: any, typed: string): (any, string?)
 	local place = PLACES[record.kind]
@@ -581,7 +563,7 @@ function Content.change(world: any, record: any, field: any, typed: string): (an
 					return nil, `"{name}" isn't one of them. Only the numbers can change here.`
 				end
 			else
-				id, why = Content.item(world, name :: string)
+				id, why = Names.item(world.Items, name :: string)
 				if not id then
 					return nil, why
 				end
@@ -647,11 +629,6 @@ end
 
 ---------------------------------------------------------------- Adding
 
--- The id a new thing with this name gets
-function Content.id(name: string): string
-	return (string.gsub(string.gsub(string.gsub(string.lower(name), "'", ""), "[^%l%d]+", "_"), "^_*(.-)_*$", "%1"))
-end
-
 local NOT_COPIED = { currency = "money is part of the game's code", premium = "premium things are part of the game's code", blueprint = "the game makes blueprints itself", permit = "the game makes permits itself",
 	kit = "a placeable thing also needs a building to place, which is Decoration Designer's job", manure = "each manure belongs to its creatures", seed = "copy its crop instead: the seed comes with it", dna = "it is part of the game's code" }
 
@@ -674,7 +651,7 @@ end
 -- "Copy this one and change it": the item and what belongs to it, under a new name. Returns a list of changes, or nil and why.
 function Content.copy(world: any, old: string, name: string): (any, string?)
 	name = string.gsub(string.match(name, "^%s*(.-)%s*$") :: string, "%s+", " ")
-	local id = Content.id(name)
+	local id = Names.id(name)
 	if not string.find(id, "^%l") then
 		return nil, "Type a name that starts with a letter."
 	end

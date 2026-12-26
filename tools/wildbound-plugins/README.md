@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop** and **Content Editor**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop**, **Content Editor** and **Decoration Designer**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the nine `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the ten `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -240,9 +240,35 @@ Coins a minute for each crop, what each recipe adds, what shops ask compared wit
 - **Take the last save back** undoes the last save only.
 - Your game's own tests haven't been run on a changed file. Your main Claude chat does that.
 
+## Decoration Designer
+
+It turns something you built from parts, or a model, into a decoration players can craft and place.
+
+1. Press **Make a pad**. It appears in front of you, with squares of 4 studs and a pink arrow at its front.
+2. Build on it:
+   - Add a block, ball or cylinder and change it with Studio's own tools.
+   - Or select parts you built elsewhere, or a model from Import 3D, and press **Copy what I selected onto the pad**.
+   - Or start from a copy of a decoration the game has.
+3. Give it a name, its materials (`Softwood Log 4, Stone 2`) and the seconds it takes. Choose a set, or none.
+4. Press **Check it**. The game's own code builds it, and you see it from four sides. The plugin compares every part with yours.
+5. Press **Save**. This writes `Data/Buildings`, and puts a model in `GameAssets.Buildings`.
+6. Press **Copy summary for Claude** and paste it into your main Claude chat. It holds the item, recipe and set lines for `Data/Crafting`. Players can't craft the decoration before those are in.
+
+**Good to know**
+
+- The pad and what's on it are real things in your world. **Put the pad away for later** keeps them in `ServerStorage.WildboundTools.Decorations`. Do that before you publish.
+- The game's simple shapes are only blocks, balls and cylinders. Wedges and joined parts are refused. For those, use a model.
+- About 25 shapes is the most for one decoration. More only gets a warning.
+- A light always looks like the game's other lamps.
+- A new piece of a set is researched after the set's last piece. Without a set it needs no research.
+- A model's preview shows it as it stands on the pad. The game builds it when you save, and the save is taken back if that's different.
+- It has no picture until one is added to `Data/ItemIcons`.
+- Decorations never give a bonus. There's nowhere to type one.
+- **Take it out of the game again** undoes the last save, until you close Studio.
+
 ## For whoever changes this
 
-- `src/Core` is the shared code. `build.mjs` puts a copy in each plugin: `Place`, `Data`, `Source`, `ChangeLog`, `Slots`, `Protect`, `Ground`, `Record` (one undo step), `Land` (a survey of the surface), `Zones` (which ground belongs where), `Literal` (changes, adds or removes one value in a data file's text), `BattleSpot` (is there room for a battle) and `Ui`. World Studio's build uses some of them too, and Ground Painter uses World Studio's `Generator` for shaping.
+- `src/Core` is the shared code. `build.mjs` puts a copy in each plugin: `Place`, `Data`, `Source`, `ChangeLog`, `Slots`, `Protect`, `Ground`, `Meshes` (how big a model is, and setting it up like the finished ones), `Names` (ids), `Record` (one undo step), `Land` (a survey of the surface), `Zones` (which ground belongs where), `Literal` (changes, adds or removes one value in a data file's text), `BattleSpot` (is there room for a battle) and `Ui`. World Studio's build uses some of them too, and Ground Painter uses World Studio's `Generator` for shaping.
 - What is only true of Wildbound is in `Place`, `Data`, `Slots`, `Protect` and `Zones`. A version for other games would replace those.
 - Run `node build.mjs` after a change, then `node test.mjs` (needs `npm install --no-save luau-web`). Set `KIT` to the plugin kit's `reference/src` to check against the game's real data.
 - The game's own code and data are not in this folder, on purpose.

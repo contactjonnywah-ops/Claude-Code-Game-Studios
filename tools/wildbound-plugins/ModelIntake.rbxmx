@@ -281,7 +281,9 @@ plugin.Unloading:Connect(function()
 end)
 ]]></ProtectedString></Properties><Item class="ModuleScript" referent="ModelIntake/Intake"><Properties><string name="Name">Intake</string><ProtectedString name="Source"><![CDATA[-- What becomes of an imported model: where it goes, how it is set up, and what is wrong with it.
 local ReplicatedStorage, ServerStorage = game:GetService("ReplicatedStorage"), game:GetService("ServerStorage")
-local Data = require(script.Parent.Core.Data)
+local Core = script.Parent.Core
+local Data, Meshes = require(Core.Data), require(Core.Meshes)
+local box, meshes, picture = Meshes.box, Meshes.list, Meshes.picture
 local Sizes = require(script.Parent.Sizes)
 local Intake = {}
 
@@ -296,8 +298,6 @@ Intake.KINDS = {
 local GROWING = { "sprout_leaf", "sprout_grass", "sprout_root", "grow_bush", "grow_grain", "grow_corn", "grow_vine", "grow_root", "grow_gold" } -- young crops, shared (GameCore.Visuals)
 local GAME = { "Town", "Wilds", "Outposts", "Mine", "BattleArenas" } -- the world itself: never an import
 local BONES = { "Hips", "Spine", "Chest", "Neck", "Head" }
--- Set the way most finished models of the same kind have them
-local SHARED = { "Material", "MaterialVariant", "CanCollide", "CanTouch", "CanQuery", "CastShadow", "CollisionFidelity", "RenderFidelity", "DoubleSided", "Massless", "Reflectance" }
 local GRID = 4 -- studs in a building's grid cell
 
 local function folder(kind: any): Instance?
@@ -308,36 +308,11 @@ local function folder(kind: any): Instance?
 	return at
 end
 
-local function meshes(root: Instance): { MeshPart }
-	local list = if root:IsA("MeshPart") then { root } else {}
-	for _, item in root:GetDescendants() do
-		if item:IsA("MeshPart") then
-			table.insert(list, item)
-		end
-	end
-	return list :: any
-end
-
 local function round(v: number): number
 	return math.round(v * 10) / 10
 end
 local function studs(size: Vector3): string
 	return `{round(size.X)} wide, {round(size.Y)} high, {round(size.Z)} deep`
-end
-
--- The box around parts, along the axes of `turn`: its size, and the middle of its underside facing the way `turn` looks
-local function box(parts: { any }, turn: CFrame): (Vector3, CFrame)
-	local low, high = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
-	local back = turn:Inverse()
-	for _, part in parts do
-		local c, s = back * part.CFrame, part.Size / 2
-		local r, u, l = c.RightVector, c.UpVector, c.LookVector
-		local half = Vector3.new(math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z, math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z, math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z)
-		local a, b = c.Position - half, c.Position + half
-		low = Vector3.new(math.min(low.X, a.X), math.min(low.Y, a.Y), math.min(low.Z, a.Z))
-		high = Vector3.new(math.max(high.X, b.X), math.max(high.Y, b.Y), math.max(high.Z, b.Z))
-	end
-	return high - low, turn * CFrame.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2)
 end
 
 -- Which way a creature's Root bone says it looks (CreatureKit.Assembly turns that bone half round)
@@ -361,12 +336,6 @@ local function solids(root: Instance): { any }
 		end
 	end
 	return list
-end
-
--- A mesh's picture, wherever the importer put it
-local function picture(mesh: any): string
-	local coat = mesh:FindFirstChildOfClass("SurfaceAppearance")
-	return if coat and coat.ColorMap ~= "" then coat.ColorMap else mesh.TextureID
 end
 
 ---------------------------------------------------------------- What a kind can be
@@ -587,19 +556,6 @@ end
 
 ---------------------------------------------------------------- Preparing (call inside Record)
 
--- What most finished models of this kind have for a property, or nil if there are none
-local function usual(examples: { any }, property: string): any
-	local votes, best = {}, nil
-	for _, mesh in examples do
-		local value = mesh[property]
-		votes[value] = (votes[value] or 0) + 1
-		if best == nil or votes[value] > votes[best] then
-			best = value
-		end
-	end
-	return best
-end
-
 -- lift: a field's CropLift. Returns what was made, and the old one's new name if there was one.
 function Intake.prepare(item: Instance, kind: any, option: any, found: any, lift: number?): (Instance, string?)
 	local place = folder(kind) :: Instance
@@ -617,19 +573,7 @@ function Intake.prepare(item: Instance, kind: any, option: any, found: any, lift
 	for _, original in if creature then solids(item) else found.meshes do
 		local part = original:Clone()
 		if part:IsA("MeshPart") then
-			local paint = picture(part)
-			for _, inside in part:GetChildren() do
-				if not inside:IsA("Bone") then
-					inside:Destroy()
-				end
-			end
-			part.TextureID = paint
-			for _, property in SHARED do
-				local value = usual(examples, property)
-				if value ~= nil then
-					part[property] = value
-				end
-			end
+			Meshes.tidy(part, examples)
 		end
 		for _, inside in part:GetDescendants() do
 			if inside:IsA("BasePart") or inside:IsA("JointInstance") or inside:IsA("WeldConstraint") or not creature and inside:IsA("Bone") then
@@ -1343,6 +1287,102 @@ function Literal.remove(text: string, head: string, path: { any }): string
 end
 
 return Literal
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Meshes"><Properties><string name="Name">Meshes</string><ProtectedString name="Source"><![CDATA[-- Models and their meshes: what is in them, how big they are, and setting them up like the finished ones.
+local Meshes = {}
+
+-- Set the way most finished models of the same kind have them
+local SHARED = { "Material", "MaterialVariant", "CanCollide", "CanTouch", "CanQuery", "CastShadow", "CollisionFidelity", "RenderFidelity", "DoubleSided", "Massless", "Reflectance" }
+
+function Meshes.list(root: Instance): { MeshPart }
+	local list = if root:IsA("MeshPart") then { root } else {}
+	for _, item in root:GetDescendants() do
+		if item:IsA("MeshPart") then
+			table.insert(list, item)
+		end
+	end
+	return list :: any
+end
+
+-- The box around parts, along the axes of `turn`: its size, and the middle of its underside facing the way `turn` looks
+function Meshes.box(parts: { any }, turn: CFrame): (Vector3, CFrame)
+	local low, high = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	local back = turn:Inverse()
+	for _, part in parts do
+		local c, s = back * part.CFrame, part.Size / 2
+		local r, u, l = c.RightVector, c.UpVector, c.LookVector
+		local half = Vector3.new(math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z, math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z, math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z)
+		local a, b = c.Position - half, c.Position + half
+		low = Vector3.new(math.min(low.X, a.X), math.min(low.Y, a.Y), math.min(low.Z, a.Z))
+		high = Vector3.new(math.max(high.X, b.X), math.max(high.Y, b.Y), math.max(high.Z, b.Z))
+	end
+	return high - low, turn * CFrame.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2)
+end
+
+-- A mesh's picture, wherever the importer put it
+function Meshes.picture(mesh: any): string
+	local coat = mesh:FindFirstChildOfClass("SurfaceAppearance")
+	return if coat and coat.ColorMap ~= "" then coat.ColorMap else mesh.TextureID
+end
+
+-- What most finished models of this kind have for a property, or nil if there are none
+local function usual(examples: { any }, property: string): any
+	local votes, best = {}, nil
+	for _, mesh in examples do
+		local value = mesh[property]
+		votes[value] = (votes[value] or 0) + 1
+		if best == nil or votes[value] > votes[best] then
+			best = value
+		end
+	end
+	return best
+end
+
+-- Its picture in TextureID, nothing inside it but bones, and set up like the examples
+function Meshes.tidy(part: any, examples: { any })
+	local paint = Meshes.picture(part)
+	for _, inside in part:GetChildren() do
+		if not inside:IsA("Bone") then
+			inside:Destroy()
+		end
+	end
+	part.TextureID = paint
+	for _, property in SHARED do
+		local value = usual(examples, property)
+		if value ~= nil then
+			part[property] = value
+		end
+	end
+end
+
+return Meshes
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Names"><Properties><string name="Name">Names</string><ProtectedString name="Source"><![CDATA[-- Names in the game and the ids made from them.
+local Names = {}
+
+-- The id a new thing with this name gets
+function Names.id(name: string): string
+	return (string.gsub(string.gsub(string.gsub(string.lower(name), "'", ""), "[^%l%d]+", "_"), "^_*(.-)_*$", "%1"))
+end
+
+-- An item by its name or id: its id, or nil and why. items: Data/Items
+function Names.item(items: any, words: string): (string?, string?)
+	words = string.lower(string.match(words, "^%s*(.-)%s*$") :: string)
+	if items[words] then
+		return words
+	end
+	local found = {}
+	for id, def in items do
+		if string.lower(def.name) == words then
+			table.insert(found, id)
+		end
+	end
+	table.sort(found)
+	if #found > 1 then
+		return nil, `There are two items called "{words}". Type its id instead: {found[1]} or {found[2]}.`
+	end
+	return found[1], if found[1] then nil else `There is no item called "{words}".`
+end
+
+return Names
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Place"><Properties><string name="Name">Place</string><ProtectedString name="Source"><![CDATA[-- Is the open place Wildbound? Returns true, or false and what is missing.
 return function(): (boolean, string?)
 	for _, path in { "ReplicatedStorage.GameCore", "ReplicatedStorage.CreatureKit", "ReplicatedStorage.TurnKit", "Workspace.Town", "Workspace.Wilds" } do

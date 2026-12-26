@@ -7,7 +7,7 @@ if RunService:IsRunning() then
 	return
 end
 local Core = script:WaitForChild("Core")
-local ChangeLog, Place, Ui = require(Core.ChangeLog), require(Core.Place), require(Core.Ui)
+local ChangeLog, Names, Place, Ui = require(Core.ChangeLog), require(Core.Names), require(Core.Place), require(Core.Ui)
 local Content = require(script.Content)
 
 local NAME = "Content Editor"
@@ -205,7 +205,7 @@ local function drawCopy(id: string, box: Instance)
 			tell(problem)
 			return
 		end
-		item, open = Content.id(name.Text), {}
+		item, open = Names.id(name.Text), {}
 		tell(`This is the copy. Change what should be different. {waiting()}`)
 		draw()
 	end, box)

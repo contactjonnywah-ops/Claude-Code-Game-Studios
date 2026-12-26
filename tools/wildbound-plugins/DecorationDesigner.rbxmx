@@ -1,0 +1,2190 @@
+<roblox version="4"><Item class="Script" referent="DecorationDesigner/DecorationDesigner"><Properties><string name="Name">DecorationDesigner</string><ProtectedString name="Source"><![CDATA[--[[
+	Decoration Designer: turns something built in Studio into a decoration players can craft and place.
+	Built into DecorationDesigner.rbxmx by build.mjs; edit the files in src, not that one.
+]]
+local RunService = game:GetService("RunService")
+if RunService:IsRunning() then
+	return
+end
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local Selection = game:GetService("Selection")
+local Core = script:WaitForChild("Core")
+local ChangeLog, Place, Record, Ui = require(Core.ChangeLog), require(Core.Place), require(Core.Record), require(Core.Ui)
+local Entry, Pad = require(script.Entry), require(script.Pad)
+
+local NAME = "Decoration Designer"
+local ui = Ui.new(plugin, "DecorationDesigner", NAME, "It turns something you built from parts, or a model, into a decoration players can craft and place.")
+local ok, why = Place()
+if not ok then
+	ui:text(`{why} {NAME} only works in your game's place.`)
+	plugin.Unloading:Connect(function()
+		ui.changed:Disconnect()
+	end)
+	return
+end
+
+local EMPTY = { name = "", materials = "", set = "none", makes = "1", time = "", points = "", level = "1" }
+local form = table.clone(EMPTY)
+local world = nil :: any -- the game's data when the panel was opened or something was checked
+local checked = nil :: any -- { plan, found }: what the last check found, until something changes
+local last = nil :: any -- what Entry.back needs
+local examples = false -- is the list of the game's own shown
+local result, holder, page, report
+local draw
+
+local function tell(words: string)
+	result.Text, result.Visible = words, words ~= ""
+end
+
+---------------------------------------------------------------- The lines on the pad (never saved with the place)
+
+local marks = Instance.new("Folder")
+marks.Name, marks.Archivable, marks.Parent = "WildboundDecorationMarks", false, game:GetService("CoreGui")
+local function wire(thick: number, colour: Color3): any
+	local item = Instance.new("WireframeHandleAdornment")
+	item.Adornee, item.AlwaysOnTop, item.Thickness, item.Color3, item.Parent = workspace.Terrain, false, thick, colour, marks
+	return item
+end
+local thin, thick, front = wire(1, Color3.fromRGB(150, 160, 175)), wire(3, Color3.fromRGB(230, 235, 245)), wire(4, Color3.fromRGB(255, 70, 160))
+local watching = nil :: RBXScriptConnection?
+
+local function lines()
+	thin:Clear()
+	thick:Clear()
+	front:Clear()
+	if watching then
+		watching:Disconnect()
+		watching = nil
+	end
+	local pad = Pad.find()
+	if not pad or not ui.widget.Enabled then
+		return
+	end
+	local origin = Pad.origin(pad)
+	local w, d = Pad.cells(pad)
+	local function at(x, z)
+		return origin * Vector3.new(x, 0.03, z)
+	end
+	for x = -w * 2, w * 2 do
+		local item = if (x + w * 2) % 4 == 0 then thick else thin
+		item:AddLine(at(x, -d * 2), at(x, d * 2))
+	end
+	for z = -d * 2, d * 2 do
+		local item = if (z + d * 2) % 4 == 0 then thick else thin
+		item:AddLine(at(-w * 2, z), at(w * 2, z))
+	end
+	local z = -d * 2
+	front:AddPath({ at(0, z), at(0, z - 3), at(-0.8, z - 2), at(0, z - 3), at(0.8, z - 2) }, false)
+	front:AddText(at(0, z - 3.6), "Front", 24)
+	watching = pad.Pad:GetPropertyChangedSignal("CFrame"):Connect(lines)
+end
+
+---------------------------------------------------------------- Changing the pad
+
+local function unchecked()
+	checked = nil
+	if report then
+		ui:remove(report)
+		report = nil
+	end
+end
+
+local function act(label: string, change: () -> (), words: string)
+	local done, problem = Record(label, change)
+	unchecked()
+	tell(if done then words else `Nothing was changed. {problem}`)
+	draw()
+end
+
+local function ahead(): Vector3
+	local at = workspace.CurrentCamera.CFrame
+	return at.Position + at.LookVector * 24
+end
+
+local function load(): boolean
+	local fine, answer = pcall(Entry.read)
+	if fine then
+		world = answer
+	else
+		tell(`The game's data couldn't be read. {answer}`)
+	end
+	return fine
+end
+
+local function selected(): { Instance }
+	return Selection:Get()
+end
+
+---------------------------------------------------------------- The check
+
+local SIDES = { { "From the front", Vector3.new(0.35, 0.35, -1) }, { "From its right", Vector3.new(1, 0.35, 0.35) }, { "From behind", Vector3.new(-0.35, 0.35, 1) }, { "From its left", Vector3.new(-1, 0.35, -0.35) } }
+
+local function views(model: any, size: Vector3, middle: Vector3, box: Instance)
+	local grid = ui:add("Frame", box, { Size = UDim2.new(1, 0, 0, 300), BackgroundTransparency = 1 })
+	ui:add("UIGridLayout", grid, { CellSize = UDim2.new(0.5, -6, 0, 147), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	for _, side in SIDES do
+		local view = ui:add("ViewportFrame", grid, { Ambient = Color3.fromRGB(170, 170, 180), LightDirection = Vector3.new(-1, -2, 1) }, { BackgroundColor3 = "InputFieldBackground" })
+		local camera = Instance.new("Camera")
+		camera.FieldOfView = 40
+		camera.CFrame = CFrame.lookAt(middle + side[2].Unit * math.max(size.Magnitude * 1.5, 3), middle)
+		camera.Parent = view
+		view.CurrentCamera = camera
+		model:Clone().Parent = view
+		local words = ui:text(side[1], "dim", view)
+		words.Position = UDim2.fromOffset(6, 4)
+	end
+end
+
+local function check()
+	unchecked()
+	local pad = Pad.find()
+	if not pad or not load() then
+		return
+	end
+	local found = Pad.read(pad)
+	report = ui:group(page)
+	if #found.stop > 0 then
+		ui:text("Must be put right first", "section", report)
+		for _, words in found.stop do
+			ui:text(words, nil, report)
+		end
+		tell("Not ready yet. Look below.")
+		return
+	end
+	local plan, problem = Entry.plan(world, form, found)
+	if not plan then
+		tell(problem :: string)
+		return
+	end
+	-- what the game makes of it. A model isn't in the game yet, so that one is shown as it stands on the pad.
+	local built, differences
+	if found.model then
+		built = Instance.new("Model")
+		for _, thing in found.things do
+			local part = thing:Clone()
+			part.CFrame = Pad.origin(pad):ToObjectSpace(part.CFrame)
+			part.Parent = built
+		end
+	else
+		built = plan.world.Visuals.build(plan.def)
+		differences = Pad.compare(built, pad, found.things)
+	end
+	ui:text(if found.model then "Your model from four sides" else "Built by the game's own code, from four sides", "section", report)
+	local tall = math.max(found.height, 1)
+	views(built, Vector3.new(found.w * 4, tall, found.d * 4), Vector3.new(0, tall / 2, 0), report)
+	built:Destroy()
+	for _, words in differences or {} do
+		ui:text(`Must be put right: {words}`, nil, report)
+	end
+	if differences and #differences == 0 then
+		ui:text(`Good: all {#found.things} parts are the same as on the pad.`, "dim", report)
+	end
+	for _, words in found.warn do
+		ui:text(`Look at this: {words}`, nil, report)
+	end
+	ui:text(`{plan.name}, with the id {plan.id}. Ids can never change later.`, nil, report)
+	ui:text(`Workbench {plan.level}, {if plan.set then `the next piece of {plan.set}, {plan.points} knowledge points` else "no set, free to research"}. The materials are worth {plan.costs} coins, and {if plan.makes == 1 then "it sells" else "each sells"} for {plan.sells}, worked out by the game.`, nil, report)
+	ui:text("For your main Claude chat to add to Data/Crafting", "section", report)
+	for _, words in plan.lines do
+		ui:text(words, "dim", report)
+	end
+	if differences and #differences > 0 then
+		tell("The game would build it differently. Look below.")
+		return
+	end
+	checked = { plan = plan, found = found }
+	tell("Looks right? Then save it at the bottom.")
+	ui:button(`Save {plan.name} in the game`, true, function()
+		local now = Pad.find()
+		local again = now and Pad.read(now)
+		local new = again and #again.stop == 0 and Entry.plan(world, form, again)
+		if not checked or not new or new.entry ~= checked.plan.entry or table.concat(new.lines) ~= table.concat(checked.plan.lines) then
+			unchecked()
+			tell("Something has changed since you checked it. Press Check it again.")
+			return
+		end
+		local saved, trouble = Entry.save(world, new, now, again, NAME)
+		if saved then
+			last = saved
+			unchecked()
+			tell(`{new.name} is in the game's list of buildings. Players can't craft it yet: press Copy summary for Claude at the bottom, and paste it into your main Claude chat.`)
+			draw()
+		else
+			tell(trouble :: string)
+		end
+	end, report)
+end
+
+---------------------------------------------------------------- The panel
+
+local function drawStart(box: Instance)
+	ui:text("The pad shows where it will stand and which side is its front. It is put in front of your camera.", nil, box)
+	ui:button("Make a pad", true, function()
+		local at = ahead()
+		act("Make a decoration pad", function()
+			Pad.make(at, 1, 1)
+		end, "Add shapes with the buttons below, or put something you have on it.")
+	end, box)
+	local kept = Pad.kept()
+	if #kept > 0 then
+		ui:text("Put away earlier", "section", box)
+		for _, pad in kept do
+			ui:button(`Get out {pad.Name}`, false, function()
+				act("Get out a decoration", function()
+					Pad.back(pad)
+				end, "Here it is again.")
+				for key in EMPTY do
+					form[key] = pad:GetAttribute("form_" .. key) or EMPTY[key]
+				end
+				draw()
+			end, box)
+		end
+	end
+end
+
+local function drawExamples(pad: any, box: Instance)
+	ui:button(if examples then "Hide the game's own" else "Start from one the game has", false, function()
+		examples = not examples
+		draw()
+	end, box)
+	if not examples then
+		return
+	end
+	local list, byId = {}, {}
+	for _, def in Entry.examples(world) do
+		byId[def.id] = def
+		table.insert(list, { def.id, def.name })
+	end
+	ui:choice(list, nil, function(id)
+		local def = byId[id]
+		examples = false
+		act(`Start from {def.name}`, function()
+			if #Pad.things(pad) > 0 then
+				error("There is something on the pad. Put it away first.", 0)
+			end
+			Pad.size(pad, def.w, def.d)
+			local built = world.Visuals.build(def)
+			for _, part in built:GetChildren() do
+				if part.Name ~= "Hitbox" then
+					part.CFrame = Pad.origin(pad) * part.CFrame
+					part.Parent = pad
+				end
+			end
+			built:Destroy()
+		end, `A copy of {def.name} is on the pad. Change it into something new. The game's own one stays as it is.`)
+	end, box, 2)
+end
+
+local function drawPad(pad: any, box: Instance)
+	local w, d = Pad.cells(pad)
+	ui:text("1. Build it", "section", box)
+	for i, words in { "Squares wide (4 studs each)", "Squares deep" } do
+		ui:text(words, "dim", box)
+		ui:choice({ { 1, "1" }, { 2, "2" }, { 3, "3" }, { 4, "4" } }, if i == 1 then w else d, function(n)
+			act("Change the pad", function()
+				Pad.size(pad, if i == 1 then n else w, if i == 1 then d else n)
+			end, "The pad has a new size.")
+		end, box)
+	end
+	ui:text("Add a shape, then move, stretch and colour it with Studio's own tools. The game only knows blocks, balls and cylinders. For a lamp, put a PointLight in the part that glows.", "dim", box)
+	local shapes, show = { { "Block", "Block" }, { "Ball", "Ball" }, { "Cylinder", "Cylinder" } }, nil
+	show = ui:choice(shapes, nil, function(shape)
+		show(nil)
+		local part
+		act(`Add a {string.lower(shape)}`, function()
+			part = Pad.add(pad, shape)
+		end, `A {string.lower(shape)} is on the pad, and selected.`)
+		if part then
+			Selection:Set({ part })
+		end
+	end, box)
+	ui:button("Copy what I selected onto the pad", false, function()
+		local picked = selected()
+		act("Copy onto the pad", function()
+			Pad.copy(pad, picked)
+		end, "A copy stands in the middle of the pad. If it has its back to the pink arrow, turn it.")
+	end, box)
+	ui:text("For parts you built elsewhere, or a model you brought in with Import 3D.", "dim", box)
+	local function settle(words: string, turns: number, said: string)
+		ui:button(words, false, function()
+			act(words, function()
+				local things = Pad.things(pad)
+				if #things == 0 then
+					error("There is nothing on the pad yet.", 0)
+				end
+				Pad.settle(pad, things, turns)
+			end, said)
+		end, box)
+	end
+	settle("Turn all of it a quarter", 1, "Turned.")
+	settle("Stand it in the middle, on the ground", 0, "It stands in the middle.")
+	drawExamples(pad, box)
+
+	ui:text("2. Name and price", "section", box)
+	local function field(key: string, words: string)
+		local show
+		show = ui:field(words, form[key], function(typed)
+			form[key] = typed
+			show(words, typed)
+			unchecked()
+		end, box)
+	end
+	field("name", "Its name in the game")
+	field("materials", "Materials, for example: Softwood Log 4, Stone 2")
+	field("makes", "How many one crafting makes")
+	field("time", "Seconds to make")
+	ui:text("Set", "dim", box)
+	local sets = { { "none", "No set" } }
+	for _, set in world.Crafting.sets do
+		table.insert(sets, { set.id, set.name })
+	end
+	ui:choice(sets, form.set, function(id)
+		form.set = id
+		unchecked()
+		draw()
+	end, box, 2)
+	if form.set == "none" then
+		field("level", "Workbench level it needs (1 to 3)")
+	else
+		field("points", "Knowledge points to research it, after the last piece of the set")
+	end
+
+	ui:text("3. Look at it, then save", "section", box)
+	ui:button("Check it", true, check, box)
+	ui:text("The pad stands in your world until you put it away, so do that before you publish.", "dim", box)
+	ui:button("Put the pad away for later", false, function()
+		local name = string.match(form.name, "^%s*(.-)%s*$") :: string
+		act("Put the pad away", function()
+			for key, value in form do
+				pad:SetAttribute("form_" .. key, value)
+			end
+			Pad.away(pad, if name == "" then "Unnamed decoration" else name)
+			form = table.clone(EMPTY)
+		end, "It is kept in ServerStorage.WildboundTools.Decorations. Your world has no pad in it now.")
+	end, box)
+end
+
+function draw()
+	report = nil
+	if page then
+		ui:remove(page)
+	end
+	page = ui:group(holder)
+	lines()
+	if not world then
+		return
+	end
+	local pad = Pad.find()
+	if pad then
+		drawPad(pad, page)
+	else
+		drawStart(page)
+	end
+	if last then
+		ui:button(`Take {last.name} out of the game again`, false, function()
+			local problem = Entry.back(last, NAME)
+			if not problem then
+				last = nil
+				load()
+			end
+			tell(problem or "It is out of the game's files again. What you built is still here.")
+			draw()
+		end, page)
+	end
+end
+
+result = ui:text("")
+result.Visible = false
+holder = ui:group()
+ui:text("Decorations are for looks only. They never give a bonus.", "dim")
+ui:summary(ChangeLog.summary)
+
+local function opened()
+	if ui.widget.Enabled and (world or load()) then
+		draw()
+	else
+		lines()
+	end
+end
+local function undone()
+	if ui.widget.Enabled then
+		unchecked()
+		draw()
+	end
+end
+ui.widget:GetPropertyChangedSignal("Enabled"):Connect(opened)
+local undo, redo = ChangeHistoryService.OnUndo:Connect(undone), ChangeHistoryService.OnRedo:Connect(undone)
+opened()
+plugin.Unloading:Connect(function()
+	ui.changed:Disconnect()
+	undo:Disconnect()
+	redo:Disconnect()
+	if watching then
+		watching:Disconnect()
+	end
+	marks:Destroy()
+end)
+]]></ProtectedString></Properties><Item class="ModuleScript" referent="DecorationDesigner/Entry"><Properties><string name="Name">Entry</string><ProtectedString name="Source"><![CDATA[-- A decoration as the game's data: its entry in Data/Buildings, which is written, and its lines for Data/Crafting, which are shown.
+-- The game's own code reads them on a trial copy first, and its own Visuals.build makes the preview.
+local Editor = game:GetService("ScriptEditorService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Core = script.Parent.Core
+local Data, Literal, Names, Record, Source = require(Core.Data), require(Core.Literal), require(Core.Names), require(Core.Record), require(Core.Source)
+local Pad = require(script.Parent.Pad)
+local Entry = {}
+
+local BUILDINGS, CRAFTING = "GameCore.Data.Buildings", "GameCore.Data.Crafting"
+local LIST, ITEMS, RECIPES, SETS = "local list = {", "Crafting.items = {", "Crafting.recipes = {", "Crafting.sets = {"
+
+local function file(name: string): any
+	return (ReplicatedStorage :: any).GameCore.Data[name]
+end
+
+local function models(): Instance?
+	local assets = ReplicatedStorage:FindFirstChild("GameAssets")
+	return assets and assets:FindFirstChild("Buildings")
+end
+
+-- The game's data as it is: { Buildings, Crafting, Items, Visuals, texts }
+function Entry.read(texts: any?): any
+	local world: any = { texts = texts or { [BUILDINGS] = Editor:GetEditorSource(file("Buildings")), [CRAFTING] = Editor:GetEditorSource(file("Crafting")) } }
+	world.Buildings, world.Crafting, world.Items, world.Visuals = Data(world.texts, BUILDINGS, CRAFTING, "GameCore.Data.Items", "GameCore.Visuals")
+	return world
+end
+
+-- The decorations made of simple shapes, to start a new one from
+function Entry.examples(world: any): { any }
+	local out, place = {}, models()
+	for _, def in world.Buildings.list do
+		if not def.kind and def.cost[def.id .. "_kit"] and not (place and place:FindFirstChild(def.id)) then
+			table.insert(out, def)
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.name < b.name
+	end)
+	return out
+end
+
+local function whole(words: string, least: number): number?
+	local n = tonumber(words)
+	return if n and n % 1 == 0 and n >= least and n < 1e6 then n else nil
+end
+
+-- "Softwood Log 4, Stone 2" -> { softwood_log = 4, stone = 2 } as the file writes it
+local function materials(items: any, typed: string): (string?, string?)
+	local out, seen = {}, {}
+	for part in string.gmatch(typed, "[^,]+") do
+		local name, amount = string.match(part, "^%s*(.-)%s+(%d+)%s*$")
+		local n = amount and whole(amount :: string, 1)
+		if not n then
+			return nil, "Type the materials like this: Softwood Log 4, Stone 2"
+		end
+		local id, why = Names.item(items, name :: string)
+		if not id then
+			return nil, why
+		elseif seen[id] then
+			return nil, `{name} is in the materials twice.`
+		end
+		seen[id] = true
+		table.insert(out, `{id} = {n}`)
+	end
+	return if #out > 0 then `\{ {table.concat(out, ", ")} \}` else nil, "Type the materials it costs, for example: Softwood Log 4, Stone 2"
+end
+
+-- form: { name, materials, set (an id, or "none"), makes, time, points, level }, as typed. found: Pad.read's answer.
+-- Returns { id, kit, name, entry, lines, texts, world = the game with it in, def, sells, costs }, or nil and why
+function Entry.plan(world: any, form: any, found: any): (any, string?)
+	local name = string.gsub(string.match(form.name, "^%s*(.-)%s*$") :: string, "%s+", " ")
+	local id = Names.id(name)
+	local kit = id .. "_kit"
+	local place = models()
+	if not string.find(id, "^%l") or not utf8.len(name) then
+		return nil, "Type its name first. It must start with a letter."
+	elseif string.find(id, "_%d$") then
+		return nil, "Its name can't end in a number: the game takes that for a better version of another building."
+	elseif world.Buildings.byId[id] or world.Items[kit] or world.Crafting.byId[kit] or place and place:FindFirstChild(id) then
+		return nil, `The game has "{id}" already. Choose another name.`
+	end
+	local input, why = materials(world.Items, form.materials)
+	if not input then
+		return nil, why
+	end
+	local makes, time = whole(form.makes, 1), whole(form.time, 1)
+	if not makes or not time then
+		return nil, `Type {if makes then "how many seconds it takes to make" else "how many one crafting makes"}: a whole number, 1 or more.`
+	end
+	local set, at = nil :: any, 0
+	for i, each in world.Crafting.sets do
+		if each.id == form.set then
+			set, at = each, i
+		end
+	end
+	-- a set is a chain in the research tree: the new one comes after its last piece
+	local after = if set then set.pieces[#set.pieces] else nil
+	local points = if after then whole(form.points, 0) else 0
+	local level = if after then world.Crafting.byId[after].tier else whole(form.level, 1)
+	if not points then
+		return nil, "Type how many knowledge points it costs to research: a whole number, 0 or more."
+	elseif not level or level > 3 then
+		return nil, "Type the Workbench level it needs: 1, 2 or 3."
+	end
+
+	local quoted = string.format("%q", name)
+	local entry = `\{\n\t\tid = "{id}", name = {quoted}, w = {found.w}, d = {found.d}, cost = \{ {kit} = 1 \},\n\t\tparts = \{\n\t\t\t{table.concat(found.lines, ",\n\t\t\t")},\n\t\t\},\n\t\}`
+	local item = `{kit} = \{ name = {quoted}, category = K, stack = 999, sell = 1 \}` -- (its price is worked out in Data/Items)
+	local recipe = `R(\{ id = "{kit}", station = "bench", branch = "decor", tier = {level}, kp = {points}, {if after then `after = "{after}", ` else ""}time = {time}, input = {input}, output = \{ {kit} = {makes} \} \})`
+	local lines = { `In Crafting.items: {item},`, `In Crafting.recipes: {recipe},` }
+	if set then
+		table.insert(lines, `In Crafting.sets, at the end of the pieces of {set.name}: "{kit}"`)
+	end
+
+	-- after the last piece of its set, or at the end
+	local list = world.Buildings.list
+	local last = list[#list].id
+	local pieces = world.Crafting.sets[#world.Crafting.sets].pieces
+	local beside = after or pieces[#pieces]
+	for _, def in list do
+		if after and def.cost[after] then
+			last = def.id
+		end
+	end
+	local fine, plan = pcall(function()
+		local crafting = Literal.after(world.texts[CRAFTING], ITEMS, { beside }, item)
+		crafting = Literal.after(crafting, RECIPES, { { id = beside } }, recipe)
+		if set then
+			crafting = Literal.after(crafting, SETS, { at, "pieces", #set.pieces }, `"{kit}"`)
+		end
+		local buildings = Literal.after(world.texts[BUILDINGS], LIST, { { id = last } }, entry)
+		local new = Entry.read({ [BUILDINGS] = buildings, [CRAFTING] = crafting })
+		local def = new.Buildings.byId[id]
+		assert(#new.Buildings.list == #list + 1 and def.name == name and #def.parts == #found.lines, "The entry didn't read back right")
+		assert(new.Crafting.byId[kit].output[kit] == makes and (not set or new.Crafting.setOf[kit].set.id == set.id), "The recipe didn't read back right")
+		local costs = 0
+		for each, n in new.Crafting.byId[kit].input do
+			costs += (new.Items[each].sell or new.Items[each].value or 0) * n
+		end
+		return { id = id, kit = kit, name = name, entry = entry, lines = lines, text = buildings, world = new, def = def, sells = new.Items[kit].sell, costs = costs, makes = makes, set = set and set.name, level = level, points = points }
+	end)
+	if not fine then
+		return nil, `The game wouldn't load with it: {plan}`
+	end
+	return plan
+end
+
+-- Takes a save back: the entry, and the model if there is one
+function Entry.back(saved: any, plugin: string): string?
+	local target = file("Buildings")
+	if Editor:GetEditorSource(target) ~= saved.after then
+		return "Data/Buildings has been changed since."
+	end
+	local old, new = Source.lines(saved.after, saved.before)
+	local done, why = Source.replace(target, old, new, { plugin = plugin, what = `Took the decoration {saved.name} ({saved.id}) out again. Leave its lines out of Data/Crafting too` })
+	if done and saved.model and saved.model.Parent then
+		done, why = Record(`Take back {saved.name}`, function()
+			saved.model.Parent = nil
+		end)
+	end
+	return if done then nil else why
+end
+
+-- Writes the entry, puts a model where the game looks for it, and then has the game build it and compares. Returns what Entry.back needs, or nil and why.
+function Entry.save(world: any, plan: any, pad: any, found: any, plugin: string): (any, string?)
+	local target = file("Buildings")
+	local before = Editor:GetEditorSource(target)
+	if before ~= world.texts[BUILDINGS] or Editor:GetEditorSource(file("Crafting")) ~= world.texts[CRAFTING] then
+		return nil, "The game's files have changed since you pressed Check it. Check it again."
+	elseif found.model and not models() then
+		return nil, "ReplicatedStorage.GameAssets.Buildings is missing, and the model belongs there."
+	end
+	local old, new = Source.lines(before, plan.text)
+	local what = `New decoration: {plan.name} ({plan.id}).{if found.model then ` Its model is ReplicatedStorage.GameAssets.Buildings.{plan.id}.` else ""} It has no picture in Data/ItemIcons yet. STILL TO ADD to Data/Crafting, or players can't craft it:\n{table.concat(plan.lines, "\n")}`
+	local done, why = Source.replace(target, old, new, { plugin = plugin, what = what }, function()
+		return if Data(BUILDINGS).byId[plan.id] then nil else "The file didn't read back right"
+	end)
+	if not done then
+		return nil, why
+	end
+	local saved: any = { id = plan.id, name = plan.name, before = before, after = plan.text }
+	if found.model then
+		done, why = Record(`Add {plan.name}`, function()
+			local model = Instance.new("Model")
+			model.Name = plan.id
+			local back = Pad.origin(pad):Inverse()
+			for _, thing in found.things do
+				local part = thing:Clone()
+				part.CFrame, part.Anchored = back * part.CFrame, true
+				part.Parent = model
+			end
+			local parts = model:GetChildren() :: any
+			parts[1].PivotOffset = parts[1].CFrame:Inverse()
+			model.PrimaryPart = parts[1]
+			model:SetAttribute("Height", found.height)
+			model.Parent = models()
+			saved.model = model
+		end)
+	end
+	if done then
+		local fine, wrong = pcall(function()
+			local buildings, visuals = Data(BUILDINGS, "GameCore.Visuals")
+			local built = visuals.build(buildings.byId[plan.id])
+			local differences = Pad.compare(built, pad, found.things)
+			built:Destroy()
+			return differences[1]
+		end)
+		why = if fine then wrong else tostring(wrong)
+	end
+	if why then
+		local stuck = Entry.back(saved, plugin)
+		return nil, `{why} {if stuck then `IT COULD NOT BE TAKEN BACK. {stuck}` else "Nothing was changed."}`
+	end
+	return saved
+end
+
+return Entry
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="DecorationDesigner/Pad"><Properties><string name="Name">Pad</string><ProtectedString name="Source"><![CDATA[-- The pad a decoration is built on: its grid, putting things on it, and reading what stands there as the game's `parts`.
+local ServerStorage = game:GetService("ServerStorage")
+local Meshes = require(script.Parent.Core.Meshes)
+local Pad = {}
+
+local NAME, SLAB, THICK, CELL = "Decoration pad", "Pad", 0.4, 4 -- CELL: Config.GRID
+local TURN = CFrame.Angles(0, 0, math.pi / 2) -- how Visuals stands a cylinder up
+local INSIDE = { "SpecialMesh", "BlockMesh", "CylinderMesh", "Decal", "Texture", "SurfaceAppearance", "SurfaceGui" } -- these change a part's look, and the game's shapes can't have them
+Pad.MANY = 25 -- shapes in one decoration
+Pad.TOO_MANY = 200 -- parts taken from a selection
+
+---------------------------------------------------------------- The pad
+
+function Pad.find(): any
+	local pad = workspace:FindFirstChild(NAME)
+	return if pad and pad:FindFirstChild(SLAB) then pad else nil
+end
+
+-- The middle of its top, facing the front
+function Pad.origin(pad: any): CFrame
+	return pad[SLAB].CFrame * CFrame.new(0, THICK / 2, 0)
+end
+
+function Pad.cells(pad: any): (number, number)
+	local size = pad[SLAB].Size
+	return math.round(size.X / CELL), math.round(size.Z / CELL)
+end
+
+-- Everything on the pad that can be seen
+function Pad.things(pad: any): { any }
+	local list = {}
+	for _, item in pad:GetDescendants() do
+		if item:IsA("BasePart") and item ~= pad[SLAB] then
+			table.insert(list, item)
+		end
+	end
+	return list
+end
+
+-- (These change the place: call them inside Record.)
+function Pad.size(pad: any, w: number, d: number)
+	pad[SLAB].Size = Vector3.new(w * CELL, THICK, d * CELL)
+end
+
+function Pad.make(at: Vector3, w: number, d: number): any
+	local pad = Instance.new("Model")
+	pad.Name = NAME
+	local slab = Instance.new("Part")
+	slab.Name, slab.Anchored, slab.Locked, slab.CastShadow = SLAB, true, true, false
+	slab.Color, slab.Material = Color3.fromRGB(70, 74, 82), Enum.Material.SmoothPlastic
+	slab.CFrame = CFrame.new(math.round(at.X), math.round(at.Y) - THICK / 2, math.round(at.Z)) -- whole studs, so Studio's own steps fit the grid
+	slab.Parent = pad
+	Pad.size(pad, w, d)
+	pad.Parent = workspace
+	return pad
+end
+
+function Pad.add(pad: any, shape: string): any
+	local part = Instance.new("Part")
+	part.Name, part.Anchored = shape, true
+	part.Size = Vector3.new(2, 2, 2)
+	part.CFrame = Pad.origin(pad) * CFrame.new(0, 1, 0) * (if shape == "Cylinder" then TURN else CFrame.new())
+	part.Shape = (Enum.PartType :: any)[shape]
+	part.Color, part.Material = Color3.fromRGB(150, 105, 60), Enum.Material.SmoothPlastic
+	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	part.Parent = pad
+	return part
+end
+
+-- Moves everything on the pad together: `turns` quarters round, and then to stand in the middle
+function Pad.settle(pad: any, things: { any }, turns: number)
+	local origin = Pad.origin(pad)
+	local _, foot = Meshes.box(things, (origin * CFrame.Angles(0, -turns * math.pi / 2, 0)).Rotation)
+	local move = origin * foot:Inverse()
+	for _, part in things do
+		part.CFrame = move * part.CFrame
+	end
+end
+
+-- Puts copies of the selected things on the pad. The originals stay as they are.
+function Pad.copy(pad: any, picked: { Instance })
+	local parts, examples = {}, {}
+	for _, item in picked do
+		if item == pad or item:IsDescendantOf(pad) then
+			error("That is on the pad already.", 0)
+		end
+		for _, part in if item:IsA("BasePart") then { item, table.unpack(item:GetDescendants()) } else item:GetDescendants() do
+			if part:IsA("BasePart") and part.Name ~= "Hitbox" then
+				table.insert(parts, part)
+			end
+		end
+	end
+	if #parts == 0 then
+		error("Select a part or a model in the Explorer first.", 0)
+	elseif #parts > Pad.TOO_MANY then
+		error(`That is {#parts} parts. Select only the decoration itself.`, 0)
+	end
+	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("GameAssets")
+	local buildings = assets and assets:FindFirstChild("Buildings")
+	if buildings then
+		examples = Meshes.list(buildings)
+	end
+	local made = {}
+	for _, part in parts do
+		local copy = part:Clone()
+		if copy:IsA("MeshPart") then
+			Meshes.tidy(copy, examples)
+			copy.Color = Color3.new(1, 1, 1)
+		end
+		for _, inside in copy:GetDescendants() do
+			if inside:IsA("BasePart") or inside:IsA("JointInstance") or inside:IsA("WeldConstraint") or inside:IsA("LuaSourceContainer") or inside:IsA("Bone") then
+				inside:Destroy()
+			end
+		end
+		copy.Anchored = true
+		copy.Parent = pad
+		table.insert(made, copy)
+	end
+	Pad.settle(pad, made, 0)
+end
+
+-- Where decorations that aren't being worked on are kept
+function Pad.kept(): { any }
+	local tools = ServerStorage:FindFirstChild("WildboundTools")
+	local place = tools and tools:FindFirstChild("Decorations")
+	return if place then place:GetChildren() else {}
+end
+
+function Pad.away(pad: any, name: string)
+	local tools = ServerStorage:FindFirstChild("WildboundTools") or Instance.new("Folder")
+	tools.Name, tools.Parent = "WildboundTools", ServerStorage
+	local place = tools:FindFirstChild("Decorations") or Instance.new("Folder")
+	place.Name, place.Parent = "Decorations", tools
+	pad.Name, pad.Parent = name, place
+end
+
+function Pad.back(pad: any)
+	pad.Name, pad.Parent = NAME, workspace
+end
+
+---------------------------------------------------------------- Reading it
+
+local function round(n: number): number
+	return math.round(n * 100) / 100 + 0 -- (+ 0: no "-0")
+end
+
+local function number(n: number): string
+	return (string.gsub(string.gsub(string.format("%.2f", round(n)), "0+$", ""), "%.$", ""))
+end
+
+local function numbers(list: { number }): string
+	local out = {}
+	for _, n in list do
+		table.insert(out, number(n))
+	end
+	return table.concat(out, ", ")
+end
+
+-- One part as the file writes it, or nil and why it can't be
+local function written(part: any, origin: CFrame): (string?, string?)
+	local shape = if part.ClassName == "Part" then part.Shape else nil
+	local ball, cylinder = shape == Enum.PartType.Ball, shape == Enum.PartType.Cylinder
+	if not ball and not cylinder and shape ~= Enum.PartType.Block then
+		return nil, `"{part.Name}" isn't a block, a ball or a cylinder. The game's simple shapes are only those.`
+	end
+	for _, class in INSIDE do
+		if part:FindFirstChildOfClass(class) then
+			return nil, `"{part.Name}" has a {class} in it, and the game's simple shapes can't have one. Take it out, or use a model.`
+		end
+	end
+	local c, size = origin:ToObjectSpace(part.CFrame), part.Size
+	local way, extra = c.Rotation, {}
+	local up = cylinder and math.abs(c.RightVector.Y) > 0.7
+	if ball then
+		table.insert(extra, 'shape = "Ball"')
+	elseif cylinder then
+		table.insert(extra, 'shape = "Cylinder"')
+	end
+	if up then
+		table.insert(extra, "turn = true")
+		size, way = Vector3.new(size.Y, size.X, size.Z), TURN:Inverse() * way
+	end
+	local x, y, z = way:ToEulerAnglesXYZ()
+	x, y, z = round(math.deg(x)), round(math.deg(y)), round(math.deg(z))
+	if not ball and (x ~= 0 or y ~= 0 or z ~= 0) then
+		table.insert(extra, `tilt = \{ {numbers({ x, y, z })} \}`)
+	end
+	if part.Transparency > 0 then
+		table.insert(extra, `transparency = {number(part.Transparency)}`)
+	end
+	if part:FindFirstChildOfClass("PointLight") then
+		table.insert(extra, "light = true")
+	end
+	if part:GetAttribute("Spin") then
+		table.insert(extra, "spin = true")
+	end
+	local p, colour, material = c.Position, part.Color, part.Material.Name
+	return `P({numbers({ size.X, size.Y, size.Z, p.X, p.Y, p.Z })}, \{ {math.round(colour.R * 255)}, {math.round(colour.G * 255)}, {math.round(colour.B * 255)} \}`
+		.. (if #extra > 0 then `, "{material}", \{ {table.concat(extra, ", ")} \}` elseif material ~= "SmoothPlastic" then `, "{material}"` else "") .. ")"
+end
+
+-- What stands on the pad: { things, model = is it a model, w, d, lines (the file's parts), height, stop, warn }
+function Pad.read(pad: any): any
+	local origin, things = Pad.origin(pad), Pad.things(pad)
+	local w, d = Pad.cells(pad)
+	local found = { things = things, w = w, d = d, lines = {}, height = 1, stop = {}, warn = {}, model = #Meshes.list(pad) > 0 }
+	if #things == 0 then
+		table.insert(found.stop, "There is nothing on the pad yet.")
+		return found
+	end
+	local size, foot = Meshes.box(things, origin.Rotation)
+	local at = origin:ToObjectSpace(foot).Position
+	found.height = round(at.Y + size.Y)
+	if math.abs(at.X) + size.X / 2 > w * CELL / 2 + 0.3 or math.abs(at.Z) + size.Z / 2 > d * CELL / 2 + 0.3 then
+		table.insert(found.warn, "It sticks out over the edge of the pad. In the game it could run into its neighbours. Make the pad bigger if that's not meant.")
+	end
+	if at.Y > 0.3 then
+		table.insert(found.warn, `It floats {number(at.Y)} studs above the ground.`)
+	elseif at.Y < -0.3 then
+		table.insert(found.warn, `It goes {number(-at.Y)} studs into the ground.`)
+	end
+	if found.model then
+		local meshes, bare = Meshes.list(pad), 0
+		for _, mesh in meshes do
+			bare += if Meshes.picture(mesh) == "" then 1 else 0
+		end
+		if bare > 0 then
+			table.insert(found.warn, `{if #meshes == 1 then "The model has" else `{bare} of its {#meshes} meshes have`} no picture.`)
+		end
+		if #things > 1 then
+			table.insert(found.warn, `It is {#things} parts. One mesh is lightest.`)
+		end
+		-- a plain block of the same size, for where the model isn't there
+		found.lines = { `P({numbers({ size.X, size.Y, size.Z, at.X, at.Y + size.Y / 2, at.Z })}, \{ 160, 160, 160 \})` }
+		return found
+	end
+	if #things > Pad.MANY then
+		table.insert(found.warn, `It has {#things} parts. About {Pad.MANY} is the most for a decoration of simple shapes. A model is lighter.`)
+	end
+	for _, part in things do
+		local line, why = written(part, origin)
+		table.insert(if line then found.lines else found.stop, line or why :: string)
+		local light = part:FindFirstChildOfClass("PointLight")
+		if light and (light.Range ~= 16 or light.Brightness ~= 1.5 or light.Color ~= part.Color) then
+			table.insert(found.warn, `The light in "{part.Name}" will look like the game's other lamps: range 16, brightness 1.5, the part's colour.`)
+		end
+		if part.Reflectance > 0 or part.MaterialVariant ~= "" then
+			table.insert(found.warn, `"{part.Name}" has a shine or a material of its own that the game leaves out.`)
+		end
+	end
+	return found
+end
+
+-- Compares what the game builds with what stands on the pad. Returns the differences in words.
+function Pad.compare(built: any, pad: any, things: { any }): { string }
+	local origin, out, parts = Pad.origin(pad), {}, {}
+	for _, item in built:GetDescendants() do
+		if item:IsA("BasePart") and item.Name ~= "Hitbox" then
+			table.insert(parts, item)
+		end
+	end
+	if #parts ~= #things then
+		return { `The game makes {#parts} parts of it, and there are {#things} on the pad.` }
+	end
+	for i, mine in things do
+		local other = parts[i]
+		local a, b = origin:ToObjectSpace(mine.CFrame), other.CFrame
+		local turned = (a.UpVector - b.UpVector).Magnitude + (a.LookVector - b.LookVector).Magnitude
+		local colour = math.abs(mine.Color.R - other.Color.R) + math.abs(mine.Color.G - other.Color.G) + math.abs(mine.Color.B - other.Color.B)
+		local what = if (a.Position - b.Position).Magnitude > 0.02 then "place"
+			elseif (mine.Size - other.Size).Magnitude > 0.02 then "size"
+			elseif turned > 0.002 and not (mine.ClassName == "Part" and mine.Shape == Enum.PartType.Ball) then "tilt"
+			elseif colour > 0.01 then "colour"
+			elseif mine.Material ~= other.Material or math.abs(mine.Transparency - other.Transparency) > 0.01 then "material"
+			elseif (mine:FindFirstChildOfClass("PointLight") == nil) ~= (other:FindFirstChildOfClass("PointLight") == nil) then "light"
+			else nil
+		if what then
+			table.insert(out, `"{mine.Name}" gets another {what} in the game.`)
+		end
+	end
+	return out
+end
+
+return Pad
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="Core/Core"><Properties><string name="Name">Core</string></Properties><Item class="ModuleScript" referent="Core/BattleSpot"><Properties><string name="Name">BattleSpot</string><ProtectedString name="Source"><![CDATA[-- Is there room for a battle on this spot, where five creatures a side and four players stand? Returns what is wrong, in plain words.
+-- frame: the spot's. scene: the game's Data/BattleScene. ignore: what may be in the way.
+local Ground, Land = require(script.Parent.Ground), require(script.Parent.Land)
+return function(frame: CFrame, scene: any, ignore: { Instance }): { string }
+	local low, high, wet, problems = math.huge, -math.huge, false, {}
+	local function stand(x: number, z: number)
+		local p = frame * Vector3.new(x, 0, z)
+		local y, water = Ground(p.X, p.Z), Land.toWater(p.X, p.Z)
+		if y then
+			low, high = math.min(low, y), math.max(high, y)
+		end
+		wet = wet or water ~= nil and water.Material == Enum.Material.Water
+	end
+	for i = 1, 5 do
+		stand(scene.slot("hero", i, 5))
+		stand(scene.slot("enemy", i, 5))
+	end
+	for i = 1, 4 do
+		stand(scene.trainer(i))
+	end
+	if high - low > 3 then
+		table.insert(problems, `uneven by {string.format("%.1f", high - low)} studs`)
+	end
+	if wet then
+		table.insert(problems, "some of them stand in water")
+	end
+	if high >= low then
+		local touching = OverlapParams.new()
+		touching.FilterType = Enum.RaycastFilterType.Exclude
+		touching.FilterDescendantsInstances = ignore
+		local floor = CFrame.new(0, low - frame.Position.Y, 0) * frame
+		local inWay = {}
+		for _, part in workspace:GetPartBoundsInBox(floor * CFrame.new(0, 6.5, -3), Vector3.new(34, 9, 26), touching) do
+			if part.Transparency < 1 then
+				table.insert(inWay, if part.Parent and part.Parent:IsA("Model") then part.Parent.Name else part.Name)
+			end
+		end
+		if #inWay > 0 then
+			table.sort(inWay)
+			table.insert(problems, `{inWay[1]} is in the way{if #inWay > 1 then `, and {#inWay - 1} more` else ""}`)
+		end
+	end
+	return problems
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/ChangeLog"><Properties><string name="Name">ChangeLog</string><ProtectedString name="Source"><![CDATA[-- The list of script changes the main account copies into src/: ServerStorage.WildboundTools.ChangeLog, a ModuleScript returning entries.
+local Editor = game:GetService("ScriptEditorService")
+local ServerStorage = game:GetService("ServerStorage")
+local ChangeLog = {}
+local EMPTY = "return {\n}\n"
+
+local function find(): ModuleScript?
+	local folder = ServerStorage:FindFirstChild("WildboundTools")
+	return folder and folder:FindFirstChild("ChangeLog") :: ModuleScript?
+end
+
+-- Adds one entry. Returns nil, or why it couldn't.
+function ChangeLog.add(plugin: string, target: Instance, what: string, old: string, new: string): string?
+	local log = find()
+	if not log then
+		local folder = ServerStorage:FindFirstChild("WildboundTools") or Instance.new("Folder")
+		folder.Name = "WildboundTools"
+		folder.Parent = ServerStorage
+		log = Instance.new("ModuleScript")
+		log.Name = "ChangeLog"
+		log.Source = EMPTY
+		log.Parent = folder
+	end
+	local text = Editor:GetEditorSource(log)
+	local head = string.match(text, "^(.*)}%s*$")
+	if not head then
+		return "The change log isn't in its usual form"
+	end
+	local after = `{head}\t\{ when = {string.format("%q", os.date("%Y-%m-%d %H:%M"))}, plugin = {string.format("%q", plugin)}, script = {string.format("%q", target:GetFullName())},\n`
+		.. `\t\twhat = {string.format("%q", what)}, old = {string.format("%q", old)}, new = {string.format("%q", new)} \},\n\}\n`
+	Editor:UpdateSourceAsync(log, function()
+		return after
+	end)
+	return if Editor:GetEditorSource(log) == after then nil else "The change log couldn't be written"
+end
+
+function ChangeLog.entries(): { any }
+	local log = find()
+	if not log then
+		return {}
+	end
+	local copy = log:Clone() -- `require` would remember the first answer
+	local list = require(copy) :: any
+	copy:Destroy()
+	return list
+end
+
+-- Plain text for Jonny to paste into the main account's chat
+function ChangeLog.summary(): string
+	local lines = { "Script changes made in Studio with the Wildbound plugins. Please copy them into src/, run the tests, then empty ServerStorage.WildboundTools.ChangeLog." }
+	for i, e in ChangeLog.entries() do
+		table.insert(lines, `\n{i}. {e.what} ({e.plugin}, {e.when})\nScript: {e.script}\nOld: {e.old}\nNew: {e.new}`)
+	end
+	return table.concat(lines, "\n")
+end
+
+return ChangeLog
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Data"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[-- Reads the game's data fresh: Data("GameCore.Data.Mainland"). `require` would remember the first answer after an edit.
+-- A table first gives some scripts other text, to try a change before it is saved: Data({ ["GameCore.Data.Items"] = text }, "GameCore.Data.Items")
+-- Several paths at once share what they require: change a table in one and the others see it.
+return function(...: any): ...any
+	local box = Instance.new("Folder")
+	for _, name in { "GameCore", "CreatureKit", "TurnKit" } do -- together: they require each other
+		game:GetService("ReplicatedStorage"):FindFirstChild(name):Clone().Parent = box
+	end
+	local function find(path: string): any
+		local module: Instance? = box
+		for step in string.gmatch(path, "[^%.]+") do
+			module = module and module:FindFirstChild(step)
+		end
+		return module
+	end
+	local paths, results = { ... }, {}
+	if type(paths[1]) == "table" then
+		for path, text in table.remove(paths, 1) :: any do
+			find(path).Source = text
+		end
+	end
+	for i, path in paths do
+		local module = find(path)
+		local ok, result = pcall(function()
+			return require(assert(module, "it isn't there") :: ModuleScript)
+		end)
+		if not ok then
+			box:Destroy()
+			error(`Couldn't read {path}: {result}`, 0)
+		end
+		results[i] = result
+	end
+	box:Destroy()
+	return table.unpack(results)
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Ground"><Properties><string name="Name">Ground</string><ProtectedString name="Source"><![CDATA[-- The land's height at x, z the way the game finds it (World.groundY), or nil where there is none.
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Include
+params.FilterDescendantsInstances = { workspace.Terrain }
+params.IgnoreWater = true
+return function(x: number, z: number): number?
+	local hit = workspace:Raycast(Vector3.new(x, 1300, z), Vector3.new(0, -1400, 0), params)
+	return if hit then hit.Position.Y else nil
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Land"><Properties><string name="Name">Land</string><ProtectedString name="Source"><![CDATA[--!native
+--!optimize 2
+-- The land as a grid of 4-stud cells: how high it is, its ground slot, whether it is under water, and where you can walk.
+local Land = {}
+Land.__index = Land
+Land.WET, Land.REACHED, Land.RETURNS, Land.HOLE, Land.DECK = 1, 2, 4, 8, 16
+local WET, REACHED, RETURNS, DECK = 1, 2, 4, 16
+local SIDE, STEP, FINE = 16, 4, 8 -- cells along a block's side; the highest step you can walk or jump up; height steps in a stud
+local terrain = workspace.Terrain
+
+local function rays(water: boolean)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { terrain }
+	params.IgnoreWater = not water
+	return function(x: number, z: number): RaycastResult?
+		return workspace:Raycast(Vector3.new(x, 1300, z), Vector3.new(0, -1400, 0), params)
+	end
+end
+local toGround, toWater = rays(false), rays(true)
+Land.toWater = toWater
+
+-- blocks: { { i, k }, ... } squares of the zone map to read. lost: slots that shouldn't be anywhere. pause(done, of) lets Studio breathe.
+function Land.read(map: any, blocks: { { number } }, lost: { [number]: string }, pause: (number, number) -> ())
+	assert(map.CELL == SIDE * 4, "The zone map's squares aren't 64 studs any more. Map Doctor needs an update.")
+	local i0, k0, i1, k1 = math.huge, math.huge, -math.huge, -math.huge
+	for _, b in blocks do
+		i0, k0, i1, k1 = math.min(i0, b[1]), math.min(k0, b[2]), math.max(i1, b[1]), math.max(k1, b[2])
+	end
+	local wide, deep = (i1 - i0 + 1) * SIDE, (k1 - k0 + 1) * SIDE
+	local size = wide * deep
+	local heights, slots, flags, bad = buffer.create(size * 2), buffer.create(size), buffer.create(size), buffer.create(size)
+	local self = setmetatable({ x0 = map.X0 + i0 * map.CELL, z0 = map.Z0 + k0 * map.CELL, wide = wide, deep = deep, size = size,
+		heights = heights, slots = slots, flags = flags, bad = bad, spans = {} }, Land) -- slots: 0 = no land or not read, 1 = land of no known slot
+	for n, b in blocks do
+		local left, back = (b[1] - i0) * SIDE, (b[2] - k0) * SIDE
+		local x0, z0 = self.x0 + left * 4, self.z0 + back * 4
+		local low, high, found = math.huge, -math.huge, {}
+		for a = 1, SIDE do
+			for c = 1, SIDE do
+				local hit = toGround(x0 + a * 4 - 2, z0 + c * 4 - 2)
+				if hit then
+					local y = hit.Position.Y
+					found[(a - 1) * SIDE + c] = y
+					low, high = math.min(low, y), math.max(high, y)
+				end
+			end
+		end
+		if high >= low then
+			local bottom, top = (low // 4 - 2) * 4, (high // 4 + 3) * 4
+			local layers, wet = (top - bottom) / 4, false
+			self.spans[back // SIDE * 4096 + left // SIDE] = { x = x0, z = z0, bottom = bottom, top = top } -- what was read of this block
+			local voxels = terrain:ReadVoxelChannels(Region3.new(Vector3.new(x0, bottom, z0), Vector3.new(x0 + SIDE * 4, top, z0 + SIDE * 4)), 4, { "SolidMaterialIndex", "LiquidOccupancy" })
+			local solid, liquid = voxels.SolidMaterialIndex, voxels.LiquidOccupancy
+			for a = 1, SIDE do
+				local plane, waters = solid[a], liquid[a]
+				for y = 1, layers do
+					local row, water = plane[y], waters[y]
+					for c = 1, SIDE do
+						if water[c] > 0 then
+							wet = true
+						end
+						if lost[row[c]] then
+							buffer.writeu8(bad, (back + c - 1) * wide + left + a - 1, row[c])
+						end
+					end
+				end
+				for c = 1, SIDE do
+					local h = found[(a - 1) * SIDE + c]
+					if h then
+						local i, y = (back + c - 1) * wide + left + a - 1, math.min(layers, (h - bottom) // 4 + 1)
+						local slot = plane[y][c]
+						while slot < 2 and y > 1 do -- the surface shows a little above the top voxel
+							y -= 1
+							slot = plane[y][c]
+						end
+						buffer.writeu8(slots, i, math.max(slot, 1))
+						buffer.writei16(heights, i * 2, math.round(h * FINE))
+					end
+				end
+			end
+			if wet then
+				for a = 1, SIDE do
+					for c = 1, SIDE do
+						local h = found[(a - 1) * SIDE + c]
+						local hit = h and toWater(x0 + a * 4 - 2, z0 + c * 4 - 2)
+						if hit and hit.Material == Enum.Material.Water and hit.Position.Y - h > 3 then
+							local i = (back + c - 1) * wide + left + a - 1
+							buffer.writeu8(flags, i, WET)
+							buffer.writei16(heights, i * 2, math.round(hit.Position.Y * FINE)) -- you swim at the top
+						end
+					end
+				end
+			end
+		end
+		pause(n, #blocks)
+	end
+	return self
+end
+
+function Land.cell(self: any, x: number, z: number): number?
+	local a, c = (x - self.x0) // 4, (z - self.z0) // 4
+	if a < 0 or c < 0 or a >= self.wide or c >= self.deep then
+		return nil
+	end
+	local i = c * self.wide + a
+	return if buffer.readu8(self.slots, i) > 0 then i else nil
+end
+function Land.at(self: any, i: number): Vector3
+	return Vector3.new(self.x0 + i % self.wide * 4 + 2, self:height(i), self.z0 + i // self.wide * 4 + 2)
+end
+function Land.span(self: any, i: number): any
+	return self.spans[i // self.wide // SIDE * 4096 + i % self.wide // SIDE]
+end
+function Land.height(self: any, i: number): number
+	return buffer.readi16(self.heights, i * 2) / FINE
+end
+function Land.is(self: any, i: number, flag: number): boolean
+	return bit32.btest(buffer.readu8(self.flags, i), flag)
+end
+function Land.set(self: any, i: number, flag: number)
+	buffer.writeu8(self.flags, i, bit32.bor(buffer.readu8(self.flags, i), flag))
+end
+-- Calls visit(cell) for every cell of land within `radius` studs
+function Land.around(self: any, x: number, z: number, radius: number, visit: (number) -> ())
+	for px = x - radius, x + radius, 4 do
+		for pz = z - radius, z + radius, 4 do
+			local i = (px - x) ^ 2 + (pz - z) ^ 2 <= radius * radius and self:cell(px, pz)
+			if i then
+				visit(i)
+			end
+		end
+	end
+end
+
+-- A bridge from { x, y, z } to { x, y, z }: you walk on it, not on the river bed
+function Land.deck(self: any, a: { number }, b: { number }, half: number)
+	local ax, az = b[1] - a[1], b[3] - a[3]
+	local long = math.sqrt(ax * ax + az * az)
+	local seen = {}
+	for d = -3, long + 3, 2 do
+		for s = -half, half, 2 do
+			local i = self:cell(a[1] + (ax * d - az * s) / long, a[3] + (az * d + ax * s) / long)
+			if i and not seen[i] then
+				seen[i] = true
+				local deck = a[2] + (b[2] - a[2]) * math.clamp(d / long, 0, 1)
+				buffer.writei16(self.heights, i * 2, math.round(math.max(deck, self:height(i)) * FINE))
+				buffer.writeu8(self.flags, i, DECK)
+			end
+		end
+	end
+end
+
+-- The map's bridges and causeway
+function Land.decks(self: any, map: any)
+	for _, b in map.bridges do
+		self:deck({ b[1], b[3], b[2] }, { b[4], b[6], b[5] }, 6)
+	end
+	local c = map.causeway
+	self:deck({ c[1], math.max(c[3], 7), c[2] }, { c[4], math.max(c[6], 7), c[5] }, 7)
+end
+
+-- How the land lies within `radius` studs: the share steeper than `degrees`, and the share under water
+function Land.lie(self: any, x: number, z: number, radius: number, degrees: number): (number, number)
+	local wide, slots, heights, limit = self.wide, self.slots, self.heights, math.tan(math.rad(degrees)) ^ 2
+	local cells, steep, wet = 0, 0, 0
+	local function tall(i)
+		return buffer.readi16(heights, i * 2)
+	end
+	self:around(x, z, radius, function(i)
+		local a, row = i % wide, i // wide
+		cells += 1
+		if self:is(i, WET) then
+			wet += 1
+		elseif a > 0 and a < wide - 1 and row > 0 and row < self.deep - 1
+			and buffer.readu8(slots, i - 1) > 0 and buffer.readu8(slots, i + 1) > 0 and buffer.readu8(slots, i - wide) > 0 and buffer.readu8(slots, i + wide) > 0
+			and ((tall(i + 1) - tall(i - 1)) / 64) ^ 2 + ((tall(i + wide) - tall(i - wide)) / 64) ^ 2 > limit then
+			steep += 1
+		end
+	end)
+	return steep / math.max(cells, 1), wet / math.max(cells, 1)
+end
+
+-- After Land.walk: can you walk to somewhere within `radius` studs?
+function Land.reachable(self: any, x: number, z: number, radius: number): boolean
+	local yes = false
+	self:around(x, z, radius, function(i)
+		yes = yes or self:is(i, REACHED)
+	end)
+	return yes
+end
+
+-- Marks the cells you can walk to from the seeds (REACHED) and those you can walk back from (RETURNS)
+function Land.walk(self: any, seeds: { number }, fromEdge: boolean, pause: (number, number) -> ())
+	local wide, size, heights, slots, flags = self.wide, self.size, self.heights, self.slots, self.flags
+	local queue = buffer.create(size * 4)
+	for pass, flag in { REACHED, RETURNS } do
+		local first, last = 0, 0
+		local function add(i)
+			local f = buffer.readu8(flags, i)
+			if not bit32.btest(f, flag) then
+				buffer.writeu8(flags, i, bit32.bor(f, flag))
+				buffer.writeu32(queue, last * 4, i)
+				last += 1
+			end
+		end
+		for _, i in seeds do
+			add(i)
+		end
+		if fromEdge then -- a part of the map: you may have walked in from anywhere round it
+			for i = 0, size - 1 do
+				if buffer.readu8(slots, i) > 0 then
+					local a = i % wide
+					if a == 0 or a == wide - 1 or i < wide or i >= size - wide or buffer.readu8(slots, i - 1) == 0 or buffer.readu8(slots, i + 1) == 0
+						or buffer.readu8(slots, i - wide) == 0 or buffer.readu8(slots, i + wide) == 0 then
+						add(i)
+					end
+				end
+			end
+		end
+		while first < last do
+			local i = buffer.readu32(queue, first * 4)
+			first += 1
+			local h, a, onDeck = buffer.readi16(heights, i * 2), i % wide, bit32.btest(buffer.readu8(flags, i), DECK)
+			for side = 1, 4 do
+				local n = if side == 1 then i - 1 elseif side == 2 then i + 1 elseif side == 3 then i - wide else i + wide
+				if (side ~= 1 or a > 0) and (side ~= 2 or a < wide - 1) and n >= 0 and n < size and buffer.readu8(slots, n) > 0 then
+					local f = buffer.readu8(flags, n)
+					if not bit32.btest(f, flag) then
+						local up = buffer.readi16(heights, n * 2) - h
+						if pass == 2 then
+							up = -up
+						end
+						if up <= (if onDeck or bit32.btest(f, DECK) then STEP * 2 else STEP) * FINE then -- (a bridge's ends are only roughly known)
+							buffer.writeu8(flags, n, bit32.bor(f, flag))
+							buffer.writeu32(queue, last * 4, n)
+							last += 1
+						end
+					end
+				end
+			end
+			if first % 20000 == 0 then
+				pause((pass - 1) * size + first, size * 2)
+			end
+		end
+	end
+end
+
+-- Joins touching cells with the same number in `marks` (which it empties). Calls found(number, how many cells, the one nearest the middle, all of them).
+function Land.groups(self: any, marks: buffer, found: (number, number, number, { number }) -> (), pause: (number, number) -> ())
+	local wide, size = self.wide, self.size
+	for start = 0, size - 1 do
+		local code = buffer.readu8(marks, start)
+		if code > 0 then
+			local cells, n, sx, sz = { start }, 1, 0, 0
+			buffer.writeu8(marks, start, 0)
+			while n <= #cells do
+				local i = cells[n]
+				n += 1
+				local a, c = i % wide, i // wide
+				sx, sz = sx + a, sz + c
+				for p = math.max(a - 1, 0), math.min(a + 1, wide - 1) do
+					for q = math.max(c - 1, 0), math.min(c + 1, self.deep - 1) do
+						local j = q * wide + p
+						if buffer.readu8(marks, j) == code then
+							buffer.writeu8(marks, j, 0)
+							table.insert(cells, j)
+						end
+					end
+				end
+				if n % 20000 == 0 then
+					pause(start, size)
+				end
+			end
+			sx, sz = sx / #cells, sz / #cells
+			local best, near = start, math.huge
+			for _, i in cells do
+				local d = (i % wide - sx) ^ 2 + (i // wide - sz) ^ 2
+				if d < near then
+					best, near = i, d
+				end
+			end
+			found(code, #cells, best, cells)
+		end
+		if start % 200000 == 0 then
+			pause(start, size)
+		end
+	end
+end
+
+return Land
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Literal"><Properties><string name="Name">Literal</string><ProtectedString name="Source"><![CDATA[-- Finds and changes single values inside a table written in a script's text, leaving the rest of the text as it was.
+-- For the game's plain data files: names, strings, numbers, calls, nested tables and comments.
+local Literal = {}
+
+-- Past spaces and comments
+local function past(text: string, i: number): number
+	while true do
+		i = string.match(text, "^%s*()", i) :: any
+		if string.sub(text, i, i + 1) ~= "--" then
+			return i
+		end
+		local equals = string.match(text, "^%-%-%[(=*)%[", i)
+		local _, to = string.find(text, if equals then `]{equals}]` else "\n", i, true)
+		i = (to or #text) + 1
+	end
+end
+
+-- Where the value that starts at i ends
+local function ending(text: string, i: number): number
+	local depth, last = 0, i
+	while true do
+		if depth > 0 then
+			i = string.match(text, "^[%w%s_=%.,;]*()", i) :: any -- nothing in these matters inside brackets
+		end
+		i = past(text, i)
+		local char = string.sub(text, i, i)
+		local long = string.match(text, "^%[(=*)%[", i)
+		if char == "" or depth == 0 and (char == "," or char == ";" or char == "}") then
+			assert(char ~= "", "the table never closes")
+			return last
+		elseif char == '"' or char == "'" then
+			i += 1
+			while string.sub(text, i, i) ~= char do
+				assert(i <= #text, "a string never closes")
+				i += if string.sub(text, i, i) == "\\" then 2 else 1
+			end
+		elseif long then
+			i = assert(select(2, string.find(text, `]{long}]`, i, true)), "a string never closes")
+		elseif string.find(char, "[%(%[{]") then
+			depth += 1
+		elseif string.find(char, "[%)%]}]") then
+			depth -= 1
+		end
+		last = i
+		i += 1
+	end
+end
+
+-- The value of `key` (a name, a place in the list, or { id = "..." } for the one in the list with that id) in the table that opens at `open`: from, to. If it isn't there: nil, the end of the last value.
+local function inside(text: string, open: number, key: any): (number?, number)
+	local i, last, count = open + 1, open, 0
+	while true do
+		i = past(text, i)
+		if string.sub(text, i, i) == "}" then
+			return nil, last
+		end
+		local name, start = string.match(text, "^([%a_][%w_]*)%s*=%s*()", i)
+		if not name then
+			name, start = string.match(text, '^%[%s*"([^"]*)"%s*%]%s*=%s*()', i)
+		end
+		if not name then
+			count += 1
+			name, start = count :: any, i :: any
+		end
+		local to = ending(text, start :: any)
+		if name == key or type(key) == "table" and key.id and string.match(string.sub(text, start :: any, to), '[^%w_]id%s*=%s*"([^"]*)"') == key.id then
+			return start :: any, to
+		end
+		last, i = to, past(text, to + 1)
+		if string.find(string.sub(text, i, i), "[,;]") then
+			i += 1
+		end
+	end
+end
+
+-- head: the text up to the table's first bracket, such as "local Day = {". Returns the value at the path as written, or nil; and where it is.
+function Literal.find(text: string, head: string, path: { any }): (string?, number, number)
+	local _, open = string.find(text, head, 1, true)
+	assert(open, `"{head}" isn't in the file any more`)
+	for i, key in path do
+		open = string.match(text, "^[%a_][%w_]*%(%s*(){", open) or open -- a table inside a call: R({ ... })
+		assert(string.sub(text, open, open) == "{", `{tostring(path[i - 1])} isn't a plain table in the file`)
+		local from, to = inside(text, open :: number, key)
+		if not from then
+			assert(i == #path, `{tostring(key)} isn't in the file`)
+			return nil, to + 1, to
+		elseif i == #path then
+			return string.sub(text, from, to), from, to
+		end
+		open = from
+	end
+	error("no path")
+end
+
+-- The text with that value changed, or added at the end of its table
+function Literal.put(text: string, head: string, path: { any }, value: string): string
+	local old, from, to = Literal.find(text, head, path)
+	local new = if old then value elseif string.sub(text, to, to) == "{" then ` {path[#path]} = {value} ` else `, {path[#path]} = {value}`
+	return string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1)
+end
+
+-- The text with a value added at the end of the list at the path
+function Literal.add(text: string, head: string, path: { any }, value: string): string
+	local list, open = Literal.find(text, head, path)
+	assert(list, `{tostring(path[#path])} isn't in the file`)
+	local _, last = inside(text, open, {}) -- (a key that is never there)
+	return string.sub(text, 1, last) .. (if last == open then ` {value} ` else `, {value}`) .. string.sub(text, last + 1)
+end
+
+-- The text with a new entry (as written, with its name if it has one) after the one at the path, laid out the same way
+function Literal.after(text: string, head: string, path: { any }, entry: string): string
+	local old, from, to = Literal.find(text, head, path)
+	assert(old, `{tostring(path[#path])} isn't in the file`)
+	local before, rest = string.sub(text, 1, to), string.sub(text, to + 1)
+	local indent = string.match(string.match(string.sub(text, 1, from - 1), "[^\n]*$") :: string, "^%s*")
+	local comma, line = string.match(rest, "^(,?)([^\n]*)")
+	if string.find(line :: string, "^%s*$") or string.find(line :: string, "^%s*%-%-") then
+		return `{before},{line}\n{indent}{entry}{comma}{string.sub(rest, #(comma :: string) + #(line :: string) + 1)}`
+	end
+	return `{before}, {entry}{rest}`
+end
+
+-- The text without the value at the path, and without its comma
+function Literal.remove(text: string, head: string, path: { any }): string
+	local old, from, to = Literal.find(text, head, path)
+	assert(old, `{tostring(path[#path])} isn't in the file`)
+	local before, after = string.sub(text, 1, from - 1), string.sub(text, to + 1)
+	local rest = string.match(after, "^%s*,%s*()") :: any
+	if rest then
+		return before .. string.sub(after, rest)
+	end
+	local comma = string.match(before, "^.*(),%s*$") :: any -- the last of its list
+	return (if comma then string.sub(before, 1, comma - 1) else before) .. after
+end
+
+return Literal
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Meshes"><Properties><string name="Name">Meshes</string><ProtectedString name="Source"><![CDATA[-- Models and their meshes: what is in them, how big they are, and setting them up like the finished ones.
+local Meshes = {}
+
+-- Set the way most finished models of the same kind have them
+local SHARED = { "Material", "MaterialVariant", "CanCollide", "CanTouch", "CanQuery", "CastShadow", "CollisionFidelity", "RenderFidelity", "DoubleSided", "Massless", "Reflectance" }
+
+function Meshes.list(root: Instance): { MeshPart }
+	local list = if root:IsA("MeshPart") then { root } else {}
+	for _, item in root:GetDescendants() do
+		if item:IsA("MeshPart") then
+			table.insert(list, item)
+		end
+	end
+	return list :: any
+end
+
+-- The box around parts, along the axes of `turn`: its size, and the middle of its underside facing the way `turn` looks
+function Meshes.box(parts: { any }, turn: CFrame): (Vector3, CFrame)
+	local low, high = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	local back = turn:Inverse()
+	for _, part in parts do
+		local c, s = back * part.CFrame, part.Size / 2
+		local r, u, l = c.RightVector, c.UpVector, c.LookVector
+		local half = Vector3.new(math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z, math.abs(r.Y) * s.X + math.abs(u.Y) * s.Y + math.abs(l.Y) * s.Z, math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z)
+		local a, b = c.Position - half, c.Position + half
+		low = Vector3.new(math.min(low.X, a.X), math.min(low.Y, a.Y), math.min(low.Z, a.Z))
+		high = Vector3.new(math.max(high.X, b.X), math.max(high.Y, b.Y), math.max(high.Z, b.Z))
+	end
+	return high - low, turn * CFrame.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2)
+end
+
+-- A mesh's picture, wherever the importer put it
+function Meshes.picture(mesh: any): string
+	local coat = mesh:FindFirstChildOfClass("SurfaceAppearance")
+	return if coat and coat.ColorMap ~= "" then coat.ColorMap else mesh.TextureID
+end
+
+-- What most finished models of this kind have for a property, or nil if there are none
+local function usual(examples: { any }, property: string): any
+	local votes, best = {}, nil
+	for _, mesh in examples do
+		local value = mesh[property]
+		votes[value] = (votes[value] or 0) + 1
+		if best == nil or votes[value] > votes[best] then
+			best = value
+		end
+	end
+	return best
+end
+
+-- Its picture in TextureID, nothing inside it but bones, and set up like the examples
+function Meshes.tidy(part: any, examples: { any })
+	local paint = Meshes.picture(part)
+	for _, inside in part:GetChildren() do
+		if not inside:IsA("Bone") then
+			inside:Destroy()
+		end
+	end
+	part.TextureID = paint
+	for _, property in SHARED do
+		local value = usual(examples, property)
+		if value ~= nil then
+			part[property] = value
+		end
+	end
+end
+
+return Meshes
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Names"><Properties><string name="Name">Names</string><ProtectedString name="Source"><![CDATA[-- Names in the game and the ids made from them.
+local Names = {}
+
+-- The id a new thing with this name gets
+function Names.id(name: string): string
+	return (string.gsub(string.gsub(string.gsub(string.lower(name), "'", ""), "[^%l%d]+", "_"), "^_*(.-)_*$", "%1"))
+end
+
+-- An item by its name or id: its id, or nil and why. items: Data/Items
+function Names.item(items: any, words: string): (string?, string?)
+	words = string.lower(string.match(words, "^%s*(.-)%s*$") :: string)
+	if items[words] then
+		return words
+	end
+	local found = {}
+	for id, def in items do
+		if string.lower(def.name) == words then
+			table.insert(found, id)
+		end
+	end
+	table.sort(found)
+	if #found > 1 then
+		return nil, `There are two items called "{words}". Type its id instead: {found[1]} or {found[2]}.`
+	end
+	return found[1], if found[1] then nil else `There is no item called "{words}".`
+end
+
+return Names
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Place"><Properties><string name="Name">Place</string><ProtectedString name="Source"><![CDATA[-- Is the open place Wildbound? Returns true, or false and what is missing.
+return function(): (boolean, string?)
+	for _, path in { "ReplicatedStorage.GameCore", "ReplicatedStorage.CreatureKit", "ReplicatedStorage.TurnKit", "Workspace.Town", "Workspace.Wilds" } do
+		local service, name = string.match(path, "(%w+)%.(%w+)")
+		if not game:GetService(service):FindFirstChild(name) then
+			return false, `This place isn't Wildbound: {path} is missing.`
+		end
+	end
+	return true
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Protect"><Properties><string name="Name">Protect</string><ProtectedString name="Source"><![CDATA[-- The land plugins must leave alone (production document, section 7). Protect.new() reads the live place and data;
+-- protect:why(position, radius) gives nil, or a plain reason such as "a creature ground in the Tar Pits". An optional third value,
+-- skip(place), leaves places out: a place has a kind (area, tree, bush, post, sign, cave, town, harbour, outpost, battle, bridge, causeway).
+local Data = require(script.Parent.Data)
+local Protect = {}
+Protect.__index = Protect
+local TOWN = { x0 = -330, z0 = -340, x1 = 260, z1 = 340 }
+
+local function boundsOf(folder: Instance): { x0: number, z0: number, x1: number, z1: number }?
+	local box = nil
+	for _, part in folder:GetDescendants() do
+		if part:IsA("BasePart") then
+			local p, r = part.Position, part.Size.Magnitude / 2
+			box = box or { x0 = math.huge, z0 = math.huge, x1 = -math.huge, z1 = -math.huge }
+			box.x0, box.z0 = math.min(box.x0, p.X - r), math.min(box.z0, p.Z - r)
+			box.x1, box.z1 = math.max(box.x1, p.X + r), math.max(box.z1, p.Z + r)
+		end
+	end
+	return box
+end
+
+function Protect.new()
+	local map, caves, names = Data("GameCore.Data.Mainland"), Data("GameCore.Data.Caves"), {}
+	for _, zone in Data("GameCore.Data.WildZones") do
+		names[zone.id] = zone.name
+	end
+	local rounds, boxes, lines = {}, { { box = TOWN, gap = 0, what = "the town", kind = "town" } }, {}
+	local function round(x, z, r, what, kind)
+		table.insert(rounds, { x = x, z = z, r = r, what = what, kind = kind })
+	end
+	local function box(folder, gap, what, kind)
+		local b = folder and boundsOf(folder)
+		if b then
+			table.insert(boxes, { box = b, gap = gap, what = what, kind = kind, folder = folder })
+		end
+	end
+	for _, id in map.ids do
+		for _, kind in { { map.areas, map.AREA, "a creature ground", "area" }, { map.trees, 6, "a choppable tree", "tree" }, { map.forage, 6, "a berry bush", "bush" } } do
+			for _, p in kind[1][id] or {} do
+				round(p[1], p[2], kind[2], `{kind[3]} in {names[id]}`, kind[4])
+			end
+		end
+		local post = map.posts[id]
+		if post then
+			round(post[1], post[2], 20, `the travel post in {names[id]}`, "post")
+		end
+	end
+	for _, s in map.signs do
+		round(s[2], s[3], 20, `a sign for {names[s[1]]}`, "sign")
+	end
+	for _, c in caves.list do
+		table.insert(boxes, { box = { x0 = c.cx - caves.HALF, z0 = c.cz - caves.HALF, x1 = c.cx + caves.HALF, z1 = c.cz + caves.HALF }, gap = 0, what = "a cave", kind = "cave" })
+		round(c.x, c.z, 80, "the way into a cave", "cave")
+	end
+	for _, b in map.bridges do
+		table.insert(lines, { b[1], b[2], b[4], b[5], what = "a bridge", kind = "bridge" })
+	end
+	local c = map.causeway
+	table.insert(lines, { c[1], c[2], c[4], c[5], what = "the causeway", kind = "causeway" })
+	local town, outposts, arenas = workspace:FindFirstChild("Town"), workspace:FindFirstChild("Outposts"), workspace:FindFirstChild("BattleArenas")
+	box(town and town:FindFirstChild("Harbour"), 0, "the harbour", "harbour")
+	for _, home in if outposts then outposts:GetChildren() else {} do
+		box(home, 20, `the outpost in {names[home.Name] or home.Name}`, "outpost")
+	end
+	for _, spot in if arenas then arenas:GetChildren() else {} do
+		if spot:IsA("BasePart") then
+			round(spot.Position.X, spot.Position.Z, 45, "a battle spot", "battle")
+		end
+	end
+	return setmetatable({ map = map, rounds = rounds, boxes = boxes, lines = lines }, Protect)
+end
+
+-- shortcut: looks through all 2,300 or so places each time; sort them into squares if a brush ever feels slow
+function Protect.why(self: any, position: Vector3, radius: number?, skip: ((any) -> boolean)?): string?
+	local x, z, r = position.X, position.Z, radius or 0
+	for _, q in self.boxes do
+		local dx, dz = math.max(q.box.x0 - x, 0, x - q.box.x1), math.max(q.box.z0 - z, 0, z - q.box.z1)
+		if dx * dx + dz * dz <= (q.gap + r) ^ 2 and not (skip and skip(q)) then
+			return q.what
+		end
+	end
+	for _, q in self.rounds do
+		if (q.x - x) ^ 2 + (q.z - z) ^ 2 < (q.r + r) ^ 2 and not (skip and skip(q)) then
+			return q.what
+		end
+	end
+	for _, q in self.lines do
+		local ax, az = q[3] - q[1], q[4] - q[2]
+		local t = math.clamp(((x - q[1]) * ax + (z - q[2]) * az) / (ax * ax + az * az), 0, 1)
+		if (q[1] + ax * t - x) ^ 2 + (q[2] + az * t - z) ^ 2 < (20 + r) ^ 2 and not (skip and skip(q)) then
+			return q.what
+		end
+	end
+	return nil
+end
+
+return Protect
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Record"><Properties><string name="Name">Record</string><ProtectedString name="Source"><![CDATA[-- Runs `change` as one undo step, in edit mode only. Returns true, or false and why; a change that fails is taken back.
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+return function(label: string, change: () -> ()): (boolean, string?)
+	if not game:GetService("RunService"):IsEdit() then
+		return false, "Stop the game first. This only works while editing."
+	end
+	local id = ChangeHistoryService:TryBeginRecording(label)
+	if not id then
+		return false, "Studio is busy with another change. Nothing was changed; try again."
+	end
+	local ok, message = pcall(change)
+	ChangeHistoryService:FinishRecording(id, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	return ok, if ok then nil else tostring(message)
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Same"><Properties><string name="Name">Same</string><ProtectedString name="Source"><![CDATA[-- Do two pieces of data say the same? (Functions always count as the same.)
+local function same(a: any, b: any): boolean
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return a == b or type(a) == "function" and type(b) == "function"
+	end
+	for key, each in a do
+		if not same(each, b[key]) then
+			return false
+		end
+	end
+	for key in b do
+		if a[key] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+return same
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Slots"><Properties><string name="Name">Slots</string><ProtectedString name="Source"><![CDATA[-- Plain names for Wildbound's ground slots (production document, section 13). The slot number is what counts, never the material.
+-- zones: where it belongs; built: paths and lawns of the town, the quarry and the outposts; cave: inside that cave only;
+-- road: always a road (other slots called paths are ordinary ground too).
+return {
+	[2] = { name = "Clover meadow", role = "second grass", zones = { "meadow", "ruins" } },
+	[3] = { name = "Worn stone", role = "cliff", built = true },
+	[4] = { name = "Trodden earth", role = "path edge", built = true, road = true },
+	[5] = { name = "Sooty cobbles", role = "path", built = true, road = true },
+	[6] = { name = "Shell beach sand", role = "beach", zones = { "meadow", "forest", "fern" } },
+	[7] = { name = "Plain planks", unused = true },
+	[8] = { name = "Meadowlands cliff", role = "cliff", zones = { "meadow" } },
+	[9] = { name = "Blue lake ice", role = "frozen lakes, never slopes", zones = { "frost" } },
+	[10] = { name = "Packed snow", role = "main, snow", zones = { "caves", "frost" } },
+	[11] = { name = "Plain sandstone", unused = true },
+	[12] = { name = "Peaty mud", role = "earth, shore", zones = { "marsh" } },
+	[13] = { name = "Black cliff", role = "cliff", zones = { "volcano" } },
+	[14] = { name = "Mossy meadow", role = "third grass", zones = { "meadow" } },
+	[15] = { name = "Lava", role = "lava", zones = { "volcano" } },
+	[16] = { name = "Plain asphalt", unused = true },
+	[17] = { name = "Warm cobbles", role = "path", built = true, road = true },
+	[18] = { name = "Short town grass", role = "grass with no blades or plants", built = true },
+	[19] = { name = "Deep woodland grass", role = "second grass", zones = { "forest" } },
+	[20] = { name = "Plain salt", unused = true },
+	[21] = { name = "Fernwild cliff", role = "cliff", zones = { "fern" } },
+	[22] = { name = "Cool cobbles", role = "path", built = true, road = true },
+	[23] = { name = "Meadow grass", role = "main", zones = { "meadow" } },
+	[24] = { name = "Fernwild grass", role = "main", zones = { "fern" } },
+	[25] = { name = "Marsh grass", role = "main", zones = { "marsh" } },
+	[26] = { name = "Bare earth", role = "earth", zones = { "meadow" } },
+	[27] = { name = "Wet sand", role = "path, shore", zones = { "tarpits" } },
+	[28] = { name = "Teal moss", role = "second", zones = { "caves" } },
+	[29] = { name = "Violet stone", role = "main", zones = { "caves" } },
+	[30] = { name = "Woodland moss", role = "main", zones = { "forest" } },
+	[31] = { name = "Ember ash", role = "main, shore", zones = { "volcano" } },
+	[32] = { name = "Grass through slabs", role = "main", zones = { "ruins" } },
+	[33] = { name = "Village dirt road", role = "path", zones = { "meadow" }, road = true },
+	[34] = { name = "Ice-grey cliff", role = "cliff", zones = { "frost" } },
+	[35] = { name = "Pink heather", role = "second", zones = { "ruins" } },
+	[36] = { name = "Moss and leaves", role = "path, earth", zones = { "forest", "marsh" } },
+	[37] = { name = "Fern clover", role = "second grass", zones = { "fern" } },
+	[38] = { name = "Fern litter", role = "path, earth", zones = { "fern" } },
+	[39] = { name = "Pink coral sand", role = "beach", zones = { "ruins" } },
+	[40] = { name = "Cave wall", role = "wall", cave = "quarry" },
+	[41] = { name = "Cave floor", role = "floor", cave = "quarry" },
+	[42] = { name = "Cave deepest wall", role = "deepest wall", cave = "quarry" },
+	[43] = { name = "Cave wall", role = "wall", cave = "cliffs" },
+	[44] = { name = "Cave floor", role = "floor", cave = "cliffs" },
+	[45] = { name = "Cave deepest wall", role = "deepest wall", cave = "cliffs" },
+	[46] = { name = "Cave wall", role = "wall", cave = "amber" },
+	[47] = { name = "Cave floor", role = "floor", cave = "amber" },
+	[48] = { name = "Cave deepest wall", role = "deepest wall", cave = "amber" },
+	[49] = { name = "Cave wall", role = "wall", cave = "crystal" },
+	[50] = { name = "Cave floor", role = "floor", cave = "crystal" },
+	[51] = { name = "Cave deepest wall", role = "deepest wall", cave = "crystal" },
+	[52] = { name = "Cave wall", role = "wall", cave = "ruins" },
+	[53] = { name = "Cave floor", role = "floor", cave = "ruins" },
+	[54] = { name = "Cave deepest wall", role = "deepest wall", cave = "ruins" },
+	[55] = { name = "Sun-baked ground", role = "main", zones = { "tarpits" } },
+	[56] = { name = "Red clay", role = "second, earth", zones = { "tarpits" } },
+	[57] = { name = "Red canyon rock", role = "cliff", zones = { "tarpits" } },
+	[58] = { name = "Violet cliff", role = "cliff", zones = { "caves" } },
+	[59] = { name = "Violet scree", role = "path, earth", zones = { "caves", "frost" } },
+	[60] = { name = "Dark marsh moss", role = "second grass", zones = { "marsh" } },
+	[61] = { name = "Green-grey cliff", role = "cliff", zones = { "forest", "marsh" } },
+	[62] = { name = "Temple rock", role = "cliff, path, earth", zones = { "ruins" } },
+	[63] = { name = "Charcoal scree", role = "second, path, earth", zones = { "volcano" } },
+}
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Source"><Properties><string name="Name">Source</string><ProtectedString name="Source"><![CDATA[-- Changes exactly one piece of text in a script, checks it, and writes it in the change log.
+-- Not undone by Ctrl+Z for certain: Source.replace with old and new swapped puts it back.
+local Editor = game:GetService("ScriptEditorService")
+local ChangeLog = require(script.Parent.ChangeLog)
+local Source = {}
+
+local function write(target: LuaSourceContainer, before: string, after: string): boolean
+	Editor:UpdateSourceAsync(target, function(current)
+		return if current == before then after else nil -- somebody typed in it meanwhile
+	end)
+	return Editor:GetEditorSource(target) == after
+end
+
+-- The lines that differ between two texts, as one piece that is in the old text only once: old, new
+function Source.lines(text: string, new: string): (string, string)
+	local a, b = string.split(text, "\n"), string.split(new, "\n")
+	local from, to, last = 1, #a, #b
+	while from < to and from < last and a[from] == b[from] do
+		from += 1
+	end
+	while to > from and last > from and a[to] == b[last] do
+		to -= 1
+		last -= 1
+	end
+	local old = table.concat(a, "\n", from, to)
+	while from > 1 and string.find(text, old, (string.find(text, old, 1, true) :: number) + 1, true) do
+		from -= 1
+		old = table.concat(a, "\n", from, to)
+	end
+	return old, table.concat(b, "\n", from, last)
+end
+
+-- entry: { plugin, what } for the log. check: optional, returns an error message if the changed file is wrong; the old text then comes back.
+function Source.replace(target: LuaSourceContainer, old: string, new: string, entry: { plugin: string, what: string }, check: (() -> string?)?): (boolean, string?)
+	if not game:GetService("RunService"):IsEdit() then
+		return false, "Stop the game first. This only works while editing."
+	end
+	local text = Editor:GetEditorSource(target)
+	local from, to = string.find(text, old, 1, true)
+	if not from then
+		return false, "The text wasn't found: the file has changed."
+	elseif string.find(text, old, from + 1, true) then
+		return false, "The text is there more than once."
+	end
+	local after = string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1)
+	if not write(target, text, after) then
+		return false, "Studio didn't take the change. Nothing was changed."
+	end
+	local ok, problem = pcall(function()
+		return (if check then check() else nil) or ChangeLog.add(entry.plugin, target, entry.what, old, new)
+	end)
+	if not ok or problem then
+		local back = write(target, after, text)
+		return false, `{problem}. {if back then "The old text is back." else "THE OLD TEXT COULD NOT BE PUT BACK: undo it by hand."}`
+	end
+	return true
+end
+
+return Source
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Ui"><Properties><string name="Name">Ui</string><ProtectedString name="Source"><![CDATA[-- One look for every Wildbound plugin: a button on the Wildbound toolbar that opens a panel following Studio's light or dark theme.
+local Ui = {}
+Ui.__index = Ui
+local BOLD, PLAIN = Enum.Font.BuilderSansBold, Enum.Font.BuilderSans
+
+-- about: one line answering "What does this do?"
+function Ui.new(plugin: Plugin, id: string, name: string, about: string)
+	local self = setmetatable({ painted = {}, count = 0 }, Ui)
+	local studio = settings().Studio
+	local button = plugin:CreateToolbar("Wildbound"):CreateButton(id, about, "", name)
+	button.ClickableWhenViewportHidden = true
+	local widget = plugin:CreateDockWidgetPluginGuiAsync("Wildbound" .. id, DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 360, 620, 280, 300))
+	widget.Name, widget.Title = "Wildbound" .. id, name
+	self.widget = widget
+	button.Click:Connect(function()
+		widget.Enabled = not widget.Enabled
+	end)
+	local function shown()
+		button:SetActive(widget.Enabled)
+	end
+	widget:GetPropertyChangedSignal("Enabled"):Connect(shown)
+	shown()
+	self.changed = studio.ThemeChanged:Connect(function()
+		for item, colours in self.painted do
+			self:colour(item, colours)
+		end
+	end)
+	self.page = self:add("ScrollingFrame", widget, { Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 8 }, { BackgroundColor3 = "MainBackground" })
+	self:add("UIPadding", self.page, { PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 16) })
+	self:add("UIListLayout", self.page, { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
+	self:text(name, "title")
+	self:text("What does this do? " .. about, "dim")
+	return self
+end
+
+function Ui.colour(self: any, item: any, colours: { [string]: string })
+	for property, name in colours do
+		item[property] = settings().Studio.Theme:GetColor((Enum.StudioStyleGuideColor :: any)[name])
+	end
+end
+
+-- colours: { property = a StudioStyleGuideColor name }, kept right when the theme changes
+function Ui.add(self: any, class: string, parent: Instance, values: { [string]: any }, colours: { [string]: string }?): any
+	local item = Instance.new(class) :: any
+	if item:IsA("GuiObject") then
+		self.count += 1
+		item.LayoutOrder, item.BorderSizePixel = self.count, 0
+	end
+	for key, value in values do
+		item[key] = value
+	end
+	if colours then
+		self:colour(item, colours)
+		self.painted[item] = colours
+	end
+	item.Parent = parent
+	return item
+end
+
+-- Takes something off the panel for good
+function Ui.remove(self: any, item: Instance)
+	self.painted[item] = nil
+	for _, inside in item:GetDescendants() do
+		self.painted[inside] = nil
+	end
+	item:Destroy()
+end
+
+-- style: "title", "section", "dim" or nothing
+function Ui.text(self: any, words: string, style: string?, parent: Instance?): TextLabel
+	return self:add("TextLabel", parent or self.page, {
+		Text = words, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left, Font = if style == "title" or style == "section" then BOLD else PLAIN, TextSize = if style == "title" then 20 else 16,
+	}, { TextColor3 = if style == "dim" then "DimmedText" else "MainText" })
+end
+
+-- A column to put things in, so they can be taken away together with Ui:remove
+function Ui.group(self: any, parent: Instance?): Frame
+	local frame = self:add("Frame", parent or self.page, { Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
+	self:add("UIListLayout", frame, { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	return frame
+end
+
+function Ui.button(self: any, words: string, main: boolean, onClick: () -> (), parent: Instance?, width: UDim2?): TextButton
+	local item = self:add("TextButton", parent or self.page, { Text = words, Size = width or UDim2.new(1, 0, 0, 32), Font = PLAIN, TextSize = 16, TextWrapped = true },
+		if main then { BackgroundColor3 = "DialogMainButton", TextColor3 = "DialogMainButtonText" } else { BackgroundColor3 = "Button", TextColor3 = "ButtonText" })
+	item.Activated:Connect(onClick)
+	return item
+end
+
+-- Buttons of which one is chosen, `columns` to a row. options: { { id, words, colour? }, ... }. Returns a function that shows another choice.
+function Ui.choice(self: any, options: { any }, chosen: any, onPick: (any) -> (), parent: Instance?, columns: number?): (any) -> ()
+	local across, items = columns or #options, {}
+	local row = self:add("Frame", parent or self.page, { Size = UDim2.new(1, 0, 0, math.ceil(#options / across) * 38 - 6), BackgroundTransparency = 1 })
+	self:add("UIGridLayout", row, { CellSize = UDim2.new(1 / across, -6, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	local function show(id)
+		for key, item in items do
+			local on = key == id
+			self.painted[item] = if on then { BackgroundColor3 = "DialogMainButton", TextColor3 = "DialogMainButtonText" } else { BackgroundColor3 = "Button", TextColor3 = "ButtonText" }
+			self:colour(item, self.painted[item])
+		end
+	end
+	for _, option in options do
+		local item = self:button(option[2], false, function()
+			show(option[1])
+			onPick(option[1])
+		end, row)
+		items[option[1]] = item
+		if option[3] then
+			item.TextXAlignment, item.TextSize = Enum.TextXAlignment.Left, 15
+			self:add("UIPadding", item, { PaddingLeft = UDim.new(0, 28) })
+			self:add("Frame", item, { Position = UDim2.fromOffset(-22, 8), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = option[3] })
+		end
+	end
+	show(chosen)
+	return show
+end
+
+-- A slider with its value beside it. show(value) gives the words. Returns a function that moves it without calling onChange.
+function Ui.slider(self: any, name: string, low: number, high: number, step: number, value: number, show: (number) -> string, onChange: (number) -> (), parent: Instance?): (number) -> ()
+	local box = self:group(parent)
+	local words = self:text("", nil, box)
+	local track = self:add("TextButton", box, { Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1 })
+	self:add("Frame", track, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4) }, { BackgroundColor3 = "DimmedText" })
+	local knob = self:add("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 20) }, { BackgroundColor3 = "DialogMainButton" })
+	local function move(new)
+		value = math.clamp(low + math.round((new - low) / step) * step, low, high)
+		words.Text, knob.Position = `{name}: {show(value)}`, UDim2.fromScale((value - low) / (high - low), 0.5)
+	end
+	local function set(new)
+		move(new)
+		onChange(value)
+	end
+	set(value)
+	track.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			while input.UserInputState ~= Enum.UserInputState.End and track.Parent do
+				set(low + (high - low) * math.clamp((self.widget:GetRelativeMousePosition().X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1))
+				task.wait()
+			end
+		end
+	end)
+	return move
+end
+
+-- A box to type in, with its name above it. onDone gets the new words when they have changed. Returns a function that shows another name and value.
+function Ui.field(self: any, name: string, value: string, onDone: (string) -> (), parent: Instance?): (string, string) -> ()
+	local box = self:group(parent)
+	local label = self:text(name, "dim", box)
+	local field = self:add("TextBox", box, { Text = value, Size = UDim2.new(1, 0, 0, 28), AutomaticSize = Enum.AutomaticSize.Y, Font = PLAIN, TextSize = 16, TextWrapped = true, ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+	field.FocusLost:Connect(function()
+		if field.Text ~= value then
+			onDone(field.Text)
+		end
+	end)
+	return function(words, new)
+		value = new
+		label.Text, field.Text = words, new
+	end
+end
+
+-- A colour with its swatch and code. Click it for sliders, or type the code.
+function Ui.colourField(self: any, name: string, value: Color3, onChange: (Color3) -> (), parent: Instance?)
+	local box, open = self:group(parent), nil
+	local head, swatch, code
+	local function show()
+		head.Text, swatch.BackgroundColor3 = name, value
+		if code then
+			code.Text = "#" .. string.upper(value:ToHex())
+		end
+	end
+	local function change(new: Color3)
+		value = new
+		show()
+		onChange(new)
+	end
+	local function toggle()
+		if open then
+			self:remove(open)
+			open, code = nil, nil
+			return
+		end
+		open = self:group(box)
+		code = self:add("TextBox", open, { Size = UDim2.new(1, 0, 0, 28), Font = PLAIN, TextSize = 16, ClearTextOnFocus = false }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+		show()
+		code.FocusLost:Connect(function()
+			local hex = string.match(code.Text, "^%s*#?(%x%x%x%x%x%x)%s*$")
+			if hex and string.upper(hex) ~= string.upper(value:ToHex()) then
+				change(Color3.fromHex(hex))
+				toggle() -- drawn again, so the sliders follow
+				toggle()
+			else
+				show()
+			end
+		end)
+		local parts, ready = { value:ToHSV() }, false
+		for i, words in { "Hue", "Strength", "Lightness" } do
+			self:slider(words, 0, 1, if i == 1 then 1 / 360 else 0.01, parts[i], function(v)
+				return tostring(math.round(v * (if i == 1 then 360 else 100)))
+			end, function(v)
+				if ready then
+					parts[i] = v
+					change(Color3.fromHSV(parts[1], parts[2], parts[3]))
+				end
+			end, open)
+		end
+		ready = true
+	end
+	head = self:button("", false, toggle, box)
+	head.TextXAlignment = Enum.TextXAlignment.Left
+	self:add("UIPadding", head, { PaddingLeft = UDim.new(0, 40) })
+	swatch = self:add("Frame", head, { Position = UDim2.fromOffset(-32, 6), Size = UDim2.fromOffset(24, 20) })
+	show()
+end
+
+-- The button every plugin that changes scripts has: shows the change log's summary, selected, to paste into the main account's chat
+function Ui.summary(self: any, text: () -> string, parent: Instance?)
+	local holder = self:group(parent)
+	local field
+	self:button("Copy summary for Claude", false, function()
+		if field then
+			self:remove(field)
+		end
+		local words = text()
+		field = self:add("TextBox", holder, { Text = words, Size = UDim2.new(1, 0, 0, 120), Font = PLAIN, TextSize = 14, MultiLine = true, TextWrapped = true, ClearTextOnFocus = false, ClipsDescendants = true,
+			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+		field:CaptureFocus()
+		field.CursorPosition, field.SelectionStart = #words + 1, 1
+	end, holder)
+	self:text("Then press Ctrl+C and paste it into your main Claude chat, so the change isn't overwritten.", "dim", holder)
+end
+
+-- A bar with a Cancel button. Returns { set(words, 0 to 1), hide() }.
+function Ui.progress(self: any, onCancel: () -> ())
+	local box = self:group()
+	local words = self:text("", nil, box)
+	local track = self:add("Frame", box, { Size = UDim2.new(1, 0, 0, 8) }, { BackgroundColor3 = "InputFieldBackground" })
+	local bar = self:add("Frame", track, { Size = UDim2.fromScale(0, 1) }, { BackgroundColor3 = "DialogMainButton" })
+	self:button("Cancel", false, onCancel, box)
+	box.Visible = false
+	return {
+		set = function(text: string, done: number)
+			box.Visible = true
+			words.Text, bar.Size = `{text} ({math.floor(done * 100)}%)`, UDim2.fromScale(done, 1)
+		end,
+		hide = function()
+			box.Visible = false
+		end,
+	}
+end
+
+return Ui
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Core/Zones"><Properties><string name="Name">Zones</string><ProtectedString name="Source"><![CDATA[-- Which ground belongs where. Zones.new(map):fits(slot, x, z) is false for one zone's ground far inside another.
+local MaterialService = game:GetService("MaterialService")
+local Slots = require(script.Parent.Slots)
+local Zones = {}
+Zones.__index = Zones
+local EDGE = 250 -- studs that a zone's ground may wander over its border
+
+-- lost: slots no ground should have, and why. missing: slots that are set, but whose picture has gone.
+function Zones.faults(): ({ [number]: string }, { [number]: string })
+	local lost, missing = {}, {}
+	for slot = 2, 63 do
+		local known, material, picture = Slots[slot], workspace.Terrain:GetMaterialSlot(slot)
+		if not material then
+			lost[slot] = `slot {slot} isn't set to anything`
+		elseif known.unused then
+			lost[slot] = `slot {slot}, {string.lower(known.name)}, isn't used by any zone`
+		elseif picture and picture ~= "" and not MaterialService:FindFirstChild(picture, true) then
+			missing[slot] = picture
+		end
+	end
+	return lost, missing
+end
+
+-- The slot of a zone's cliffs
+function Zones.cliff(zone: string?): number?
+	for slot = 2, 63 do
+		local ground = Slots[slot]
+		if zone and ground.zones and table.find(ground.zones, zone) and string.find(ground.role, "cliff", 1, true) then
+			return slot
+		end
+	end
+	return nil
+end
+
+function Zones.new(map: any)
+	local bit, belongs = {}, {}
+	for n, id in map.ids do
+		bit[id] = 2 ^ n
+	end
+	for slot, ground in Slots do -- paths, lawns and caves lie anywhere: 0
+		local bits = 0
+		for _, id in if ground.built or ground.unused or ground.cave then {} else ground.zones or {} do
+			bits += bit[id]
+		end
+		belongs[slot] = bits
+	end
+	return setmetatable({ map = map, belongs = belongs, near = {}, ring = math.ceil(EDGE / map.CELL) }, Zones)
+end
+
+function Zones.fits(self: any, slot: number, x: number, z: number): boolean
+	local map, own = self.map, self.belongs[slot] or 0
+	if own == 0 then
+		return true
+	end
+	local i, k = (x - map.X0) // map.CELL, (z - map.Z0) // map.CELL
+	local key = k * 4096 + i
+	local bits = self.near[key]
+	if not bits then
+		bits = 0
+		for a = i - self.ring, i + self.ring do
+			for b = k - self.ring, k + self.ring do
+				local row = map.rows[b + 1]
+				local digit = if row and a >= 0 and a < #row then string.byte(row, a + 1) - 48 else 0
+				if digit > 0 then
+					bits = bit32.bor(bits, 2 ^ digit)
+				end
+			end
+		end
+		self.near[key] = bits
+	end
+	return bit32.band(bits, own) > 0 or map.zoneAt(x, z) == nil -- (the sea bed and the town belong to no zone)
+end
+
+return Zones
+]]></ProtectedString></Properties></Item></Item></Item></roblox>
