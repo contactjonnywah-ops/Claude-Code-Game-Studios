@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop**, **Content Editor** and **Decoration Designer**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop**, **Content Editor**, **Decoration Designer** and **Cave Editor**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the ten `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the eleven `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -265,6 +265,29 @@ It turns something you built from parts, or a model, into a decoration players c
 - It has no picture until one is added to `Data/ItemIcons`.
 - Decorations never give a bonus. There's nowhere to type one.
 - **Take it out of the game again** undoes the last save, until you close Studio.
+
+## Cave Editor
+
+It places the rocks players mine in the five caves, and checks that each can be reached on foot. It never changes the cave itself.
+
+1. Choose a cave. The plugin walks through it from the mouth, the way a player can. Then every rock gets a dot: yellow, orange or red for floors 1, 2 and 3, pink for a hidden find. You see the dots through the rock around them.
+2. Press **Floor 1**, **Floor 2**, **Floor 3** or **Hidden finds** to go to the next rock there, seen from where a player would stand.
+3. Pick a tool:
+   - **Add**: point at a floor, a wall or a ceiling. The rock shows under the mouse, and the panel says if it's good there. Click to add it.
+   - **Move**: click a rock, then click where it goes.
+4. Select a rock to change its floor, make it a hidden find, add more like it, turn it or take it out. Studio's own Move, Rotate and Undo work too, and the checks follow.
+
+**Look at these** lists every rock that can't be reached, floats, is sunk too deep, stands in another one, or gives what another floor gives. Click one to go there.
+
+Below that is what each floor gives: how many rocks, which kinds the game usually puts there, and what mining them all once brings in, in things and in coins.
+
+**Good to know**
+
+- **Players see them** shows real rocks, picked by the game's own code. In the game each spot gets another kind now and then, so you choose places and not kinds.
+- The dots and the rocks shown aren't part of your place and are never saved. The `RockSpot` parts are.
+- "Reached" means: there is a place to stand within 10 studs that a player can walk or jump to from the mouth, and no ground in between. The game allows 12.
+- The walk goes round scenery, but not round other rocks. Don't fill a narrow tunnel with them.
+- If you change a cave's scenery, choose the cave again to walk through it anew.
 
 ## For whoever changes this
 
