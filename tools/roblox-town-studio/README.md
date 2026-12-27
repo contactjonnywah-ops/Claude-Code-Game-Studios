@@ -2,7 +2,7 @@
 
 Plans and builds whimsical fantasy villages and small towns that nobody has to lay out by hand. Open `index.html` in a browser, on a computer or a phone. There is nothing to install and it needs no network.
 
-This is the version to try the ideas in. The Roblox Studio plugin comes after it.
+This page is for trying ideas. The Roblox Studio plugin in `plugin/` builds the same towns in a place.
 
 ## What it does
 
@@ -44,6 +44,21 @@ This is the version to try the ideas in. The Roblox Studio plugin comes after it
 
 The same settings always give the same town.
 
+## The Roblox Studio plugin
+
+Copy `plugin/TownStudio.rbxmx` to Studio's plugins folder (Plugins tab, Plugins Folder) and restart Studio. The button is in the Wildbound toolbar. It works in Edit mode only.
+
+1. **Place**: look at the land and press *Put it where I'm looking*. *Use my land* fits the town to the terrain that is there and changes it only under and beside the town. *Its own land* replaces all terrain in the 448-stud square. In Wildbound only the first one is offered, and a town that would touch protected land is refused.
+2. **Town**: style, districts, number of houses, whimsy. *Preview town* builds it. Nothing is uploaded, and the buildings of a preview are not saved with the place.
+3. **Buildings**: click a building in the place for *Another design*, *Open it* or *Close it*, *Keep it*, *Move* and *Remove*. Move shows ghosts of what goes (red) and comes (blue) before anything happens.
+4. **Keep**: *Upload and keep* says how many files it uploads and asks again. A big town is about 100 meshes and one picture. Each file is uploaded once and remembered on this computer.
+
+*Remove town* puts the old terrain back. *Open a town from the browser version* reads its files; the pictures in them must be uploaded to Roblox by hand, and their ids entered under **More**.
+
+In the place a town is one folder with a model for each building and one for the streets. Players walk on hidden boxes (`Walls`): slopes in place of steps, and open doorways. `KeeperSpot` parts mark where an NPC can stand and `PlayerStall1`, `PlayerStall2` and so on mark the places for player stalls. The plan and the old terrain are kept in `ServerStorage.TownStudio`; both can go when a town is finished, but then it can no longer be edited or removed with the plugin.
+
+Not in the plugin: plants (use World Studio), dragging the square or the districts, and the settings for how large your own pictures are.
+
 ## Limits
 
 - One empty room to a building, on the ground floor. No stairs inside, no furniture, no town walls or towns above 60 buildings yet.
@@ -59,3 +74,5 @@ The same settings always give the same town.
 `index.html` holds everything. The planner (`makePlan`), the shapes (`Kit`, `drawTown`) and the walking rules (`floorsAt`, `solidAt`, `stroll`) use nothing from the browser, so that they can move to Luau. Plants, the renderer and the shape kit were copied from `../roblox-build-studio`.
 
 `node test.mjs` walks through 36 towns on foot and checks that every door, open room, deck, district and way in is reached, that you can walk straight from the street into every building even a little off centre, that the arena is shut and the battlemaster is by its gate, that nothing overlaps or is buried, that the town is nearly as big as asked, that a locked move leaves everything else in place, that a ghost shows what you get, and that the page's controls work. It needs Playwright.
+
+`plugin/` holds the plugin. `build.mjs` cuts the generator out of `index.html`, translates it to Luau (`luau.mjs`), paints and packs the surfaces and writes `TownStudio.rbxmx`: run `npm install --no-save acorn playwright` first. `test.mjs` needs `luau-web` and `acorn`. It compares the plugin's towns with the browser's, walks into every open building through the hidden boxes, and presses the plugin's buttons in a stand-in for Studio, in Wildbound and elsewhere. After a change to the generator in `index.html`, build again.
