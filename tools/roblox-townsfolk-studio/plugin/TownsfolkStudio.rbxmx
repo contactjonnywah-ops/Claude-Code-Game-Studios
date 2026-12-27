@@ -1,0 +1,3641 @@
+<roblox version="4"><Item class="Script" referent="TownsfolkStudio"><Properties><string name="Name">TownsfolkStudio</string><ProtectedString name="Source"><![CDATA[--[[
+	Roblox Townsfolk Studio plugin: makes people for your town, stands them where they belong and gives them idle movements and lines.
+	The generator is translated from ../index.html by build.mjs, so both draw the same person for the same code. Built into TownsfolkStudio.rbxmx; edit this file, not that one.
+]]
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local RunService = game:GetService("RunService")
+local Selection = game:GetService("Selection")
+
+if RunService:IsRunning() then
+	return -- people are made in Edit mode only
+end
+
+local Core = script:WaitForChild("Core") -- shared with the Wildbound plugins
+local Ui, Record, Source, ChangeLog, Data = require(Core.Ui), require(Core.Record), require(Core.Source), require(Core.ChangeLog), require(Core.Data)
+local WILDBOUND = require(Core.Place)()
+local Folk = require(script:WaitForChild("Folk"))
+local Upload = require(script.Upload)
+local MOVES = require(script.Moves) :: string
+local S, L = Folk.S, Folk.L
+local NAME, HOME = "Townsfolk Studio", "Townsfolk" -- HOME: the folder in Workspace with all people and their script
+local MOVER = 1 -- raise this when Moves.luau changes, so that places get the new one
+
+local uploads = plugin:GetSetting("folkUploads")
+uploads = if type(uploads) == "table" then uploads else {}
+local ui = Ui.new(plugin, "TownsfolkStudio", NAME, "Makes people for your town, stands them in its buildings and gives them things to do and say.")
+local page, status, bar, redraw = nil, nil, nil, nil
+local picked, job, asking = nil, nil, nil -- the chosen person; the work going on; the question that waits for a yes
+local part = "fit" -- what the panel shows the choices of
+local shops -- { { vendor id, name } } in Wildbound
+
+local PARTS = { { "job", "Job" }, { "build", "Build" }, { "fit", "Outfit" }, { "dye", "Clothes colour" }, { "over", "Over it" }, { "neck", "Neck" }, { "hat", "Hat" }, { "hold", "Holding" }, { "hair", "Hair" }, { "tint", "Hair colour" }, { "beard", "Beard" }, { "face", "Face" }, { "eyes", "Eyes" }, { "skin", "Skin" } }
+local COLOURS = { dye = S.DYES, tint = S.HAIRS, eyes = S.EYES, skin = S.SKINS }
+
+---------------------------------------------------------------- Small things
+
+local function say(text: string)
+	status.Text = text
+end
+local function remember()
+	pcall(plugin.SetSetting, plugin, "folkUploads", uploads)
+end
+local function busy(): boolean
+	if job then
+		say("Wait until this is done, or press Cancel.")
+	end
+	return job ~= nil
+end
+
+-- Runs a long job without freezing Studio. run(stage, rest) returns what to say afterwards.
+local function work(run)
+	if busy() then
+		return
+	end
+	local mine = { cancelled = false }
+	job = mine
+	local words, done, slept = "Starting", 0, os.clock()
+	local function rest()
+		if mine.cancelled then
+			error("cancelled", 0)
+		end
+		if os.clock() - slept > 0.03 then
+			bar.set(words, done)
+			task.wait()
+			slept = os.clock()
+			if mine.cancelled then
+				error("cancelled", 0)
+			end
+		end
+	end
+	local function stage(new, share)
+		words, done = new, share
+		rest()
+	end
+	L.rest = rest
+	task.spawn(function()
+		local ok, result = pcall(run, stage, rest)
+		L.rest, job = nil, nil
+		bar.hide()
+		redraw()
+		say(if ok then result elseif result == "cancelled" then "Cancelled. The place was not changed." else `The place was not changed. {result}`)
+	end)
+end
+local function record(label, change)
+	local ok, why = Record(`Townsfolk Studio: {label}`, change)
+	if not ok then
+		error(why, 0)
+	end
+end
+
+---------------------------------------------------------------- People in the place
+
+-- The folder with everybody, and the script that makes them move
+local function home(): Folder
+	local folder = workspace:FindFirstChild(HOME)
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name, folder.Parent = HOME, workspace
+	end
+	local mover = folder:FindFirstChild("Moves")
+	if not mover then
+		mover = Instance.new("Script")
+		mover.Name, mover.RunContext, mover.Source, mover.Parent = "Moves", Enum.RunContext.Client, MOVES, folder
+	elseif mover:GetAttribute("Version") ~= MOVER then
+		mover.Source = MOVES
+	end
+	mover:SetAttribute("Version", MOVER)
+	return folder
+end
+
+-- Makes people and puts them in the place in one undo step. list: { { who, frame, more, old?, scale? } }
+local function put(list, keep, label, words)
+	work(function(stage, rest)
+		local new = {}
+		for i, p in list do
+			stage(if keep then `Uploading {p.more.name}` else `Making {p.more.name}`, (i - 1) / #list)
+			local model = Folk.make(p.who, p.frame, p.more, keep, uploads, remember, rest)
+			if p.scale and math.abs(p.scale - 1) > 0.001 then
+				model:ScaleTo(p.scale)
+			end
+			new[i] = model
+		end
+		record(label, function()
+			local folder = home()
+			for i, p in list do
+				if p.old then
+					p.old.Parent = nil -- not Destroy, so that Undo can bring them back
+				end
+				new[i].Parent = folder
+			end
+		end)
+		if #new == 1 then
+			picked = new[1]
+			Selection:Set({ picked })
+		end
+		return words
+	end)
+end
+
+local function person(who, frame, desk)
+	return { who = who, frame = frame, more = { name = S.nameFor(who.seed), lines = table.concat(S.JOBS[who.job].lines, "\n"), desk = desk } }
+end
+local function again(model, who): any -- the same person to be made anew, perhaps looking different
+	local old, more = Folk.about(model)
+	return { who = who or old, frame = model:GetPivot(), more = more, old = model, scale = model:GetScale() }
+end
+local PREVIEW = "This is a preview, and it isn't saved with the place until you press Upload and keep."
+
+local function change(key, value)
+	local who = Folk.about(picked)
+	if key == "job" then
+		local p = person(if value == who.job then Folk.someone(value) else S.someone(value, who.seed), picked:GetPivot(), picked:GetAttribute("Desk"))
+		p.old, p.scale, p.more.shop = picked, picked:GetScale(), picked:GetAttribute("Shop")
+		if value ~= who.job then
+			p.more.name = picked:GetAttribute("FolkName")
+		end
+		put({ p }, false, "another job", PREVIEW)
+		return
+	end
+	who[key] = value
+	put({ again(picked, who) }, false, "change a person", PREVIEW)
+end
+
+-- On the ground in the middle of the view, looking at you
+local function ahead(): CFrame?
+	local camera = workspace.CurrentCamera.CFrame
+	local hit = workspace:Raycast(camera.Position, camera.LookVector * 2000)
+	if not hit then
+		return nil
+	end
+	local at, back = Folk.floor(hit.Position), camera.Position - hit.Position
+	local way = Vector3.new(back.X, 0, back.Z)
+	return CFrame.lookAt(at, at + if way.Magnitude > 0.1 then way.Unit else Vector3.new(0, 0, 1))
+end
+
+local function previews(): { Model }
+	local out = {}
+	for _, model in Folk.all() do
+		if not model:GetAttribute("Kept") and Folk.about(model) then
+			table.insert(out, model)
+		end
+	end
+	return out
+end
+local function missing(list): number
+	local keys = {}
+	for _, model in list do
+		for _, key in Folk.keys((Folk.about(model))) do
+			table.insert(keys, key)
+		end
+	end
+	return Upload.missing(keys, uploads)
+end
+
+---------------------------------------------------------------- Shops in Wildbound
+
+local OLD = 'local AT = require(script.Parent.World).spot("GeneralStore"'
+local LINK = [[-- townsfolk who keep a shop (made with Townsfolk Studio): their Shop attribute is the vendor's id
+for _, folk in ipairs(game:GetService("CollectionService"):GetTagged("Townsfolk")) do
+	local vendor = Vendors[folk:GetAttribute("Shop") or ""]
+	local stand = folk:FindFirstChild("Stand")
+	if vendor and stand then
+		if stand:FindFirstChild("Talk") then
+			stand.Talk:Destroy()
+		end
+		open(folk:GetAttribute("Shop"), vendor.name, stand)
+	end
+end
+
+]]
+local function vendorScript()
+	return game:GetService("ServerScriptService"):FindFirstChild("VendorServer")
+end
+local function linked(): boolean
+	local target = vendorScript()
+	return target ~= nil and string.find(target.Source, "Shop attribute is the vendor's id", 1, true) ~= nil
+end
+local function link()
+	local target = vendorScript()
+	if not target then
+		say("ServerScriptService.VendorServer isn't there. Nothing was changed.")
+		return
+	end
+	local ok, why = Source.replace(target, OLD, LINK .. OLD, { plugin = NAME, what = "Townsfolk with a Shop open that vendor's shop" })
+	redraw()
+	say(if ok then "Linked. Press Copy summary for Claude below, so your main account has it too." else `Nothing was changed. {why}`)
+end
+local function readShops(): { any }
+	local ok, vendors = pcall(Data, "GameCore.Data.Vendors")
+	local out = {}
+	for id, v in if ok and type(vendors) == "table" then vendors else {} do
+		if type(v) == "table" and v.stock then
+			table.insert(out, { id, v.name or id })
+		end
+	end
+	table.sort(out, function(a, b)
+		return a[2] < b[2]
+	end)
+	table.insert(out, 1, { "", "No shop" })
+	return out
+end
+
+---------------------------------------------------------------- The window
+
+local function button(words, main, run, parent)
+	return ui:button(words, main, function()
+		if not busy() then
+			run()
+		end
+	end, parent)
+end
+local function ask(what, question, yes, run, parent) -- true while the question is open
+	if asking ~= what then
+		return false
+	end
+	ui:text(question, nil, parent)
+	button(yes, true, function()
+		asking = nil
+		run()
+	end, parent)
+	button("No", false, function()
+		asking = nil
+		redraw()
+	end, parent)
+	return true
+end
+
+local function card(group)
+	local who, more = Folk.about(picked)
+	if not who then
+		ui:text("This person's code is damaged, so they can't be changed.", "dim", group)
+		return
+	end
+	ui:text(`{more.name} the {S.JOBS[who.job].name}`, "section", group)
+	button("Someone else for this job", false, function()
+		change("job", who.job)
+	end, group)
+	ui:choice(PARTS, part, function(key)
+		part = key
+		redraw()
+	end, group, 3)
+	local options, colours = {}, COLOURS[part]
+	if colours then
+		for i, c in colours do
+			options[i] = { i - 1, tostring(i), Color3.fromHex(if type(c) == "table" then c[1] else c) }
+		end
+	elseif part == "face" then
+		for i = 1, S.MANY.face do
+			options[i] = { i - 1, tostring(i) }
+		end
+	else
+		for i, e in L.entries(if part == "job" then S.JOBS else S.LISTS[part]) do
+			local v = e[2]
+			options[i] = { e[1], if type(v) == "table" then v.name or v[1] else v }
+		end
+	end
+	ui:text("Choices", "dim", group)
+	ui:choice(options, who[part], function(value)
+		if not busy() and value ~= who[part] then
+			change(part, value)
+		end
+	end, group, if colours or part == "face" then 4 else 2)
+	local model = picked
+	local function set(label, values) -- small changes that need no new meshes
+		if busy() then
+			return
+		end
+		local ok, why = Record(`Townsfolk Studio: {label}`, function()
+			for name, value in values do
+				model:SetAttribute(name, value)
+			end
+			local now = select(2, Folk.about(model))
+			model.Name = `{now.name} the {S.JOBS[who.job].name}`
+			local prompt = model.Stand:FindFirstChild("Talk")
+			if now.desk and prompt then
+				prompt.Parent = nil
+			elseif not now.desk then
+				Folk.prompt(model.Stand, now.name)
+			end
+		end)
+		redraw()
+		say(if ok then "Changed." else why)
+	end
+	ui:field("Name", more.name, function(text)
+		if string.match(text, "%S") then
+			set("name", { FolkName = string.sub(text, 1, 40) })
+		end
+	end, group)
+	ui:field("What they say, one after the other. Put | between lines.", string.gsub(more.lines, "\n", " | "), function(text)
+		set("lines", { Lines = (string.gsub(string.gsub(text, "%s*|%s*", "\n"), "^%s+", "")) })
+	end, group)
+	ui:choice({ { false, "Players talk to them" }, { true, "Stands at a desk" } }, more.desk, function(desk)
+		set("desk", { Desk = desk })
+	end, group, 1)
+	ui:text(if more.desk then "No prompt of their own: they speak when the desk near them is used." else "They have a Talk prompt.", "dim", group)
+	if WILDBOUND then
+		shops = shops or readShops()
+		ui:text("Shop they keep", "dim", group)
+		ui:choice(shops, more.shop or "", function(id)
+			set("shop", { Shop = id }) -- "" is no shop
+		end, group, 2)
+		if more.shop and more.shop ~= "" and not linked() then
+			ui:text("Their shop opens once you press Link shops, further down.", "dim", group)
+		end
+	end
+	ui:field("Code (copy it to make the same person again)", Folk.code(who), function(text)
+		local new = Folk.read(text)
+		if not new then
+			redraw()
+			say("That code isn't complete. Copy it again.")
+		elseif not busy() then
+			put({ again(model, new) }, false, "use a code", PREVIEW)
+		end
+	end, group)
+	button("Remove this person", false, function()
+		local ok, why = Record("Townsfolk Studio: remove a person", function()
+			model.Parent = nil
+		end)
+		picked = if ok then nil else picked
+		redraw()
+		say(if ok then "Gone. Undo brings them back." else why)
+	end, group)
+end
+
+function redraw()
+	if page then
+		ui:remove(page)
+	end
+	page = ui:group()
+	ui:text("1. Put people in", "section", page)
+	button("Add someone where I'm looking", true, function()
+		local frame = ahead()
+		if not frame then
+			say("Look at the ground where they should stand, then press this again.")
+			return
+		end
+		local jobs = L.entries(S.JOBS)
+		put({ person(Folk.someone(jobs[math.random(#jobs)][1]), frame, false) }, false, "add a person", `{PREVIEW} Move them with Studio's own tools.`)
+	end, page)
+	if type(asking) == "table" then
+		local places, names = asking, {}
+		for i, p in places do
+			names[i] = `{p.name}: {S.JOBS[p.job].name}`
+		end
+		ui:text(`{#places} {if #places == 1 then "person" else "people"} would come:\n{table.concat(names, "\n")}`, "dim", page)
+		button("Yes, put them there", true, function()
+			asking = nil
+			local list = {}
+			for i, p in places do
+				list[i] = person(Folk.someone(p.job), p.frame, p.desk)
+			end
+			put(list, false, "fill the empty places", `{#list} {if #list == 1 then "person" else "people"} came. {PREVIEW}`)
+		end, page)
+		button("No", false, function()
+			asking = nil
+			redraw()
+		end, page)
+	else
+		button("Someone for every empty place", false, function()
+			work(function(_, rest)
+				local places = Folk.places(WILDBOUND, rest)
+				if #places == 0 then
+					return if WILDBOUND then "Every open building, desk and stall has somebody already." else "No empty places. They come from the open buildings of Town Studio."
+				end
+				asking = places
+				return "Look at the list, then press Yes."
+			end)
+		end, page)
+		ui:text(if WILDBOUND then "Open buildings made with Town Studio, the desks in town and the outposts' stalls." else "In the open buildings made with Town Studio.", "dim", page)
+	end
+	ui:text("2. Change someone", "section", page)
+	if picked then
+		card(page)
+	else
+		ui:text("Click a person in the place to change them.", "dim", page)
+	end
+	ui:text("3. Keep", "section", page)
+	local list = previews()
+	if #list == 0 then
+		ui:text(if #Folk.all() > 0 then "Everybody is kept, and saved when you save the place." else "Nobody is here yet.", "dim", page)
+	else
+		local n = missing(list)
+		if not ask("keep", if n == 0 then "Everything is uploaded already. Keep them as they stand?" else `This uploads {n} {if n == 1 then "file" else "files"} (four shapes for each person, and one picture for all) to {if game.CreatorType == Enum.CreatorType.Group and game.CreatorId > 0 then "the group that owns this place" else "your Roblox account"}. Uploads can't be undone. Do it?`, if n == 0 then "Yes, keep them" else "Yes, upload and keep", function()
+			local all = {}
+			for i, model in list do
+				all[i] = again(model)
+			end
+			put(all, true, "keep", "Kept: they are saved when you save the place.")
+		end, page) then
+			button(`Upload and keep {if #list == 1 then "1 person" else `{#list} people`}`, false, function()
+				asking = "keep"
+				redraw()
+			end, page)
+		end
+	end
+	if WILDBOUND then
+		ui:text("4. Shops", "section", page)
+		if linked() then
+			ui:text("Linked: people who keep a shop open it when you play.", "dim", page)
+		elseif not ask("link", "This adds 12 lines to ServerScriptService.VendorServer, so that people who keep a shop open it. Nothing else in the script changes. Do it?", "Yes, add them", link, page) then
+			button("Link shops", false, function()
+				asking = "link"
+				redraw()
+			end, page)
+		end
+		ui:summary(ChangeLog.summary, page)
+	end
+end
+
+bar = ui:progress(function()
+	if job then
+		job.cancelled = true
+	end
+end)
+status = ui:text("Add someone, or fill the empty places.")
+
+Selection.SelectionChanged:Connect(function()
+	if job then
+		return
+	end
+	local model = Folk.of(Selection:Get()[1])
+	if model and model ~= picked then
+		picked = model
+		redraw()
+	end
+end)
+local function undone()
+	if not job then
+		if picked and not picked:IsDescendantOf(workspace) then
+			picked = nil
+		end
+		asking = nil
+		redraw()
+	end
+end
+ChangeHistoryService.OnUndo:Connect(undone)
+ChangeHistoryService.OnRedo:Connect(undone)
+plugin.Unloading:Connect(function()
+	ui.changed:Disconnect()
+	if job then
+		job.cancelled = true
+	end
+end)
+redraw()
+]]></ProtectedString></Properties><Item class="ModuleScript" referent="Lists"><Properties><string name="Name">Lists</string><ProtectedString name="Source"><![CDATA[--!native
+--!optimize 2
+-- What the translated town generator needs from JavaScript: its lists, its sums on whole numbers and what counts as yes.
+-- Callbacks get the place in the list counted from 0, as they do there.
+local L = { town = {} }
+
+--- Called inside long loops. Set L.rest to a function that lets Studio draw a frame, and L.gap to the seconds between them.
+L.rest, L.gap = nil :: (() -> ())?, 0.03
+local left, slept = 2000, 0
+function L.pulse()
+	left -= 1
+	if left < 0 then
+		left = 200
+		if L.rest and os.clock() - slept > L.gap then
+			L.rest()
+			slept = os.clock()
+		end
+	end
+end
+
+function L.yes(v: any): boolean
+	return v and v ~= 0 and v ~= "" and v == v or false
+end
+function L.key(k: any): any
+	return if type(k) == "number" then k + 1 else k
+end
+function L.num(v: any): number
+	return if v == true then 1 elseif v then v else 0
+end
+function L.whole(v: number): number -- v | 0
+	local n = if v < 0 then math.ceil(v) else math.floor(v)
+	if n >= 2147483648 or n < -2147483648 then
+		n = (n + 2147483648) % 4294967296 - 2147483648
+	end
+	return n
+end
+function L.imul(a: number, b: number): number
+	a, b = a % 4294967296, b % 4294967296
+	local high = a // 65536
+	return ((high * b % 65536) * 65536 + (a - high * 65536) * b) % 4294967296
+end
+function L.round(v: number): number
+	return math.floor(v + 0.5)
+end
+
+local NONE = {} -- stands for nothing inside a table that is about to be merged
+function L.maybe(v: any): any
+	return if v == nil then NONE else v
+end
+function L.merge(...: any): any
+	local out = {}
+	for i = 1, select("#", ...) do
+		local from = select(i, ...)
+		if type(from) == "table" then
+			for k, v in from do
+				out[k] = if v == NONE then nil else v
+			end
+		end
+	end
+	return out
+end
+function L.assign(to: any, ...: any): any
+	for i = 1, select("#", ...) do
+		for k, v in select(i, ...) or {} do
+			to[k] = v
+		end
+	end
+	return to
+end
+
+local orders = setmetatable({}, { __mode = "k" }) :: any
+function L.ordered(keys: { string }, of: any): any
+	orders[of] = keys
+	return of
+end
+local function keysOf(of: any): { any }
+	if orders[of] then
+		return orders[of]
+	end
+	local keys = {}
+	for k in of do
+		table.insert(keys, k)
+	end
+	table.sort(keys, function(a, b)
+		return tostring(a) < tostring(b)
+	end)
+	return keys
+end
+L.keys = keysOf
+function L.unshift(list: any, v: any): number
+	table.insert(list, 1, v)
+	return #list
+end
+function L.entries(of: any): { any }
+	local out = {}
+	for i, k in keysOf(of) do
+		out[i] = { k, of[k] }
+	end
+	return out
+end
+function L.values(of: any): { any }
+	local out = {}
+	for i, k in keysOf(of) do
+		out[i] = of[k]
+	end
+	return out
+end
+function L.fromEntries(list: { any }): any
+	local out = {}
+	for _, e in list do
+		out[L.key(e[1])] = e[2]
+	end
+	return out
+end
+
+function L.set(list: any, at: any, value: any): any
+	if at == nil then -- a new set
+		local held = {}
+		for _, v in list do
+			held[v] = true
+		end
+		return { held = held, list = list }
+	elseif list.map then
+		list.map[at] = value
+	else -- a list of numbers takes over another one
+		table.move(at, 1, #at, (value or 0) + 1, list)
+	end
+	return list
+end
+function L.map(list: any, fn: any): any
+	if fn == nil then
+		return { map = {} }
+	end
+	local out = table.create(#list)
+	for i, v in list do
+		out[i] = fn(v, i - 1, list)
+	end
+	return out
+end
+function L.has(of: any, v: any): boolean
+	if v == nil then
+		return false
+	end
+	return if of.held then of.held[v] == true else of.map[v] ~= nil
+end
+function L.get(of: any, k: any): any
+	return of.map[k]
+end
+function L.each(list: any): any
+	return if list.held then list.list else list
+end
+
+function L.make(n: number, fn: any): { any }
+	local out = table.create(math.max(0, n // 1))
+	for i = 1, n do
+		out[i] = fn(nil, i - 1)
+	end
+	return out
+end
+function L.copy(list: any): { any }
+	return table.clone(L.each(list))
+end
+function L.cat(...: any): { any }
+	local out = {}
+	for i = 1, select("#", ...) do
+		local list = L.each((select(i, ...)))
+		table.move(list, 1, #list, #out + 1, out)
+	end
+	return out
+end
+L.concat = function(a: any, b: any)
+	return L.cat(a, b)
+end
+function L.isList(v: any): boolean
+	return type(v) == "table"
+end
+function L.push(list: any, v: any): number
+	table.insert(list, v)
+	return #list
+end
+function L.pushAll(list: any, more: any): number
+	table.move(more, 1, #more, #list + 1, list)
+	return #list
+end
+function L.pop(list: any): any
+	return table.remove(list)
+end
+function L.shift(list: any): any
+	return table.remove(list, 1)
+end
+function L.filter(list: any, fn: any): { any }
+	local out = {}
+	for i, v in list do
+		if L.yes(fn(v, i - 1)) then
+			table.insert(out, v)
+		end
+	end
+	return out
+end
+function L.some(list: any, fn: any): boolean
+	for i, v in list do
+		if L.yes(fn(v, i - 1)) then
+			return true
+		end
+	end
+	return false
+end
+function L.every(list: any, fn: any): boolean
+	for i, v in list do
+		if not L.yes(fn(v, i - 1)) then
+			return false
+		end
+	end
+	return true
+end
+function L.findIndex(list: any, fn: any): number
+	for i, v in list do
+		if L.yes(fn(v, i - 1)) then
+			return i - 1
+		end
+	end
+	return -1
+end
+function L.find(list: any, fn: any): any
+	return list[L.findIndex(list, fn) + 1]
+end
+function L.forEach(list: any, fn: any)
+	for i, v in list do
+		fn(v, i - 1)
+	end
+end
+function L.flatMap(list: any, fn: any): { any }
+	local out = {}
+	for i, v in list do
+		local more = fn(v, i - 1)
+		if type(more) == "table" then
+			table.move(more, 1, #more, #out + 1, out)
+		else
+			table.insert(out, more)
+		end
+	end
+	return out
+end
+function L.reduce(list: any, fn: any, sum: any): any
+	for i, v in list do
+		sum = if sum == nil then v else fn(sum, v, i - 1)
+	end
+	return sum
+end
+function L.slice(list: any, from: number?, to: number?): any
+	local n = #list
+	local a, b = from or 0, to or n
+	a, b = if a < 0 then math.max(0, n + a) else a, if b < 0 then n + b else math.min(n, b)
+	if type(list) == "string" then
+		return string.sub(list, a + 1, b)
+	end
+	return if b > a then table.move(list, a + 1, b, 1, table.create(b - a)) else {}
+end
+function L.splice(list: any, at: number, n: number): { any }
+	local out = {}
+	for _ = 1, n do
+		table.insert(out, table.remove(list, at + 1))
+	end
+	return out
+end
+function L.reverse(list: any): any
+	local n = #list
+	for i = 1, n // 2 do
+		list[i], list[n + 1 - i] = list[n + 1 - i], list[i]
+	end
+	return list
+end
+-- Keeps equal things in their old order, like the browser does. table.sort doesn't, and that would give another town.
+function L.sort(list: any, before: any): any
+	local n, from, to = #list, list, table.create(#list)
+	local wide = 1
+	while wide < n do
+		for low = 1, n, wide * 2 do
+			local mid, high = math.min(low + wide, n + 1), math.min(low + wide * 2, n + 1)
+			local a, b = low, mid
+			for i = low, high - 1 do
+				if a < mid and (b >= high or before(from[a], from[b]) <= 0) then
+					to[i] = from[a]
+					a += 1
+				else
+					to[i] = from[b]
+					b += 1
+				end
+			end
+		end
+		from, to = to, from
+		wide *= 2
+	end
+	if from ~= list then
+		table.move(from, 1, n, 1, list)
+	end
+	return list
+end
+function L.includes(list: any, v: any): boolean
+	return table.find(list, v) ~= nil
+end
+function L.indexOf(list: any, v: any): number
+	return (table.find(list, v) or 0) - 1
+end
+function L.fill(list: any, v: any): any
+	for i in list do
+		list[i] = v
+	end
+	return list
+end
+function L.at(list: any, i: number): any
+	return list[if i < 0 then #list + i + 1 else i + 1]
+end
+function L.join(list: any, by: string): string
+	return table.concat(list, by)
+end
+function L.min(list: any): number
+	local best = math.huge
+	for _, v in list do
+		best = math.min(best, v)
+	end
+	return best
+end
+function L.max(list: any): number
+	local best = -math.huge
+	for _, v in list do
+		best = math.max(best, v)
+	end
+	return best
+end
+
+return L
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Upload"><Properties><string name="Name">Upload</string><ProtectedString name="Source"><![CDATA[-- Meshes made by code, and uploading them once. Shared by Town Studio and Townsfolk Studio.
+local AssetService = game:GetService("AssetService")
+local Upload = {}
+
+function Upload.asset(id)
+	return `rbxassetid://{id}`
+end
+local function owner()
+	local group = game.CreatorType == Enum.CreatorType.Group and game.CreatorId > 0
+	return if group then `group{game.CreatorId} ` else "", group
+end
+
+-- How many files still have to be uploaded
+function Upload.missing(keys: { string }, uploads: any): number
+	local who, seen, count = owner(), {}, 0
+	for _, key in keys do
+		if not uploads[who .. key] and not seen[key] then
+			seen[key] = true
+			count += 1
+		end
+	end
+	return count
+end
+
+function Upload.toMesh(chunk, pause)
+	local mesh = AssetService:CreateEditableMesh()
+	assert(mesh, "Studio has no memory left for new meshes. Restart Studio and try again.")
+	local low, high = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+	for _, c in chunk.corners do
+		for k = 1, 3 do
+			low[k], high[k] = math.min(low[k], c[k]), math.max(high[k], c[k])
+		end
+	end
+	local x, y, z = (low[1] + high[1]) / 2, (low[2] + high[2]) / 2, (low[3] + high[3]) / 2 -- a MeshPart sits at the middle of its mesh
+	local V, A, U, C = {}, {}, {}, {}
+	for i, c in chunk.corners do
+		if i % 500 == 0 then
+			pause()
+		end
+		V[i] = mesh:AddVertex(Vector3.new(c[1] - x, c[2] - y, c[3] - z))
+		A[i] = mesh:AddNormal(Vector3.new(c[4], c[5], c[6]))
+		U[i] = mesh:AddUV(Vector2.new(c[7], c[8]))
+		C[i] = mesh:AddColor(Color3.new(c[9], c[10], c[11]), 1)
+	end
+	local T = chunk.tris
+	for i = 1, #T, 3 do
+		if i % 1500 == 1 then
+			pause()
+		end
+		local a, b, c = T[i], T[i + 1], T[i + 2]
+		local face = mesh:AddTriangle(V[a], V[b], V[c])
+		mesh:SetFaceNormals(face, { A[a], A[b], A[c] })
+		mesh:SetFaceUVs(face, { U[a], U[b], U[c] })
+		mesh:SetFaceColors(face, { C[a], C[b], C[c] })
+	end
+	return mesh, Vector3.new(x, y, z)
+end
+
+local function upload(object, assetType, name, about)
+	local options = { Name = name, Description = about }
+	local _, group = owner()
+	if group then
+		options.CreatorId, options.CreatorType = game.CreatorId, Enum.AssetCreatorType.Group
+	end
+	local problem
+	for try = 1, 3 do
+		local ok, result, id = pcall(AssetService.CreateAssetAsync, AssetService, object, assetType, options)
+		if ok and result == Enum.CreateAssetResult.Success then
+			return id
+		end
+		problem = if ok then result.Name else result
+		if ok and result == Enum.CreateAssetResult.PermissionDenied then
+			break
+		end
+		task.wait(try * 2)
+	end
+	error(`{name} could not be uploaded ({problem}). What did upload is remembered, so trying again carries on from there.`, 0)
+end
+
+-- A mesh that was uploaded a moment ago may not be ready yet
+function Upload.meshPart(content)
+	local problem
+	for try = 1, 6 do
+		local ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, content, { CollisionFidelity = Enum.CollisionFidelity.Box })
+		if ok then
+			return part
+		end
+		problem = part
+		task.wait(try)
+	end
+	error(`A mesh could not be loaded: {problem}`, 0)
+end
+
+-- The id of an upload, made the first time it is asked for. make() returns the mesh or picture, and what to do with it afterwards.
+function Upload.stored(uploads: any, remember: () -> (), key: string, assetType: any, name: string, about: string, make: () -> (any, (() -> ())?)): string
+	key = owner() .. key
+	if not uploads[key] then
+		local object, used = make()
+		uploads[key] = upload(object, assetType, name, about)
+		remember()
+		if used then
+			used()
+		end
+	end
+	return Upload.asset(uploads[key])
+end
+
+return Upload
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Folk"><Properties><string name="Name">Folk</string><ProtectedString name="Source"><![CDATA[--[[
+	Turns a drawn person into a Model, and finds places where someone should stand.
+	A person is five meshes (body, head, two arms, eyelids) and an invisible block that players bump into. Nothing here runs by itself.
+]]
+local CollectionService = game:GetService("CollectionService")
+local L = require(script.Parent.Lists)
+local Upload = require(script.Parent.Upload)
+for _, name in { "lib", "kit", "skins", "folk", "paint" } do
+	require(script.Parent[name])
+end
+local Folk = {}
+local S = L.town -- the translated generator
+local FLOATS = 15
+local VERSION = 1 -- raise this when the generator draws the same code differently, so that old uploads are not used again
+local TAG, ABOUT = "Townsfolk", "Made with Roblox Townsfolk Studio"
+local PARTS = { { "Body", "body" }, { "Head", "head" }, { "Right", "right" }, { "Left", "left" }, { "Lids", "lids" } }
+local PICTURE = `{VERSION} folk picture`
+Folk.S, Folk.L = S, L
+
+---------------------------------------------------------------- Codes and jobs
+
+function Folk.code(who: any): string
+	local out = {}
+	for i, key in S.KEYS do
+		out[i] = tostring(who[key])
+	end
+	return table.concat(out, ".")
+end
+
+-- A person from their code, or nil if it isn't one
+function Folk.read(code: string): any
+	local words = string.split(string.match(code, "^%s*(.-)%s*$") :: string, ".")
+	if #words ~= #S.KEYS or not S.JOBS[words[1]] then
+		return nil
+	end
+	local who = {}
+	for i, key in S.KEYS do
+		local list, word = S.LISTS[key], words[i]
+		if key == "job" then
+			who.job = word
+		elseif list then
+			if not list[word] then
+				return nil
+			end
+			who[key] = word
+		else
+			local n = if string.match(word, "^%d+$") and #word < 10 then tonumber(word) :: number else nil
+			if not n or key ~= "seed" and n >= S.MANY[key] then
+				return nil
+			end
+			who[key] = n
+		end
+	end
+	return who
+end
+
+-- The job that suits a building's or desk's name
+function Folk.jobFor(name: string): string
+	local words, best, most = string.lower(name), "grocer", 0
+	for _, e in L.entries(S.JOBS) do
+		for _, word in e[2].words do
+			if #word > most and string.find(words, word, 1, true) then
+				best, most = e[1], #word
+			end
+		end
+	end
+	return best
+end
+
+function Folk.someone(job: string): any
+	return S.someone(job, math.random(1, 999999))
+end
+
+---------------------------------------------------------------- Making one
+
+-- A drawn part as one mesh, wound so that the lit side is the outside
+function Folk.chunk(kit: any): any
+	local corners, tris = {}, {}
+	for _, e in L.entries(kit.mats) do
+		local v, t = e[2].v, e[2].i
+		local from = #corners
+		for q = 0, #v - 1, FLOATS do
+			local ao = 0.5 + 0.5 * v[q + 9]
+			local function tone(n)
+				return math.clamp(v[q + n] * ao, 0, 1)
+			end
+			table.insert(corners, { v[q + 1], v[q + 2], v[q + 3], v[q + 4], v[q + 5], v[q + 6], v[q + 7], v[q + 8], tone(11), tone(12), tone(13) })
+		end
+		for i = 1, #t, 3 do
+			L.pulse()
+			local a, b, c = t[i] + from + 1, t[i + 1] + from + 1, t[i + 2] + from + 1
+			local A, B, C = corners[a], corners[b], corners[c]
+			local ux, uy, uz, wx, wy, wz = B[1] - A[1], B[2] - A[2], B[3] - A[3], C[1] - A[1], C[2] - A[2], C[3] - A[3]
+			local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+			if nx * nx + ny * ny + nz * nz < 1e-14 then
+				continue -- no surface at all
+			end
+			if nx * (A[4] + B[4] + C[4]) + ny * (A[5] + B[5] + C[5]) + nz * (A[6] + B[6] + C[6]) < 0 then
+				b, c = c, b
+			end
+			table.insert(tris, a)
+			table.insert(tris, b)
+			table.insert(tris, c)
+		end
+	end
+	return { corners = corners, tris = tris }
+end
+
+-- The names under which a person's files are remembered. The eyelids are the same for everyone of a size.
+function Folk.keys(who: any): { string }
+	local out = { PICTURE }
+	for _, p in PARTS do
+		table.insert(out, if p[2] == "lids" then `{VERSION} folk lids` else `{VERSION} folk {p[2]} {Folk.code(who)}`)
+	end
+	return out
+end
+
+local picture
+local function paint()
+	if not picture then
+		local n, grey = S.PAINT, S.brushwork()
+		local pixels = buffer.create(n * n * 4)
+		for i = 1, n * n do
+			local g = grey[i]
+			buffer.writeu32(pixels, i * 4 - 4, bit32.bor(g, bit32.lshift(g, 8), bit32.lshift(g, 16), 0xFF000000))
+		end
+		local image = game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(n, n) })
+		assert(image, "Studio has no memory left for new pictures. Restart Studio and try again.")
+		image:WritePixelsBuffer(Vector2.zero, image.Size, pixels)
+		picture = image
+	end
+	return picture
+end
+
+local function plain(kit: any, F: any): any -- the eyelids in the head's own size and place, so that everybody shares one mesh
+	local chunk = Folk.chunk(kit)
+	for _, c in chunk.corners do
+		for k = 1, 3 do
+			c[k] = (c[k] - F.chin[k]) / F.head
+		end
+	end
+	return chunk
+end
+
+function Folk.prompt(stand: Instance, name: string)
+	local prompt = stand:FindFirstChild("Talk") or Instance.new("ProximityPrompt")
+	prompt.Name, prompt.ActionText, prompt.ObjectText = "Talk", "Talk", name
+	prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Parent = 10, false, stand
+end
+
+-- more: { name, lines, shop, desk }. Previews live only in Studio's memory; keep uploads what isn't uploaded yet.
+function Folk.make(who: any, frame: CFrame, more: any, keep: boolean, uploads: any, remember: () -> (), pause: () -> ()): Model
+	local folk, F, keys = S.drawFolk(who), S.frameOf(who), Folk.keys(who)
+	local model = Instance.new("Model")
+	model.Name = `{more.name} the {S.JOBS[who.job].name}`
+	local stand = Instance.new("Part") -- what players bump into, and where the prompt is
+	stand.Name, stand.Size, stand.Transparency = "Stand", Vector3.new(folk.wide * 2 + 0.3, folk.tall, 1.5), 1
+	stand.Anchored, stand.CanTouch, stand.CastShadow, stand.PivotOffset = true, false, false, CFrame.new(0, -folk.tall / 2, 0)
+	stand.CFrame, stand.Parent = frame * CFrame.new(0, folk.tall / 2, 0), model
+	model.PrimaryPart = stand
+	local skin = folk.skin
+	for i, p in PARTS do
+		pause()
+		local lids = p[2] == "lids"
+		local kit = folk.kits[p[2]]
+		local chunk = if lids then plain(kit, F) else Folk.chunk(kit)
+		local low, high = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+		for _, c in chunk.corners do
+			for k = 1, 3 do
+				low[k], high[k] = math.min(low[k], c[k]), math.max(high[k], c[k])
+			end
+		end
+		local content
+		if keep then
+			content = Content.fromUri(Upload.stored(uploads, remember, keys[i + 1], Enum.AssetType.Mesh, `Townsfolk {more.name} {p[2]}`, ABOUT, function()
+				local mesh = Upload.toMesh(chunk, pause)
+				return mesh, function()
+					mesh:Destroy()
+				end
+			end))
+		else
+			content = Content.fromObject((Upload.toMesh(chunk, pause)))
+		end
+		local part = Upload.meshPart(content)
+		local middle = Vector3.new((low[1] + high[1]) / 2, (low[2] + high[2]) / 2, (low[3] + high[3]) / 2)
+		if lids then
+			middle = Vector3.new(F.chin[1], F.chin[2], F.chin[3]) + middle * F.head
+			part.Size, part.Color, part.Transparency = part.Size * F.head, Color3.new(skin[1], skin[2], skin[3]), 1
+			part.CastShadow = false
+		else
+			part.Color = Color3.new(1, 1, 1)
+			if keep then
+				part.TextureID = Upload.stored(uploads, remember, PICTURE, Enum.AssetType.Image, "Townsfolk picture", ABOUT, paint)
+			else
+				part.TextureContent = Content.fromObject(paint())
+			end
+		end
+		local joint = folk.joints[p[2]]
+		part.Name, part.Material, part.CFrame = p[1], Enum.Material.SmoothPlastic, frame * CFrame.new(middle)
+		part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.DoubleSided = true, false, false, false, true
+		part:SetAttribute("Rest", CFrame.new(middle))
+		part:SetAttribute("Joint", Vector3.new(joint[1], joint[2], joint[3]))
+		part.Parent = model
+		if p[2] == "right" and who.hold == "lantern" then
+			local light = Instance.new("PointLight")
+			light.Color, light.Range, light.Brightness, light.Parent = Color3.fromRGB(255, 200, 115), 12, 0.8, part
+		end
+	end
+	if not more.desk then
+		Folk.prompt(stand, more.name)
+	end
+	for name, value in { Code = Folk.code(who), Lines = more.lines, Seed = who.seed % 97 + 1, Idle = folk.idle, Desk = more.desk or nil, Shop = more.shop, Kept = keep, FolkName = more.name } :: any do
+		model:SetAttribute(name, value)
+	end
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	model.Archivable = keep
+	CollectionService:AddTag(model, TAG)
+	return model
+end
+
+function Folk.of(item: Instance?): Model?
+	while item and item ~= workspace do
+		if item:IsA("Model") and CollectionService:HasTag(item, TAG) then
+			return item
+		end
+		item = item.Parent
+	end
+	return nil
+end
+
+function Folk.all(): { Model }
+	local out = {}
+	for _, item in CollectionService:GetTagged(TAG) do
+		if item:IsA("Model") and item:IsDescendantOf(workspace) then
+			table.insert(out, item)
+		end
+	end
+	return out
+end
+
+function Folk.about(model: Model): (any, any)
+	local who = Folk.read(model:GetAttribute("Code") or "")
+	return who, { name = model:GetAttribute("FolkName") or "Someone", lines = model:GetAttribute("Lines") or "", shop = model:GetAttribute("Shop"), desk = model:GetAttribute("Desk") == true }
+end
+
+---------------------------------------------------------------- Where people should stand
+
+local DESKS = { GeneralStore = "grocer", League = "explorer", ArenaDesk = "master", Architect = "architect", MarketOffice = "scholar" } -- Wildbound's markers in Workspace.Town.Spots
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+
+-- The floor under a place, looking down from a little above it
+function Folk.floor(at: Vector3): Vector3
+	params.FilterDescendantsInstances = Folk.all()
+	local hit = workspace:Raycast(at + Vector3.new(0, 3, 0), Vector3.new(0, -14, 0), params)
+	return if hit then hit.Position else at
+end
+
+local function flat(frame: CFrame, back: number): CFrame -- on the floor, `back` studs behind a desk, looking over it
+	local look = frame.LookVector
+	local way = Vector3.new(look.X, 0, look.Z).Unit
+	local at = Folk.floor(frame.Position - way * back)
+	return CFrame.lookAt(at, at + way)
+end
+
+-- Every place that has nobody yet: { frame, name, job, desk }. KeeperSpot parts come from Town Studio.
+function Folk.places(wildbound: boolean, pause: () -> ()): { any }
+	local out, stand = {}, Folk.all()
+	local function add(name: string, job: string, frame: CFrame, desk: boolean)
+		for _, model in stand do
+			if (model:GetPivot().Position - frame.Position).Magnitude < 3 then
+				return
+			end
+		end
+		table.insert(out, { name = name, job = job, frame = frame, desk = desk })
+	end
+	for _, town in workspace:GetChildren() do
+		if town:GetAttribute("TownStudio") then
+			for _, building in town:GetChildren() do
+				local spot = building:FindFirstChild("KeeperSpot")
+				if spot then
+					pause()
+					local name = string.gsub(building.Name, "^%d+ ", "")
+					add(name, Folk.jobFor(name), flat(spot.CFrame, 0), false)
+				end
+			end
+		end
+	end
+	if wildbound then
+		local town, outposts = workspace:FindFirstChild("Town"), workspace:FindFirstChild("Outposts")
+		local spots = town and town:FindFirstChild("Spots")
+		for name, job in DESKS do
+			local marker = spots and spots:FindFirstChild(name)
+			if marker then
+				add(name, job, flat(marker.CFrame, 2.8), true)
+			end
+		end
+		for _, home in if outposts then outposts:GetChildren() else {} do
+			for _, stall in { "Supplies", "Special" } do
+				local counter = home:FindFirstChild(stall) and home[stall]:FindFirstChild("Counter")
+				if counter then
+					add(`{home.Name} {stall}`, if stall == "Supplies" then "grocer" else Folk.jobFor(({ forest = "sapling", fern = "seed", tarpits = "fossil", caves = "crystal", marsh = "herb", volcano = "ember", frost = "fur", ruins = "relic" } :: any)[home.Name] or ""), flat(counter.CFrame, 2.8), true)
+				end
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.name < b.name
+	end)
+	return out
+end
+
+return Folk
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Moves"><Properties><string name="Name">Moves</string><ProtectedString name="Source"><![CDATA[-- The script that goes into the place, as text
+return [==[
+--[[
+Townsfolk (made by Townsfolk Studio): breathing, looking round, waving, and turning to players who come near.
+Runs on each player's own machine and only moves people near the camera, so the server and the network do nothing.
+Every person is a model tagged "Townsfolk". Its parts carry Rest (where they are, from the model's pivot) and Joint (the point they turn on).
+Lines is what they say, one to a line. Someone at a Desk has no prompt: they speak when the desk's own prompt is used.
+]]
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local RunService = game:GetService("RunService")
+local TextChatService = game:GetService("TextChatService")
+
+local TAG = "Townsfolk"
+local FAR, LOOK, DESK = 120, 16, 14 -- studs: how near the camera to move at all, a player to be looked at, a desk to be theirs
+local MOST = 24 -- people moving at the same time: the nearest ones
+local player = Players.LocalPlayer
+local state = setmetatable({}, { __mode = "k" }) -- model -> { look, turn, talk (until when), line }
+local near, checked = {}, 0
+
+local function jump(n, s)
+	local v = math.sin(n * 127.1 + s * 311.7) * 43758.5453
+	return v - math.floor(v)
+end
+local function ease(a, b, v)
+	local t = math.clamp((v - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+local function lerp(a, b, t)
+	return a + (b - a) * t
+end
+
+-- The same as moves() in the browser version: { forward tilt, turn, sideways tilt } of each part, and are the eyes shut?
+local function moves(idle, t, s, talk)
+	local p = s * 7.31
+	local breath, g = math.sin(t * 1.7 + p), (t + p) / 3.6
+	local n = math.floor(g)
+	local look = lerp(jump(n - 1, s), jump(n, s), ease(0, 0.16, g - n)) - 0.5
+	local c = (t + p) % 11
+	local on = ease(0, 0.5, c) * (1 - ease(2.6, 3.2, c))
+	local body, head = { 0, 0, 0.012 * math.sin(t * 0.6 + p) }, { 0.02 * breath, look * 0.9, look * 0.12 }
+	local right, left = { 0.025 * breath, 0, 0.02 + 0.015 * breath }, { 0.025 * breath, 0, -0.02 - 0.015 * breath }
+	local shut = (t + p) % 4.1 < 0.13 or (jump(n, s) > 0.7 and (t + p + 0.3) % 4.1 < 0.11)
+	if idle == "wave" then
+		right = { lerp(right[1], 2.35, on), 0, lerp(right[3], 0.25 + 0.3 * math.sin(t * 9), on) }
+		head[3] = head[3] + 0.1 * on
+	elseif idle == "toast" then
+		right[1] = right[1] + 0.4 * on
+		head[1] = head[1] - 0.08 * on
+	elseif idle == "work" then
+		local w = (t * 0.95 + p) % 1
+		right[1] = right[1] + (w < 0.6 and ease(0, 0.6, w) or 1 - ease(0.6, 0.75, w)) * 0.75 - 0.12
+		head[1], head[2] = head[1] - 0.16, head[2] * 0.35
+	elseif idle == "sweep" then
+		local w = math.sin(t * 2.1 + p)
+		right[2], left[2], body[2] = right[2] + 0.16 * w, left[2] + 0.16 * w, body[2] + 0.07 * w
+		head[1], head[2] = head[1] - 0.15, head[2] * 0.5
+	elseif idle == "play" then
+		right[3], left[1] = right[3] + 0.07 * math.sin(t * 11), left[1] + 0.05 * math.sin(t * 2.3)
+		body[3], head[3] = body[3] + 0.03 * math.sin(t * 2.75), head[3] + 0.08 * math.sin(t * 2.75)
+	elseif idle == "read" then
+		local w = (g / 3) % 1
+		local up = ease(0.5, 0.6, w) * (1 - ease(0.85, 0.95, w))
+		head = { lerp(-0.3, 0, up), lerp(look * 0.25, look * 0.9, up), 0 }
+	end
+	if talk then
+		head[1], head[3] = head[1] + 0.07 * math.sin(t * 6.5), head[3] + 0.05 * math.sin(t * 3.1)
+		if idle ~= "work" and idle ~= "sweep" then
+			right[1] = right[1] + 0.12 + 0.12 * math.sin(t * 4.2)
+		end
+	end
+	return { Body = body, Head = head, Right = right, Left = left, Lids = head }, shut
+end
+
+local function turned(a)
+	return CFrame.fromOrientation(a[1], a[2], a[3])
+end
+
+local function choose(eye)
+	near = {}
+	for _, model in ipairs(CollectionService:GetTagged(TAG)) do
+		if model:IsDescendantOf(workspace) and model.PrimaryPart then
+			local far = (model:GetPivot().Position - eye).Magnitude
+			if far < FAR then
+				table.insert(near, { model = model, far = far })
+			end
+		end
+	end
+	table.sort(near, function(a, b)
+		return a.far < b.far
+	end)
+	for i = #near, MOST + 1, -1 do
+		near[i] = nil
+	end
+end
+
+local function step(dt)
+	local camera = workspace.CurrentCamera
+	local now = os.clock()
+	if now - checked > 0.5 then
+		checked = now
+		choose(camera.CFrame.Position)
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local parts, frames = {}, {}
+	for _, one in ipairs(near) do
+		local model = one.model
+		local pivot, size, seed = model:GetPivot(), model:GetScale(), model:GetAttribute("Seed") or 1
+		local s = state[model] or { look = 0, turn = 0, talk = 0, line = 0 }
+		state[model] = s
+		local want, share = 0, 0 -- where the player is, seen from the front
+		if root then
+			local to = pivot:PointToObjectSpace(root.Position)
+			if Vector3.new(to.X, 0, to.Z).Magnitude < LOOK then
+				want, share = math.atan2(-to.X, -to.Z), 1
+				if math.abs(want) > 1.9 then -- behind them
+					want, share = 0, 0
+				end
+			end
+		end
+		local k = 1 - math.exp(-dt * 6)
+		s.look = s.look + (share - s.look) * k
+		s.turn = s.turn + (want - s.turn) * k
+		local pose, shut = moves(model:GetAttribute("Idle"), now, seed, now < s.talk)
+		pose.Body[2] = pose.Body[2] + s.turn * 0.35 * s.look
+		pose.Head[2] = lerp(pose.Head[2], math.clamp(s.turn * 0.65, -0.95, 0.95), s.look)
+		local body = pivot * turned(pose.Body)
+		for name, a in pairs(pose) do
+			local part = model:FindFirstChild(name)
+			local rest, joint = part and part:GetAttribute("Rest"), part and part:GetAttribute("Joint")
+			if rest and joint then
+				rest, joint = rest.Rotation + rest.Position * size, joint * size
+				table.insert(parts, part)
+				table.insert(frames, name == "Body" and body * rest or body * CFrame.new(joint) * turned(a) * CFrame.new(-joint) * rest)
+				if name == "Lids" then
+					part.Transparency = shut and 0 or 1
+				end
+			end
+		end
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+RunService.RenderStepped:Connect(step)
+
+local function speak(model)
+	local lines = {}
+	for line in string.gmatch(model:GetAttribute("Lines") or "", "[^\n]+") do
+		table.insert(lines, line)
+	end
+	local head = model:FindFirstChild("Head")
+	if #lines == 0 or not head then
+		return
+	end
+	local s = state[model] or { look = 0, turn = 0, talk = 0, line = 0 }
+	state[model] = s
+	if os.clock() < s.talk then
+		return
+	end
+	s.line, s.talk = s.line % #lines + 1, os.clock() + 3.5
+	TextChatService:DisplayBubble(head, lines[s.line])
+end
+
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who ~= player then
+		return
+	end
+	local model = prompt:FindFirstAncestorOfClass("Model")
+	if model and CollectionService:HasTag(model, TAG) then
+		speak(model)
+		return
+	end
+	local at = prompt.Parent -- a desk or counter: whoever stands at it speaks
+	if at and at:IsA("Attachment") then
+		at = at.Parent
+	end
+	if not (at and at:IsA("BasePart")) then
+		return
+	end
+	local best, reach = nil, DESK
+	for _, one in ipairs(CollectionService:GetTagged(TAG)) do
+		if one:GetAttribute("Desk") and one:IsDescendantOf(workspace) then
+			local far = (one:GetPivot().Position - at.Position).Magnitude
+			if far < reach then
+				best, reach = one, far
+			end
+		end
+	end
+	if best then
+		speak(best)
+	end
+end)
+]==]
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="lib"><Properties><string name="Name">lib</string><ProtectedString name="Source"><![CDATA[-- Written by build.mjs from ../index.html. Change that file, not this one.
+local L = require(script.Parent.Lists)
+local S, P, T = L.town, L.pulse, L.yes
+
+S.hypot = function(a, b, c) if c == nil then
+c = 0 end
+return math.sqrt((((a * a) + (b * b)) + (c * c))) end
+S.TAU = (math.pi * 2)
+local GOLD = 2.399963
+S.GOLD = GOLD
+S.clamp = function(v, a, b) return math.min(b, math.max(a, v)) end
+S.lerp = function(a, b, t) return (a + ((b - a) * t)) end
+local function step(a, b, v) v = S.clamp(((v - a) / (b - a)), 0, 1)
+do
+return ((v * v) * (3 - (2 * v))) end end
+S.step = step
+local function rng(s) return function() s = L.whole((s + 1831565813))
+local t = L.imul(bit32.bxor(s, bit32.rshift(s, 15)), bit32.bor(1, s))
+t = bit32.bxor((t + L.imul(bit32.bxor(t, bit32.rshift(t, 7)), bit32.bor(61, t))), t)
+do
+return (bit32.band(bit32.bxor(t, bit32.rshift(t, 14)), 0xffffffff) / 4294967296) end end end
+S.rng = rng
+S.norm = function(v) local l
+do
+local _1 = S.hypot(unpack(v))
+l = (if not (_1 ~= 0) then 1 else _1) end
+do
+return L.map(v, function(x) return (x / l) end) end end
+S.cross = function(a, b) return { ((a[2] * b[3]) - (a[3] * b[2])), ((a[3] * b[1]) - (a[1] * b[3])), ((a[1] * b[2]) - (a[2] * b[1])) } end
+S.dot = function(a, b) return (((a[1] * b[1]) + (a[2] * b[2])) + (a[3] * b[3])) end
+S.add = function(a, b, k) if k == nil then
+k = 1 end
+return { (a[1] + (b[1] * k)), (a[2] + (b[2] * k)), (a[3] + (b[3] * k)) } end
+local function rgb(h) return L.map({ 1, 3, 5 }, function(i) return tonumber(L.slice(h, i, (i + 2)), 16) end) end
+S.rgb = rgb
+local function css(c, a) if a == nil then
+a = 1 end
+return ("rgba(" .. tostring(L.map(c, function(v) return S.clamp(L.round(v), 0, 255) end)) .. "," .. tostring(a) .. ")") end
+S.css = css
+local function blend(a, b, t) return L.map(a, function(v, i) return S.lerp(v, b[i + 1], t) end) end
+S.blend = blend
+local function mid(p) return { (L.reduce(p, function(s, q) return (s + q[1]) end, 0) / #p), (L.reduce(p, function(s, q) return (s + q[2]) end, 0) / #p) } end
+S.mid = mid
+local function noise3(seed) local function g(x, y, z) local h = bit32.bxor(bit32.bxor(bit32.bxor(L.imul(x, 374761393), L.imul(y, 668265263)), L.imul(z, 1274126177)), seed)
+h = L.imul(bit32.bxor(h, bit32.rshift(h, 13)), 1103515245)
+do
+return (bit32.band(bit32.bxor(h, bit32.rshift(h, 16)), 0xffffffff) / 4294967296) end end
+do
+return function(x, y, z) local X = math.floor(x)
+local Y = math.floor(y)
+local Z = math.floor(z)
+local a = step(0, 1, (x - X))
+local b = step(0, 1, (y - Y))
+local c = step(0, 1, (z - Z))
+local function row(j, k) return S.lerp(g(X, (Y + j), (Z + k)), g((X + 1), (Y + j), (Z + k)), a) end
+do
+return S.lerp(S.lerp(row(0, 0), row(1, 0), b), S.lerp(row(0, 1), row(1, 1), b), c) end end end end
+S.noise3 = noise3
+return S
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="kit"><Properties><string name="Name">kit</string><ProtectedString name="Source"><![CDATA[-- Written by build.mjs from ../index.html. Change that file, not this one.
+local L = require(script.Parent.Lists)
+local S, P, T = L.town, L.pulse, L.yes
+local rgb = S.rgb
+local lerp = S.lerp
+local norm = S.norm
+local add = S.add
+local hypot = S.hypot
+local cross = S.cross
+local TAU = S.TAU
+local dot = S.dot
+S.FLOATS = 15
+local function hash(...) local a = { ... }
+local h = 2166136261
+do
+for _, v in L.each(a) do
+h = L.imul(bit32.bxor(h, L.round((v * 16))), 16777619)
+end
+end
+h = bit32.bxor(h, bit32.rshift(h, 15))
+h = L.imul(h, 2246822519)
+do
+return (bit32.band(bit32.bxor(h, bit32.rshift(h, 13)), 0xffffffff) / 4294967296) end end
+S.hash = hash
+local function hx(h) return L.map(rgb(h), function(v) return (v / 255) end) end
+S.hx = hx
+local function mixc(a, b, t) return { lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t) } end
+S.mixc = mixc
+local Kit = {} Kit.__index = Kit S.Kit = Kit
+function Kit.new() local self = setmetatable({}, Kit) self.mats = {} return self end
+function Kit.start(self, c, o) local w = c
+local r
+do
+local _2 = o.seed
+r = (if _2 == nil then hash(unpack(w)) else _2) end
+local v = (o.vary or 0.1)
+local k = (1 + (((r - 0.5) * 2) * v))
+local warm = ((math.fmod((r * 7.31), 1) - 0.5) * v)
+do
+local _3 = o.mat
+local _4 = (if not (_3 and _3 ~= 0 and _3 ~= "") then "plain" else _3)
+if not T(self.mats[_4]) then
+self.mats[_4] = { v = {  }, i = {  } } end
+local _6 = self.mats[_4]
+local _7 = { ((o.col[1] * k) * (1 + warm)), (o.col[2] * k), ((o.col[3] * k) * (1 - warm)) }
+local _5 = o.ao
+local _9 = (if _5 == nil then 1 else _5)
+local _8 = o.glow
+local _11 = (if not (_8 and _8 ~= 0 and _8 ~= "") then 0 else _8)
+local _10 = o.shine
+self.cur = { m = _6, col = _7, ao = _9, glow = _11, shine = (if not (_10 and _10 ~= 0 and _10 ~= "") then 0 else _10), grain = o.grain, u = (if T(o.flat) then 0 else (r * 7)), t = (if T(o.flat) then 0 else (hash(w[2], w[1]) * 7)) }
+end
+do
+return self.cur end end
+function Kit.v(self, p, n, u, t, shade, sway) if shade == nil then
+shade = 1 end
+if sway == nil then
+sway = 0 end
+local c = self.cur
+local w = p
+local d = norm(n)
+local a = c.m.v
+do
+local _12 = #a
+a[_12 + 1], a[_12 + 2], a[_12 + 3], a[_12 + 4], a[_12 + 5], a[_12 + 6], a[_12 + 7], a[_12 + 8], a[_12 + 9], a[_12 + 10], a[_12 + 11], a[_12 + 12], a[_12 + 13], a[_12 + 14], a[_12 + 15] = w[1], w[2], w[3], d[1], d[2], d[3], ((u * 0.125) + c.u), ((t * 0.125) + c.t), c.ao, sway, (c.col[1] * shade), (c.col[2] * shade), (c.col[3] * shade), c.glow, c.shine
+end
+do
+return ((#a / S.FLOATS) - 1) end end
+function Kit.quad(self, a, b, c, d) do
+local _13 = self.cur.m.i
+local _14 = #_13
+_13[_14 + 1], _13[_14 + 2], _13[_14 + 3], _13[_14 + 4], _13[_14 + 5], _13[_14 + 6] = a, b, c, a, c, d
+end end
+function Kit.tri(self, a, b, c) do
+local _15 = self.cur.m.i
+local _16 = #_15
+_15[_16 + 1], _15[_16 + 2], _15[_16 + 3] = a, b, c
+end end
+function Kit.face(self, pts, n, shade) if shade == nil then
+shade = 1 end
+local g = self.cur.grain
+local ax = math.abs(n[1])
+local ay = math.abs(n[2])
+local az = math.abs(n[3])
+local k = L.map(pts, function(p, j) local u = (if ((ax > az) and (ax > ay)) then p[3] else p[1])
+local t = (if ((ay > ax) and (ay > az)) then p[3] else p[2])
+if (g and g ~= 0 and g ~= "") then
+u, t = ((u * g[1]) + (t * g[2])), ((t * g[1]) - (u * g[2]))
+end
+do
+return self:v(p, n, u, t, (if L.isList(shade) then shade[j + 1] else shade)) end end)
+for j = 2, #k - 1 do
+self:tri(k[1], k[(j - 1) + 1], k[j + 1])
+end end
+function Kit.box(self, c, s, o) local function bare(a, d) local _19 = ((not (a ~= 0)) and (d == o.cut))
+if not _19 then
+local _17 = o.ends
+local _18 = (if (_17 and _17 ~= 0 and _17 ~= "") then (a == o.ends[1]) else _17)
+_19 = (if (_18 and _18 ~= 0 and _18 ~= "") then o.ends[(if (d > 0) then 2 else 1) + 1] else _18) end
+return _19 end
+self:start(c, o)
+local X, Y, Z
+do
+local _20 = (o.rot or { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } })
+X, Y, Z = _20[1], _20[2], _20[3]
+end
+local h = L.map(s, function(v) return (v / 2) end)
+local soft = (o.soft or 0.3)
+local tx = (o.top or 1)
+local long = (if ((s[1] > s[2]) and (s[1] > s[3])) then 0 else (if (s[2] > s[3]) then 1 else 2))
+for a = 0, 3 - 1 do
+P()
+do
+for _, d in { 1, -(1) } do
+P()
+if T(bare(a, d)) then
+do continue end
+end
+local b = math.fmod((a + 1), 3)
+local e = math.fmod((a + 2), 3)
+local ids = {  }
+do
+for _, _21 in { { -(1), -(1) }, { 1, -(1) }, { 1, 1 }, { -(1), 1 } } do
+local i, j = _21[1], _21[2]
+local l = { 0, 0, 0 }
+l[a + 1] = (d * h[a + 1])
+l[b + 1] = (i * h[b + 1])
+l[e + 1] = (j * h[e + 1])
+local k = (if (l[2] > 0) then tx else 1)
+local q = { (l[1] * k), l[2], (l[3] * k) }
+local m = { 0, 0, 0 }
+m[a + 1] = d
+m[b + 1] = (if T(bare(b, i)) then 0 else (i * soft))
+m[e + 1] = (if T(bare(e, j)) then 0 else (j * soft))
+local function w(v) return { (((X[1] * v[1]) + (Y[1] * v[2])) + (Z[1] * v[3])), (((X[2] * v[1]) + (Y[2] * v[2])) + (Z[2] * v[3])), (((X[3] * v[1]) + (Y[3] * v[2])) + (Z[3] * v[3])) } end
+local f = (if (a == long) then b else long)
+local g = ((3 - a) - f)
+table.insert(ids, self:v(add(c, w(q)), w(m), l[f + 1], l[g + 1], (if (l[2] > 0) then 1.05 else 0.92)))
+end
+end
+self:quad(unpack(ids))
+end
+end
+end
+do
+return self end end
+function Kit.bar(self, a, b, w, t, o) local d = add(b, a, -(1))
+local l = hypot(unpack(d))
+local x = L.map(d, function(v) return (v / l) end)
+local up = (if (math.abs(x[2]) > 0.94) then { 0, 0, 1 } else { 0, 1, 0 })
+local z = norm(cross(x, up))
+local y = cross(z, x)
+do
+return self:box(add(a, d, 0.5), { l, w, t }, L.merge(o, { rot = { x, y, z } })) end end
+function Kit.turned(self, c, rings, n, o) self:start({ c[1], (c[2] + rings[L.whole(#rings / 2) + 1][2]), c[3] }, o)
+local last
+L.forEach(rings, function(_p0, k) local r, y = _p0[1], _p0[2]
+local a = rings[math.max(0, (k - 1)) + 1]
+local b = rings[math.min((#rings - 1), (k + 1)) + 1]
+local row = {  }
+for j = 0, n do
+local t
+do
+local _23 = j
+local _22 = o.twist
+t = (((_23 + ((if not (_22 and _22 ~= 0 and _22 ~= "") then 0 else _22) * y)) / n) * TAU) end
+local x = math.cos(t)
+local z = math.sin(t)
+table.insert(row, self:v({ (c[1] + (x * r)), (c[2] + y), (c[3] + (z * r)) }, { (x * (b[2] - a[2])), (a[1] - b[1]), (z * (b[2] - a[2])) }, y, ((j / n) * 6), (0.9 + ((0.15 * k) / #rings))))
+end
+if last then
+for j = 0, n - 1 do
+self:quad(last[j + 1], row[j + 1], row[(j + 1) + 1], last[(j + 1) + 1])
+end
+end
+last = row end)
+do
+return self end end
+function Kit.tube(self, pts, r, n, o) self:start(pts[L.whole(#pts / 2) + 1], o)
+local last
+local len = 0
+local a
+L.forEach(pts, function(p, k) local t = norm(add(pts[math.min((#pts - 1), (k + 1)) + 1], pts[math.max(0, (k - 1)) + 1], -(1)))
+a = (a and add(a, t, -dot(a, t)))
+a = norm((if (a and (hypot(unpack(a)) > 0.1)) then a else cross(t, (if (math.abs(t[2]) > 0.9) then { 1, 0, 0 } else { 0, 1, 0 }))))
+local b = cross(t, a)
+local R = (if (type(r) == "function") then r((k / (#pts - 1))) else r)
+local row = {  }
+if (k ~= 0) then
+len += hypot(unpack(add(p, pts[(k - 1) + 1], -(1))))
+end
+for j = 0, n do
+local g = ((j / n) * TAU)
+local d = add(L.map(a, function(v) return (v * math.cos(g)) end), b, math.sin(g))
+table.insert(row, self:v(add(p, d, R), d, len, ((j / n) * 3)))
+end
+if last then
+for j = 0, n - 1 do
+self:quad(last[j + 1], row[j + 1], row[(j + 1) + 1], last[(j + 1) + 1])
+end
+end
+last = row
+if ((R > 0.1) and ((not (k ~= 0)) or (k == (#pts - 1)))) then
+local e = (if (k ~= 0) then 1 else -(1))
+local c = self:v(add(p, t, ((e * R) * 0.45)), L.map(t, function(v) return (v * e) end), len, 0)
+for j = 0, n - 1 do
+self:tri(c, row[j + 1], row[(j + 1) + 1])
+end
+end end)
+do
+return self end end
+function Kit.gem(self, c, r, h, o, lean, n) if lean == nil then
+lean = { 0, 1, 0 } end
+if n == nil then
+n = 6 end
+self:start(c, o)
+local y = norm(lean)
+local x = norm(cross(y, (if (math.abs(y[1]) > 0.8) then { 0, 0, 1 } else { 1, 0, 0 })))
+local z = cross(x, y)
+local function P_(a, R, Y) return add(add(add(c, y, Y), x, (math.cos(a) * R)), z, (math.sin(a) * R)) end
+for j = 0, n - 1 do
+local a = ((j / n) * TAU)
+local b = (((j + 1) / n) * TAU)
+local m = ((a + b) / 2)
+local function N(up) return L.map(add(add({ 0, 0, 0 }, x, math.cos(m)), z, math.sin(m)), function(v, i) return (v + (y[i + 1] * up)) end) end
+local s = (0.82 + ((0.3 * math.fmod((j * 2), 5)) / 4))
+self:face({ P_(a, r, (h * 0.25)), P_(b, r, (h * 0.25)), P_(m, 0, h) }, N(0.5), (s * 1.1))
+self:face({ P_(a, r, (h * 0.25)), P_(b, r, (h * 0.25)), P_(b, (r * 0.72), (-h * 0.55)), P_(a, (r * 0.72), (-h * 0.55)) }, N(-(0.1)), s)
+end
+do
+return self end end
+function Kit.leaf(self, p, d, l, w, o) local function keep(q) local _26 = q[1]
+local _25 = q[2]
+local _24 = self.ymax
+local _29 = math.min(_25, (if _24 == nil then 1000000000 else _24))
+local _28 = q[3]
+local _27 = self.zmin
+return { _26, _29, math.max(_28, (if _27 == nil then -(1000000000) else _27)) } end
+p = keep(p)
+self:start(p, L.merge({ vary = 0.22, raw = true }, o))
+local f = norm(d)
+local s = norm(cross(f, { 0.13, 1, 0.21 }))
+local n = cross(s, f)
+local m = add(add(p, f, (l * 0.45)), n, (-l * 0.06))
+local e = keep(add(add(p, f, l), n, (-l * 0.22)))
+local a = self:v(p, n, 0, 0, 0.8, 0.02)
+local t = self:v(e, n, 0, 0, 1.1, 0.1)
+local b = self:v(keep(add(m, s, (w / 2))), add(n, s, 0.5), 0, 0, 1, 0.06)
+local c = self:v(keep(add(m, s, (-w / 2))), add(n, s, -(0.5)), 0, 0, 0.94, 0.06)
+self:tri(a, b, t)
+self:tri(a, t, c)
+do
+return self end end
+function Kit.bloom(self, p, r, col, d) local n = norm(d)
+local a = norm(cross(n, { 0.2, 1, 0.1 }))
+local b = cross(n, a)
+local function at(g, R, h) return self:v(add(add(add(p, n, (r * h)), a, ((math.cos(g) * r) * R)), b, ((math.sin(g) * r) * R)), n, 0, 0, (if (R ~= 0) then 1 else 1.15), 0.05) end
+self:start(p, { col = hx(col), vary = 0.12 })
+local c = at(0, 0, 0)
+for j = 0, 5 - 1 do
+self:tri(c, at((((j - 0.42) * TAU) / 5), 1, 0.3), at((((j + 0.42) * TAU) / 5), 1, 0.3))
+end
+self:start(add(p, n, 0.02), { col = hx("#ffd75e") })
+self:tri(at(0, 0.36, 0.2), at((TAU / 3), 0.36, 0.2), at(((TAU * 2) / 3), 0.36, 0.2)) end
+function Kit.bend(self, from, fn) do
+for _, _30 in L.entries(self.mats) do
+local m, q = _30[1], _30[2]
+P()
+do
+local i
+do
+local _31 = from[L.key(m)]
+i = (if not (_31 and _31 ~= 0 and _31 ~= "") then 0 else _31) end
+local _32 = true
+while true do
+if _32 then _32 = false else
+i += S.FLOATS
+end
+if not (i < #q.v) then break end
+local p = fn(q.v[L.key(i)], q.v[(i + 1) + 1], q.v[(i + 2) + 1])
+q.v[L.key(i)] = p[1]
+q.v[(i + 1) + 1] = p[2]
+q.v[(i + 2) + 1] = p[3]
+end end
+end
+end end
+return S
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="skins"><Properties><string name="Name">skins</string><ProtectedString name="Source"><![CDATA[-- Written by build.mjs from ../index.html. Change that file, not this one.
+local L = require(script.Parent.Lists)
+local S, P, T = L.town, L.pulse, L.yes
+local add = S.add
+local clamp = S.clamp
+local cross = S.cross
+local hypot = S.hypot
+local dot = S.dot
+local norm = S.norm
+local FLOATS = S.FLOATS
+local TAU = S.TAU
+local lerp = S.lerp
+S.sheet = function(k, nu, nv, P_, o) local q = {  }
+local mids = {  }
+for j = 0, nv do
+P()
+local m = { 0, 0, 0 }
+for i = 0, nu do
+local p = P_((i / nu), (j / nv))
+table.insert(q, p)
+if (i < nu) then
+m = add(m, p, (1 / nu))
+end
+end
+table.insert(mids, m)
+end
+local function at(i, j) return q[((clamp(j, 0, nv) * (nu + 1)) + (if T(o.wrap) then math.fmod((i + nu), nu) else clamp(i, 0, nu))) + 1] end
+local N = {  }
+local turn = 0
+for j = 0, nv do
+P()
+for i = 0, nu do
+local n = cross(S.sub(at((i + 1), j), at((i - 1), j)), S.sub(at(i, (j + 1)), at(i, (j - 1))))
+local l = hypot(unpack(n))
+if (l > 1e-7) then
+local m = S.dim(n, (1 / l))
+table.insert(N, m)
+turn += dot(m, (if o.out then o.out else S.sub(at(i, j), mids[j + 1])))
+else
+table.insert(N, false)
+end
+end
+end
+local s = (if (turn < 0) then -(1) else 1)
+local ids = {  }
+k:start(P_(0.5, 0.5), L.merge({ vary = 0.03 }, o))
+local wide = (function() local w = 0
+for j = 0, nv do
+P()
+local l = 0
+for i = 0, math.ceil(nu) - 1 do
+l += hypot(unpack(S.sub(at((i + 1), j), at(i, j))))
+end
+w = math.max(w, l)
+end
+do
+return w end end)()
+local len = 0
+for j = 0, nv do
+P()
+if (j ~= 0) then
+len += (hypot(unpack(S.sub(mids[j + 1], mids[(j - 1) + 1]))) + math.abs((hypot(unpack(S.sub(at(0, j), mids[j + 1]))) - hypot(unpack(S.sub(at(0, (j - 1)), mids[(j - 1) + 1]))))))
+end
+for i = 0, nu do
+local u = (i / nu)
+local v = (j / nv)
+local n = N[((j * (nu + 1)) + i) + 1]
+local m = (if (n and n ~= 0 and n ~= "") then S.dim(n, s) else norm(S.sub(mids[j + 1], mids[(if (j ~= 0) then (j - 1) else 1) + 1])))
+if o.paint then
+k.cur.col = o.paint(u, v)
+end
+table.insert(ids, k:v(q[((j * (nu + 1)) + i) + 1], m, (if T(o.flat) then 0 else (len * 4)), (if T(o.flat) then 0 else (((if T(o.wrap) then (1 - math.abs(((2 * u) - 1))) else u) * wide) * (if T(o.wrap) then 1.6 else 3.2)))))
+end
+end
+for j = 0, math.ceil(nv) - 1 do
+P()
+for i = 0, math.ceil(nu) - 1 do
+local a = ((j * (nu + 1)) + i)
+if o.crisp then
+local c = o.paint(((i + 0.5) / nu), ((j + 0.5) / nv))
+local w = k.cur.m.v
+local e = L.map({ a, (a + 1), ((a + nu) + 2), ((a + nu) + 1) }, function(n) local f = (ids[L.key(n)] * FLOATS)
+for m = 0, 10 - 1 do
+table.insert(w, w[(f + m) + 1])
+end
+do
+local _33 = #w
+w[_33 + 1], w[_33 + 2], w[_33 + 3], w[_33 + 4], w[_33 + 5] = c[1], c[2], c[3], 0, k.cur.shine
+end
+do
+return ((#w / FLOATS) - 1) end end)
+k:quad(e[1], e[2], e[3], e[4])
+else
+k:quad(ids[a + 1], ids[(a + 1) + 1], ids[((a + nu) + 2) + 1], ids[((a + nu) + 1) + 1])
+end
+end
+end end
+S.soften = function(rows, n) local out = {  }
+for i = 0, (#rows - 1) - 1 do
+P()
+local a = rows[math.max(0, (i - 1)) + 1]
+local b = rows[i + 1]
+local c = rows[(i + 1) + 1]
+local d = rows[math.min((#rows - 1), (i + 2)) + 1]
+for j = 0, math.ceil(n) - 1 do
+local t = (j / n)
+table.insert(out, L.map(b, function(v, k) return (v + ((0.5 * t) * ((c[k + 1] - a[k + 1]) + (t * (((((2 * a[k + 1]) - (5 * v)) + (4 * c[k + 1])) - d[k + 1]) + (t * (((3 * (v - c[k + 1])) + d[k + 1]) - a[k + 1]))))))) end))
+end
+end
+table.insert(out, L.at(rows, -(1)))
+do
+return out end end
+S.rings = function(k, R, n, o) local m = (#R - 1)
+S.sheet(k, n, m, function(u, v) local a = S.round(u)
+do
+local _35 = R[L.round((v * m)) + 1]
+local _34 = o.sq
+return S.onRing(_35, a, (if not (_34 and _34 ~= 0 and _34 ~= "") then 2.2 else _34), (if o.wave then o.wave(a, v) else 1)) end end, L.merge(o, { wrap = true })) end
+S.limb = function(k, pts, radii, n, o) local m
+do
+local _36 = o.soft
+m = (if not (_36 and _36 ~= 0 and _36 ~= "") then 3 else _36) end
+local P_ = (if (m > 1) then S.soften(pts, m) else pts)
+local R = (if (m > 1) then S.soften(radii, m) else radii)
+local last = (#P_ - 1)
+local side = (o.side or { 1, 0, 0 })
+local F = L.map(P_, function(p, i) local t = norm(S.sub(P_[math.min(last, (i + 1)) + 1], P_[math.max(0, (i - 1)) + 1]))
+local b = norm(cross(t, side))
+local a = cross(b, t)
+do
+return { a, b } end end)
+S.sheet(k, n, last, function(u, v) local i = L.round((v * last))
+local a = (u * TAU)
+local A, B
+do
+local _37 = F[i + 1]
+A, B = _37[1], _37[2]
+end
+local r = (if ((i == 0) or (i == last)) then L.map(R[i + 1], function(w) return (if (w < 0.013) then 0 else w) end) else R[i + 1])
+local sq
+do
+local _38 = o.sq
+sq = (if not (_38 and _38 ~= 0 and _38 ~= "") then 2 else _38) end
+do
+return add(add(P_[i + 1], A, (S.power(math.cos(a), (2 / sq)) * math.max(0, r[1]))), B, (S.power(math.sin(a), (2 / sq)) * math.max(0, r[2]))) end end, L.merge(o, { wrap = true })) end
+S.blob = function(k, c, r, n, o) local m = math.max(4, L.whole(n / 2))
+S.sheet(k, n, m, function(u, v) local a = (u * TAU)
+local e = (v * math.pi)
+do
+return { (c[1] + ((math.cos(a) * math.sin(e)) * r[1])), (c[2] + (math.cos(e) * r[2])), (c[3] + ((math.sin(a) * math.sin(e)) * r[3])) } end end, L.merge(o, { wrap = true })) end
+S.sub = function(a, b) return { (a[1] - b[1]), (a[2] - b[2]), (a[3] - b[3]) } end
+S.dim = function(c, k) return { (c[1] * k), (c[2] * k), (c[3] * k) } end
+S.power = function(v, e) return (math.sign(v) * math.pow(math.abs(v), e)) end
+S.round = function(u) return ((TAU / 4) + (u * TAU)) end
+S.onRing = function(r, a, sq, k) if sq == nil then
+sq = 2 end
+if k == nil then
+k = 1 end
+local _39 = r[5]
+local _41 = ((if not (_39 and _39 ~= 0 and _39 ~= "") then 0 else _39) + ((S.power(math.cos(a), (2 / sq)) * r[2]) * k))
+local _42 = r[1]
+local _40 = r[4]
+return { _41, _42, ((if not (_40 and _40 ~= 0 and _40 ~= "") then 0 else _40) + ((S.power(math.sin(a), (2 / sq)) * r[3]) * k)) } end
+local function ringAt(R, y) for i = 1, #R - 1 do
+local a = R[(i - 1) + 1]
+local b = R[i + 1]
+if (((y - a[1]) * (y - b[1])) <= 0) then
+local t = (if (a[1] == b[1]) then 0 else ((y - a[1]) / (b[1] - a[1])))
+do
+return L.map(a, function(v, j) local _43 = b[j + 1]
+return lerp(v, (if _43 == nil then v else _43), t) end) end
+end
+end
+do
+return (if (math.abs((y - R[1][1])) < math.abs((y - L.at(R, -(1))[1]))) then L.cat({ y }, L.slice(R[1], 1)) else L.cat({ y }, L.slice(L.at(R, -(1)), 1))) end end
+S.ringAt = ringAt
+local function hoop(k, c, rx, rz, tall, thick, n, o) S.sheet(k, n, 6, function(u, v) local a = S.round(u)
+local b = (v * TAU)
+local e = (1 + ((math.cos(b) * thick) / math.max(rx, rz)))
+do
+local _46 = c[1]
+local _45 = math.cos(a)
+local _44 = o.sq
+local _49 = (_46 + ((S.power(_45, (2 / (if not (_44 and _44 ~= 0 and _44 ~= "") then 2.2 else _44))) * rx) * e))
+local _48 = (c[2] + (math.sin(b) * tall))
+local _47 = o.tilt
+local _53 = (_48 + ((if not (_47 and _47 ~= 0 and _47 ~= "") then 0 else _47) * math.sin(a)))
+local _52 = c[3]
+local _51 = math.sin(a)
+local _50 = o.sq
+return { _49, _53, (_52 + ((S.power(_51, (2 / (if not (_50 and _50 ~= 0 and _50 ~= "") then 2.2 else _50))) * rz) * e)) } end end, L.merge(o, { wrap = true })) end
+S.hoop = hoop
+return S
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="folk"><Properties><string name="Name">folk</string><ProtectedString name="Source"><![CDATA[-- Written by build.mjs from ../index.html. Change that file, not this one.
+local L = require(script.Parent.Lists)
+local S, P, T = L.town, L.pulse, L.yes
+local rng = S.rng
+local soften = S.soften
+local ringAt = S.ringAt
+local sheet = S.sheet
+local TAU = S.TAU
+local mixc = S.mixc
+local hypot = S.hypot
+local clamp = S.clamp
+local hx = S.hx
+local rings = S.rings
+local step = S.step
+local blob = S.blob
+local limb = S.limb
+local lerp = S.lerp
+local round = S.round
+local onRing = S.onRing
+local GOLD = S.GOLD
+local hoop = S.hoop
+local add = S.add
+local dim = S.dim
+local norm = S.norm
+local sub = S.sub
+local cross = S.cross
+local Kit = S.Kit
+S.drawHand = function(k, h, d, s, skin, m, hold) local o = { col = skin, vary = 0, flat = true }
+local grip = (not L.includes({ "none", "hips", "behind" }, hold))
+local b = (0.115 * lerp(1, m, 0.6))
+local c = add(h, d, 0.05)
+blob(k, c, { b, (b * 1.05), (b * 0.95) }, 10, o)
+local into = norm({ (-s * 0.8), -(0.1), (if grip then -(0.5) else -(0.12)) })
+for i = 0, 4 - 1 do
+local w = ((i - 1.5) * 0.052)
+local r = norm(cross(d, into))
+local a = add(add(c, r, w), d, (b * 0.55))
+limb(k, { a, add(add(a, d, (b * (if grip then 0.5 else 0.85))), into, (if grip then 0.03 else 0)), add(add(a, d, (b * (if grip then 0.35 else 1.45))), into, (if grip then 0.12 else 0.05)) }, { { 0.037, 0.037 }, { 0.036, 0.036 }, { 0.012, 0.012 } }, 5, L.merge(o, { side = r, soft = 2 }))
+end
+local t = norm(add(into, d, 0.8))
+local r = norm(cross(d, into))
+local a = add(c, r, (-b * 0.7))
+limb(k, { a, add(a, t, 0.09), add(a, t, 0.16) }, { { 0.045, 0.045 }, { 0.042, 0.042 }, { 0.012, 0.012 } }, 5, L.merge(o, { side = r, soft = 2 })) end
+S.box3 = function(k, c, h, col) rings(k, soften({ { (c[2] - h[2]), (h[1] * 0.7), (h[3] * 0.7), c[3], c[1] }, { (c[2] - (h[2] * 0.94)), (h[1] * 0.94), (h[3] * 0.94), c[3], c[1] }, { (c[2] - (h[2] * 0.8)), h[1], h[3], c[3], c[1] }, { (c[2] + (h[2] * 0.8)), h[1], h[3], c[3], c[1] }, { (c[2] + (h[2] * 0.94)), (h[1] * 0.94), (h[3] * 0.94), c[3], c[1] }, { (c[2] + h[2]), (h[1] * 0.7), (h[3] * 0.7), c[3], c[1] }, { (c[2] + (h[2] * 1.005)), 0.01, 0.01, c[3], c[1] } }, 1), 16, { col = col, sq = 5 }) end
+local BUILDS = L.ordered({ "average", "slim", "broad", "round", "tall", "small", "child", "elder" }, { average = { "Average", 2, 1.55, 0.62, 0.43, 0.49, 0.33, 0.02, 1, 1.62, 0 }, slim = { "Slim", 2.12, 1.5, 0.54, 0.35, 0.42, 0.28, 0, 0.97, 1.62, 0 }, broad = { "Broad", 2.05, 1.75, 0.86, 0.56, 0.56, 0.42, 0.03, 1.02, 1.8, 0.02 }, round = { "Round", 1.8, 1.55, 0.66, 0.68, 0.66, 0.5, 0.16, 1.05, 1.55, 0 }, tall = { "Tall", 2.55, 1.75, 0.66, 0.42, 0.47, 0.32, 0, 1, 1.9, 0.01 }, small = { "Small", 1.6, 1.35, 0.55, 0.42, 0.47, 0.33, 0.03, 1, 1.4, 0 }, child = { "Child", 1.15, 1.05, 0.43, 0.33, 0.36, 0.28, 0.03, 0.95, 1.08, 0 }, elder = { "Elder", 1.7, 1.45, 0.56, 0.46, 0.49, 0.35, 0.05, 1.02, 1.55, 0.11 } })
+S.BUILDS = BUILDS
+local SKINS = { "#ffe0c7", "#f7cba8", "#eab58b", "#d79a6c", "#bd7c50", "#a0663f", "#80502f", "#653d27" }
+S.SKINS = SKINS
+local HAIRS = { "#2b2230", "#4a2f23", "#7a4a2b", "#a8672f", "#d49a45", "#efd08a", "#b9502d", "#d9dce0", "#8d95a3", "#4f6f8f", "#5d7f5a", "#b56f86" }
+S.HAIRS = HAIRS
+local EYES = { "#4b2f20", "#7a4c22", "#3f6b4a", "#3b6a94", "#6a6f7c", "#6b4a86" }
+S.EYES = EYES
+local DYES = { { "#3f7f86", "#f0e4c8", "#d99a3c" }, { "#b5523b", "#f2e2c4", "#4d6b57" }, { "#6b8f4e", "#efe3c2", "#8a5a33" }, { "#7a5c8f", "#ece0d2", "#d7a84a" }, { "#d8a441", "#fbf1dc", "#7b4a32" }, { "#40597f", "#e9dfca", "#c0563d" }, { "#8b5a3a", "#ead9b5", "#4e7a6d" }, { "#c97f8b", "#fdf0e2", "#5d7a6a" }, { "#4f5a55", "#d9cfb8", "#b8863b" }, { "#e6dcc6", "#6f8ea0", "#b35a3e" }, { "#2f4f4a", "#d7c79c", "#c7913d" }, { "#a03e44", "#e8d9c0", "#33415c" } }
+S.DYES = DYES
+local FITS = L.ordered({ "shirt", "vest", "tunic", "dress", "robe", "coat", "overalls", "skirt", "wrap", "armour" }, { shirt = "Shirt and trousers", vest = "Vest", tunic = "Belted tunic", dress = "Long dress", robe = "Robe", coat = "Long coat", overalls = "Overalls", skirt = "Blouse and skirt", wrap = "Wrap jacket", armour = "Armour" })
+S.FITS = FITS
+local STYLES = L.ordered({ "crop", "swept", "bob", "long", "tail", "braids", "bun", "curls", "puff", "spiky", "ring", "bald" }, { crop = "Short", swept = "Swept back", bob = "Bob", long = "Long", tail = "Ponytail", braids = "Braids", bun = "Bun", curls = "Curls", puff = "Round curls", spiky = "Spiky", ring = "Bald on top", bald = "Bald" })
+S.STYLES = STYLES
+local BEARDS = L.ordered({ "none", "tache", "short", "full", "long" }, { none = "None", tache = "Moustache", short = "Short beard", full = "Full beard", long = "Long beard" })
+S.BEARDS = BEARDS
+local HATS = L.ordered({ "none", "straw", "chef", "cap", "beret", "scarf", "wizard", "wide", "helmet", "crown", "goggles", "topper", "feather", "hood" }, { none = "None", straw = "Straw hat", chef = "Baker's hat", cap = "Flat cap", beret = "Beret", scarf = "Headscarf", wizard = "Pointed hat", wide = "Travel hat", helmet = "Helmet", crown = "Flower crown", goggles = "Goggles", topper = "Top hat", feather = "Feathered cap", hood = "Hood" })
+S.HATS = HATS
+local OVERS = L.ordered({ "none", "apron", "smock", "bag", "pack", "cape", "belt", "shawl" }, { none = "None", apron = "Apron", smock = "Half apron", bag = "Shoulder bag", pack = "Backpack", cape = "Cape", belt = "Tool belt", shawl = "Shawl" })
+S.OVERS = OVERS
+local NECKS = L.ordered({ "none", "scarf", "beads", "bow", "kerchief" }, { none = "None", scarf = "Scarf", beads = "Necklace", bow = "Bow tie", kerchief = "Neckerchief" })
+S.NECKS = NECKS
+local HOLDS = L.ordered({ "none", "hammer", "basket", "book", "staff", "broom", "lantern", "map", "spyglass", "mug", "flowers", "flask", "spear", "sword", "lute", "bucket", "hips", "behind" }, { none = "Nothing", hammer = "Hammer", basket = "Bread basket", book = "Open book", staff = "Staff", broom = "Broom", lantern = "Lantern", map = "Map", spyglass = "Spyglass", mug = "Mug", flowers = "Flowers", flask = "Flask", spear = "Spear", sword = "Sword, point down", lute = "Lute", bucket = "Bucket", hips = "Hands on hips", behind = "Hands behind the back" })
+S.HOLDS = HOLDS
+local NAMES = { "Alder", "Bramble", "Cinder", "Dorrin", "Elowen", "Fennel", "Garnet", "Hollis", "Isolde", "Juniper", "Kestrel", "Linden", "Marlow", "Nettle", "Orrin", "Pippin", "Quill", "Rowan", "Sorrel", "Tansy", "Umber", "Vesper", "Wren", "Yarrow", "Zephyr", "Ansel", "Birdie", "Clover", "Dapple", "Ember", "Finch", "Gorse", "Hazel", "Indigo", "Jasper", "Larkin", "Maple", "Nim", "Oakley", "Pewter", "Reed", "Sable", "Thistle", "Willow", "Barley", "Cobb", "Mossie", "Rufus", "Tully", "Odette" }
+S.NAMES = NAMES
+local JOBS = L.ordered({ "villager", "baker", "grocer", "smith", "maker", "tailor", "florist", "keeper", "scholar", "stargazer", "alchemist", "explorer", "architect", "guard", "master", "bard", "farmer", "sailor", "child" }, { villager = { name = "Villager", words = {  }, fits = { "shirt", "vest", "tunic", "dress", "skirt", "wrap", "overalls" }, hats = { "none", "none", "none", "straw", "cap", "scarf", "beret", "crown" }, overs = { "none", "none", "shawl", "bag" }, necks = { "none", "none", "scarf", "kerchief", "beads" }, holds = { "none", "none", "hips", "behind", "flowers", "mug", "basket" }, lines = { "Lovely day for a wander, isn't it?", "I never tire of the view from here.", "Mind the steps, they're older than my grandmother." } }, baker = { name = "Baker", words = { "bak", "sweet", "cheese" }, fits = { "shirt", "dress", "skirt" }, hats = { "chef", "chef", "scarf" }, overs = { "apron" }, necks = { "none", "kerchief", "bow" }, holds = { "basket", "basket", "hips" }, dyes = { 4, 1, 9, 7 }, lines = { "Careful, it's straight from the oven!", "The secret is patience. And butter.", "Come early if you want the crusty ones." } }, grocer = { name = "Shopkeeper", words = { "grocer", "general", "store", "supplies", "shop", "toy", "fish", "feed" }, fits = { "vest", "shirt", "skirt", "dress" }, hats = { "none", "cap", "straw", "scarf" }, overs = { "apron", "smock" }, necks = { "none", "bow", "kerchief" }, holds = { "hips", "basket", "behind", "none" }, lines = { "Welcome in! Have a good look round.", "If I don't have it, you probably don't need it.", "Fresh stock this morning." } }, smith = { name = "Blacksmith", words = { "smith", "forge", "armour", "tool", "ember" }, fits = { "shirt", "overalls" }, hats = { "none", "goggles", "scarf" }, overs = { "apron" }, necks = { "none", "kerchief" }, holds = { "hammer" }, builds = { "broad", "broad", "average", "round" }, dyes = { 8, 6, 1, 10 }, lines = { "Mind the sparks!", "Good steel can't be hurried.", "Bring me ore and I'll bring it to life." } }, maker = { name = "Artisan", words = { "carpent", "potter", "glass", "candle", "cobbl", "boot", "rope", "clock", "lens", "jewel", "craft" }, fits = { "shirt", "overalls", "vest", "wrap" }, hats = { "none", "goggles", "cap", "beret" }, overs = { "belt", "smock", "apron" }, necks = { "none", "kerchief" }, holds = { "hammer", "none", "hips" }, lines = { "Measure twice, cut once, then have some tea.", "Every piece has its own temper.", "Careful, that one isn't dry yet." } }, tailor = { name = "Tailor", words = { "tailor", "hat", "banner", "fur", "cloth" }, fits = { "vest", "coat", "dress", "wrap" }, hats = { "beret", "none", "feather", "topper" }, overs = { "none", "smock", "shawl" }, necks = { "scarf", "bow", "beads" }, holds = { "hips", "behind", "none" }, dyes = { 3, 7, 11, 0 }, lines = { "Stand still, I'm only looking at your hem.", "That colour suits you wonderfully.", "A good coat outlives three winters." } }, florist = { name = "Florist", words = { "flor", "herb", "sapling", "nursery", "seed", "garden" }, fits = { "dress", "skirt", "overalls" }, hats = { "crown", "straw", "scarf" }, overs = { "smock", "apron", "none" }, necks = { "none", "beads" }, holds = { "flowers", "flowers", "basket" }, dyes = { 2, 7, 4, 9 }, lines = { "Smell this one. Go on!", "They grow better if you talk to them.", "The bees know all my best customers." } }, keeper = { name = "Innkeeper", words = { "tavern", "inn", "tea", "cafe" }, fits = { "vest", "shirt", "skirt" }, hats = { "none", "none", "cap" }, overs = { "smock", "apron" }, necks = { "bow", "kerchief", "none" }, holds = { "mug", "mug", "hips" }, lines = { "Pull up a chair, the kettle's on.", "You look like you've walked a long way.", "No stories on an empty stomach!" } }, scholar = { name = "Scholar", words = { "book", "library", "lab", "research", "map", "office", "market" }, fits = { "robe", "coat", "vest" }, hats = { "none", "none", "beret", "goggles" }, overs = { "none", "bag", "shawl" }, necks = { "scarf", "bow", "none" }, holds = { "book", "map", "book" }, dyes = { 5, 3, 0, 10 }, lines = { "Shh. Oh, never mind, nobody else is here.", "I had a theory about that. Now, where did I put it?", "Every creature writes its own chapter." } }, stargazer = { name = "Stargazer", words = { "observ", "star" }, fits = { "robe", "coat" }, hats = { "wizard", "wizard", "none" }, overs = { "none", "cape" }, necks = { "beads", "scarf", "none" }, holds = { "spyglass", "staff" }, dyes = { 5, 3, 10 }, lines = { "Clear skies tonight, I can feel it in my knees.", "That bright one? It moved. I'm almost sure.", "Come back after dark." } }, alchemist = { name = "Alchemist", words = { "alchem", "potion", "crystal", "magic" }, fits = { "robe", "coat", "wrap" }, hats = { "goggles", "wizard", "none" }, overs = { "belt", "bag", "smock" }, necks = { "none", "beads" }, holds = { "flask", "flask", "staff" }, dyes = { 3, 0, 2, 11 }, lines = { "Don't sniff the green one.", "It's only smoking a little.", "One drop too many and we'll both be frogs." } }, explorer = { name = "Explorer", words = { "league", "expedition", "explor", "outfit", "fossil", "relic", "equip" }, fits = { "tunic", "coat", "shirt" }, hats = { "wide", "wide", "goggles", "none" }, overs = { "pack", "pack", "bag" }, necks = { "kerchief", "scarf" }, holds = { "map", "spyglass", "hips", "lantern" }, dyes = { 6, 2, 10, 8 }, lines = { "I've still got sand in my boots from the last one.", "Pack light, but never forget the rope.", "There's a cave out there nobody has mapped." } }, architect = { name = "Architect", words = { "architect", "build" }, fits = { "vest", "coat" }, hats = { "none", "cap", "topper" }, overs = { "none", "bag" }, necks = { "bow", "scarf" }, holds = { "map", "map", "behind" }, dyes = { 5, 0, 8, 9 }, lines = { "Straight lines are for people without imagination.", "Imagine a little tower, just there.", "A home should make you smile from the road." } }, guard = { name = "Guard", words = { "guard", "gate", "training", "hero", "trophy" }, fits = { "armour" }, hats = { "helmet", "helmet", "none" }, overs = { "cape", "none" }, necks = { "none" }, holds = { "spear", "sword" }, builds = { "broad", "average", "tall" }, dyes = { 5, 11, 0, 10 }, lines = { "All quiet. Just how I like it.", "Move along. Or don't, it's a nice spot.", "I once held this gate against a very angry goose." } }, master = { name = "Battlemaster", words = { "battle", "arena" }, fits = { "armour" }, hats = { "none", "none", "feather" }, overs = { "cape" }, necks = { "none" }, holds = { "sword" }, builds = { "broad", "tall" }, dyes = { 11, 5, 10 }, lines = { "So, you think your team is ready?", "Watch the turn order. That's where fights are won.", "Heal before you need to, not after." } }, bard = { name = "Bard", words = { "music", "bard", "theat", "stage" }, fits = { "tunic", "wrap", "coat" }, hats = { "feather", "feather", "none" }, overs = { "cape", "none" }, necks = { "scarf", "none" }, holds = { "lute" }, dyes = { 11, 3, 7, 4 }, lines = { "I'm working on a song about you. What rhymes with 'mud'?", "Every road has a tune if you walk it slowly.", "Applause is welcome. Soup is better." } }, farmer = { name = "Farmer", words = { "farm", "mill", "stable" }, fits = { "overalls", "shirt", "skirt" }, hats = { "straw", "straw", "cap" }, overs = { "none", "belt" }, necks = { "kerchief", "none" }, holds = { "bucket", "broom", "hips" }, dyes = { 2, 4, 6, 1 }, lines = { "Rain by evening, mark my words.", "The soil tells you what it wants.", "Have you eaten? You should eat." } }, sailor = { name = "Sailor", words = { "boat", "pier", "harbour", "dock", "ferry", "portal" }, fits = { "shirt", "coat", "vest" }, hats = { "cap", "scarf", "none" }, overs = { "none", "bag" }, necks = { "kerchief", "scarf" }, holds = { "hips", "lantern", "behind" }, dyes = { 5, 9, 0 }, lines = { "Tide's turning. Off you hop if you're coming.", "She creaks, but she floats.", "I can smell the fog coming in." } }, child = { name = "Child", words = { "school", "play" }, fits = { "shirt", "overalls", "tunic", "skirt" }, hats = { "none", "none", "straw", "crown", "feather" }, overs = { "none", "bag" }, necks = { "none", "scarf" }, holds = { "none", "flowers", "behind", "hips" }, builds = { "child" }, lines = { "Bet you can't catch me!", "I saw a creature as big as a house!", "When I grow up I'm going to be an explorer." } } })
+S.JOBS = JOBS
+local LISTS = L.ordered({ "build", "fit", "hair", "beard", "hat", "over", "neck", "hold" }, { build = BUILDS, fit = FITS, hair = STYLES, beard = BEARDS, hat = HATS, over = OVERS, neck = NECKS, hold = HOLDS })
+S.LISTS = LISTS
+local MANY = L.ordered({ "skin", "eyes", "tint", "dye", "face" }, { skin = #SKINS, eyes = #EYES, tint = #HAIRS, dye = #DYES, face = 12 })
+S.MANY = MANY
+local KEYS = { "job", "seed", "build", "skin", "face", "eyes", "hair", "tint", "beard", "fit", "dye", "hat", "over", "neck", "hold" }
+S.KEYS = KEYS
+local function someone(job, seed) local r = rng((((seed * 7919) + 17) + (L.indexOf(L.keys(JOBS), job) * 104729)))
+local j = JOBS[job]
+local function one(l) return l[math.floor((r() * #l)) + 1] end
+local build = one((j.builds or { "average", "average", "slim", "broad", "round", "tall", "small", "elder" }))
+local old = (build == "elder")
+local kid = (build == "child")
+local hair = one(L.cat({ "crop", "crop", "swept", "bob", "long", "tail", "braids", "bun", "curls", "puff", "spiky" }, (if old then { "ring", "bald", "bun" } else {  })))
+local bearded = (((not kid) and (r() < (if old then 0.5 else 0.22))) and L.includes({ "crop", "swept", "curls", "puff", "spiky", "ring", "bald", "tail" }, hair))
+local who = { job = job, seed = seed, build = build, skin = math.floor((r() * #SKINS)), face = math.floor((r() * 12)), eyes = math.floor((r() * #EYES)), hair = hair, tint = (if old then (7 + math.floor((r() * 2))) else (if (r() < 0.12) then (9 + math.floor((r() * 3))) else math.floor((r() * 7)))), beard = (if bearded then one((if old then { "full", "long", "tache" } else { "tache", "short", "full" })) else "none"), fit = one(j.fits), dye = (if j.dyes then one(j.dyes) else math.floor((r() * #DYES))), hat = one(j.hats), over = one(j.overs), neck = one(j.necks), hold = one(j.holds) }
+if kid then
+who.neck = (if (who.neck == "bow") then "none" else who.neck)
+end
+do
+return who end end
+S.someone = someone
+local function nameFor(seed) return NAMES[math.floor((rng(((seed * 31) + 5))() * #NAMES)) + 1] end
+S.nameFor = nameFor
+local SKULL = soften({ { -(0.02), 0.05, 0.05, -(0.2) }, { 0.03, 0.22, 0.2, -(0.17) }, { 0.13, 0.35, 0.33, -(0.11) }, { 0.3, 0.465, 0.46, -(0.05) }, { 0.5, 0.53, 0.54, -(0.01) }, { 0.72, 0.555, 0.57, 0.02 }, { 0.95, 0.52, 0.545, 0.035 }, { 1.14, 0.4, 0.43, 0.04 }, { 1.255, 0.22, 0.25, 0.04 }, { 1.29, 0.02, 0.02, 0.04 } }, 2)
+S.SKULL = SKULL
+local function onFace(x, y, lift) local r = ringAt(SKULL, y)
+local t = math.min(0.98, (math.abs(x) / r[2]))
+local z = (r[4] - (r[3] * math.sqrt((1 - (t * t)))))
+do
+return { (x * (1 + (lift * 0.6))), y, (z - lift) } end end
+S.onFace = onFace
+local function dab(k, x, y, w, h, lift, col, edge, o) if o == nil then
+o = {} end
+local n
+do
+local _54 = o.n
+n = (if not (_54 and _54 ~= 0 and _54 ~= "") then 14 else _54) end
+local tilt
+do
+local _55 = o.tilt
+tilt = (if not (_55 and _55 ~= 0 and _55 ~= "") then 0 else _55) end
+sheet(k, n, 2, function(u, v) local a = (u * TAU)
+local X = ((math.cos(a) * w) * v)
+local Y = (((math.sin(a) * h) * v) * (if (T(o.flat) and (math.sin(a) > 0)) then o.flat else 1))
+do
+return onFace(((x + (X * math.cos(tilt))) - (Y * math.sin(tilt))), ((y + (X * math.sin(tilt))) + (Y * math.cos(tilt))), lift) end end, L.merge({ wrap = true, out = { 0, 0, -(1) }, vary = 0, col = col, flat = true }, (if edge then { paint = function(u, v) return mixc(col, edge, v) end } else {}))) end
+S.dab = dab
+local function stroke(k, pts, w, lift, col) local P_ = soften(pts, 3)
+local n = (#P_ - 1)
+sheet(k, 1, n, function(u, v) local i = L.round((v * n))
+local p = P_[i + 1]
+local a = P_[math.max(0, (i - 1)) + 1]
+local b = P_[math.min(n, (i + 1)) + 1]
+local l
+do
+local _56 = hypot((b[1] - a[1]), (b[2] - a[2]))
+l = (if not (_56 ~= 0) then 1 else _56) end
+local e = (((u - 0.5) * w) * math.pow(math.sin((math.pi * clamp(((v * 0.94) + 0.03), 0, 1))), 0.5))
+do
+return onFace((p[1] - (((b[2] - a[2]) / l) * e)), (p[2] + (((b[1] - a[1]) / l) * e)), lift) end end, { out = { 0, 0, -(1) }, vary = 0, col = col, flat = true }) end
+S.stroke = stroke
+local DARK = hx("#33221f")
+S.DARK = DARK
+local EYE = L.ordered({ "x", "y" }, { x = 0.215, y = 0.6 })
+S.EYE = EYE
+local function drawFace(k, who) local skin = hx(SKINS[L.key(who.skin)])
+local warm = mixc(skin, hx("#d8543f"), 0.34)
+local f = who.face
+local big = (if (who.build == "child") then 1.12 else (if (who.build == "elder") then 0.86 else 1))
+local iris = hx(EYES[who.eyes + 1])
+local brow = mixc(hx(HAIRS[who.tint + 1]), DARK, 0.45)
+local droop = ({ 0, 0.025, -(0.012), 0.01 })[math.fmod(f, 4) + 1]
+rings(k, SKULL, 20, { col = skin, sq = 2.15, vary = 0, flat = true, paint = function(u, v) return mixc(skin, warm, (0.2 * step(0.16, 0, v))) end })
+do
+for _, s in { 1, -(1) } do
+local x = (EYE.x * s)
+local w = (0.102 * big)
+local h = ((if (math.fmod(f, 3) == 1) then 0.105 else 0.128) * big)
+blob(k, { (s * 0.545), 0.53, 0.05 }, { 0.075, 0.135, 0.1 }, 8, { col = mixc(skin, warm, 0.25), vary = 0, flat = true })
+dab(k, (x + (s * 0.09)), (EYE.y - 0.2), 0.12, 0.085, 0.006, mixc(skin, warm, 0.55), skin)
+dab(k, x, EYE.y, w, h, 0.01, hx("#fffaf2"))
+dab(k, (x - (s * 0.006)), (EYE.y - 0.004), (w * 0.74), (h * 0.84), 0.016, mixc(iris, hx("#ffe9b0"), 0.18), mixc(iris, DARK, 0.45))
+dab(k, (x - (s * 0.006)), (EYE.y + 0.002), (w * 0.4), (h * 0.5), 0.021, DARK)
+dab(k, (x + 0.03), (EYE.y + (h * 0.42)), (w * 0.24), (h * 0.22), 0.027, { 1, 1, 1 }, nil, { n = 8 })
+dab(k, (x - 0.028), (EYE.y - (h * 0.42)), (w * 0.13), (h * 0.12), 0.027, { 1, 1, 1 }, nil, { n = 6 })
+stroke(k, { { (x - ((s * w) * 1.05)), (EYE.y + (h * 0.35)) }, { (x - ((s * w) * 0.4)), (EYE.y + (h * 0.98)) }, { (x + ((s * w) * 0.5)), (EYE.y + (h * 0.95)) }, { (x + ((s * w) * 1.28)), (EYE.y + (h * 0.28)) } }, 0.036, 0.024, DARK)
+stroke(k, { { (x - (s * 0.105)), (((EYE.y + h) + 0.075) + droop) }, { (x + (s * 0.01)), ((EYE.y + h) + 0.115) }, { (x + (s * 0.13)), (((EYE.y + h) + 0.07) - (droop * 0.5)) } }, (if (who.beard == "none") then 0.042 else 0.06), 0.018, brow)
+if (who.build == "elder") then
+stroke(k, { { (x + ((s * w) * 1.2)), (EYE.y - 0.1) }, { (x + ((s * w) * 0.4)), ((EYE.y - h) - 0.045) }, { (x - ((s * w) * 0.6)), ((EYE.y - h) - 0.03) } }, 0.012, 0.012, mixc(skin, warm, 0.7))
+end
+end
+end
+local nose = ({ { 0.052, 0.05, 0.07 }, { 0.045, 0.075, 0.08 }, { 0.075, 0.06, 0.09 } })[math.fmod(f, 3) + 1]
+local ny = 0.415
+blob(k, { 0, ny, (onFace(0, ny, 0)[3] - 0.005) }, nose, 10, { col = mixc(skin, warm, 0.36), vary = 0, flat = true })
+local my = 0.245
+local lip = mixc(warm, DARK, 0.45)
+if (math.fmod(f, 4) == 3) then
+dab(k, 0, (my + 0.015), 0.105, 0.075, 0.012, hx("#7c2f2c"), nil, { flat = 0.25 })
+dab(k, 0, (my + 0.018), 0.08, 0.02, 0.017, hx("#fff6ea"), nil, { n = 10 })
+else
+stroke(k, { { (-(0.1) - (0.01 * math.fmod(f, 3))), (my + 0.028) }, { -(0.04), (my - 0.008) }, { 0.04, (my - 0.008) }, { (0.1 + (0.01 * math.fmod(f, 2))), ((my + 0.03) + (0.015 * math.fmod(f, 2))) } }, 0.026, 0.012, lip)
+end
+if (f > 8) then
+do
+for _, _57 in { { 0.17, 0.43 }, { 0.22, 0.4 }, { 0.12, 0.4 }, { -(0.17), 0.43 }, { -(0.22), 0.4 }, { -(0.12), 0.4 } } do
+local x, y = _57[1], _57[2]
+dab(k, x, y, 0.012, 0.012, 0.012, mixc(skin, DARK, 0.35), nil, { n = 6 })
+end
+end
+end end
+S.drawFace = drawFace
+local function drawLids(k) do
+for _, s in { 1, -(1) } do
+dab(k, (EYE.x * s), EYE.y, 0.128, 0.152, 0.034, { 1, 1, 1 })
+stroke(k, { { (s * (EYE.x - 0.12)), (EYE.y - 0.005) }, { (s * (EYE.x - 0.05)), (EYE.y - 0.055) }, { (s * (EYE.x + 0.05)), (EYE.y - 0.055) }, { (s * (EYE.x + 0.14)), (EYE.y + 0.005) } }, 0.036, 0.044, { 0.2, 0.14, 0.12 })
+end
+end end
+S.drawLids = drawLids
+local DOME = L.ordered({ "y", "x", "up", "z", "at" }, { y = 0.74, x = 0.585, up = 0.575, z = 0.6, at = 0.035 })
+S.DOME = DOME
+local function onDome(a, t, lift) return { ((math.cos(a) * math.sin(t)) * (DOME.x + lift)), (DOME.y + (math.cos(t) * (DOME.up + lift))), (DOME.at + ((math.sin(a) * math.sin(t)) * (DOME.z + lift))) } end
+S.onDome = onDome
+local function face01(a) return ((1 - math.sin(a)) / 2) end
+S.face01 = face01
+local function drawHair(k, who) local s = who.hair
+local base = hx(HAIRS[who.tint + 1])
+local light = mixc(base, hx("#ffe2b0"), 0.22)
+local deep = mixc(base, hx("#1b1430"), 0.3)
+local covered = (not L.includes({ "none", "goggles", "crown" }, who.hat))
+local r = rng(((who.seed * 13) + 3))
+if (s == "bald") then
+do return end
+end
+local function paint(u, v) return mixc(mixc(deep, base, step(0, 0.5, v)), light, ((0.55 * step(0.45, 0, math.abs((v - 0.42)))) * (0.6 + (0.4 * math.sin((u * 88)))))) end
+local H = { col = base, vary = 0.05 }
+local function lock(pts, w, t, o) if o == nil then
+o = {} end
+return limb(k, pts, L.slice({ { (w * 0.55), (t * 0.6) }, { w, t }, { (w * 0.85), (t * 0.9) }, { (w * 0.08), (t * 0.1) } }, 0, (if (#pts < 4) then 4 else 4)), 7, L.merge(H, { paint = function(u, v) return mixc(mixc(base, deep, (0.6 * v)), light, (0.5 * step(0.35, 0, math.abs((v - 0.35))))) end }, o)) end
+local function line(a) local f = face01(a)
+local side = math.abs(math.cos(a))
+do
+return (if (s == "ring") then 0 else (lerp(lerp(2.42, 1.78, side), 0.92, step(0.55, 0.86, f)) + ((if (s == "swept") then -(0.06) else 0) * f))) end end
+if (s == "ring") then
+sheet(k, 22, 4, function(u, v) local a = ((TAU / 4) + (((u - 0.5) * TAU) * 0.62))
+do
+return onDome(a, lerp((1.25 + (0.5 * math.pow(math.abs(((2 * u) - 1)), 4))), (2.25 - (0.2 * math.pow(math.abs(((2 * u) - 1)), 2))), v), ((0.05 * math.sin((math.pi * clamp(((v * 0.9) + 0.08), 0, 1)))) + 0.01)) end end, L.merge(H, { paint = paint }))
+do return end
+end
+local thick = (({ crop = 0.055, swept = 0.085, bob = 0.09, long = 0.08, tail = 0.05, braids = 0.05, bun = 0.05, curls = 0.07, puff = 0.05, spiky = 0.07 })[L.key(s)] * (if covered then 0.5 else 1))
+sheet(k, 34, 9, function(u, v) local a = round(u)
+local lift = (((thick + (0.012 * math.cos((a * 17)))) * (1 - math.pow(v, 7))) + 0.004)
+local p = onDome(a, ((line(a) * math.pow(v, 0.85)) + 0.001), lift)
+if (p[2] > DOME.y) then
+do
+return p end
+end
+local q = ringAt(SKULL, p[2])
+local m = onRing({ p[2], (q[2] + lift), (q[3] + lift), q[4] }, a, 2.15)
+do
+return (if (hypot(m[1], m[3]) > hypot(p[1], p[3])) then m else p) end end, L.merge(H, { wrap = true, paint = paint }))
+local function fringe(list, w, t) if t == nil then
+t = 0.04 end
+if (not covered) then
+do
+for _, _58 in L.each(list) do
+local a0, a1, end_, out = _58[1], _58[2], _58[3], _58[4]
+local F = (TAU * 0.75)
+lock({ onDome((F + a0), 0.35, thick), onDome((F + lerp(a0, a1, 0.4)), 0.72, (thick + 0.05)), onDome((F + lerp(a0, a1, 0.8)), lerp(0.72, end_, 0.65), (0.055 + (if not (out and out ~= 0 and out ~= "") then 0 else out))), onDome((F + a1), end_, 0.03) }, w, t, { side = { math.cos(((F + a0) + (TAU / 4))), 0, math.sin(((F + a0) + (TAU / 4))) } })
+end
+end
+end end
+if (s == "crop") then
+fringe({ { -(0.5), -(0.75), 1.3 }, { -(0.2), -(0.38), 1.2 }, { 0.1, -(0.02), 1.17 }, { 0.35, 0.36, 1.2 }, { 0.6, 0.8, 1.32 } }, 0.13)
+end
+if (s == "swept") then
+fringe({ { 0.95, 1.05, 1.5 }, { -(0.95), -(1.05), 1.5 } }, 0.12)
+if (not covered) then
+do
+for _, a in { -(0.55), -(0.2), 0.15, 0.5 } do
+local F = (TAU * 0.75)
+lock({ onDome((F + a), 0.95, 0), onDome((F + a), 0.7, 0.12), onDome((F + (a * 0.9)), 0.3, 0.15), onDome((F + a), -(0.25), 0.08) }, 0.15, 0.05)
+end
+end
+end
+end
+if (s == "spiky") then
+fringe({ { -(0.4), -(0.7), 1.25 }, { 0, -(0.2), 1.2 }, { 0.4, 0.45, 1.25 } }, 0.12)
+if (not covered) then
+for i = 0, 13 - 1 do
+local a = (i * GOLD)
+local t = (0.25 + (0.95 * (i / 13)))
+local p = onDome(a, t, 0)
+local q = onDome(a, (t + 0.28), (0.2 + (0.09 * r())))
+limb(k, { p, S.mixv(p, q, 0.5), q }, { { 0.2, 0.13 }, { 0.14, 0.09 }, { 0.01, 0.01 } }, 6, L.merge(H, { side = { math.cos((a + 1.6)), 0, math.sin((a + 1.6)) } }))
+end
+end
+end
+if ((s == "bob") or (s == "long")) then
+local low = (if (s == "bob") then 0.2 else -(0.55))
+sheet(k, 26, 8, function(u, v) local a = ((TAU / 4) + (((u - 0.5) * TAU) * 0.66))
+local y = lerp(0.8, (low + (0.05 * math.cos((a * 7)))), v)
+local w = (1 + (if (s == "bob") then ((0.1 * math.sin((v * 2.6))) - (0.12 * step(0.75, 1, v))) else ((0.06 * math.sin((v * 3))) - (0.1 * v))))
+local f = (0.012 * math.cos((a * 13)))
+local e = (((thick - 0.025) + (0.04 * step(0, 0.35, v))) + (f * step(0, 0.2, v)))
+do
+return { ((math.cos(a) * (DOME.x + e)) * w), y, (DOME.at + ((math.sin(a) * (DOME.z + e)) * w)) } end end, L.merge(H, { paint = function(u, v) return paint(u, (0.45 + (0.55 * v))) end }))
+fringe((if (s == "bob") then { { -(0.55), -(0.72), 1.36 }, { -(0.25), -(0.4), 1.22 }, { 0, -(0.08), 1.2 }, { 0.25, 0.24, 1.22 }, { 0.5, 0.62, 1.32 } } else { { -(0.12), -(0.95), 1.75 }, { 0.12, 0.95, 1.75 }, { -(0.1), -(0.6), 1.32 }, { 0.1, 0.6, 1.32 } }), 0.15)
+end
+local function back(p) return { p[1], p[2], (DOME.at + p[3]) } end
+if (s == "tail") then
+fringe({ { -(0.1), -(0.95), 1.7 }, { 0.15, 0.95, 1.7 }, { -(0.05), -(0.5), 1.22 }, { 0.2, 0.42, 1.2 } }, 0.12)
+local y = (if covered then 0.62 else 0.98)
+hoop(k, back({ 0, y, 0.63 }), 0.1, 0.09, 0.05, 0.03, 10, { col = hx(DYES[L.key(who.dye)][3]) })
+lock({ back({ 0, y, 0.55 }), back({ 0, (y + 0.04), 0.82 }), back({ 0.04, (y - 0.4), 0.95 }), back({ -(0.02), (y - 1), 0.78 }) }, 0.2, 0.17, { side = { 1, 0, 0 } })
+end
+if (s == "braids") then
+fringe({ { -(0.06), -(0.9), 1.62 }, { 0.06, 0.9, 1.62 }, { -(0.05), -(0.45), 1.15 }, { 0.05, 0.45, 1.15 } }, 0.13)
+do
+for _, d in { 1, -(1) } do
+local p = { { (d * 0.5), 0.45, 0.16 }, { (d * 0.62), 0.2, 0.02 }, { (d * 0.58), -(0.15), -(0.2) }, { (d * 0.5), -(0.5), -(0.28) } }
+limb(k, p, { { 0.1, 0.09 }, { 0.115, 0.105 }, { 0.1, 0.09 }, { 0.075, 0.07 } }, 8, L.merge(H, { soft = 6, paint = function(u, v) return mixc(deep, light, (0.5 + (0.5 * math.sin(((v * 34) + (if (u < 0.5) then 0 else math.pi)))))) end }))
+hoop(k, { (d * 0.5), -(0.52), -(0.28) }, 0.075, 0.075, 0.035, 0.025, 8, { col = hx(DYES[L.key(who.dye)][3]) })
+limb(k, { { (d * 0.5), -(0.53), -(0.28) }, { (d * 0.5), -(0.62), -(0.29) }, { (d * 0.49), -(0.74), -(0.27) } }, { { 0.05, 0.05 }, { 0.085, 0.08 }, { 0.01, 0.01 } }, 7, H)
+end
+end
+end
+if (s == "bun") then
+fringe({ { -(0.1), -(0.92), 1.6 }, { 0.1, 0.92, 1.6 } }, 0.11)
+local c = (if covered then { 0, 0.45, 0.68 } else { 0, 1.2, 0.42 })
+blob(k, back(c), { 0.25, 0.23, 0.24 }, 12, L.merge(H, { paint = function(u, v) return mixc(deep, light, (0.5 + (0.5 * math.sin(((v * 9) + ((u * TAU) * 2)))))) end }))
+hoop(k, back(add(c, { 0, (if covered then 0.02 else -(0.16)), (if covered then -(0.16) else -(0.06)) })), 0.15, 0.14, 0.035, 0.03, 10, { col = hx(DYES[L.key(who.dye)][3]) })
+end
+if ((s == "curls") or (s == "puff")) then
+local big = (s == "puff")
+local n = (if big then 34 else 30)
+for i = 0, n - 1 do
+local y = (1 - ((1.28 * (i + 0.5)) / n))
+local t = math.acos(y)
+local a = (i * GOLD)
+if ((t > (line(a) - 0.08)) or (covered and (t < 1.15))) then
+do continue end
+end
+local p = onDome(a, t, (if big then 0.13 else 0.06))
+local q = ((if big then 0.235 else 0.165) * (0.85 + (0.3 * r())))
+blob(k, p, { q, (q * 0.95), q }, 8, L.merge(H, { paint = function(u, v) return mixc(light, deep, clamp((((v * 1.25) - 0.1) + (0.12 * math.sin(((u * TAU) * 2)))), 0, 1)) end }))
+end
+end end
+S.drawHair = drawHair
+S.mixv = function(a, b, t) return { lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t) } end
+local function drawBeard(k, who) local s = who.beard
+if (s == "none") then
+do return end
+end
+local base = hx(HAIRS[who.tint + 1])
+local light = mixc(base, hx("#ffe2b0"), 0.25)
+local deep = mixc(base, hx("#1b1430"), 0.3)
+local H = { col = base, vary = 0.04 }
+do
+for _, d in { 1, -(1) } do
+limb(k, { onFace((d * 0.01), 0.335, 0.02), onFace((d * 0.09), 0.325, 0.05), onFace((d * 0.2), 0.27, 0.045), onFace((d * 0.27), 0.29, 0.03) }, { { 0.03, 0.04 }, { 0.05, 0.05 }, { 0.035, 0.035 }, { 0.006, 0.006 } }, 6, L.merge(H, { side = { 0, 1, 0 }, paint = function(u, v) return mixc(light, deep, (v * 0.8)) end }))
+end
+end
+if (s == "tache") then
+do return end
+end
+local low = ({ short = 0.1, full = 0.34, long = 1 })[L.key(s)]
+local puff = ({ short = 0.035, full = 0.1, long = 0.12 })[L.key(s)]
+sheet(k, 22, 9, function(u, v) local x = ((u - 0.5) * 2)
+local a = ((TAU * 0.75) + (x * 1.42))
+local top = lerp(0.2, 0.62, math.pow(math.abs(x), 1.7))
+local y = lerp(top, ((-low * (1 - (0.75 * math.pow(math.abs(x), 1.6)))) + (0.1 * math.abs(x))), v)
+local r = ringAt(SKULL, clamp(y, 0.06, 1))
+local b = ((puff * math.sin((math.pi * clamp(((v * 0.86) + 0.1), 0, 1)))) + (0.012 * math.cos((x * 24))))
+local k2 = (if (y < 0.06) then lerp(1, 0.35, clamp(((0.06 - y) / math.max(0.2, low)), 0, 1)) else 1)
+do
+return { ((math.cos(a) * ((r[2] + b) + 0.012)) * k2), y, (r[4] + ((math.sin(a) * ((r[3] + b) + 0.012)) * lerp(1, k2, 0.5))) } end end, L.merge(H, { out = { 0, -(0.2), -(1) }, paint = function(u, v) return mixc(mixc(base, light, (0.5 + (0.5 * math.sin((u * 70))))), deep, (v * 0.5)) end })) end
+S.drawBeard = drawBeard
+local function drawHat(k, who) local h = who.hat
+if (h == "none") then
+do return end
+end
+local A, B, C
+do
+local _59 = L.map(DYES[L.key(who.dye)], hx)
+A, B, C = _59[1], _59[2], _59[3]
+end
+local Y = 1.02
+local felt = { col = A, sq = 2, vary = 0.04 }
+local W = 0.665
+local D = 0.685
+local function hat(list, o, n) if n == nil then
+n = 28 end
+return rings(k, soften(L.map(list, function(q) local _61 = (Y + q[1])
+local _62 = (q[2] * W)
+local _63 = (if (q[3] == nil) then (q[2] * D) else (q[3] * D))
+local _60 = q[4]
+local _65 = (0.035 + (if not (_60 and _60 ~= 0 and _60 ~= "") then 0 else _60))
+local _64 = q[5]
+return { _61, _62, _63, _65, (if not (_64 and _64 ~= 0 and _64 ~= "") then 0 else _64) } end), 2), n, L.merge(felt, o)) end
+local function band(y, r, tall, col) return hoop(k, { 0, (Y + y), 0.035 }, (r * W), (r * D), tall, 0.03, 26, { col = col, sq = 2 }) end
+if (((h == "straw") or (h == "wide")) or (h == "topper")) then
+local straw = (h == "straw")
+local top = (h == "topper")
+local col = (if straw then hx("#e0bd72") else (if top then mixc(A, DARK, 0.45) else hx("#8a6240")))
+local w = (if straw then 1.95 else (if top then 1.42 else 1.75))
+local tall = (if straw then 0.36 else (if top then 0.72 else 0.4))
+hat({ { -(0.09), 0.95 }, { -(0.1), 1.25 }, { (if straw then -(0.17) else -(0.1)), (w * 0.93) }, { (if straw then -(0.17) else -(0.06)), w }, { (if straw then -(0.14) else -(0.03)), (w * 0.95) }, { -(0.04), 1.3 }, { 0, 1.03 }, { (tall * 0.55), (if top then 1 else 0.95) }, { (tall * 0.93), (if top then 1.06 else 0.8) }, { tall, (if top then 0.98 else 0.6) }, { (tall * (if (h == "wide") then 0.86 else 1.01)), 0.01 } }, { col = col, wave = (if (h == "wide") then function(a, v) return (1 + ((0.03 * math.cos((a * 2))) * (if (v < 0.45) then 1 else 0))) end else (if straw then function(a, v) return (1 + ((0.02 * math.sin((a * 5))) * (if (v < 0.45) then 1 else 0))) end else nil)), paint = (if straw then function(u, v) return dim(col, (0.88 + (0.14 * math.sin((v * 70))))) end else function(u, v) return dim(col, (0.9 + (0.12 * v))) end) })
+band(0.06, 1.02, 0.055, C)
+if (h == "wide") then
+limb(k, { { 0.62, 1.1, 0.05 }, { 0.7, 1.35, 0.12 }, { 0.66, 1.62, 0.3 } }, { { 0.03, 0.012 }, { 0.1, 0.014 }, { 0.01, 0.005 } }, 6, { col = B, side = { 0, 0, 1 } })
+end
+end
+if (h == "chef") then
+hat({ { -(0.1), 1 }, { 0, 1.02 }, { 0.2, 1 }, { 0.26, 1.12 }, { 0.42, 1.32 }, { 0.6, 1.26 }, { 0.72, 0.8 }, { 0.74, 0.01 } }, { col = hx("#fdf8ee"), wave = function(a, v) return (1 + ((0.045 * math.cos((a * 9))) * step(0.35, 0.6, v))) end, paint = function(u, v) return dim(hx("#fdf8ee"), (0.9 + (0.1 * step(0.2, 0.6, v)))) end }, 40)
+band(0.05, 1.02, 0.09, hx("#f1e6d2"))
+end
+if (h == "cap") then
+hat({ { -(0.06), 1 }, { 0.02, 1.06 }, { 0.14, 1.16, 1.2, -(0.03) }, { 0.26, 1.02, 1.1, -(0.06) }, { 0.32, 0.5, 0.55, -(0.06) }, { 0.33, 0.01 } }, { col = A, wave = function(a) return (1 + (0.012 * math.cos((a * 8)))) end })
+sheet(k, 14, 3, function(u, v) local a = ((TAU * 0.75) + ((u - 0.5) * 2.1))
+do
+return { ((math.cos(a) * W) * (1 + (0.06 * v))), ((Y + 0) - ((0.1 * v) * v)), (0.035 + ((math.sin(a) * D) * (1.02 + ((0.42 * v) * math.cos(((u - 0.5) * 2.6)))))) } end end, { col = dim(A, 0.8), out = { 0, 1, 0 } })
+blob(k, { 0, (Y + 0.33), -(0.01) }, { 0.05, 0.03, 0.05 }, 8, { col = C })
+end
+if (h == "beret") then
+hat({ { -(0.02), 0.98 }, { 0.06, 1.03 }, { 0.14, 1.28, 1.24, 0.03, 0.08 }, { 0.26, 1.26, 1.2, 0.04, 0.13 }, { 0.36, 0.75, 0.7, 0.04, 0.14 }, { 0.38, 0.01, 0.01, 0.04, 0.14 } }, { col = A })
+blob(k, { 0.14, (Y + 0.4), 0.07 }, { 0.03, 0.05, 0.03 }, 6, { col = dim(A, 0.7) })
+band(0.02, 1, 0.035, dim(A, 0.75))
+end
+if ((h == "scarf") or (h == "hood")) then
+local hood = (h == "hood")
+local c = (if hood then A else C)
+sheet(k, 34, 9, function(u, v) local a = round(u)
+local f = face01(a)
+local end_ = (if hood then lerp(2.5, 1.02, step(0.5, 0.8, f)) else lerp(1.95, 1, step(0.45, 0.85, f)))
+local p = onDome(a, ((end_ * math.pow(v, 0.85)) + 0.001), (if hood then ((0.12 + (0.05 * math.sin((v * 2)))) + ((0.05 * (1 - f)) * math.cos(v))) else (0.085 - (0.02 * v))))
+do
+return (if (hood and (v < 0.5)) then { p[1], (p[2] + ((0.1 * (1 - (2 * v))) * (1 - f))), (p[3] + (0.12 * (1 - (2 * v)))) } else p) end end, { col = c, wrap = true, crisp = true, paint = function(u, v) return (if (v > 0.88) then (if hood then C else B) else (if (((not hood) and (math.fmod(math.floor((u * 34)), 4) == 1)) and (math.fmod(math.floor((v * 9)), 2) == 1)) then B else dim(c, (0.86 + (0.16 * v))))) end })
+if (not hood) then
+blob(k, { 0, 0.5, 0.7 }, { 0.1, 0.08, 0.07 }, 8, { col = c })
+do
+for _, d in { 1, -(1) } do
+limb(k, { { (d * 0.03), 0.5, 0.7 }, { (d * 0.1), 0.35, 0.8 }, { (d * 0.13), 0.12, 0.8 } }, { { 0.05, 0.02 }, { 0.09, 0.02 }, { 0.1, 0.012 } }, 6, { col = c })
+end
+end
+else
+limb(k, { { 0, 1.3, 0.35 }, { 0, 1.32, 0.68 }, { 0, 1.1, 0.9 } }, { { 0.26, 0.2 }, { 0.16, 0.13 }, { 0.01, 0.01 } }, 10, { col = c })
+end
+end
+if (h == "wizard") then
+hat({ { -(0.09), 0.95 }, { -(0.1), 1.3 }, { -(0.14), 1.72 }, { -(0.11), 1.8 }, { -(0.08), 1.7 }, { -(0.02), 1.2 }, { 0.04, 1.02 }, { 0.35, 0.82 }, { 0.7, 0.55, 0.55, 0.1 }, { 1, 0.33, 0.33, 0.3 }, { 1.18, 0.2, 0.2, 0.52 }, { 1.22, 0.02, 0.02, 0.72 } }, { col = A, wave = function(a, v) return (1 + (if (v < 0.45) then (0.035 * math.sin(((a * 3) + 1))) else (0.02 * math.cos((a * 5))))) end, paint = function(u, v) return dim(A, (0.82 + (0.25 * v))) end })
+band(0.07, 1.02, 0.06, C)
+k:gem({ 0, (Y + 0.07), (0.035 - (D * 1.04)) }, 0.075, 0.09, { col = mixc(C, { 1, 1, 1 }, 0.35), mat = "cloth", vary = 0, shine = 0.6 }, { 0, 0, -(1) }, 6)
+do
+for _, _66 in { { 0.28, 0.4, -(0.42) }, { -(0.22), 0.68, -(0.24) }, { -(0.36), 0.3, -(0.34) } } do
+local x, y, z = _66[1], _66[2], _66[3]
+k:gem({ x, (Y + y), z }, 0.045, 0.03, { col = hx("#f6dc8d"), mat = "cloth", vary = 0 }, { x, 0.4, z }, 5)
+end
+end
+end
+if (h == "helmet") then
+local steel = hx("#aeb8bd")
+hat({ { -(0.12), 1.03 }, { 0, 1.05 }, { 0.22, 0.98 }, { 0.4, 0.7 }, { 0.47, 0.02 } }, { col = steel, paint = function(u, v) return dim(steel, (0.82 + (0.25 * v))) end })
+band(-(0.07), 1.05, 0.05, C)
+sheet(k, 14, 4, function(u, v) local t = lerp(-(1.15), 1.5, u)
+local y = math.cos(t)
+local z = math.sin(t)
+local r = ((0.58 + 0.02) + ((0.2 * math.sin((math.pi * clamp(((u * 0.92) + 0.04), 0, 1)))) * v))
+do
+return { 0, (0.98 + (y * (r - 0.05))), (0.035 + (z * (r + 0.1))) } end end, { col = A, out = { 1, 0, 0 }, paint = function(u, v) return dim(A, (0.8 + (0.3 * v))) end })
+do
+for _, d in { 1, -(1) } do
+sheet(k, 6, 5, function(u, v) local a = ((TAU * 0.75) + (d * lerp(1.15, 1.95, u)))
+do
+return { ((math.cos(a) * W) * 1.03), lerp(0.94, (0.28 + (0.12 * math.abs((u - 0.5)))), v), (0.035 + ((math.sin(a) * D) * 1.03)) } end end, { col = dim(steel, 0.92), out = { d, 0, 0 } })
+end
+end
+end
+if (h == "crown") then
+for i = 0, 15 - 1 do
+local a = ((i / 15) * TAU)
+local p = { (math.cos(a) * 0.67), (1.06 + (0.03 * math.sin((i * 2.3)))), (0.035 + (math.sin(a) * 0.69)) }
+local d = { math.cos(a), 0.45, math.sin(a) }
+k:leaf(p, add(d, { math.sin(a), 0, -math.cos(a) }, 1.2), 0.26, 0.14, { col = hx((if (math.fmod(i, 2) ~= 0) then "#6d9a4f" else "#4f7f45")), mat = "cloth" })
+k:leaf(p, add(d, { -math.sin(a), 0.2, math.cos(a) }, 1.2), 0.24, 0.13, { col = hx("#83ab58"), mat = "cloth" })
+if (math.fmod(i, 2) == 0) then
+k:bloom(add(p, d, 0.05), 0.115, ({ "#f7f1e4", "#e79aa6", "#f0c24e" })[math.fmod((i / 2), 3) + 1], d)
+end
+end
+end
+if (h == "goggles") then
+hoop(k, { 0, 1.03, 0.035 }, 0.635, 0.655, 0.05, 0.025, 26, { col = hx("#6b472e"), sq = 2 })
+do
+for _, d in { 1, -(1) } do
+local p = onDome(((TAU * 0.75) + (d * 0.34)), 0.96, 0.09)
+local n = norm({ p[1], 0.35, p[3] })
+limb(k, { add(p, n, -(0.05)), add(p, n, 0.07) }, { { 0.145, 0.145 }, { 0.15, 0.15 } }, 12, { soft = 1, col = hx("#c79a4b"), side = { 1, 0, 0 } })
+blob(k, add(p, n, 0.05), { 0.125, 0.125, 0.07 }, 10, { col = hx("#7cc0c4"), shine = 0.9, vary = 0 })
+end
+end
+end
+if (h == "feather") then
+hat({ { -(0.07), 1 }, { -(0.05), 1.25, 1.5, -(0.1) }, { 0, 1.28, 1.45, -(0.1) }, { 0.03, 1.04 }, { 0.2, 1, 1, 0.03 }, { 0.36, 0.72, 0.75, 0.1 }, { 0.42, 0.3, 0.3, 0.2 }, { 0.42, 0.02, 0.02, 0.24 } }, { col = A })
+band(0.05, 1.03, 0.04, C)
+limb(k, { { 0.6, 1.12, 0.1 }, { 0.72, 1.42, 0.3 }, { 0.66, 1.72, 0.62 }, { 0.6, 1.75, 0.85 } }, { { 0.02, 0.01 }, { 0.1, 0.014 }, { 0.09, 0.012 }, { 0.005, 0.005 } }, 6, { col = hx("#d9553f"), side = { 0, 0.6, 1 }, paint = function(u, v) return mixc(hx("#d9553f"), hx("#f3c35a"), (v * v)) end })
+end end
+S.drawHat = drawHat
+local function frameOf(who) local legs, body, sh, waist, hip, deep, belly, head, arm, stoop
+do
+local _67 = BUILDS[L.key(who.build)]
+legs, body, sh, waist, hip, deep, belly, head, arm, stoop = _67[2], _67[3], _67[4], _67[5], _67[6], _67[7], _67[8], _67[9], _67[10], _67[11]
+end
+local top = (legs + body)
+local function z(y) return ((-stoop * math.pow(math.max(0, (y - legs)), 1.6)) * 1.4) end
+local function T_(t) return (legs + (body * t)) end
+local function ring(t, w, d, f) if f == nil then
+f = 0 end
+return { T_(t), w, d, (z(T_(t)) - f) } end
+local trunk = soften({ ring(-(0.12), (hip * 1.04), (deep * 1.02)), ring(0.04, hip, (deep * 1.04)), ring(0.24, lerp(hip, waist, 0.75), ((deep * 0.96) + (belly * 0.7)), (belly * 0.8)), ring(0.42, waist, ((deep * 0.94) + (belly * 0.6)), (belly * 0.7)), ring(0.62, lerp(waist, sh, 0.55), (deep * 1.02)), ring(0.78, (sh * 0.9), (deep * 0.98)), ring(0.88, (sh * 0.84), (deep * 0.86)), ring(0.95, (sh * 0.6), (deep * 0.7)), ring(1, 0.2, 0.2), ring(1.06, 0.175, 0.175) }, 2)
+do
+return { legs = legs, body = body, sh = sh, waist = waist, hip = hip, deep = deep, belly = belly, head = head, arm = arm, stoop = stoop, top = top, trunk = trunk, z = z, T = T_, neck = { 0, (top + 0.02), z(top) }, chin = { 0, (top + (0.06 * head)), ((z(top) - 0.02) - (stoop * 1.2)) }, joint = function(s) return { (s * (sh - 0.07)), T_(0.83), (z(T_(0.83)) + 0.01) } end } end end
+S.frameOf = frameOf
+local POSES = L.ordered({ "rest", "front", "high", "hip", "back", "pole", "eye", "low", "pommel" }, { rest = { { 0.17, -(0.5), -(0.02) }, { 0.21, -(0.98), 0.1 } }, front = { { 0.2, -(0.45), -(0.02) }, { -(0.06), -(0.5), 0.46 } }, high = { { 0.2, -(0.42), 0.1 }, { 0.1, -(0.2), 0.5 } }, hip = { { 0.42, -(0.42), -(0.14) }, { 0.03, -(0.72), 0.08 } }, back = { { 0.22, -(0.46), -(0.2) }, { -(0.2), -(0.72), -(0.3) } }, pole = { { 0.26, -(0.42), 0.08 }, { 0.22, -(0.38), 0.5 } }, eye = { { 0.32, -(0.2), 0.2 }, { -(0.02), 0.2, 0.42 } }, low = { { 0.17, -(0.48), 0 }, { 0.24, -(0.9), 0.2 } }, pommel = { { 0.16, -(0.46), 0.1 }, { -(0.3), -(0.6), 0.42 } } })
+S.POSES = POSES
+local HANDS = L.ordered({ "none", "hammer", "basket", "book", "staff", "broom", "lantern", "map", "spyglass", "mug", "flowers", "flask", "spear", "sword", "lute", "bucket", "hips", "behind" }, { none = { "rest", "rest" }, hammer = { "front", "rest" }, basket = { "front", "front" }, book = { "front", "front" }, staff = { "pole", "rest" }, broom = { "pole", "front" }, lantern = { "pole", "rest" }, map = { "high", "high" }, spyglass = { "eye", "hip" }, mug = { "high", "rest" }, flowers = { "front", "front" }, flask = { "high", "rest" }, spear = { "pole", "rest" }, sword = { "pommel", "pommel" }, lute = { "front", "high" }, bucket = { "low", "rest" }, hips = { "hip", "hip" }, behind = { "back", "back" } })
+S.HANDS = HANDS
+local IDLES = L.ordered({ "hammer", "broom", "flask", "lute", "book", "map", "mug", "none", "flowers", "lantern" }, { hammer = "work", broom = "sweep", flask = "toast", lute = "play", book = "read", map = "read", mug = "toast", none = "wave", flowers = "wave", lantern = "toast" })
+S.IDLES = IDLES
+local SLEEVES = L.ordered({ "shirt", "vest", "tunic", "dress", "robe", "coat", "overalls", "skirt", "wrap", "armour" }, { shirt = { 0.62, 0.2, 0.19 }, vest = { 0.95, 0.2, 0.17 }, tunic = { 0.95, 0.2, 0.19 }, dress = { 0.95, 0.23, 0.16 }, robe = { 0.98, 0.21, 0.34 }, coat = { 0.98, 0.22, 0.24 }, overalls = { 0.55, 0.2, 0.2 }, skirt = { 0.62, 0.25, 0.19 }, wrap = { 0.86, 0.22, 0.33 }, armour = { 0.95, 0.2, 0.17 } })
+S.SLEEVES = SLEEVES
+local function drawArm(k, F, who, s, col, trim) local j = F.joint(s)
+local L_ = F.arm
+local pose = POSES[L.key(HANDS[L.key(who.hold)][(if (s > 0) then 0 else 1) + 1])]
+local function at(q) return { (j[1] + ((s * q[1]) * L_)), (j[2] + (q[2] * L_)), (j[3] - (q[3] * L_)) } end
+local elbow = at(pose[1])
+local hand = at(pose[2])
+local skin = hx(SKINS[L.key(who.skin)])
+local m = clamp((F.sh / 0.62), 0.72, 1.2)
+local far, r0, r1
+do
+local _68 = SLEEVES[L.key(who.fit)]
+far, r0, r1 = _68[1], _68[2], _68[3]
+end
+local function bend(t) return (if (t < 0.5) then S.mixv(j, elbow, (t * 2)) else S.mixv(elbow, hand, ((t * 2) - 1))) end
+local side = { 0, 0, 1 }
+local function path(a, b, n) if n == nil then
+n = 5 end
+local o = {  }
+for i = 0, n do
+local t = lerp(a, b, (i / n))
+local p = bend(t)
+local q = bend(clamp((t - 0.12), 0, 1))
+local w = bend(clamp((t + 0.12), 0, 1))
+table.insert(o, S.mixv(p, S.mixv(q, w, 0.5), 0.6))
+end
+do
+return o end end
+if (far < 0.9) then
+limb(k, path((far - 0.1), 0.99), { { (0.13 * m), (0.13 * m) }, { (0.125 * m), (0.125 * m) }, { (0.115 * m), (0.115 * m) }, { (0.1 * m), (0.1 * m) }, { (0.092 * m), (0.092 * m) }, { (0.09 * m), (0.09 * m) } }, 10, { col = skin, side = side, soft = 2, flat = true, vary = 0 })
+end
+local P_ = path(0, far, 6)
+local a0 = add(j, { ((-s * 0.13) * m), 0.05, 0 })
+local a1 = add(j, { ((-s * 0.04) * m), 0.035, 0 })
+P_[1] = a1
+L.unshift(P_, a0)
+limb(k, P_, L.map(P_, function(p, i) local t = (math.max(0, (i - 1)) / 6)
+local r = ((if (i == 0) then 0.03 else (if (i == 1) then (r0 * 0.8) else lerp(r0, r1, math.pow(t, (if (r1 > 0.3) then 2.2 else 1))))) * m)
+do
+return { r, r } end end), 11, { col = col, side = side, soft = 2, paint = function(u, v) return dim(col, ((0.86 + (0.2 * (1 - v))) + (0.06 * math.sin((v * 17))))) end })
+local c = L.at(P_, -(1))
+local d = norm(sub(L.at(P_, -(1)), L.at(P_, -(3))))
+local e = { ((r1 * m) * 1.03), ((r1 * m) * 1.03) }
+limb(k, { add(c, d, -(0.07)), add(c, d, -(0.06)), add(c, d, 0.035), add(c, d, 0.045), add(c, d, 0.03) }, { { (e[1] * 0.95), (e[2] * 0.95) }, { (e[1] * 1.06), (e[2] * 1.06) }, { (e[1] * 1.08), (e[2] * 1.08) }, { (e[1] * 0.93), (e[2] * 0.93) }, { 0.01, 0.01 } }, 12, { col = trim, side = side, soft = 1, crisp = true, paint = function(u, v) return (if (v > 0.75) then dim(col, 0.45) else trim) end })
+S.drawHand(k, hand, norm(sub(hand, elbow)), s, skin, m, who.hold)
+do
+return hand end end
+S.drawArm = drawArm
+local function drawLeg(k, F, s, col, boot, high, wide) local x = (F.hip * 0.52)
+local m = clamp((F.hip / 0.49), 0.75, 1.25)
+local H = F.legs
+local foot = { (s * (x + 0.05)), 0.13, 0.02 }
+local P_ = { { ((s * x) * 0.9), (H + 0.08), 0 }, { (s * x), (H * 0.72), -(0.02) }, { (s * (x + 0.02)), (H * 0.42), -(0.03) }, { (s * (x + 0.04)), 0.2, 0.03 } }
+limb(k, P_, { { (0.225 * m), (0.25 * m) }, { (0.225 * m), (0.24 * m) }, { ((if wide then 0.25 else (if high then 0.15 else 0.19)) * m), ((if wide then 0.26 else (if high then 0.16 else 0.2)) * m) }, { ((if wide then 0.27 else 0.13) * m), ((if wide then 0.28 else 0.14) * m) } }, 14, { col = col, soft = 3, paint = function(u, v) return dim(col, ((0.98 - (0.18 * v)) + ((0.05 * math.sin((v * 30))) * step(0.5, 1, v)))) end })
+local top = (if high then (H * 0.42) else 0.34)
+local w = (if wide then 0.16 else (if high then (0.215 * m) else (0.19 * m)))
+if (not wide) then
+limb(k, { { (s * (x + 0.03)), top, 0.015 }, { (s * (x + 0.04)), lerp(top, 0.2, 0.5), 0.025 }, { foot[1], 0.12, 0.03 } }, { { w, (w * 1.03) }, { (w * 0.92), (w * 0.98) }, { (w * 0.95), (w * 1.05) } }, 12, { col = boot, soft = 3, paint = function(u, v) return dim(boot, (1.08 - (0.25 * v))) end })
+hoop(k, { (s * (x + 0.03)), top, 0.015 }, (w * 1), (w * 1.03), 0.035, 0.03, 12, { col = dim(boot, 1.35), sq = 2 })
+end
+limb(k, { { foot[1], 0.12, 0.21 }, { foot[1], 0.13, 0.17 }, { (foot[1] + (s * 0.01)), 0.125, -(0.12) }, { (foot[1] + (s * 0.02)), 0.1, -(0.34) }, { (foot[1] + (s * 0.02)), 0.09, -(0.455) }, { (foot[1] + (s * 0.02)), 0.085, -(0.475) } }, { { 0.01, 0.01 }, { (0.15 * m), 0.115 }, { (0.175 * m), 0.125 }, { (0.17 * m), 0.1 }, { (0.085 * m), 0.055 }, { 0.01, 0.01 } }, 12, { col = boot, soft = 3, paint = function(u, v) return dim(boot, (0.9 + (0.2 * v))) end })
+limb(k, { { foot[1], 0.03, 0.24 }, { foot[1], 0.03, 0.2 }, { (foot[1] + (s * 0.01)), 0.03, -(0.1) }, { (foot[1] + (s * 0.02)), 0.03, -(0.38) }, { (foot[1] + (s * 0.02)), 0.03, -(0.5) }, { (foot[1] + (s * 0.02)), 0.03, -(0.52) } }, { { 0.01, 0.01 }, { (0.15 * m), 0.032 }, { (0.18 * m), 0.032 }, { (0.175 * m), 0.032 }, { (0.09 * m), 0.03 }, { 0.01, 0.01 } }, 12, { col = dim(boot, 0.55), soft = 2 }) end
+S.drawLeg = drawLeg
+local function skirt(k, F, from, y, wide, o) local a = ringAt(F.trunk, from)
+local m = 9
+local R = {  }
+for i = 0, m do
+local t = (i / m)
+local e = math.pow(t, 0.8)
+table.insert(R, { lerp(from, y, t), lerp((a[2] + 0.03), (F.hip + wide), e), lerp((a[3] + 0.03), (F.deep + (wide * 0.92)), e), (a[4] * (1 - t)), 0 })
+end
+local n
+do
+local _69 = o.folds
+n = (if not (_69 and _69 ~= 0 and _69 ~= "") then 9 else _69) end
+local function w(g, v) local _70 = o.deep
+return (1 + (((if _70 == nil then 0.05 else _70) * math.cos((g * n))) * step(0.1, 1, v))) end
+local gap
+do
+local _71 = o.gap
+gap = (if not (_71 and _71 ~= 0 and _71 ~= "") then 0 else _71) end
+local function paint(u, v) return dim(o.col, ((1.03 - (0.2 * step(0.35, 1, v))) + ((0.07 * math.cos((round(u) * n))) * v))) end
+local function strip(a, b, p) return sheet(k, 36, (b - a), function(u, v) local g = (((TAU * 0.75) + gap) + ((TAU - (2 * gap)) * u))
+local i = (a + L.round((v * (b - a))))
+do
+return onRing(R[i + 1], g, 2.1, w(g, (i / m))) end end, { col = o.col, wrap = (not (gap and gap ~= 0 and gap ~= "")), paint = p }) end
+strip(0, (m - 1), function(u, v) return paint(u, ((v * (m - 1)) / m)) end)
+strip((m - 1), m, function(u, v) local _72 = o.trim
+return dim((if not (_72 and _72 ~= 0 and _72 ~= "") then o.col else _72), (1 + (0.07 * math.cos((round(u) * n))))) end)
+sheet(k, 36, 1, function(u, v) local g = (((TAU * 0.75) + gap) + ((TAU - (2 * gap)) * u))
+local r = R[m + 1]
+do
+return onRing({ (r[1] + (0.03 * v)), r[2], r[3], r[4] }, g, 2.1, (w(g, 1) * (1 - (0.06 * v)))) end end, { col = dim(o.col, 0.5), wrap = (not (gap and gap ~= 0 and gap ~= "")), out = { 0, -(1), 0 } })
+do
+return R end end
+S.skirt = skirt
+local function panel(k, R, a0, a1, y0, y1, lift, o) local nv
+do
+local _73 = o.nv
+nv = (if not (_73 and _73 ~= 0 and _73 ~= "") then 7 else _73) end
+do
+local _74 = o.nu
+sheet(k, (if not (_74 and _74 ~= 0 and _74 ~= "") then 14 else _74), nv, function(u, v) local y = lerp(y0, y1, v)
+local r = ringAt(R, y)
+local w = (lerp(a0, a1, u) * (if o.taper then o.taper(v) else 1))
+local a = ((TAU * 0.75) + w)
+do
+local _76 = (r[2] + lift)
+local _77 = (r[3] + lift)
+local _75 = r[4]
+return onRing({ y, _76, _77, (if not (_75 and _75 ~= 0 and _75 ~= "") then 0 else _75) }, a, 2.2, (if o.wave then o.wave(a, v) else 1)) end end, L.merge({ out = (o.out or { 0, 0, -(1) }) }, o))
+end end
+S.panel = panel
+local function drawBody(k, F, who) local A, B, C
+do
+local _78 = L.map(DYES[L.key(who.dye)], hx)
+A, B, C = _78[1], _78[2], _78[3]
+end
+local skin = hx(SKINS[L.key(who.skin)])
+local fit = who.fit
+local T_ = F.T
+local tr = F.trunk
+local leather = hx("#6e472d")
+local dark = mixc(mixc(A, B, 0.12), hx("#2c2a33"), 0.5)
+local long = ((fit == "dress") or (fit == "robe"))
+local open = (fit == "coat")
+local top = ({ shirt = B, vest = B, tunic = A, dress = A, robe = A, coat = B, overalls = B, skirt = B, wrap = A, armour = C })[L.key(fit)]
+local legs = ({ shirt = dark, vest = dark, tunic = mixc(B, leather, 0.45), dress = dark, robe = dark, coat = dark, overalls = A, skirt = dark, wrap = mixc(dark, B, 0.12), armour = dark })[L.key(fit)]
+local outer = tr
+limb(k, { { 0, (F.top - 0.12), (F.z(F.top) + 0.02) }, F.neck, { 0, (F.top + 0.3), (F.chin[3] + 0.06) } }, { { 0.2, 0.2 }, { 0.165, 0.165 }, { 0.19, 0.19 } }, 12, { col = dim(skin, 0.93), flat = true, vary = 0 })
+if (not long) then
+do
+for _, s in { 1, -(1) } do
+drawLeg(k, F, s, legs, (if (fit == "wrap") then hx("#8b6a4a") else leather), (not L.includes({ "wrap", "overalls" }, fit)), (fit == "wrap"))
+end
+end
+else
+do
+for _, s in { 1, -(1) } do
+limb(k, { { ((s * F.hip) * 0.5), 0.09, 0.15 }, { ((s * F.hip) * 0.5), 0.12, -(0.1) }, { ((s * F.hip) * 0.52), 0.09, -(0.42) } }, { { 0.12, 0.09 }, { 0.16, 0.11 }, { 0.02, 0.02 } }, 10, { col = leather })
+end
+end
+end
+rings(k, tr, 24, { col = top, sq = 2.35, paint = function(u, v) return dim(top, ((0.84 + (0.22 * step(0, 0.7, v))) + (0.03 * math.sin(((v * 24) + (u * 12)))))) end })
+local aproned = ((who.over == "apron") or (who.over == "smock"))
+local function collar(col, r, tall) if r == nil then
+r = 0.235 end
+if tall == nil then
+tall = 0.07 end
+return hoop(k, { 0, (F.top + 0), (F.z(F.top) + 0.005) }, r, r, tall, 0.035, 18, { col = col, sq = 2, tilt = -(0.03) }) end
+local function belt(y, col, tall, buckle) if tall == nil then
+tall = 0.065 end
+if buckle == nil then
+buckle = true end
+if aproned then
+do return end
+end
+local r = ringAt(outer, y)
+hoop(k, { 0, y, r[4] }, (r[2] + 0.035), (r[3] + 0.035), tall, 0.03, 30, { col = col, sq = 2.2 })
+if buckle then
+local z = ((r[4] - r[3]) - 0.085)
+do
+for _, _79 in { { 0, tall, 0.11, 0.025 }, { 0, -tall, 0.11, 0.025 }, { 0.1, 0, 0.025, tall }, { -(0.1), 0, 0.025, tall } } do
+local x, h, w, t = _79[1], _79[2], _79[3], _79[4]
+k:box({ x, (y + h), z }, { (w * 2), (t * 2), 0.04 }, { col = hx("#dcae55"), mat = "cloth", soft = 0.4, vary = 0 })
+end
+end
+end end
+local function buttons(y0, y1, n, R, x) if x == nil then
+x = 0 end
+for i = 0, n - 1 do
+local y = lerp(y0, y1, (if (n == 1) then 0 else (i / (n - 1))))
+local r = ringAt(R, y)
+blob(k, { x, y, ((r[4] - (r[3] * math.sqrt((1 - math.pow((x / r[2]), 2))))) - 0.045) }, { 0.032, 0.032, 0.02 }, 6, { col = hx("#dcae55"), vary = 0 })
+end end
+local function sash(y, col) local r = ringAt(outer, y)
+hoop(k, { 0, y, r[4] }, (r[2] + 0.03), (r[3] + 0.03), 0.15, 0.04, 28, { col = col, sq = 2.2, paint = function(u, v) return dim(col, (0.88 + (0.14 * math.sin(((v * TAU) * 2))))) end })
+blob(k, { (F.hip * 0.55), y, ((r[4] - (r[3] * 0.88)) - 0.06) }, { 0.09, 0.08, 0.06 }, 8, { col = col })
+do
+for _, d in { -(0.05), 0.08 } do
+local x = ((F.hip * 0.55) + d)
+local z = ((r[4] - (r[3] * 0.86)) - 0.1)
+limb(k, { { x, y, z }, { (x + (d * 0.5)), (y - 0.3), (z - 0.1) }, { (x + d), (y - 0.72), (z - 0.1) } }, { { 0.05, 0.02 }, { 0.085, 0.02 }, { 0.1, 0.012 } }, 6, { col = col })
+end
+end end
+local function lapels(R, col, low, gap) if gap == nil then
+gap = 0.16 end
+do
+for _, s in { 1, -(1) } do
+panel(k, R, (s * gap), (s * (gap + 0.42)), T_(0.97), low, 0.075, { col = col, nu = 5, nv = 7, taper = function(v) return (1 - (0.35 * v)) end })
+end
+end end
+if ((fit == "shirt") or (fit == "skirt")) then
+collar(dim(B, 1.04))
+do
+for _, s in { 1, -(1) } do
+panel(k, tr, (s * 0.05), (s * 0.75), T_(0.985), T_(0.86), 0.045, { col = dim(B, 1.05), nu = 5, nv = 3, taper = function(v) return (1 - (0.7 * v)) end })
+end
+end
+buttons(T_(0.84), T_(0.3), 4, tr)
+end
+if (fit == "shirt") then
+belt(T_(0.06), leather)
+end
+if ((fit == "vest") or (fit == "coat")) then
+collar(dim(B, 1.04))
+local gap = (if open then 0.4 else 0.13)
+local low = (if open then T_(0.05) else T_(-(0.02)))
+local col = A
+sheet(k, 34, 10, function(u, v) local y = lerp(T_(0.975), low, v)
+local r = ringAt(tr, y)
+local a = (((TAU * 0.75) + (gap + (if (v < 0.3) then (0.55 * (1 - (v / 0.3))) else 0))) + (u * (TAU - (2 * (gap + (if (v < 0.3) then (0.55 * (1 - (v / 0.3))) else 0))))))
+do
+return onRing({ y, (r[2] + 0.05), (r[3] + 0.05), r[4] }, a, 2.3) end end, { col = col, crisp = true, paint = function(u, v) return (if ((u < 0.03) or (u > 0.97)) then C else dim(col, (0.88 + (0.18 * (1 - v))))) end })
+outer = L.map(tr, function(r) return { r[1], (r[2] + 0.05), (r[3] + 0.05), r[4], r[5] } end)
+if open then
+outer = L.concat(skirt(k, L.merge(F, { trunk = L.maybe(outer) }), T_(0.1), (F.legs * 0.34), 0.2, { col = A, trim = C, gap = 0.42, folds = 7, deep = 0.035 }), {  })
+lapels(tr, dim(A, 1.12), T_(0.45), 0.42)
+belt(T_(0.08), leather)
+buttons(T_(0.8), T_(0.3), 3, tr)
+else
+buttons(T_(0.62), T_(0.12), 4, outer)
+belt(T_(0), leather)
+end
+end
+if ((fit == "tunic") or (fit == "armour")) then
+local R = skirt(k, F, T_(0.2), (F.legs * 0.6), 0.14, { col = A, trim = C, folds = 8, deep = 0.04 })
+outer = L.concat(L.reverse(L.filter(tr, function(r) return (r[1] > T_(0.2)) end)), R)
+if (fit == "tunic") then
+belt(T_(0.18), leather, 0.075)
+collar(C, 0.24, 0.05)
+panel(k, tr, -(0.2), 0.2, T_(0.98), T_(0.66), 0.02, { col = B, nu = 6, nv = 4, taper = function(v) return (1 - (0.85 * v)) end })
+do
+for _, s in { 1, -(1) } do
+panel(k, tr, (s * 0.17), (s * 0.27), T_(0.98), T_(0.64), 0.032, { col = C, nu = 2, nv = 4, taper = function(v) return (1 - (0.8 * v)) end })
+end
+end
+else
+local steel = hx("#a9b3b9")
+local gold = hx("#d6a94f")
+rings(k, soften(L.map(L.filter(tr, function(r) return ((r[1] > T_(0.24)) and (r[1] < T_(0.965))) end), function(r) return { r[1], (r[2] + 0.06), (r[3] + 0.075), r[4] } end), 1), 28, { col = steel, sq = 2.3, crisp = true, paint = function(u, v) return (if ((v < 0.07) or (v > 0.93)) then gold else dim(steel, ((0.8 + (0.3 * v)) + (0.12 * step(0.06, 0, math.abs((u - 0.5))))))) end })
+local e = ringAt(tr, T_(0.66))
+k:gem({ 0, T_(0.7), ((e[4] - e[3]) - 0.09) }, 0.12, 0.07, { col = C, mat = "cloth", shine = 0.6, vary = 0 }, { 0, 0, -(1) }, 8)
+do
+for _, s in { 1, -(1) } do
+P()
+local j = F.joint(s)
+do
+for _, q in { 0, 1 } do
+blob(k, { (j[1] + (s * (0.03 + (0.08 * q)))), ((j[2] + 0.1) - (0.15 * q)), j[3] }, { (0.27 - (0.02 * q)), 0.18, (0.29 - (0.02 * q)) }, 12, { col = (if (q and q ~= 0 and q ~= "") then dim(steel, 0.88) else steel), crisp = true, paint = function(u, v) return (if ((v > 0.5) and (v < 0.67)) then gold else dim(steel, (1.05 - (0.25 * v)))) end })
+end
+end
+end
+end
+belt(T_(0.17), leather, 0.08)
+collar(gold, 0.27, 0.05)
+end
+end
+if long then
+local robe = (fit == "robe")
+local R = skirt(k, F, T_(0.38), 0.12, (if robe then 0.3 else 0.42), { col = A, trim = C, folds = (if robe then 7 else 12), deep = (if robe then 0.04 else 0.06) })
+outer = L.concat(L.reverse(L.filter(tr, function(r) return (r[1] > T_(0.38)) end)), R)
+if robe then
+panel(k, tr, -(0.26), 0.26, T_(0.98), T_(0.5), 0.018, { col = B, nu = 6, nv = 5, taper = function(v) return (1 - (0.8 * v)) end })
+do
+for _, s in { 1, -(1) } do
+panel(k, tr, (s * 0.2), (s * 0.42), T_(0.985), T_(0.4), 0.045, { col = C, nu = 3, nv = 7, taper = function(v) return (1 - (0.85 * v)) end })
+end
+end
+sash(T_(0.36), C)
+panel(k, R, -(0.2), 0.2, T_(0.32), 0.14, 0.03, { col = B, nu = 8, nv = 10, crisp = true, paint = function(u, v) return (if ((u < 0.25) or (u > 0.75)) then C else dim(B, (1 - (0.15 * v)))) end })
+else
+collar(B, 0.25, 0.06)
+belt(T_(0.38), C, 0.09, false)
+buttons(T_(0.86), T_(0.52), 3, tr)
+panel(k, tr, -(0.75), 0.75, T_(0.99), T_(0.86), 0.04, { col = B, nu = 12, nv = 3, wave = function(a, v) return (1 + ((0.02 * math.cos((a * 14))) * v)) end })
+end
+end
+if (fit == "skirt") then
+local R = skirt(k, F, T_(0.32), (F.legs * 0.26), 0.36, { col = A, trim = C, folds = 11, deep = 0.06 })
+outer = L.concat(L.reverse(L.filter(tr, function(r) return (r[1] > T_(0.32)) end)), R)
+belt(T_(0.32), leather, 0.09)
+end
+if (fit == "wrap") then
+local R = skirt(k, F, T_(0.2), (F.legs * 0.82), 0.1, { col = A, trim = C, folds = 5, deep = 0.02 })
+outer = L.concat(L.reverse(L.filter(tr, function(r) return (r[1] > T_(0.2)) end)), R)
+panel(k, tr, -(0.2), 0.2, T_(0.98), T_(0.62), 0.015, { col = B, nu = 6, nv = 4, taper = function(v) return (1 - (0.85 * v)) end })
+sheet(k, 3, 10, function(u, v) local y = lerp(T_(0.985), T_(0.2), v)
+local r = ringAt(tr, y)
+local a = (((TAU * 0.75) + lerp(-(0.42), 0.55, math.pow(v, 0.9))) + ((u - 0.5) * 0.24))
+do
+return onRing({ y, (r[2] + 0.05), (r[3] + 0.05), r[4] }, a, 2.3) end end, { col = C, out = { 0, 0, -(1) } })
+panel(k, tr, 0.2, 0.42, T_(0.985), T_(0.7), 0.04, { col = C, nu = 3, nv = 4, taper = function(v) return (1 - (0.75 * v)) end })
+sash(T_(0.2), B)
+end
+if (fit == "overalls") then
+collar(dim(B, 1.05))
+rings(k, L.map(L.filter(tr, function(r) return (r[1] <= T_(0.3)) end), function(r) return { r[1], (r[2] + 0.035), (r[3] + 0.035), r[4] } end), 28, { col = A, sq = 2.35, paint = function(u, v) return (if (v > 0.9) then dim(A, 1.2) else dim(A, (0.88 + (0.1 * v)))) end })
+panel(k, tr, -(0.62), 0.62, T_(0.72), T_(0.24), 0.05, { col = A, nu = 10, taper = function(v) return (0.8 + (0.35 * v)) end, crisp = true, paint = function(u, v) return (if (v < 0.14) then C else dim(A, 1.02)) end })
+panel(k, tr, -(0.3), 0.3, T_(0.58), T_(0.38), 0.075, { col = dim(A, 1.15), nu = 6, nv = 3 })
+do
+for _, s in { 1, -(1) } do
+panel(k, tr, (s * 0.42), (s * 0.58), T_(0.965), T_(0.66), 0.055, { col = dim(A, 0.85), nu = 2, nv = 5 })
+buttons(T_(0.69), T_(0.69), 1, tr, ((s * F.sh) * 0.42))
+sheet(k, 2, 6, function(u, v) local y = lerp(T_(0.965), T_(0.28), v)
+local r = ringAt(tr, y)
+local a = (((TAU * 0.25) + (s * (0.5 - (0.35 * v)))) + ((u - 0.5) * 0.16))
+do
+return onRing({ y, (r[2] + 0.05), (r[3] + 0.05), r[4] }, a, 2.3) end end, { col = dim(A, 0.85), out = { 0, 0, 1 } })
+end
+end
+end
+local o = who.over
+local hem = math.max(L.at(outer, -(1))[1], (F.legs * 0.42))
+if ((outer == tr) or (outer[1][1] < L.at(outer, -(1))[1])) then
+outer = L.reverse(L.copy(tr))
+end
+local function wrapRing(y) local a = ringAt(outer, y)
+do
+return (if (((y < (F.legs - 0.05)) and (not long)) and (not L.includes({ "tunic", "skirt", "armour" }, fit))) then { y, (F.hip + 0.12), (F.deep + 0.1), 0 } else a) end end
+local W = {  }
+do
+local y = T_(0.98)
+local _80 = true
+while true do
+if _80 then _80 = false else
+y -= 0.08
+end
+if not (y > 0.2) then break end
+table.insert(W, wrapRing(y))
+end end
+if ((o == "apron") or (o == "smock")) then
+local col = (if (who.job == "smith") then hx("#7a5136") else (if ((fit == "dress") or (S.lum(B) < 0.5)) then hx("#f4ead6") else dim(mixc(C, hx("#f4ead6"), 0.55), 1)))
+local low = math.max((F.legs * 0.36), (if (hem == L.at(outer, -(1))[1]) then (hem + 0.12) else 0))
+local waist = T_(0.3)
+panel(k, W, -(1.05), 1.05, waist, low, 0.075, { col = col, nu = 18, nv = 9, wave = function(a, v) return (1 + ((0.02 * math.cos((a * 9))) * v)) end, taper = function(v) return (1 + (0.08 * v)) end, crisp = true, paint = function(u, v) return (if (((v > 0.9) or (u < 0.05)) or (u > 0.95)) then dim(col, 0.8) else dim(col, (1.02 - (0.1 * v)))) end })
+if (o == "apron") then
+panel(k, W, -(0.62), 0.62, T_(0.8), (waist + 0.02), 0.085, { col = col, nu = 12, nv = 6, crisp = true, paint = function(u, v) return (if (v < 0.16) then dim(col, 0.8) else col) end })
+do
+for _, s in { 1, -(1) } do
+panel(k, W, (s * 0.46), (s * 0.58), T_(0.97), T_(0.78), 0.08, { col = dim(col, 0.85), nu = 2, nv = 4, taper = function(v) return (0.8 + (0.25 * v)) end })
+end
+end
+end
+local w = ringAt(W, waist)
+do
+local _81 = w[4]
+hoop(k, { 0, waist, (if not (_81 and _81 ~= 0 and _81 ~= "") then 0 else _81) }, (w[2] + 0.07), (w[3] + 0.07), 0.045, 0.03, 28, { col = dim(col, 0.8), sq = 2.2 })
+end
+if ((T_(-(0.02)) - 0.4) > low) then
+panel(k, W, -(0.42), 0.42, T_(-(0.02)), (T_(-(0.02)) - 0.34), 0.105, { col = dim(col, 0.93), nu = 8, nv = 4, crisp = true, paint = function(u, v) return (if (v < 0.25) then dim(col, 0.72) else dim(col, 0.9)) end })
+end
+do
+for _, s in { 1, -(1) } do
+limb(k, { { 0, waist, (w[3] + 0.1) }, { (s * 0.16), (waist + 0.08), (w[3] + 0.17) }, { (s * 0.24), (waist - 0.04), (w[3] + 0.13) }, { 0, waist, (w[3] + 0.1) } }, { { 0.03, 0.02 }, { 0.06, 0.03 }, { 0.06, 0.03 }, { 0.03, 0.02 } }, 6, { col = col })
+end
+end
+end
+if (o == "belt") then
+belt(T_(0.02), leather, 0.08)
+do
+for _, _82 in { { 1.1, 0.28, leather }, { -(1.15), 0.22, dim(leather, 1.25) } } do
+local a, h, col = _82[1], _82[2], _82[3]
+local r = ringAt(W, T_(0))
+local p = onRing({ (T_(0) - 0.1), (r[2] + 0.12), (r[3] + 0.12), r[4] }, ((TAU * 0.75) + a), 2.2)
+blob(k, p, { 0.13, (h * 0.62), 0.13 }, 10, { col = col })
+blob(k, add(p, { 0, (h * 0.32), 0 }), { 0.14, 0.07, 0.14 }, 10, { col = dim(col, 0.78) })
+end
+end
+local r = ringAt(W, T_(0))
+local p = onRing({ T_(-(0.05)), (r[2] + 0.1), (r[3] + 0.1), r[4] }, ((TAU * 0.75) - 0.55), 2.2)
+k:bar(add(p, { 0, 0.1, 0 }), add(p, { 0, -(0.34), 0 }), 0.05, 0.05, { col = hx("#9a6b3f"), mat = "cloth" })
+k:box(add(p, { 0, 0.14, 0 }), { 0.17, 0.09, 0.08 }, { col = hx("#8f999f"), mat = "cloth" })
+end
+if ((o == "bag") or (o == "pack")) then
+local straps = (if (o == "pack") then { 1, -(1) } else { 1 })
+do
+for _, s in L.each(straps) do
+P()
+if (o == "pack") then
+sheet(k, 2, 9, function(u, v) local y = lerp(T_(0.99), T_(0.42), v)
+local r = ringAt(W, y)
+local a = (((TAU * 0.75) + (s * ((0.62 + (0.1 * math.sin((v * 3)))) + ((0.3 * v) * v)))) + ((u - 0.5) * 0.17))
+do
+local _84 = (r[2] + 0.07)
+local _85 = (r[3] + 0.07)
+local _83 = r[4]
+return onRing({ y, _84, _85, (if not (_83 and _83 ~= 0 and _83 ~= "") then 0 else _83) }, a, 2.3) end end, { col = leather, out = { 0, 0, -(1) } })
+else
+do
+for _, b in { 0, 1 } do
+sheet(k, 2, 12, function(u, v) local y = lerp(T_(0.97), T_(0.02), v)
+local r = ringAt(W, y)
+local x = lerp(-(0.55), 1, v)
+local a = (((TAU * (if (b and b ~= 0 and b ~= "") then 0.25 else 0.75)) + ((if (b and b ~= 0 and b ~= "") then -(1) else 1) * x)) + ((u - 0.5) * 0.17))
+do
+local _87 = (r[2] + 0.075)
+local _88 = (r[3] + 0.075)
+local _86 = r[4]
+return onRing({ y, _87, _88, (if not (_86 and _86 ~= 0 and _86 ~= "") then 0 else _86) }, a, 2.3) end end, { col = leather, out = { 0, 0, (if (b and b ~= 0 and b ~= "") then 1 else -(1)) } })
+end
+end
+end
+end
+end
+if (o == "bag") then
+local r = ringAt(W, T_(-(0.05)))
+local x = (r[2] + 0.18)
+local y = T_(-(0.12))
+S.box3(k, { x, y, 0 }, { 0.13, 0.24, 0.3 }, (if (A == top) then C else dim(A, 0.9)))
+S.box3(k, { (x + 0.035), (y + 0.1), 0 }, { 0.12, 0.16, 0.32 }, leather)
+blob(k, { (x + 0.16), (y - 0.03), 0 }, { 0.03, 0.04, 0.04 }, 6, { col = hx("#dcae55") })
+else
+local z = (ringAt(W, T_(0.6))[3] + F.z(T_(0.6)))
+local y = T_(0.55)
+local g = clamp((F.sh / 0.62), 0.75, 1.1)
+S.box3(k, { 0, y, (z + 0.3) }, { (0.42 * g), (0.48 * g), 0.24 }, hx("#8a6a45"))
+S.box3(k, { 0, (y + (0.3 * g)), (z + 0.32) }, { (0.44 * g), (0.2 * g), 0.27 }, leather)
+limb(k, { { (-(0.5) * g), (y + (0.62 * g)), (z + 0.28) }, { (-(0.46) * g), (y + (0.62 * g)), (z + 0.28) }, { (0.46 * g), (y + (0.62 * g)), (z + 0.28) }, { (0.5 * g), (y + (0.62 * g)), (z + 0.28) } }, { { 0.05, 0.05 }, { 0.16, 0.16 }, { 0.16, 0.16 }, { 0.05, 0.05 } }, 10, { soft = 1, col = B, side = { 0, 1, 0 }, paint = function(u, v) return dim(B, (0.9 + (0.12 * math.sin(((u * TAU) * 3))))) end })
+do
+for _, s in { 1, -(1) } do
+S.box3(k, { ((s * 0.44) * g), (y - (0.18 * g)), (z + 0.28) }, { 0.12, (0.2 * g), 0.16 }, hx("#7a5b3a"))
+hoop(k, { ((s * 0.25) * g), (y + (0.62 * g)), (z + 0.28) }, 0.03, 0.19, 0.19, 0.02, 10, { col = leather, sq = 2 })
+end
+end
+end
+end
+if (o == "cape") then
+local y0 = T_(0.97)
+local y1 = (F.legs * 0.32)
+sheet(k, 24, 11, function(u, v) local y = lerp(y0, y1, v)
+local r = ringAt(tr, math.max(y, T_(0.15)))
+local spread = lerp(1.75, 1.3, step(0, 0.4, v))
+local a = ((TAU * 0.25) + (((u - 0.5) * 2) * spread))
+local w = (0.13 + (0.34 * v))
+do
+return onRing({ y, (r[2] + w), (r[3] + (w * 1.1)), r[4] }, a, 2.1, (1 + ((0.05 * math.cos((a * 9))) * step(0.1, 0.9, v)))) end end, { col = (if (A == top) then C else A), out = { 0, 0, 1 }, crisp = true, paint = function(u, v) local c = (if (fit == "armour") then C else (if (A == top) then C else A))
+do
+return (if (((v > 0.92) or (u < 0.04)) or (u > 0.96)) then hx("#dcae55") else dim(c, ((1.05 - (0.22 * v)) + ((0.06 * math.cos((u * 42))) * v)))) end end })
+hoop(k, { 0, T_(0.965), F.z(T_(0.965)) }, (F.sh * 0.68), (F.deep * 0.86), 0.07, 0.04, 26, { col = dim((if ((fit == "armour") or (A == top)) then C else A), 0.85) })
+local e = ringAt(tr, T_(0.93))
+k:gem({ 0, T_(0.93), ((e[4] - e[3]) - 0.1) }, 0.08, 0.05, { col = hx("#e8bf62"), mat = "cloth", vary = 0, shine = 0.6 }, { 0, 0, -(1) }, 8)
+end
+if (o == "shawl") then
+sheet(k, 34, 7, function(u, v) local a = round(u)
+local f = face01(a)
+local y0 = T_(1)
+local y1 = lerp(T_(0.52), T_(0.42), f)
+local y = lerp(y0, y1, v)
+local r = ringAt(tr, y)
+local out = (0.06 + (0.16 * math.sin((v * 1.7))))
+do
+return onRing({ y, (math.max(r[2], ((F.sh * step(0, 0.45, v)) * 1.12)) + out), (r[3] + (out * 0.8)), r[4] }, a, 2.2, (1 + ((0.025 * math.cos((a * 11))) * v))) end end, { col = C, wrap = true, crisp = true, paint = function(u, v) return (if (v > 0.86) then B else (if ((v > 0.57) and (v < 0.71)) then dim(C, 1.3) else dim(C, (1.02 - (0.15 * v))))) end })
+blob(k, { 0, T_(0.86), ((F.z(T_(0.86)) - F.deep) - 0.19) }, { 0.07, 0.07, 0.04 }, 8, { col = hx("#dcae55") })
+end
+local n = who.neck
+local nz = F.z(F.top)
+if (n == "scarf") then
+local c = (if (o == "shawl") then B else C)
+do
+for _, q in { 0, 1 } do
+hoop(k, { 0, ((F.top - 0.01) + (0.09 * q)), (nz - 0.01) }, (0.3 - (0.03 * q)), (0.3 - (0.03 * q)), 0.085, 0.075, 20, { col = c, sq = 2, tilt = (-(0.04) + (0.05 * q)), crisp = true, paint = function(u, v) return (if (math.sin(((u * TAU) * 5)) > 0.3) then B else dim(c, (0.9 + (0.15 * math.sin((v * TAU)))))) end })
+end
+end
+local e = ringAt(tr, T_(0.8))
+limb(k, { { 0.14, (F.top - 0.03), (nz - 0.32) }, { 0.17, T_(0.84), ((e[4] - e[3]) - 0.13) }, { 0.2, T_(0.55), ((e[4] - e[3]) - 0.13) } }, { { 0.08, 0.04 }, { 0.12, 0.035 }, { 0.13, 0.02 } }, 8, { col = c, crisp = true, paint = function(u, v) return (if (v > 0.82) then B else c) end })
+end
+if (n == "kerchief") then
+local c = C
+hoop(k, { 0, (F.top - 0.02), nz }, 0.27, 0.27, 0.06, 0.05, 18, { col = c, sq = 2, tilt = -(0.05) })
+panel(k, tr, -(0.7), 0.7, T_(0.985), T_(0.76), 0.075, { col = c, nu = 10, nv = 5, taper = function(v) return (1 - (0.96 * v)) end, paint = function(u, v) return dim(c, (1.02 - (0.1 * v))) end })
+end
+if (n == "bow") then
+do
+for _, s in { 1, -(1) } do
+local e = ringAt(tr, T_(0.95))
+limb(k, { { 0, T_(0.955), ((e[4] - e[3]) - 0.06) }, { (s * 0.1), T_(0.965), ((e[4] - e[3]) - 0.075) }, { (s * 0.18), T_(0.96), ((e[4] - e[3]) - 0.05) } }, { { 0.035, 0.03 }, { 0.085, 0.04 }, { 0.075, 0.03 } }, 7, { col = C, side = { 0, 1, 0 } })
+end
+end
+end
+if (n == "beads") then
+for i = 0, 17 - 1 do
+local t = (((i / 16) - 0.5) * 2)
+local y = lerp(T_(0.74), T_(0.97), math.pow(math.abs(t), 1.6))
+local e = ringAt(outer, y)
+local p = onRing({ y, (e[2] + 0.05), (e[3] + 0.055), e[4] }, ((TAU * 0.75) + (t * 0.95)), 2.3)
+if (i == 8) then
+k:gem(add(p, { 0, -(0.03), -(0.01) }), 0.07, 0.06, { col = mixc(C, { 1, 1, 1 }, 0.2), mat = "cloth", shine = 0.6, vary = 0 }, { 0, 0, -(1) }, 8)
+else
+blob(k, p, { 0.036, 0.036, 0.036 }, 6, { col = (if (math.fmod(i, 2) ~= 0) then hx("#e8d9b4") else C) })
+end
+end
+end
+do
+return { (if open then A else top), (if ((((fit == "vest") or (fit == "overalls")) or (fit == "skirt")) or (fit == "shirt")) then dim(B, 0.88) else C) } end end
+S.drawBody = drawBody
+S.lum = function(c) return (((c[1] * 0.3) + (c[2] * 0.59)) + (c[3] * 0.11)) end
+local function drawHeld(r, l, F, who, R, L_) local A, B, C
+do
+local _89 = L.map(DYES[L.key(who.dye)], hx)
+A, B, C = _89[1], _89[2], _89[3]
+end
+local wood = { col = hx("#8d6039"), mat = "cloth", vary = 0.05 }
+local iron = { col = hx("#8c979d"), mat = "cloth", vary = 0.03, shine = 0.4 }
+local gold = { col = hx("#d9ab51"), mat = "cloth", vary = 0, shine = 0.5 }
+local h = who.hold
+local paper = hx("#f5e8c9")
+local P_ = add(R, { 0, 0, -(0.06) })
+local M = { 0, ((R[2] + L_[2]) / 2), ((R[3] + L_[3]) / 2) }
+if (h == "hammer") then
+local a = add(P_, { 0.02, -(0.3), 0.12 })
+local b = add(P_, { -(0.02), 0.62, -(0.28) })
+r:bar(a, b, 0.085, 0.085, wood)
+local d = norm(sub(b, a))
+local n = norm(cross(d, { 1, 0, 0 }))
+r:bar(add(b, n, -(0.24)), add(b, n, 0.24), 0.22, 0.2, iron)
+r:bar(add(b, n, 0.2), add(b, n, 0.27), 0.25, 0.23, L.merge(iron, { col = hx("#6f7a81") }))
+end
+if (h == "basket") then
+local c = add(M, { 0, 0.04, -(0.24) })
+local wick = hx("#b98a4e")
+rings(l, soften({ { (c[2] - 0.3), 0.02, 0.02, c[3] }, { (c[2] - 0.29), 0.36, 0.24, c[3] }, { (c[2] - 0.1), 0.44, 0.3, c[3] }, { (c[2] + 0.07), 0.5, 0.34, c[3] }, { (c[2] + 0.12), 0.5, 0.34, c[3] }, { (c[2] + 0.1), 0.43, 0.28, c[3] }, { (c[2] + 0.03), 0.02, 0.02, c[3] } }, 2), 24, { col = wick, sq = 2.6, crisp = true, paint = function(u, v) return dim(wick, (if (math.fmod((math.floor((u * 24)) + math.floor((v * 12))), 2) ~= 0) then 1.05 else 0.78)) end })
+do
+for _, _90 in { { -(0.25), 0.02, 0.3 }, { -(0.06), -(0.08), -(0.2) }, { 0.14, 0.04, 0.1 }, { 0.28, -(0.04), 0.5 } } do
+local x, z, t = _90[1], _90[2], _90[3]
+local p = { x, (c[2] + 0.12), (c[3] + z) }
+limb(l, { add(p, { -(0.05), -(0.02), 0.24 }), add(p, { -(0.03), 0.04, 0.17 }), add(p, { (t * 0.1), 0.1, -(0.02) }), add(p, { (t * 0.2), 0.07, -(0.22) }), add(p, { (t * 0.22), 0.05, -(0.29) }) }, { { 0.01, 0.01 }, { 0.1, 0.08 }, { 0.14, 0.12 }, { 0.1, 0.08 }, { 0.01, 0.01 } }, 8, { col = hx("#d9984a"), paint = function(u, v) return mixc(hx("#b86f2f"), hx("#f0c57a"), (0.5 + (0.5 * math.sin((v * 26))))) end })
+end
+end
+end
+if (h == "book") then
+local c = add(M, { 0, 0.08, -(0.16) })
+do
+for _, s in { 1, -(1) } do
+P()
+sheet(l, 8, 1, function(u, v) return { (c[1] + ((s * u) * 0.42)), ((c[2] + (0.09 * math.sin((u * 2.8)))) - (((0.16 * (v - 0.5)) * -(1)) * 0.9)), (c[3] + ((v - 0.5) * 0.52)) } end, { col = paper, out = { 0, 1, 0.2 }, paint = function(u, v) return dim(paper, (0.8 + (0.2 * step(0, 0.25, u)))) end })
+for i = 0, 5 - 1 do
+sheet(l, 4, 1, function(u, v) local x = (0.08 + (u * 0.27))
+local z = ((-(0.17) + (i * 0.075)) + (v * 0.018))
+do
+return { (c[1] + (s * x)), (((c[2] + 0.012) + (0.09 * math.sin(((x / 0.42) * 2.8)))) + ((0.144 * z) / 0.52)), (c[3] + z) } end end, { col = hx("#8d7a66"), out = { 0, 1, 0 } })
+end
+sheet(l, 8, 1, function(u, v) return { (c[1] + ((s * u) * 0.45)), (((c[2] - 0.035) + (0.07 * math.sin((u * 2.8)))) + (0.144 * (v - 0.5))), (c[3] + ((v - 0.5) * 0.58)) } end, { col = A, out = { 0, -(1), 0 } })
+end
+end
+end
+if ((h == "staff") or (h == "spear")) then
+local y = (F.top + (if (h == "staff") then 1.25 else 1.9))
+local x = P_[1]
+local z = P_[3]
+limb(r, { { x, 0.05, z }, { (x + 0.02), (y * 0.4), z }, { (x - 0.02), (y * 0.8), z }, { x, y, z } }, { { 0.05, 0.05 }, { 0.055, 0.055 }, { 0.05, 0.05 }, { 0.065, 0.065 } }, 8, wood)
+if (h == "staff") then
+for i = 0, 4 - 1 do
+local a = ((i / 4) * TAU)
+limb(r, { { x, (y - 0.05), z }, { (x + (math.cos(a) * 0.18)), (y + 0.12), (z + (math.sin(a) * 0.18)) }, { (x + (math.cos(a) * 0.1)), (y + 0.42), (z + (math.sin(a) * 0.1)) } }, { { 0.04, 0.04 }, { 0.04, 0.04 }, { 0.01, 0.01 } }, 6, wood)
+end
+r:gem({ x, (y + 0.2), z }, 0.1, 0.2, { col = mixc(C, { 1, 1, 1 }, 0.25), mat = "cloth", glow = 0.6, vary = 0 })
+else
+r:turned({ x, y, z }, { { 0.07, -(0.12) }, { 0.09, -(0.05) }, { 0.06, 0.02 } }, 10, gold)
+limb(r, { { x, y, z }, { x, (y + 0.16), z }, { x, (y + 0.5), z } }, { { 0.04, 0.03 }, { 0.13, 0.035 }, { 0.005, 0.005 } }, 8, iron)
+limb(r, { { x, (y - 0.14), z }, { (x + 0.05), (y - 0.32), (z - 0.08) }, { (x + 0.12), (y - 0.62), (z - 0.02) } }, { { 0.03, 0.02 }, { 0.12, 0.02 }, { 0.02, 0.01 } }, 6, { col = C })
+end
+end
+if (h == "broom") then
+local x = (P_[1] - 0.1)
+local z = (P_[3] - 0.05)
+r:bar({ (x + 0.12), (F.top + 0.35), (z + 0.1) }, { (x - 0.22), 0.72, (z - 0.28) }, 0.075, 0.075, wood)
+limb(r, { { (x - 0.22), 0.78, (z - 0.28) }, { (x - 0.27), 0.45, (z - 0.34) }, { (x - 0.32), 0.03, (z - 0.4) } }, { { 0.09, 0.09 }, { 0.22, 0.14 }, { 0.34, 0.17 } }, 14, { col = hx("#d9b566"), paint = function(u, v) return dim(hx("#d9b566"), (0.75 + (0.3 * (if (math.sin(((u * TAU) * 13)) > 0) then 1 else 0)))) end })
+hoop(r, { (x - 0.235), 0.68, (z - 0.29) }, 0.12, 0.1, 0.035, 0.03, 10, { col = C, sq = 2 })
+end
+if (h == "lantern") then
+local x = P_[1]
+local z = (P_[3] - 0.02)
+local y = (P_[2] - 0.06)
+r:turned({ x, (y - 0.75), z }, { { 0.2, 0 }, { 0.22, 0.05 }, { 0.17, 0.09 }, { 0.17, 0.42 }, { 0.23, 0.46 }, { 0.1, 0.6 }, { 0.03, 0.66 } }, 8, L.merge(gold, { col = hx("#7d5a35") }))
+r:turned({ x, (y - 0.65), z }, { { 0.182, 0 }, { 0.19, 0.15 }, { 0.182, 0.3 } }, 8, { col = hx("#ffd98a"), mat = "cloth", glow = 0.9, vary = 0 })
+r:tube({ { (x - 0.1), (y - 0.12), z }, { (x - 0.07), (y + 0.02), z }, { (x + 0.07), (y + 0.02), z }, { (x + 0.1), (y - 0.12), z } }, 0.018, 5, iron)
+end
+if (h == "map") then
+local w = math.max(0.35, ((math.abs((R[1] - L_[1])) / 2) + 0.02))
+local c = add(M, { 0, 0.1, -(0.08) })
+sheet(l, 16, 10, function(u, v) return { (c[1] + (((u - 0.5) * 2) * w)), (c[2] + ((0.5 - v) * 0.62)), ((c[3] - (0.05 * math.sin((u * 9)))) - (0.1 * (v - 0.5))) } end, { col = paper, out = { 0, 0.2, 1 }, crisp = true, paint = function(u, v) local q = (math.sin(((u * 11) + (math.sin((v * 7)) * 1.4))) * math.cos((v * 9)))
+do
+return (if ((((u < 0.06) or (u > 0.94)) or (v < 0.1)) or (v > 0.9)) then hx("#b98f56") else (if (q > 0.35) then hx("#9fb27a") else (if (q < -(0.6)) then hx("#8fb4bd") else paper))) end end })
+end
+if (h == "spyglass") then
+local e = add(F.chin, { (0.2 * F.head), (0.6 * F.head), (-(0.62) * F.head) })
+local d = norm({ 0.12, 0.14, -(1) })
+local p = e
+do
+for _, _91 in { { 0.075, 0.26, gold }, { 0.095, 0.28, L.merge(wood, { col = hx("#6b4329") }) }, { 0.12, 0.3, gold } } do
+local w, n, o = _91[1], _91[2], _91[3]
+local q = add(p, d, n)
+limb(r, { p, q }, { { w, w }, { (w * 1.04), (w * 1.04) } }, 10, L.merge(o, { soft = 1, side = { 1, 0, 0 } }))
+p = add(q, d, -(0.02))
+end
+end
+r:gem(add(p, d, 0), 0.11, 0.02, { col = hx("#9fd3d8"), mat = "cloth", shine = 0.8, vary = 0 }, d, 10)
+end
+if (h == "mug") then
+r:turned(add(P_, { 0, -(0.12), -(0.08) }), { { 0.12, 0 }, { 0.15, 0.02 }, { 0.145, 0.32 }, { 0.155, 0.35 }, { 0.12, 0.35 }, { 0.115, 0.3 } }, 12, L.merge(wood, { col = hx("#b07a45") }))
+do
+for _, y in { 0.06, 0.27 } do
+hoop(r, add(P_, { 0, (-(0.12) + y), -(0.08) }), 0.15, 0.15, 0.022, 0.02, 12, { col = hx("#8c979d"), sq = 2 })
+end
+end
+for i = 0, 6 - 1 do
+blob(r, add(P_, { (math.cos((i * GOLD)) * 0.07), (0.22 + (0.02 * math.fmod(i, 2))), (-(0.08) + (math.sin((i * GOLD)) * 0.07)) }), { 0.075, 0.06, 0.075 }, 7, { col = hx("#fff8ea") })
+end
+end
+if (h == "flowers") then
+local c = add(M, { 0, 0.02, -(0.12) })
+limb(l, { add(c, { 0, -(0.3), 0.06 }), add(c, { 0, -(0.05), 0 }), add(c, { 0, 0.2, -(0.06) }) }, { { 0.05, 0.05 }, { 0.12, 0.11 }, { 0.24, 0.2 } }, 10, { col = hx("#efe0c0"), wave = nil })
+hoop(l, add(c, { 0, -(0.05), 0 }), 0.13, 0.12, 0.03, 0.03, 10, { col = C, sq = 2 })
+for i = 0, 13 - 1 do
+local a = (i * GOLD)
+local q = (0.3 * math.sqrt(((i + 0.5) / 13)))
+local d = { (math.cos(a) * q), 0.35, ((math.sin(a) * q) - 0.1) }
+local p = add(c, { (math.cos(a) * q), (0.36 - (0.35 * q)), ((math.sin(a) * q) - 0.08) })
+l:leaf(add(p, { 0, -(0.12), 0 }), d, 0.26, 0.13, { col = hx((if (math.fmod(i, 2) ~= 0) then "#6d9a4f" else "#568547")), mat = "cloth" })
+l:bloom(p, 0.115, ({ "#f7f1e4", "#e4808f", "#f0c24e", "#9a7fc0" })[math.fmod(i, 4) + 1], norm(d))
+end
+end
+if (h == "flask") then
+local c = add(P_, { 0, -(0.12), -(0.1) })
+local brew = mixc(C, hx("#7fe0c0"), 0.45)
+r:turned(c, { { 0.06, 0 }, { 0.17, 0.05 }, { 0.2, 0.16 }, { 0.16, 0.28 }, { 0.07, 0.36 }, { 0.06, 0.5 }, { 0.085, 0.53 }, { 0.04, 0.54 } }, 12, { col = brew, mat = "cloth", glow = 0.35, shine = 0.8, vary = 0 })
+r:turned(add(c, { 0, 0.52, 0 }), { { 0.055, 0 }, { 0.065, 0.1 }, { 0, 0.11 } }, 8, L.merge(wood, { col = hx("#b98a55") }))
+do
+for _, _92 in { { 0.06, 0.75 }, { -(0.05), 0.92 }, { 0.03, 1.08 } } do
+local x, y = _92[1], _92[2]
+blob(r, add(c, { x, y, 0 }), { 0.035, 0.035, 0.035 }, 6, { col = mixc(brew, { 1, 1, 1 }, 0.5), glow = 0.6 })
+end
+end
+end
+if (h == "sword") then
+local z = (math.min(R[3], L_[3]) - 0.1)
+local y = (R[2] - 0.02)
+local tip = 0.06
+limb(r, { { 0, (y - 0.25), z }, { 0, (y - 0.5), z }, { 0, (tip + 0.25), z }, { 0, tip, z } }, { { 0.1, 0.03 }, { 0.105, 0.03 }, { 0.085, 0.025 }, { 0.005, 0.005 } }, 6, L.merge(iron, { soft = 2, col = hx("#c3cdd2") }))
+r:bar({ -(0.34), (y - 0.23), z }, { 0.34, (y - 0.23), z }, 0.09, 0.1, gold)
+r:bar({ 0, (y - 0.22), z }, { 0, (y + 0.16), z }, 0.085, 0.085, L.merge(wood, { col = L.maybe(A) }))
+r:gem({ 0, (y + 0.2), z }, 0.085, 0.09, { col = C, mat = "cloth", shine = 0.6, vary = 0 })
+end
+if (h == "lute") then
+local c = add(R, { -(0.02), 0.02, -(0.1) })
+local d = norm(sub(add(L_, { -(0.12), 0.1, -(0.05) }), c))
+local q = hx("#b8763b")
+limb(r, { add(c, d, -(0.34)), add(c, d, -(0.2)), add(c, d, 0.02), add(c, d, 0.32) }, { { 0.06, 0.04 }, { 0.25, 0.12 }, { 0.29, 0.14 }, { 0.06, 0.05 } }, 14, { col = q, side = norm(cross(d, { 0, 0, 1 })), paint = function(u, v) return dim(q, (0.85 + (0.2 * v))) end })
+r:bar(add(c, d, 0.25), add(c, d, 1.05), 0.075, 0.06, L.merge(wood, { col = hx("#5f3d27") }))
+r:bar(add(c, d, 1.02), add(add(c, d, 1.24), { 0, -(0.02), 0.12 }), 0.13, 0.05, wood)
+local f = add(c, { 0, 0, -(0.155) })
+blob(r, add(f, d, 0.05), { 0.08, 0.08, 0.012 }, 10, { col = DARK })
+end
+if (h == "bucket") then
+local c = add(P_, { 0, -(0.62), 0.02 })
+local q = hx("#a3764a")
+r:turned(c, { { 0.17, 0 }, { 0.18, 0.02 }, { 0.24, 0.4 }, { 0.21, 0.4 }, { 0.2, 0.3 }, { 0, 0.3 } }, 14, L.merge(wood, { col = q }))
+do
+for _, y in { 0.08, 0.32 } do
+hoop(r, add(c, { 0, y, 0 }), (0.19 + (0.13 * y)), (0.19 + (0.13 * y)), 0.025, 0.02, 14, { col = iron.col, sq = 2 })
+end
+end
+r:tube({ add(c, { -(0.23), 0.38, 0 }), add(c, { -(0.1), 0.63, 0 }), add(c, { 0.1, 0.63, 0 }), add(c, { 0.23, 0.38, 0 }) }, 0.018, 5, iron)
+for i = 0, 7 - 1 do
+blob(r, add(c, { (math.cos((i * GOLD)) * 0.11), 0.35, (math.sin((i * GOLD)) * 0.11) }), { 0.07, 0.055, 0.07 }, 6, { col = hx((if (math.fmod(i, 2) ~= 0) then "#d9b25c" else "#c08f43")) })
+end
+end end
+S.drawHeld = drawHeld
+local function drawFolk(who) local F = frameOf(who)
+local kits = { body = Kit.new(), head = Kit.new(), right = Kit.new(), left = Kit.new(), lids = Kit.new() }
+local sleeve, cuff
+do
+local _93 = drawBody(kits.body, F, who)
+sleeve, cuff = _93[1], _93[2]
+end
+local R = drawArm(kits.right, F, who, 1, sleeve, cuff)
+local L_ = drawArm(kits.left, F, who, -(1), sleeve, cuff)
+drawHeld(kits.right, kits.left, F, who, R, L_)
+drawFace(kits.head, who)
+drawHair(kits.head, who)
+drawBeard(kits.head, who)
+drawHat(kits.head, who)
+drawLids(kits.lids)
+do
+for _, k in { kits.head, kits.lids } do
+k:bend({}, function(x, y, z) return { (F.chin[1] + (x * F.head)), (F.chin[2] + (y * F.head)), (F.chin[3] + (z * F.head)) } end)
+end
+end
+do
+local _95 = { body = { 0, 0, 0 }, head = F.neck, right = F.joint(1), left = F.joint(-(1)), lids = F.neck }
+local _96 = (F.chin[2] + (1.35 * F.head))
+local _97 = F.sh
+local _98 = F.top
+local _94 = IDLES[L.key(who.hold)]
+return { kits = kits, joints = _95, tall = _96, wide = _97, top = _98, idle = (if not (_94 and _94 ~= 0 and _94 ~= "") then "calm" else _94), skin = hx(SKINS[L.key(who.skin)]) } end end
+S.drawFolk = drawFolk
+return S
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="paint"><Properties><string name="Name">paint</string><ProtectedString name="Source"><![CDATA[-- Written by build.mjs from ../index.html. Change that file, not this one.
+local L = require(script.Parent.Lists)
+local S, P, T = L.town, L.pulse, L.yes
+local rng = S.rng
+local step = S.step
+local lerp = S.lerp
+local TAU = S.TAU
+local clamp = S.clamp
+local PAINT = 256
+S.PAINT = PAINT
+local function brushwork() local n = PAINT
+local px = table.create((n * n), 0)
+local function layer(fx, fy, seed) local g = {  }
+local r = rng(seed)
+for i = 0, (fx * fy) - 1 do
+table.insert(g, r())
+end
+do
+return function(x, y) local u = ((x * fx) / n)
+local v = ((y * fy) / n)
+local X = math.floor(u)
+local Y = math.floor(v)
+local p = step(0, 1, (u - X))
+local q = step(0, 1, (v - Y))
+local function at(i, j) return g[((math.fmod(j, fy) * fx) + math.fmod(i, fx)) + 1] end
+do
+return lerp(lerp(at(X, Y), at((X + 1), Y), p), lerp(at(X, (Y + 1)), at((X + 1), (Y + 1)), p), q) end end end end
+local a = layer(4, 32, 3)
+local b = layer(8, 64, 5)
+local c = layer(3, 8, 7)
+local d = layer(16, 128, 9)
+for y = 0, n - 1 do
+P()
+for x = 0, n - 1 do
+local w = math.fmod(math.floor(((5 * math.sin(((x / n) * TAU))) + n)), n)
+local k = ((((a(x, math.fmod((y + w), n)) * 0.42) + (b(x, math.fmod((y + w), n)) * 0.26)) + (c(x, y) * 0.22)) + (d(x, math.fmod((y + w), n)) * 0.1))
+px[((y * n) + x) + 1] = math.floor((clamp((0.83 + (0.17 * step(0.28, 0.68, k))), 0, 1) * 255))
+end
+end
+do
+return px end end
+S.brushwork = brushwork
+return S
+]]></ProtectedString></Properties></Item><Item class="Folder" referent="Core"><Properties><string name="Name">Core</string></Properties><Item class="ModuleScript" referent="CoreChangeLog"><Properties><string name="Name">ChangeLog</string><ProtectedString name="Source"><![CDATA[-- The list of script changes the main account copies into src/: ServerStorage.WildboundTools.ChangeLog, a ModuleScript returning entries.
+local Editor = game:GetService("ScriptEditorService")
+local ServerStorage = game:GetService("ServerStorage")
+local ChangeLog = {}
+local EMPTY = "return {\n}\n"
+
+local function find(): ModuleScript?
+	local folder = ServerStorage:FindFirstChild("WildboundTools")
+	return folder and folder:FindFirstChild("ChangeLog") :: ModuleScript?
+end
+
+-- Adds one entry. Returns nil, or why it couldn't.
+function ChangeLog.add(plugin: string, target: Instance, what: string, old: string, new: string): string?
+	local log = find()
+	if not log then
+		local folder = ServerStorage:FindFirstChild("WildboundTools") or Instance.new("Folder")
+		folder.Name = "WildboundTools"
+		folder.Parent = ServerStorage
+		log = Instance.new("ModuleScript")
+		log.Name = "ChangeLog"
+		log.Source = EMPTY
+		log.Parent = folder
+	end
+	local text = Editor:GetEditorSource(log)
+	local head = string.match(text, "^(.*)}%s*$")
+	if not head then
+		return "The change log isn't in its usual form"
+	end
+	local after = `{head}\t\{ when = {string.format("%q", os.date("%Y-%m-%d %H:%M"))}, plugin = {string.format("%q", plugin)}, script = {string.format("%q", target:GetFullName())},\n`
+		.. `\t\twhat = {string.format("%q", what)}, old = {string.format("%q", old)}, new = {string.format("%q", new)} \},\n\}\n`
+	Editor:UpdateSourceAsync(log, function()
+		return after
+	end)
+	return if Editor:GetEditorSource(log) == after then nil else "The change log couldn't be written"
+end
+
+function ChangeLog.entries(): { any }
+	local log = find()
+	if not log then
+		return {}
+	end
+	local copy = log:Clone() -- `require` would remember the first answer
+	local list = require(copy) :: any
+	copy:Destroy()
+	return list
+end
+
+-- Plain text for Jonny to paste into the main account's chat
+function ChangeLog.summary(): string
+	local lines = { "Script changes made in Studio with the Wildbound plugins. Please copy them into src/, run the tests, then empty ServerStorage.WildboundTools.ChangeLog." }
+	for i, e in ChangeLog.entries() do
+		table.insert(lines, `\n{i}. {e.what} ({e.plugin}, {e.when})\nScript: {e.script}\nOld: {e.old}\nNew: {e.new}`)
+	end
+	return table.concat(lines, "\n")
+end
+
+return ChangeLog
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="CoreData"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[-- Reads the game's data fresh: Data("GameCore.Data.Mainland"). `require` would remember the first answer after an edit.
+-- A table first gives some scripts other text, to try a change before it is saved: Data({ ["GameCore.Data.Items"] = text }, "GameCore.Data.Items")
+-- Several paths at once share what they require: change a table in one and the others see it.
+return function(...: any): ...any
+	local box = Instance.new("Folder")
+	for _, name in { "GameCore", "CreatureKit", "TurnKit" } do -- together: they require each other
+		game:GetService("ReplicatedStorage"):FindFirstChild(name):Clone().Parent = box
+	end
+	local function find(path: string): any
+		local module: Instance? = box
+		for step in string.gmatch(path, "[^%.]+") do
+			module = module and module:FindFirstChild(step)
+		end
+		return module
+	end
+	local paths, results = { ... }, {}
+	if type(paths[1]) == "table" then
+		for path, text in table.remove(paths, 1) :: any do
+			find(path).Source = text
+		end
+	end
+	for i, path in paths do
+		local module = find(path)
+		local ok, result = pcall(function()
+			return require(assert(module, "it isn't there") :: ModuleScript)
+		end)
+		if not ok then
+			box:Destroy()
+			error(`Couldn't read {path}: {result}`, 0)
+		end
+		results[i] = result
+	end
+	box:Destroy()
+	return table.unpack(results)
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="CorePlace"><Properties><string name="Name">Place</string><ProtectedString name="Source"><![CDATA[-- Is the open place Wildbound? Returns true, or false and what is missing.
+return function(): (boolean, string?)
+	for _, path in { "ReplicatedStorage.GameCore", "ReplicatedStorage.CreatureKit", "ReplicatedStorage.TurnKit", "Workspace.Town", "Workspace.Wilds" } do
+		local service, name = string.match(path, "(%w+)%.(%w+)")
+		if not game:GetService(service):FindFirstChild(name) then
+			return false, `This place isn't Wildbound: {path} is missing.`
+		end
+	end
+	return true
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="CoreRecord"><Properties><string name="Name">Record</string><ProtectedString name="Source"><![CDATA[-- Runs `change` as one undo step, in edit mode only. Returns true, or false and why; a change that fails is taken back.
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+return function(label: string, change: () -> ()): (boolean, string?)
+	if not game:GetService("RunService"):IsEdit() then
+		return false, "Stop the game first. This only works while editing."
+	end
+	local id = ChangeHistoryService:TryBeginRecording(label)
+	if not id then
+		return false, "Studio is busy with another change. Nothing was changed; try again."
+	end
+	local ok, message = pcall(change)
+	ChangeHistoryService:FinishRecording(id, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	return ok, if ok then nil else tostring(message)
+end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="CoreSource"><Properties><string name="Name">Source</string><ProtectedString name="Source"><![CDATA[-- Changes exactly one piece of text in a script, checks it, and writes it in the change log.
+-- Not undone by Ctrl+Z for certain: Source.replace with old and new swapped puts it back.
+local Editor = game:GetService("ScriptEditorService")
+local ChangeLog = require(script.Parent.ChangeLog)
+local Source = {}
+
+local function write(target: LuaSourceContainer, before: string, after: string): boolean
+	Editor:UpdateSourceAsync(target, function(current)
+		return if current == before then after else nil -- somebody typed in it meanwhile
+	end)
+	return Editor:GetEditorSource(target) == after
+end
+
+-- The lines that differ between two texts, as one piece that is in the old text only once: old, new
+function Source.lines(text: string, new: string): (string, string)
+	local a, b = string.split(text, "\n"), string.split(new, "\n")
+	local from, to, last = 1, #a, #b
+	while from < to and from < last and a[from] == b[from] do
+		from += 1
+	end
+	while to > from and last > from and a[to] == b[last] do
+		to -= 1
+		last -= 1
+	end
+	local old = table.concat(a, "\n", from, to)
+	while from > 1 and string.find(text, old, (string.find(text, old, 1, true) :: number) + 1, true) do
+		from -= 1
+		old = table.concat(a, "\n", from, to)
+	end
+	return old, table.concat(b, "\n", from, last)
+end
+
+-- entry: { plugin, what } for the log. check: optional, returns an error message if the changed file is wrong; the old text then comes back.
+function Source.replace(target: LuaSourceContainer, old: string, new: string, entry: { plugin: string, what: string }, check: (() -> string?)?): (boolean, string?)
+	if not game:GetService("RunService"):IsEdit() then
+		return false, "Stop the game first. This only works while editing."
+	end
+	local text = Editor:GetEditorSource(target)
+	local from, to = string.find(text, old, 1, true)
+	if not from then
+		return false, "The text wasn't found: the file has changed."
+	elseif string.find(text, old, from + 1, true) then
+		return false, "The text is there more than once."
+	end
+	local after = string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1)
+	if not write(target, text, after) then
+		return false, "Studio didn't take the change. Nothing was changed."
+	end
+	local ok, problem = pcall(function()
+		return (if check then check() else nil) or ChangeLog.add(entry.plugin, target, entry.what, old, new)
+	end)
+	if not ok or problem then
+		local back = write(target, after, text)
+		return false, `{problem}. {if back then "The old text is back." else "THE OLD TEXT COULD NOT BE PUT BACK: undo it by hand."}`
+	end
+	return true
+end
+
+return Source
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="CoreUi"><Properties><string name="Name">Ui</string><ProtectedString name="Source"><![CDATA[-- One look for every Wildbound plugin: a button on the Wildbound toolbar that opens a panel following Studio's light or dark theme.
+local Ui = {}
+Ui.__index = Ui
+local BOLD, PLAIN = Enum.Font.BuilderSansBold, Enum.Font.BuilderSans
+
+-- about: one line answering "What does this do?"
+function Ui.new(plugin: Plugin, id: string, name: string, about: string)
+	local self = setmetatable({ painted = {}, count = 0 }, Ui)
+	local studio = settings().Studio
+	local button = plugin:CreateToolbar("Wildbound"):CreateButton(id, about, "", name)
+	button.ClickableWhenViewportHidden = true
+	local widget = plugin:CreateDockWidgetPluginGuiAsync("Wildbound" .. id, DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 360, 620, 280, 300))
+	widget.Name, widget.Title = "Wildbound" .. id, name
+	self.widget = widget
+	button.Click:Connect(function()
+		widget.Enabled = not widget.Enabled
+	end)
+	local function shown()
+		button:SetActive(widget.Enabled)
+	end
+	widget:GetPropertyChangedSignal("Enabled"):Connect(shown)
+	shown()
+	self.changed = studio.ThemeChanged:Connect(function()
+		for item, colours in self.painted do
+			self:colour(item, colours)
+		end
+	end)
+	self.page = self:add("ScrollingFrame", widget, { Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 8 }, { BackgroundColor3 = "MainBackground" })
+	self:add("UIPadding", self.page, { PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 16) })
+	self:add("UIListLayout", self.page, { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
+	self:text(name, "title")
+	self:text("What does this do? " .. about, "dim")
+	return self
+end
+
+function Ui.colour(self: any, item: any, colours: { [string]: string })
+	for property, name in colours do
+		item[property] = settings().Studio.Theme:GetColor((Enum.StudioStyleGuideColor :: any)[name])
+	end
+end
+
+-- colours: { property = a StudioStyleGuideColor name }, kept right when the theme changes
+function Ui.add(self: any, class: string, parent: Instance, values: { [string]: any }, colours: { [string]: string }?): any
+	local item = Instance.new(class) :: any
+	if item:IsA("GuiObject") then
+		self.count += 1
+		item.LayoutOrder, item.BorderSizePixel = self.count, 0
+	end
+	for key, value in values do
+		item[key] = value
+	end
+	if colours then
+		self:colour(item, colours)
+		self.painted[item] = colours
+	end
+	item.Parent = parent
+	return item
+end
+
+-- Takes something off the panel for good
+function Ui.remove(self: any, item: Instance)
+	self.painted[item] = nil
+	for _, inside in item:GetDescendants() do
+		self.painted[inside] = nil
+	end
+	item:Destroy()
+end
+
+-- style: "title", "section", "dim" or nothing
+function Ui.text(self: any, words: string, style: string?, parent: Instance?): TextLabel
+	return self:add("TextLabel", parent or self.page, {
+		Text = words, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left, Font = if style == "title" or style == "section" then BOLD else PLAIN, TextSize = if style == "title" then 20 else 16,
+	}, { TextColor3 = if style == "dim" then "DimmedText" else "MainText" })
+end
+
+-- A column to put things in, so they can be taken away together with Ui:remove
+function Ui.group(self: any, parent: Instance?): Frame
+	local frame = self:add("Frame", parent or self.page, { Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
+	self:add("UIListLayout", frame, { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	return frame
+end
+
+function Ui.button(self: any, words: string, main: boolean, onClick: () -> (), parent: Instance?, width: UDim2?): TextButton
+	local item = self:add("TextButton", parent or self.page, { Text = words, Size = width or UDim2.new(1, 0, 0, 32), Font = PLAIN, TextSize = 16, TextWrapped = true },
+		if main then { BackgroundColor3 = "DialogMainButton", TextColor3 = "DialogMainButtonText" } else { BackgroundColor3 = "Button", TextColor3 = "ButtonText" })
+	item.Activated:Connect(onClick)
+	return item
+end
+
+-- Buttons of which one is chosen, `columns` to a row. options: { { id, words, colour? }, ... }. Returns a function that shows another choice.
+function Ui.choice(self: any, options: { any }, chosen: any, onPick: (any) -> (), parent: Instance?, columns: number?): (any) -> ()
+	local across, items = columns or #options, {}
+	local row = self:add("Frame", parent or self.page, { Size = UDim2.new(1, 0, 0, math.ceil(#options / across) * 38 - 6), BackgroundTransparency = 1 })
+	self:add("UIGridLayout", row, { CellSize = UDim2.new(1 / across, -6, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	local function show(id)
+		for key, item in items do
+			local on = key == id
+			self.painted[item] = if on then { BackgroundColor3 = "DialogMainButton", TextColor3 = "DialogMainButtonText" } else { BackgroundColor3 = "Button", TextColor3 = "ButtonText" }
+			self:colour(item, self.painted[item])
+		end
+	end
+	for _, option in options do
+		local item = self:button(option[2], false, function()
+			show(option[1])
+			onPick(option[1])
+		end, row)
+		items[option[1]] = item
+		if option[3] then
+			item.TextXAlignment, item.TextSize = Enum.TextXAlignment.Left, 15
+			self:add("UIPadding", item, { PaddingLeft = UDim.new(0, 28) })
+			self:add("Frame", item, { Position = UDim2.fromOffset(-22, 8), Size = UDim2.fromOffset(16, 16), BackgroundColor3 = option[3] })
+		end
+	end
+	show(chosen)
+	return show
+end
+
+-- A slider with its value beside it. show(value) gives the words. Returns a function that moves it without calling onChange.
+function Ui.slider(self: any, name: string, low: number, high: number, step: number, value: number, show: (number) -> string, onChange: (number) -> (), parent: Instance?): (number) -> ()
+	local box = self:group(parent)
+	local words = self:text("", nil, box)
+	local track = self:add("TextButton", box, { Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1 })
+	self:add("Frame", track, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4) }, { BackgroundColor3 = "DimmedText" })
+	local knob = self:add("Frame", track, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 20) }, { BackgroundColor3 = "DialogMainButton" })
+	local function move(new)
+		value = math.clamp(low + math.round((new - low) / step) * step, low, high)
+		words.Text, knob.Position = `{name}: {show(value)}`, UDim2.fromScale((value - low) / (high - low), 0.5)
+	end
+	local function set(new)
+		move(new)
+		onChange(value)
+	end
+	set(value)
+	track.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			while input.UserInputState ~= Enum.UserInputState.End and track.Parent do
+				set(low + (high - low) * math.clamp((self.widget:GetRelativeMousePosition().X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1))
+				task.wait()
+			end
+		end
+	end)
+	return move
+end
+
+-- A box to type in, with its name above it. onDone gets the new words when they have changed. Returns a function that shows another name and value.
+function Ui.field(self: any, name: string, value: string, onDone: (string) -> (), parent: Instance?): (string, string) -> ()
+	local box = self:group(parent)
+	local label = self:text(name, "dim", box)
+	local field = self:add("TextBox", box, { Text = value, Size = UDim2.new(1, 0, 0, 28), AutomaticSize = Enum.AutomaticSize.Y, Font = PLAIN, TextSize = 16, TextWrapped = true, ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+	field.FocusLost:Connect(function()
+		if field.Text ~= value then
+			onDone(field.Text)
+		end
+	end)
+	return function(words, new)
+		value = new
+		label.Text, field.Text = words, new
+	end
+end
+
+-- A colour with its swatch and code. Click it for sliders, or type the code.
+function Ui.colourField(self: any, name: string, value: Color3, onChange: (Color3) -> (), parent: Instance?)
+	local box, open = self:group(parent), nil
+	local head, swatch, code
+	local function show()
+		head.Text, swatch.BackgroundColor3 = name, value
+		if code then
+			code.Text = "#" .. string.upper(value:ToHex())
+		end
+	end
+	local function change(new: Color3)
+		value = new
+		show()
+		onChange(new)
+	end
+	local function toggle()
+		if open then
+			self:remove(open)
+			open, code = nil, nil
+			return
+		end
+		open = self:group(box)
+		code = self:add("TextBox", open, { Size = UDim2.new(1, 0, 0, 28), Font = PLAIN, TextSize = 16, ClearTextOnFocus = false }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+		show()
+		code.FocusLost:Connect(function()
+			local hex = string.match(code.Text, "^%s*#?(%x%x%x%x%x%x)%s*$")
+			if hex and string.upper(hex) ~= string.upper(value:ToHex()) then
+				change(Color3.fromHex(hex))
+				toggle() -- drawn again, so the sliders follow
+				toggle()
+			else
+				show()
+			end
+		end)
+		local parts, ready = { value:ToHSV() }, false
+		for i, words in { "Hue", "Strength", "Lightness" } do
+			self:slider(words, 0, 1, if i == 1 then 1 / 360 else 0.01, parts[i], function(v)
+				return tostring(math.round(v * (if i == 1 then 360 else 100)))
+			end, function(v)
+				if ready then
+					parts[i] = v
+					change(Color3.fromHSV(parts[1], parts[2], parts[3]))
+				end
+			end, open)
+		end
+		ready = true
+	end
+	head = self:button("", false, toggle, box)
+	head.TextXAlignment = Enum.TextXAlignment.Left
+	self:add("UIPadding", head, { PaddingLeft = UDim.new(0, 40) })
+	swatch = self:add("Frame", head, { Position = UDim2.fromOffset(-32, 6), Size = UDim2.fromOffset(24, 20) })
+	show()
+end
+
+-- The button every plugin that changes scripts has: shows the change log's summary, selected, to paste into the main account's chat
+function Ui.summary(self: any, text: () -> string, parent: Instance?)
+	local holder = self:group(parent)
+	local field
+	self:button("Copy summary for Claude", false, function()
+		if field then
+			self:remove(field)
+		end
+		local words = text()
+		field = self:add("TextBox", holder, { Text = words, Size = UDim2.new(1, 0, 0, 120), Font = PLAIN, TextSize = 14, MultiLine = true, TextWrapped = true, ClearTextOnFocus = false, ClipsDescendants = true,
+			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, { BackgroundColor3 = "InputFieldBackground", TextColor3 = "MainText" })
+		field:CaptureFocus()
+		field.CursorPosition, field.SelectionStart = #words + 1, 1
+	end, holder)
+	self:text("Then press Ctrl+C and paste it into your main Claude chat, so the change isn't overwritten.", "dim", holder)
+end
+
+-- A bar with a Cancel button. Returns { set(words, 0 to 1), hide() }.
+function Ui.progress(self: any, onCancel: () -> ())
+	local box = self:group()
+	local words = self:text("", nil, box)
+	local track = self:add("Frame", box, { Size = UDim2.new(1, 0, 0, 8) }, { BackgroundColor3 = "InputFieldBackground" })
+	local bar = self:add("Frame", track, { Size = UDim2.fromScale(0, 1) }, { BackgroundColor3 = "DialogMainButton" })
+	self:button("Cancel", false, onCancel, box)
+	box.Visible = false
+	return {
+		set = function(text: string, done: number)
+			box.Visible = true
+			words.Text, bar.Size = `{text} ({math.floor(done * 100)}%)`, UDim2.fromScale(done, 1)
+		end,
+		hide = function()
+			box.Visible = false
+		end,
+	}
+end
+
+return Ui
+]]></ProtectedString></Properties></Item></Item></Item></roblox>

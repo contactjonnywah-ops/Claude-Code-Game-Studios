@@ -86,6 +86,11 @@ local function keysOf(of: any): { any }
 	end)
 	return keys
 end
+L.keys = keysOf
+function L.unshift(list: any, v: any): number
+	table.insert(list, 1, v)
+	return #list
+end
 function L.entries(of: any): { any }
 	local out = {}
 	for i, k in keysOf(of) do

@@ -312,7 +312,7 @@ local function missing()
 			end
 		end
 	end
-	return Build.missing(keys, uploads)
+	return require(script.Upload).missing(keys, uploads)
 end
 
 local function remove()
