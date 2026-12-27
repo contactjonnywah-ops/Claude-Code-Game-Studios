@@ -30,7 +30,7 @@ local id, at, landText = nil, nil, nil -- of the town that is open: its name in 
 local plan, waiting = nil, nil -- its plan as built; a move that is not agreed to yet
 local picked, job, moving, asking = nil, nil, nil, nil
 local level = false -- is `at` the town's height 0 already, or still the spot you pointed at?
-local uploads = plugin:GetSetting("uploads")
+local uploads = plugin:GetSetting("townUploads") or plugin:GetSetting("uploads") -- World Studio uses the second name too, and saved plugins may share one file of settings
 uploads = if type(uploads) == "table" then uploads else {}
 local ui = Ui.new(plugin, "TownStudio", "Town Studio", "Plans a fantasy town on your land and builds it, with buildings players can walk into.")
 local page, status, bar, redraw = nil, nil, nil, nil
@@ -42,7 +42,7 @@ local function say(text)
 	status.Text = text
 end
 local function remember()
-	pcall(plugin.SetSetting, plugin, "uploads", uploads)
+	pcall(plugin.SetSetting, plugin, "townUploads", uploads)
 end
 local function record(label, change)
 	local step = ChangeHistoryService:TryBeginRecording(label)

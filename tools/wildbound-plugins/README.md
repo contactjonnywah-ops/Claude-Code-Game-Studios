@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop**, **Content Editor**, **Decoration Designer**, **Cave Editor** and **Battle Stage Director**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop**, **Content Editor**, **Decoration Designer**, **Cave Editor**, **Battle Stage Director** and **Release Check**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the twelve `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the thirteen `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -310,9 +310,28 @@ It shows a battle spot the way a battle there looks, without starting a fight, a
 - Real battles have the creatures players own, so sizes differ. Check with **Huge** too.
 - The panels' sizes are copied from the game's battle screen. If that screen is redesigned, this plugin needs an update.
 
+## Release Check
+
+One page that says what still blocks publishing. It never changes anything in the place.
+
+**Use:** press **Check**. The list has four parts:
+
+- **Fix before publishing**: saves or the market still using `PLAYTEST_` names, pass ids used twice, gem packs written wrongly, script changes your main Claude account doesn't have yet, the test attributes `Hour`, `ShowName` and `Island` on Workspace, leftovers such as `BuildTest`, lighting or streaming set differently, and pictures or sounds that don't load.
+- **Worth a look**: passes and gem packs without an id, items without a picture, loose things in Workspace, and previews that won't be in the published game. Press **This is fine** on what you want to leave.
+- **Couldn't be checked**: what Roblox doesn't let a plugin read, and what took too long to load.
+- **Fine**: everything that is right.
+
+Each line says what to do, and **Show** selects the thing in Studio. It also counts the objects in the place and says how that changed since your last check.
+
+**Good to know**
+
+- Check the size of the place file yourself: a plugin can't see it.
+- It doesn't ask Roblox whether a pass or gem pack exists, or what it costs. It only sees that an id is filled in.
+- It has been tested in a stand-in for Studio, with the game's own data, not in Studio itself.
+
 ## For whoever changes this
 
-- `src/Core` is the shared code. `build.mjs` puts a copy in each plugin: `Place`, `Data`, `Source`, `ChangeLog`, `Slots`, `Protect`, `Ground`, `Meshes` (how big a model is, and setting it up like the finished ones), `Names` (ids), `Record` (one undo step), `Land` (a survey of the surface), `Zones` (which ground belongs where), `Literal` (changes, adds or removes one value in a data file's text), `BattleSpot` (is there room for a battle) and `Ui`. World Studio's build uses some of them too, and Ground Painter uses World Studio's `Generator` for shaping. Battle Stage Director uses Creature Workshop's `Creatures`.
+- `src/Core` is the shared code. `build.mjs` puts a copy in each plugin: `Place`, `Data`, `Source`, `ChangeLog`, `Slots`, `Protect`, `Ground`, `Meshes` (how big a model is, and setting it up like the finished ones), `Names` (ids), `Record` (one undo step), `Land` (a survey of the surface), `Zones` (which ground belongs where), `Literal` (changes, adds or removes one value in a data file's text), `BattleSpot` (is there room for a battle) and `Ui`. World Studio's build uses some of them too, and Ground Painter uses World Studio's `Generator` for shaping. Battle Stage Director uses Creature Workshop's `Creatures`, and Release Check uses Sound Desk's `Sounds`.
 - What is only true of Wildbound is in `Place`, `Data`, `Slots`, `Protect` and `Zones`. A version for other games would replace those.
 - Run `node build.mjs` after a change, then `node test.mjs` (needs `npm install --no-save luau-web`). Set `KIT` to the plugin kit's `reference/src` to check against the game's real data.
 - The game's own code and data are not in this folder, on purpose.
