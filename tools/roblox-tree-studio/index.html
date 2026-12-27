@@ -68,7 +68,7 @@ const WOODS = {
   maple:wood('Maple',null,'round','maple','ridges',['#f7b13f','#c9482b','#8d705a','#4b3a34','#edc896'],{ height:27, girth:1.2, start:.36, count:9, hits:6 }),
   willow:wood('Willow',null,'weeping','willow','ridges',['#cfdc6e','#5c8c4c','#8f7a5c','#4d4032','#e6cc94'],{ height:26, girth:1.5, start:.5, count:9, angle:50, split:2, bend:.4, hits:6, roots:.7 }),
 };
-const design = (wood, seed = 1) => { const w = WOODS[wood], o = { wood, seed, crown:w.crown, leaves:w.leaf, ...w.colours }; for (const k in SLIDERS) o[k] = w.d[k] ?? SLIDERS[k][4]; return o; };
+const design = (wood, seed = 1) => { const w = WOODS[wood], o = { wood, seed, crown:w.crown, leaves:w.leaf, ...w.colours }; for (const k of Object.keys(SLIDERS)) o[k] = w.d[k] ?? SLIDERS[k][4]; return o; };
 
 /* ---------- The ground ---------- */
 const LANDS = { flat:['Flat',0,0], slope:['Slope',.2,.25], bumpy:['Bumpy',.03,1] };
@@ -92,8 +92,8 @@ function grow(d) {
   const y0 = top*clamp(d.start*(cone ? .9 : 1.15),.1,.94), many = cone ? Math.round(d.count*2.1) : d.count, flat = form === 'umbrella' ? .5 : form === 'column' ? 1.05 : .8;
   for (let k = 0; k <= many; k++) {
     const lead = k === many, t = lead ? 1 : cone ? (k/many)**.92 : (k+.5*r())/many, y = lead ? top-.02 : lerp(y0,top*(cone ? .95 : .985),t), c = axis(y), a = k*GOLD+turn+(r()-.5)*.5, out = [Math.cos(a),0,Math.sin(a)];
-    let len = H*.3*d.length, tilt = d.angle*Math.PI/180, pull = -d.droop*.3;
-    if (cone) { len = H*.27*d.length*((1-t)**.8)+.7; tilt *= lerp(1.12,.72,t); pull -= .02; } else if (form === 'round') { len *= lerp(1.1,.8,t); tilt *= lerp(1.12,.55,t); pull += .1; } else if (form === 'column') { len *= .62*lerp(1.1,.7,t); tilt *= .62; pull += .16; } else if (form === 'umbrella') { len *= lerp(1.2,1.05,t); tilt *= lerp(1,.8,t); pull += .03; } else { len *= lerp(1.05,.85,t); tilt *= .8; }
+    let len = H*.3*d['length'] /* so that the translator doesn't count d */, tilt = d.angle*Math.PI/180, pull = -d.droop*.3;
+    if (cone) { len = H*.27*d['length']*((1-t)**.8)+.7; tilt *= lerp(1.12,.72,t); pull -= .02; } else if (form === 'round') { len *= lerp(1.1,.8,t); tilt *= lerp(1.12,.55,t); pull += .1; } else if (form === 'column') { len *= .62*lerp(1.1,.7,t); tilt *= .62; pull += .16; } else if (form === 'umbrella') { len *= lerp(1.2,1.05,t); tilt *= lerp(1,.8,t); pull += .03; } else { len *= lerp(1.05,.85,t); tilt *= .8; }
     len *= .86+.28*r(); if (lead) { if (cone) { limbTop = c; continue; } tilt = .12+.15*r(); len *= form === 'umbrella' || form === 'weeping' ? .45 : .72; }
     const v = norm([out[0]*Math.sin(tilt),Math.cos(tilt),out[2]*Math.sin(tilt)]), r0 = lead ? radius(top)*.98 : Math.min(radius(y)*.72,R*(cone ? .16 : .36)*d.thick*(1+.3*S)*(cone ? lerp(1.1,.5,t) : lerp(1.1,.8,t))), from = lead ? c : add(c,v,radius(y)*.25);
     const limb = branch(line(from,v,len,cone ? 4 : 7,u => pull+(form === 'weeping' ? .16-.52*u : form === 'umbrella' ? -.13*u : cone ? .1*u*u : 0)),r0,cone ? .06 : r0*.3,1,1,cone ? 2 : 3); g.bodies[limb.ids[0]].y = y;
@@ -109,7 +109,7 @@ function dress(g, clouds, r) {
   const card = (p, up, face, n, id, s, tone) => { const y = norm(add(up,face,-dot(up,face))), x = cross(y,face), k = hypot(...add(p,mid,-1))/far; g.cards.push({ p, x, y, n:norm(n), id, s, rank:r(), ao:clamp(.3+.62*k*k+.16*n[1],.16,1), tone:clamp(.5+(tone-.5)*(.4+d.vary*1.6),0,1) }); };
   for (const c of clouds) {
     const tone = r(), n = d.full <= 0 ? 0 : Math.round(d.full*(d.crown === 'weeping' ? .6 : 1)*30*(c.R/size)**1.75*(.55+.45*c.flat)*.62+1);
-    for (let k = 0; k < n; k++) { const y = 1-(k+.5)/n*1.72, a = k*GOLD+tone*9, h = Math.sqrt(Math.max(0,1-y*y)), dir = [Math.cos(a)*h,y,Math.sin(a)*h], e = lerp(.35+.75*Math.cbrt(r()),.8+.16*r(),d.puff), w = () => (r()-.5)*lerp(2.2,1.15,d.puff), p = [c.p[0]+dir[0]*c.R*e,c.p[1]+dir[1]*c.R*c.flat*e,c.p[2]+dir[2]*c.R*e], face = norm([dir[0]+w(),dir[1]+w()+.2,dir[2]+w()]);
+    for (let k = 0; k < n; k++) { const y = 1-(k+.5)/n*1.72, a = k*GOLD+tone*9, h = Math.sqrt(Math.max(0,1-y*y)), dir = [Math.cos(a)*h,y,Math.sin(a)*h], e = lerp(.35+.75*r()**(1/3),.8+.16*r(),d.puff), w = () => (r()-.5)*lerp(2.2,1.15,d.puff), p = [c.p[0]+dir[0]*c.R*e,c.p[1]+dir[1]*c.R*c.flat*e,c.p[2]+dir[2]*c.R*e], face = norm([dir[0]+w(),dir[1]+w()+.2,dir[2]+w()]);
       card(p,[dir[0]*.7+w(),dir[1]*.5-.35+w(),dir[2]*.7+w()],face,add(mix3(face,dir,.35+.6*d.puff),norm(add(p,mid,-1)),.55),c.id,size*(.8+.45*r()),lerp(tone,r(),.35)); }
   }
   for (const b of g.branches) if (b.spray) { // needles: fans along both sides of each branch, in two layers
@@ -142,6 +142,7 @@ const GRAVITY = 46; // the pull that makes a tree of this size look right; Roblo
 class Fall {
   constructor(g, land) {
     this.g = g; this.land = land; this.G = GRAVITY*g.d.weight; this.time = 0; this.calm = 0; this.struck = -9; this.events = []; this.pieces = [{ y0:-.8, y1:g.top, id:1, notches:[] }]; this.hinge = null; this.down = false; this.r = rng(g.d.seed*31+7);
+    this.fine = 12; // small steps in each frame
     this.b = g.bodies.map(o => { const c = mix3(o.a,o.b,.5), l = Math.max(.3,hypot(...add(o.b,o.a,-1))), v = norm(add(o.b,o.a,-1)); return this.make({ par:o.par, J:o.J, r:o.r, level:o.level, at:o.y, pts:[[o.b[0],o.b[1],o.b[2],o.r*.8],[o.a[0],o.a[1],o.a[2],o.r]] },c,v,Math.max(.02,1.9*o.r*o.r*l),l,o.r); });
     const B = this.b; B[0].im = B[0].iT = B[0].iA = 0; this.trunk(this.pieces[0]);
     // leaves weigh a little, catch the air, and are a soft cushion
@@ -182,7 +183,7 @@ class Fall {
   /* The trunk comes off its stump: it tips over the last strip of wood on the far side, away from the axe */
   fell(p, n, from) {
     const g = this.g, B = this.b, b = B[1], R = g.radius(n.y), c = g.axis(n.y); this.down = true; this.fallen = this.time; this.stump = { y0:p.y0, y1:n.y, id:0, cut:n, notches:p.notches.filter(o => o.y < n.y-.01) }; p.y0 = n.y; p.base = n; p.notches = p.notches.filter(o => o.y > n.y+.01);
-    this.adopt(p,this.stump); this.trunk(p); const J = [c[0]-from[0]*R*.55,n.y,c[2]-from[1]*R*.55]; this.hinge = { J, at:this.where(1,J), id:1 }; b.par = -1; const a = (this.r()-.5)*.35, x = -(from[0]*Math.cos(a)-from[1]*Math.sin(a)), z = -(from[1]*Math.cos(a)+from[0]*Math.sin(a)); this.away = [x,z]; b.wx += z*.2; b.wz -= x*.2; this.push = 1; this.tell('crack',J,1);
+    this.adopt(p,this.stump); this.trunk(p); const J = [c[0]-from[0]*R*.55,n.y,c[2]-from[1]*R*.55]; this.hinge = { J, at:this.where(1,J), id:1 }; b.par = -1; const a = (this.r()-.5)*.35; let x = -(from[0]*Math.cos(a)-from[1]*Math.sin(a)), z = -(from[1]*Math.cos(a)+from[0]*Math.sin(a)); if (this.way) [x,z] = this.way; this.away = [x,z]; b.wx += z*.2; b.wz -= x*.2; this.push = 1; this.tell('crack',J,1);
   }
   adopt(p, low) { this.b.forEach((b,i) => { if (b.level === 1 && b.alive && i > 1 && (b.par === p.id || b.par < 2) && b.at < p.y0) b.par = low.id; }); }
   split(p, n) {
@@ -192,7 +193,7 @@ class Fall {
   part(i) { const b = this.b[i]; if (!b.alive) return; b.alive = false; b.wx += (this.r()-.5)*2; b.wz += (this.r()-.5)*2; this.tell('snap',this.where(i,b.J),Math.min(1,b.r*2.2)); this.shed(b,Math.ceil(b.cards.length*.12*this.g.d.shed),1.4); }
 
   step(dt, wind) {
-    this.time += dt; if (this.down && this.calm > 1.2) return false; const B = this.b, busy = this.down || this.time-this.struck < 2.5, lain = this.down ? Math.max(0,this.time-this.fallen-3) : 0, n = busy ? 12 : 4, h = dt/n, G = this.G; let fast = 0;
+    this.time += dt; if (this.down && this.calm > 1.2) return false; const B = this.b, busy = this.down || this.time-this.struck < 2.5, lain = this.down ? Math.max(0,this.time-this.fallen-3) : 0, n = busy ? this.fine : 4, h = dt/n, G = this.G; let fast = 0;
     for (let i = 1; i < B.length; i++) { const b = B[i]; b.touch = 0; b.press = 0; b.gust = b.air*(lain ? 0 : wind)*(1.1+Math.sin(this.time*1.3+b.cx*.12+b.cz*.07)+.5*Math.sin(this.time*3.1+b.cz*.3+i)); }
     for (let s = 0; s < n; s++) {
       for (const b of B) { if (!b.im) continue; b.px = b.x; b.py = b.y; b.pz = b.z; b.ex = b.qx; b.ey = b.qy; b.ez = b.qz; b.ew = b.qw; b.hits = 0; const c = 1/(1+h*(.05+Math.min(4,lain*.4)+.55*b.air*b.left*Math.min(6,Math.sqrt(b.im)))); b.vx = (b.vx+h*b.gust*1.1)*c; b.vy = (b.vy-h*G)*c; b.vz = (b.vz+h*b.gust*.4)*c; if (b.soft) this.cushion(b,h); b.x += b.vx*h; b.y += b.vy*h; b.z += b.vz*h; spin(b,b.wx*h,b.wy*h,b.wz*h); turned(b,b.ux,b.uy,b.uz); b.ax = ox; b.ay = oy; b.az = oz; }
@@ -200,10 +201,17 @@ class Fall {
       if (this.hinge) { const b = B[1], [x,z] = this.away; if (b.ax*x+b.az*z < .3) { b.wx += z*h*G*.035; b.wz -= x*h*G*.035; } this.pin(b); } // it leans on until it goes over
       if (this.down) { this.bump(h); for (let i = 1; i < B.length; i++) this.land1(B[i],h); }
       for (const b of B) { if (!b.im) continue; b.vx = (b.x-b.px)/h; b.vy = (b.y-b.py)/h; b.vz = (b.z-b.pz)/h; const a = -b.ex, c = -b.ey, e = -b.ez, w = b.ew, s1 = 2/h*(b.qw*w-b.qx*a-b.qy*c-b.qz*e < 0 ? -1 : 1); b.wx = s1*(b.qw*a+b.qx*w+b.qy*e-b.qz*c); b.wy = s1*(b.qw*c-b.qx*e+b.qy*w+b.qz*a); b.wz = s1*(b.qw*e+b.qx*c-b.qy*a+b.qz*w); }
+      if (this.down && this.pieces.length === 1 && this.time-this.fallen < 4) this.steer(B[1],h);
       for (let i = 1; i < B.length; i++) { const b = B[i]; if (b.alive && b.par >= 0) { const p = B[b.par], k = Math.min(.9,b.damp*2*h), x = (p.wx-b.wx)*k, y = (p.wy-b.wy)*k, z = (p.wz-b.wz)*k, w = p.iT/(p.iT+b.iT); b.wx += x*(1-w); b.wy += y*(1-w); b.wz += z*(1-w); p.wx -= x*w; p.wy -= y*w; p.wz -= z*w; } if (b.hits) this.rest(b,h); }
     }
     for (let i = 1; i < B.length; i++) { const b = B[i], v = hypot(b.vx,b.vy,b.vz); fast = Math.max(fast,v,hypot(b.wx,b.wy,b.wz)*.7); if (this.down && b.cards.length && b.left > .02) { const rush = Math.max(0,v-9)*.0002+Math.min(.05,b.press*.0016); if (this.r() < rush*b.cards.length*.45*this.g.d.shed) this.shed(b,1+Math.floor(this.r()*(1+b.press*.1)),1); } if (b.y < -60) b.im = b.iT = b.iA = 0; }
     this.calm = this.down && fast < .55 && !this.hinge ? this.calm+dt : 0; return true;
+  }
+  /* A crooked tree would roll off to a side: this keeps it falling the way it was cut. `lie`: the two places its trunk comes to rest between, if someone else has chosen them */
+  steer(b, h) {
+    const [x,z] = this.away, grip = Math.min(1,h*(this.hinge ? 40 : 9)); if (this.hinge) { const m = Math.max(0,.1+.35*Math.min(1.4,this.time-this.fallen)-b.wx*z+b.wz*x)*grip; b.wx += z*m; b.wz -= x*m; }
+    const cx = b.ay*x, cy = b.az*-z-b.ax*x, cz = b.ay*z, l = cx*cx+cy*cy+cz*cz; if (l > .01) { const m = (-(b.az*x-b.ax*z)*3-b.wx*cx-b.wy*cy-b.wz*cz)*grip/l; b.wx += cx*m; b.wy += cy*m; b.wz += cz*m; }
+    if (!this.lie || this.hinge) return; const p = this.pieces[0], [A,Z] = this.lie, far = hypot(...add(Z,A,-1)); for (const [y,to] of [[p.y0,A],[Math.min(p.y1,p.y0+far),Z]]) { const q = this.g.axis(y); turned(b,q[0]-b.cx,q[1]-b.cy,q[2]-b.cz); const rx = ox, ry = oy, rz = oz, dx = to[0]-b.x-rx, dy = to[1]-b.y-ry, dz = to[2]-b.z-rz, d = hypot(dx,dy,dz); if (d < .02) continue; const v = ((b.vx+b.wy*rz-b.wz*ry)*dx+(b.vy+b.wz*rx-b.wx*rz)*dy+(b.vz+b.wx*ry-b.wy*rx)*dz)/d, m = (Math.min(9,d*4)-v)*Math.min(1,h*(9+30*Math.max(0,this.time-this.fallen-2)))/ease(b,rx,ry,rz,dx/d,dy/d,dz/d)/d; push(b,dx*m,dy*m,dz*m,rx,ry,rz,true); }
   }
   /* Leaves press on the ground like a cushion: the deeper, the harder; they also grip it */
   cushion(b, h) { const s = b.soft, f = s[3]*(.35+.65*b.left); turned(b,s[0],s[1],s[2]); const x = ox, y = oy, z = oz, d = this.ground(b.x+x,b.z+z)+f-b.y-y; if (d <= 0) return; const vx = b.vx+b.wy*z-b.wz*y, vy = b.vy+b.wz*x-b.wx*z, vz = b.vz+b.wx*y-b.wy*x, w = ease(b,x,y,z,0,1,0), up = Math.max(0,h*(d/f*150*b.left-vy*9)), grip = Math.min(.5,h*6); b.press = Math.max(b.press,-vy*d/f); push(b,-vx*grip/w*.6,up/w,-vz*grip/w*.6,x,y,z,true); }
@@ -247,7 +255,7 @@ const near1 = (a,w,c) => dot(add(c,a,-1),w);
 /* ---------- Loose leaves: thin plates that glide, tip over and flutter down, and stay lying ---------- */
 class Litter {
   constructor(max = 1500) { this.max = max; this.l = []; this.r = rng(5); }
-  add(p, v, kind, size, tone) { const r = this.r, n = norm([r()-.5,r()+.2,r()-.5]); if (this.l.length >= this.max) { const i = this.l.findIndex(o => o.rest); this.l.splice(Math.max(0,i),1); } this.l.push({ x:p[0], y:p[1], z:p[2], vx:v[0], vy:v[1], vz:v[2], nx:n[0], ny:n[1], nz:n[2], wx:(r()-.5)*7, wy:(r()-.5)*3, wz:(r()-.5)*7, a:r()*TAU, kind, size, tone, age:0, rest:false, lift:kind === 1 ? .1+.15*r() : .1+.4*r()*r() /* they lie on the grass, not under it */, f:.75+.6*r() }); }
+  drop(p, v, kind, size, tone) { const r = this.r, n = norm([r()-.5,r()+.2,r()-.5]); if (this.l.length >= this.max) { const i = this.l.findIndex(o => o.rest); this.l.splice(Math.max(0,i),1); } this.l.push({ x:p[0], y:p[1], z:p[2], vx:v[0], vy:v[1], vz:v[2], nx:n[0], ny:n[1], nz:n[2], wx:(r()-.5)*7, wy:(r()-.5)*3, wz:(r()-.5)*7, a:r()*TAU, kind, size, tone, age:0, rest:false, lift:kind === 1 ? .1+.15*r() : .1+.4*r()*r() /* they lie on the grass, not under it */, f:.75+.6*r() }); }
   gust(p, reach, force) { for (const o of this.l) { const x = o.x-p[0], z = o.z-p[2], d = hypot(x,o.y-p[1],z); if (d > reach) continue; const k = force*(1-d/reach)*(.5+this.r()); o.rest = false; o.vx += x/(d+.3)*k; o.vz += z/(d+.3)*k; o.vy += k*.65; o.wx += (this.r()-.5)*k*2; o.wz += (this.r()-.5)*k*2; } }
   step(dt, time, wind, fall) {
     for (const o of this.l) { o.age += dt; if (o.rest) continue; const chip = o.kind === 1; const bx = wind*(2.2+1.8*Math.sin(time*.9+o.x*.1)), bz = wind*.9*Math.sin(time*.7+o.z*.13), x = o.vx-(chip ? 0 : bx), y = o.vy, z = o.vz-(chip ? 0 : bz), n = x*o.nx+y*o.ny+z*o.nz, k = chip ? .1 : 7*o.f, e = chip ? .25 : .55, m = 1/(1+k*dt);
@@ -261,7 +269,7 @@ class Litter {
 /* ---------- Shapes: corners and triangles. Every corner knows its body, so that one mesh moves with all of them ----------
    Corner: place 3, direction 3, picture 2, body, other body, share of the other, rank | shade, tone, kind (0 bark, 1 wood, 2 leaf), link, middle 3 */
 const FLOATS = 19, NONE = 9999;
-class Mesh { constructor() { this.v = []; this.i = []; } add(p,n,u,t,b,o,w,rank,ao,tone,kind,link,c) { this.v.push(p[0],p[1],p[2],n[0],n[1],n[2],u,t,b,o,w,rank,ao,tone,kind,link,c[0],c[1],c[2]); return this.v.length/FLOATS-1; } tri(a,b,c) { this.i.push(a,b,c); } quad(a,b,c,d) { this.i.push(a,b,c,a,c,d); }
+class Mesh { constructor() { this.v = []; this.i = []; } corner(p,n,u,t,b,o,w,rank,ao,tone,kind,link,c) { this.v.push(p[0],p[1],p[2],n[0],n[1],n[2],u,t,b,o,w,rank,ao,tone,kind,link,c[0],c[1],c[2]); return this.v.length/FLOATS-1; } tri(a,b,c) { this.i.push(a,b,c); } quad(a,b,c,d) { this.i.push(a,b,c,a,c,d); }
   /* Directions from the triangles; corners in the same place on the seam of a tube share one */
   smooth(seams, from = 0) { const v = this.v, n = new Float64Array(v.length/FLOATS*3); for (let k = from; k < this.i.length; k += 3) { const [a,b,c] = [this.i[k],this.i[k+1],this.i[k+2]], P = i => [v[i*FLOATS],v[i*FLOATS+1],v[i*FLOATS+2]], m = cross(add(P(b),P(a),-1),add(P(c),P(a),-1)); for (const i of [a,b,c]) for (let j = 0; j < 3; j++) n[i*3+j] += m[j]; } for (const [a,b] of seams) for (let j = 0; j < 3; j++) n[a*3+j] = n[b*3+j] = n[a*3+j]+n[b*3+j]; for (let i = 0; i < n.length/3; i++) { const l = hypot(n[i*3],n[i*3+1],n[i*3+2]); if (l > 1e-9) for (let j = 0; j < 3; j++) v[i*FLOATS+3+j] = n[i*3+j]/l; } return this; } }
 /* The trunk pieces with their axe cuts. Broken ends are splintered, the same on both sides */
@@ -269,14 +277,14 @@ const hash2 = (a,b,s) => { const q = Math.sin(a*127.1+b*311.7+s*74.7)*43758.5453
 function trunkMesh(g, pieces, detail = 1) {
   const m = new Mesh(), seams = [], n = Math.max(8,Math.round(18*Math.sqrt(detail)*clamp(g.d.girth,.7,1.5))), round = Math.max(1,Math.round(g.d.girth*1.6));
   const point = (y, j, cuts) => { const a = j/n*TAU, c = g.axis(y), R = g.radius(y)*g.lump(y,a); let x = Math.cos(a)*R, z = Math.sin(a)*R, w = 0; for (const o of cuts) for (const k of o.marks) { const half = .28+.42*k.deep, deep = k.deep*(1-Math.abs(y-o.y)/half); if (deep <= 0) continue; const ca = Math.cos(k.a), sa = Math.sin(k.a), over = x*ca+z*sa-(g.radius(o.y)-deep); if (over > 0) { x -= ca*over; z -= sa*over; w = 1; } } return [[c[0]+x,y,c[2]+z],w,c]; };
-  const tear = (o, p) => { const R = g.radius(o.y), c = g.axis(o.y), s = hash2(Math.round((p[0]-c[0])/R*4),Math.round((p[2]-c[2])/R*4),o.seed); return R*(.08+.75*s*s*s)-R*.16; };
+  const tear = (o, p) => { const R = g.radius(o.y), c = g.axis(o.y), s = hash2(Math.round((p[0]-c[0])/R*4),Math.round((p[2]-c[2])/R*4),o.seed); return R*((.08+.75*s*s*s)-.16)*(o.rough ?? 1); };
   for (const p of pieces) {
     const cuts = [...p.notches,p.base,p.end,p.cut].filter(Boolean), ys = new Set([p.y0,p.y1]), step1 = clamp(g.d.girth*.85,.5,1.4)/Math.sqrt(detail); for (let y = Math.max(p.y0,-.8), k = 0; y < p.y1; y += k < 5 ? step1*.4 : step1) { ys.add(y); k++; } const near = [...ys].filter(y => !cuts.some(o => Math.abs(y-o.y) < .3+.45*Math.max(...o.marks.map(k => k.deep)))); near.push(p.y0,p.y1);
     for (const o of cuts) { const half = .28+.42*Math.max(...o.marks.map(k => k.deep)); for (const k of [-1.04,-.98,-.75,-.5,-.25,-.04,.04,.25,.5,.75,.98,1.04]) near.push(o.y+k*half); if (o !== p.base && o !== p.end && o !== p.cut) near.push(o.y); }
-    const rows = [...new Set(near.filter(y => y >= p.y0 && y <= p.y1))].sort((a,b) => a-b), start = m.i.length; let last = null, first = null, end = null;
-    for (const y of rows) { const row = [], torn = y === p.y0 ? p.base : y === p.y1 ? p.end || p.cut : null; for (let j = 0; j <= n; j++) { const [q,w,c] = point(y,j%n,cuts); if (torn) q[1] += tear(torn,q); const ao = clamp(.62+.38*Math.min(1,(y+.2)/2.4),0,1)*(torn ? 1 : 1-.3*step(g.top*.55,g.top,y)); row.push(m.add(q,[0,1,0],(j/n+g.d.twist*y*.032)*round,y/4.5,p.id,p.id,0,0,ao,.5,torn && w ? 1 : w,NONE,c)); } seams.push([row[0],row[n]]); if (last) for (let j = 0; j < n; j++) m.quad(last[j],row[j],row[j+1],last[j+1]); last = row; first ??= row; end = row; }
+    const rows = [...new Set(near.filter(y => y >= p.y0 && y <= p.y1))].sort((a,b) => a-b), rim = (o,y) => o ? Array.from({ length:n },(_,j) => { const q = point(y,j,cuts)[0]; return q[1]+tear(o,q); }) : null, low = rim(p.base,p.y0), high = rim(p.end || p.cut,p.y1); let last = null, first = null, end = null;
+    for (const y of rows) { const row = [], torn = y === p.y0 ? p.base : y === p.y1 ? p.end || p.cut : null; for (let j = 0; j <= n; j++) { const [q,w,c] = point(y,j%n,cuts); if (torn) q[1] += tear(torn,q); else { if (low) q[1] = Math.max(q[1],low[j%n]); if (high) q[1] = Math.min(q[1],high[j%n]); /* the bark doesn't fold over a torn end */ } const ao = clamp(.62+.38*Math.min(1,(y+.2)/2.4),0,1)*(torn ? 1 : 1-.3*step(g.top*.55,g.top,y)); row.push(m.corner(q,[0,1,0],(j/n+g.d.twist*y*.032)*round,y/4.5,p.id,p.id,0,0,ao,.5,torn && w ? 1 : w,NONE,c)); } seams.push([row[0],row[n]]); if (last) for (let j = 0; j < n; j++) m.quad(last[j],row[j],row[j+1],last[j+1]); last = row; first ??= row; end = row; }
     // the end faces
-    const cap = (row, o, up) => { const P = i => m.v.slice(i*FLOATS,i*FLOATS+3), out = row.slice(0,n).map(P), mid = [0,1,2].map(k => out.reduce((s,q) => s+q[k],0)/n), c = g.axis(o ? o.y : p.y1); let ring = out.map(q => m.add(q,[0,up,0],0,0,p.id,p.id,0,0,1,.5,1,NONE,c)); for (const f of [.72,.4]) { const next = out.map(q => { const e = [lerp(mid[0],q[0],f),o ? o.y : p.y1,lerp(mid[2],q[2],f)]; if (o) e[1] += tear(o,e)*1.5; return m.add(e,[0,up,0],0,0,p.id,p.id,0,0,1,.5,1,NONE,c); }); for (let j = 0; j < n; j++) { const k = (j+1)%n; if (up > 0) m.quad(ring[j],next[j],next[k],ring[k]); else m.quad(ring[j],ring[k],next[k],next[j]); } ring = next; } const z = m.add([mid[0],o ? o.y+tear(o,mid) : p.y1,mid[2]],[0,up,0],0,0,p.id,p.id,0,0,1,.5,1,NONE,c); for (let j = 0; j < n; j++) { const k = (j+1)%n; if (up > 0) m.tri(ring[j],z,ring[k]); else m.tri(ring[j],ring[k],z); } };
+    const cap = (row, o, up) => { const P = i => m.v.slice(i*FLOATS,i*FLOATS+3), out = row.slice(0,n).map(P), mid = [0,1,2].map(k => out.reduce((s,q) => s+q[k],0)/n), c = g.axis(o ? o.y : p.y1); let ring = out.map(q => m.corner(q,[0,up,0],0,0,p.id,p.id,0,0,1,.5,1,NONE,c)); for (const f of [.72,.4]) { const next = out.map(q => { const e = [lerp(mid[0],q[0],f),o ? o.y : p.y1,lerp(mid[2],q[2],f)]; if (o) e[1] += tear(o,e)*1.5; return m.corner(e,[0,up,0],0,0,p.id,p.id,0,0,1,.5,1,NONE,c); }); for (let j = 0; j < n; j++) { const k = (j+1)%n; if (up > 0) m.quad(ring[j],next[j],next[k],ring[k]); else m.quad(ring[j],ring[k],next[k],next[j]); } ring = next; } const z = m.corner([mid[0],o ? o.y+tear(o,mid) : p.y1,mid[2]],[0,up,0],0,0,p.id,p.id,0,0,1,.5,1,NONE,c); for (let j = 0; j < n; j++) { const k = (j+1)%n; if (up > 0) m.tri(ring[j],z,ring[k]); else m.tri(ring[j],ring[k],z); } };
     if (p.base) cap(first,p.base,-1); cap(end,p.end || p.cut,1);
   }
   return m.smooth(seams);
@@ -284,14 +292,14 @@ function trunkMesh(g, pieces, detail = 1) {
 /* Branches: each part has its own ends, closed with wood, which only show when the joint breaks */
 function branchMesh(g, detail = 1) {
   const m = new Mesh(), seams = [], S = g.d.style; for (const b of g.branches) { const n = Math.max(3,Math.round((b.level === 1 ? 8 : 5)*Math.sqrt(detail))), N = b.p.length-1, dirs = b.p.map((_,k) => norm(add(b.p[Math.min(N,k+1)],b.p[Math.max(0,k-1)],-1))); let s = side(dirs[0]), long = 0; const S1 = dirs.map(v => s = norm(add(s,v,-dot(s,v)))), at = b.p.map((p,k) => k ? long += hypot(...add(p,b.p[k-1],-1)) : 0);
-    b.ids.forEach((id,i) => { let last = null; for (let k = b.cuts[i]; k <= b.cuts[i+1]; k++) { const lo = k === b.cuts[i], hi = k === b.cuts[i+1], other = lo && i ? b.ids[i-1] : hi && i < b.ids.length-1 ? b.ids[i+1] : id, link = lo && i ? id : other, v = dirs[k], x = S1[k], y = cross(v,x), root = k ? 1 : b.level === 1 ? 1.35+.25*S : 1.1, r = b.r[k]*root*(k === N ? .55 : 1), row = [], P = []; for (let j = 0; j <= n; j++) { const a = (j%n)/n*TAU, d = add(x.map(q => q*Math.cos(a)),y,Math.sin(a)), p = add(b.p[k],d,r); P.push(p); row.push(m.add(p,d,j/n,at[k]/4.5,id,other,other === id ? 0 : .5,0,.78,.5,0,other === id ? NONE : link,b.p[k])); }
-      if (last) for (let j = 0; j < n; j++) m.quad(last[j],last[j+1],row[j+1],row[j]); last = row; if ((lo || hi) && b.r[k] > .05) { const up = hi ? 1 : -1, c = m.add(add(b.p[k],v,-up*r*.25),v.map(q => q*up),0,0,id,other,other === id ? 0 : .5,0,1,.5,1,other === id ? NONE : link,b.p[k]), ring = P.slice(0,n).map(p => m.add(p,v.map(q => q*up),0,0,id,other,other === id ? 0 : .5,0,1,.5,1,other === id ? NONE : link,b.p[k])); for (let j = 0; j < n; j++) { const e = (j+1)%n; if (up > 0) m.tri(c,ring[j],ring[e]); else m.tri(c,ring[e],ring[j]); } } } }); }
+    b.ids.forEach((id,i) => { let last = null; for (let k = b.cuts[i]; k <= b.cuts[i+1]; k++) { const lo = k === b.cuts[i], hi = k === b.cuts[i+1], other = lo && i ? b.ids[i-1] : hi && i < b.ids.length-1 ? b.ids[i+1] : id, link = lo && i ? id : other, v = dirs[k], x = S1[k], y = cross(v,x), root = k ? 1 : b.level === 1 ? 1.35+.25*S : 1.1, r = b.r[k]*root*(k === N ? .55 : 1), row = [], P = []; for (let j = 0; j <= n; j++) { const a = (j%n)/n*TAU, d = add(x.map(q => q*Math.cos(a)),y,Math.sin(a)), p = add(b.p[k],d,r); P.push(p); row.push(m.corner(p,d,j/n,at[k]/4.5,id,other,other === id ? 0 : .5,0,.78,.5,0,other === id ? NONE : link,b.p[k])); }
+      if (last) for (let j = 0; j < n; j++) m.quad(last[j],last[j+1],row[j+1],row[j]); last = row; if ((lo || hi) && b.r[k] > .051) { const up = hi ? 1 : -1, c = m.corner(add(b.p[k],v,-up*r*.25),v.map(q => q*up),0,0,id,other,other === id ? 0 : .5,0,1,.5,1,other === id ? NONE : link,b.p[k]), ring = P.slice(0,n).map(p => m.corner(p,v.map(q => q*up),0,0,id,other,other === id ? 0 : .5,0,1,.5,1,other === id ? NONE : link,b.p[k])); for (let j = 0; j < n; j++) { const e = (j+1)%n; if (up > 0) m.tri(c,ring[j],ring[e]); else m.tri(c,ring[e],ring[j]); } } } }); }
   return m;
 }
 /* Leaves: the picture has a sprig on the left half, one leaf at the right top, a hanging strand beside it */
 function leafMesh(g) {
-  const m = new Mesh(); for (const c of g.cards) { const h = c.s/2, k = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) => m.add(add(add(add(c.p,c.x,a*h),c.y,b*h),cross(c.x,c.y),-.12*c.s*Math.abs(a)),c.n,.005+(a+1)*.245,.01+(b+1)*.49,c.id,c.id,0,c.rank,c.ao,c.tone,2,b > 0 ? 1 : .25,c.p)); m.quad(k[0],k[1],k[2],k[3]); }
-  for (const c of g.strands) { const x = [Math.cos(c.a)*c.w*.3,0,Math.sin(c.a)*c.w*.3]; let last = null; const n = 5; for (let k = 0; k <= n; k++) { const t = k/n, p = add(c.p,[0,-c.long*t,0]), row = [-1,1].map(s => m.add(add(p,x,s),c.n,.755+(s+1)*.12,1-t*.99,c.id,c.id,0,c.rank,c.ao,c.tone,3,t,c.p)); if (last) m.quad(last[0],last[1],row[1],row[0]); last = row; } }
+  const m = new Mesh(); for (const c of g.cards) { const h = c.s/2, k = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) => m.corner(add(add(add(c.p,c.x,a*h),c.y,b*h),cross(c.x,c.y),-.12*c.s*Math.abs(a)),c.n,.005+(a+1)*.245,.01+(b+1)*.49,c.id,c.id,0,c.rank,c.ao,c.tone,2,b > 0 ? 1 : .25,c.p)); m.quad(k[0],k[1],k[2],k[3]); }
+  for (const c of g.strands) { const x = [Math.cos(c.a)*c.w*.3,0,Math.sin(c.a)*c.w*.3]; let last = null; const n = 5; for (let k = 0; k <= n; k++) { const t = k/n, p = add(c.p,[0,-c.long*t,0]), row = [-1,1].map(s => m.corner(add(p,x,s),c.n,.755+(s+1)*.12,1-t*.99,c.id,c.id,0,c.rank,c.ao,c.tone,3,t,c.p)); if (last) m.quad(last[0],last[1],row[1],row[0]); last = row; } }
   return m;
 }
 /* In which order the cards of a body go: the physics counts how many are left, the picture hides by rank */
@@ -437,12 +445,12 @@ const nextLog = () => fall.pieces.some(p => p.y1-p.y0 >= 5);
 /* What the physics tells: leaves let go, chips fly, dust rises */
 function happen() {
   const r = litter.r; for (const e of fall.events.splice(0)) { const p = e.p;
-    if (e.kind === 'leaf') { const n = e.card.strand ? 3 : 2; for (let k = 0; k < n; k++) litter.add([p[0]+(r()-.5)*1.4,p[1]+(r()-.5)*1.4-(e.card.strand ? r()*2 : 0),p[2]+(r()-.5)*1.4],[e.v[0]*.45+(r()-.5)*5*e.much,e.v[1]*.35+(r()-.2)*3*e.much,e.v[2]*.45+(r()-.5)*5*e.much],0,.8*d.leaf**.7*(.8+.5*r())*(1+.2*d.style),clamp(e.tone+(r()-.5)*.5,0,1)); }
-    else if (e.kind === 'chip') { const n = 16*e.much; for (let k = 0; k < n; k++) litter.add(p,[e.from[0]*(4+9*r())+(r()-.5)*9,4+11*r(),e.from[1]*(4+9*r())+(r()-.5)*9],1,.18+.3*r(),r()); puff(p,.5,3); sound('chop',.9); if (!fall.down) loose(Math.round(9*d.shed)); }
-    else if (e.kind === 'crack' || e.kind === 'split' || e.kind === 'snap') { for (let k = 0; k < 18*e.much; k++) litter.add(p,[(r()-.5)*13,5+9*r(),(r()-.5)*13],1,.2+.4*r(),r()); sound(e.kind === 'snap' ? 'snap' : 'crack',e.much); }
+    if (e.kind === 'leaf') { const n = e.card.strand ? 3 : 2; for (let k = 0; k < n; k++) litter.drop([p[0]+(r()-.5)*1.4,p[1]+(r()-.5)*1.4-(e.card.strand ? r()*2 : 0),p[2]+(r()-.5)*1.4],[e.v[0]*.45+(r()-.5)*5*e.much,e.v[1]*.35+(r()-.2)*3*e.much,e.v[2]*.45+(r()-.5)*5*e.much],0,.8*d.leaf**.7*(.8+.5*r())*(1+.2*d.style),clamp(e.tone+(r()-.5)*.5,0,1)); }
+    else if (e.kind === 'chip') { const n = 16*e.much; for (let k = 0; k < n; k++) litter.drop(p,[e.from[0]*(4+9*r())+(r()-.5)*9,4+11*r(),e.from[1]*(4+9*r())+(r()-.5)*9],1,.18+.3*r(),r()); puff(p,.5,3); sound('chop',.9); if (!fall.down) loose(Math.round(9*d.shed)); }
+    else if (e.kind === 'crack' || e.kind === 'split' || e.kind === 'snap') { for (let k = 0; k < 18*e.much; k++) litter.drop(p,[(r()-.5)*13,5+9*r(),(r()-.5)*13],1,.2+.4*r(),r()); sound(e.kind === 'snap' ? 'snap' : 'crack',e.much); }
     else if (e.kind === 'thud') { const big = e.trunk ? 1 : .35; if (e.much < .12) continue; litter.gust(p,3+7*e.much*big,13*e.much*big); for (let k = 0; k < 5*big*(1+e.much); k++) puff([p[0]+(r()-.5)*2,p[1]+.3,p[2]+(r()-.5)*2],.9*big+.3,5*e.much+2); if (e.trunk) { sound('thud',e.much); cam.jolt = Math.max(cam.jolt || 0,e.much); } else sound('rustle',e.much*.5); } }
 }
-function loose(n) { const c = g.cards.length ? g.cards : g.strands, r = litter.r; for (let k = 0; k < n && c.length; k++) { const q = c[Math.floor(r()*c.length)]; if (fall.b[q.id].left < q.rank) continue; litter.add(fall.where(q.id,q.p),[(r()-.5)*3,-r()*2,(r()-.5)*3],0,.8*d.leaf**.7*(.8+.5*r()),clamp(q.tone+(r()-.5)*.4,0,1)); } }
+function loose(n) { const c = g.cards.length ? g.cards : g.strands, r = litter.r; for (let k = 0; k < n && c.length; k++) { const q = c[Math.floor(r()*c.length)]; if (fall.b[q.id].left < q.rank) continue; litter.drop(fall.where(q.id,q.p),[(r()-.5)*3,-r()*2,(r()-.5)*3],0,.8*d.leaf**.7*(.8+.5*r()),clamp(q.tone+(r()-.5)*.4,0,1)); } }
 function puff(p, size, v) { const r = litter.r; if (dust.length < 90) dust.push({ p:[...p], v:[(r()-.5)*v,r()*v*.4,(r()-.5)*v], size, age:0, life:.7+.7*r() }); }
 
 /* ---------- Sound: made here, nothing is loaded ---------- */

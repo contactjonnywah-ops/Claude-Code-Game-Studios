@@ -8,7 +8,7 @@ const LISTS = new Set('push pop shift unshift map filter some every find findInd
 const TYPED = /^(Float|Int|Uint)\d+Array$/, isFn = n => n && /Function/.test(n.type), kids = n => Object.entries(n).flatMap(([k, v]) => /^(v|up|fn|scope|returns)$/.test(k) ? [] : Array.isArray(v) ? v : [v]).filter(v => v && typeof v.type === 'string');
 const word = s => /^[A-Za-z_]\w*$/.test(s) && !/^(and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)$/.test(s);
 
-export function translate(files, outside = []) { // files: [{ name, code }] in the order the page runs them. outside: functions that only the page or the plugin hands in
+export function translate(files, outside = [], quick = false) { // files: [{ name, code }] in the order the page runs them. outside: functions that only the page or the plugin hands in. quick: what a file changes and only that file uses is a local
   const world = { vars: new Map(), up: null, fn: null }, props = new Map(), propFns = new Map(), propRefs = new Set(), classes = new Map(), fns = []; let changed;
   const fail = (n, why) => { throw new Error(`${why || 'cannot translate ' + n.type}: ${files[n.file ?? file].code.slice(n.start, n.start + 90)}`); }; let file = 0;
 
@@ -80,7 +80,7 @@ for (let more = true; more;) { more = false; for (const v of allVars) if (v.para
 
   /* ---------- Writing Luau ---------- */
   let out = [], temps = 0; const put = s => out.push(s), caught = f => { const was = out; out = []; const v = f(), lines = out; out = was; return [lines, v]; }, temp = v => { const t = `_${++temps}`; put(`local ${t} = ${v}`); return t; };
-  const guess = [], call = (n, s) => { put(s); }, lua = v => v.scope === world && (v.sets || v.file !== file && v.file > file || v.file === file && v.early) ? 'S' + field(v.name) : RESERVED.has(v.name) || /^_\d/.test(v.name) ? v.name + '_' : v.name.replace(/\$/g, '_S'), steady = n => n.type === 'Literal' || isFn(n) || n.type === 'ThisExpression' || n.type === 'Identifier' && !n.v?.sets, plain = s => /^[\w.]+$/.test(s);
+  const guess = [], call = (n, s) => { put(s); }, lua = v => v.scope === world && (v.sets && !(quick && v.refs.every(r => r.file === v.file)) || v.file !== file && v.file > file || v.file === file && v.early) ? 'S' + field(v.name) : RESERVED.has(v.name) || /^_\d/.test(v.name) ? v.name + '_' : v.name.replace(/\$/g, '_S'), steady = n => n.type === 'Literal' || isFn(n) || n.type === 'ThisExpression' || n.type === 'Identifier' && !n.v?.sets, plain = s => /^[\w.]+$/.test(s);
   /* Several values in order: when a later one needs lines of its own, the earlier ones are worked out before those */
   function row(nodes, how = val) { const r = []; nodes.forEach((n, i) => { const [lines, v] = caught(() => how(n)); if (lines.length) for (let j = 0; j < i; j++) if (!steady(nodes[j]) && !/^\[?_\d+\]?$/.test(r[j])) r[j] = r[j][0] === '[' ? `[${temp(r[j].slice(1, -1))}]` : temp(r[j]); out.push(...lines); r.push(v); }); return r; }
   const yes = (s, t) => { if (!(t & (INT | NUM | STR | ANY))) return s; if (isNum(t) && !(t & NIL)) return `(${s} ~= 0)`; return plain(s) && !s.includes('.') ? `(${s} and ${s} ~= 0 and ${s} ~= "")` : `T(${s})`; };

@@ -213,7 +213,8 @@ function Props.make(prop: any, frame: CFrame, k: number, home: Instance, looks: 
 		local look, leaves = looks[home.Name], item:FindFirstChild("Leaves")
 		local old = look and look.leaves and USUAL[prop.tree] and leaves:FindFirstChildOfClass("SurfaceAppearance")
 		local pale = if prop.tree == "Oak" then "PaleOak" elseif home.Name == "frost" then "SnowPine" else "PalePine"
-		local skin = old and prop.source.Parent:FindFirstChild(pale)
+		local own = leaves and leaves:GetAttribute("Design") -- made with Tree Studio: its leaves have their own picture
+		local skin = old and prop.source.Parent:FindFirstChild(if own then `{own} {pale}` else pale)
 		if skin then -- the zone's own leaves, as Forest.tint gives the trees you can chop
 			skin = skin:Clone()
 			if pale ~= "SnowPine" then

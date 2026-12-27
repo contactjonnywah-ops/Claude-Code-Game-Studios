@@ -2,7 +2,7 @@
 
 Design a tree, then chop it down. Open `index.html` in a browser, on a computer or a phone. There is nothing to install and it needs no network.
 
-This page is for trying ideas. The Roblox Studio plugin is not built yet.
+The Roblox Studio plugin makes the same trees: see [below](#roblox-studio-plugin). A tree's code works in both.
 
 ## Design
 
@@ -21,6 +21,31 @@ Tap the trunk, press **Chop** or press the space bar. Each strike cuts a notch, 
 - Leaves on the tree are pressed flat where they touch the ground. Loose leaves flutter down and stay there.
 - The ground can be flat, sloping or bumpy.
 
+## Roblox Studio plugin
+
+`plugin/TreeStudio.rbxmx`. Put the file in Studio's plugins folder (Plugins tab, Plugins Folder) and restart Studio. The button is under **Wildbound** in the Plugins tab. It works in Edit mode only.
+
+1. Choose a wood and press **Plant it where I'm looking**. The sliders, colours and codes are the browser's.
+2. **Chop it down** shows three strikes, the fall and the split. Nothing in the place changes.
+3. **Upload and keep** uploads two meshes and two pictures after a yes, and the tree is saved with the place. Until then it is a preview.
+4. Click a kept tree to change it again.
+
+### In Wildbound
+
+- **Make this the game's Pine1** (or Oak1, glowroot and so on) puts the design in the place of that model in `ServerStorage.TreeModels`, at the same height, with pale and snowy leaves for the zones that colour them. The game's own model is kept in `TreeModels.BeforeTreeStudio`, and one button brings it back.
+- **Put the falling into the game** adds `ReplicatedStorage.TreeKit` and makes small edits in `Forest` and `GameCoreClient`. They are written in the change log, and one button takes them out to the letter. Your trees then shake, shed leaves, fall and come apart with the physics of the browser version. The game still decides who strikes, when a tree falls and where the trunk ends up.
+- Before publishing, switch on **Allow Mesh / Image APIs** in Experience Settings, Security. Without it, trees fall the way they did before.
+
+Each player's device makes the moving parts of a tree when they come within 70 studs of it, once for each design, and moves up to three trees at a time.
+
+### Plugin limits
+
+- It has not run in real Roblox Studio yet, only in a stand-in.
+- The falling is for Wildbound only. In another place a kept tree is just a model.
+- The physics runs in larger steps than in the browser, for phones.
+- The wood is cut at the same height wherever the axe hits, and shows no notch before the first strike has landed.
+- Scenery that is already placed keeps its old look.
+
 ## Known limits
 
 - Branches do not collide with the stump, the logs or each other.
@@ -29,3 +54,5 @@ Tap the trunk, press **Chop** or press the space bar. Each strike cuts a notch, 
 ## Check
 
 `node test.mjs <wood>` tries every slider at both ends and fells the tree on all three grounds. `node test.mjs page` plays the page in a browser, desktop and phone.
+
+For the plugin: `cd plugin`, `npm install --no-save luau-web acorn playwright`, `node build.mjs`, then `node test.mjs [trees | plugin | game | edits]`. `trees` compares the plugin's trees and falls with the browser's. `edits` needs `KIT=` with the path to the plugin kit's `reference/src`.
