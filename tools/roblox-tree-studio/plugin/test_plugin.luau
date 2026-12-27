@@ -21,7 +21,7 @@ CFrame = { new = function(x, y, z, a, b, c, d)
 	assert(math.abs(a * a + b * b + c * c + d * d - 1) < 0.01, "not a turn")
 	return full(vec(x, y, z), vec(1 - 2 * (b * b + c * c), 2 * (a * b + c * d), 2 * (a * c - b * d)), vec(2 * (a * b - c * d), 1 - 2 * (a * a + c * c), 2 * (b * c + a * d)), vec(2 * (a * c + b * d), 2 * (b * c - a * d), 1 - 2 * (a * a + b * b))) end,
 	fromMatrix = function(p, r, u) return full(p, r, u, r:Cross(u)) end, lookAt = function(a, b) local z = (a - b).Unit local r = Vector3.yAxis:Cross(z).Unit return full(a, r, z:Cross(r), z) end }
-local function colour(r, g, b) return { r = r, g = g, b = b, R = r, G = g, B = b, ToHex = function() return string.format("%02x%02x%02x", math.round(r * 255), math.round(g * 255), math.round(b * 255)) end } end
+local function colour(r, g, b) return { ToHSV = function() local v = math.max(r, g, b) local c = v - math.min(r, g, b) local h = if c == 0 then 0 elseif v == r then (g - b) / c % 6 elseif v == g then (b - r) / c + 2 else (r - g) / c + 4 return h / 6, if v == 0 then 0 else c / v, v end, r = r, g = g, b = b, R = r, G = g, B = b, ToHex = function() return string.format("%02x%02x%02x", math.round(r * 255), math.round(g * 255), math.round(b * 255)) end } end
 Color3.new = function(r, g, b) return colour(r or 0, g or 0, b or 0) end Color3.fromRGB = function(r, g, b) return colour(r / 255, g / 255, b / 255) end
 Color3.fromHex = function(h) local a, b, c = string.match(h, "^#?(%x%x)(%x%x)(%x%x)$") assert(a, h) return Color3.fromRGB(tonumber(a, 16), tonumber(b, 16), tonumber(c, 16)) end
 local Content = { fromObject = function(o) assert(not o.gone) return { object = o } end, fromUri = function(u) return { uri = u } end }
@@ -44,7 +44,14 @@ function methods:CaptureFocus() end local moved = 0 function methods:BulkMoveTo(
 services.HttpService = JSON
 local selected = {} services.Selection = { SelectionChanged = signal(), Get = function() return selected end } services.Selection.Set = function(_, l) selected = l services.Selection.SelectionChanged:Fire() end
 for _, n in { "OnUndo", "OnRedo" } do services.ChangeHistoryService[n] = signal() end game.CreatorType, game.CreatorId = "CreatorType.User", 5
-function methods:Raycast(from, d) if d.Y >= 0 then return nil end return { Position = vec(from.X, LAND.height(from.X, from.Z), from.Z) } end
+function methods:Raycast(from, d) if d.Y >= 0 then return nil end return { Position = vec(from.X, LAND.height(from.X, from.Z), from.Z), Normal = vec(0, 1, 0), Instance = terrain, Material = if LAND.water(from.X, from.Z) then Enum.Material.Water else Enum.Material.Grass } end
+local house = vec(1050, 20, 0) function methods:GetPartBoundsInBox(c, _, params) assert(table.find(params.FilterDescendantsInstances, terrain)) return if (c.Position - house).Magnitude < 15 then { { Transparency = 0, CanCollide = true } } else {} end
+CFrame.Angles = function(a, b, c) assert(a == 0 and c == 0) return CFrame.new(0, 0, 0, 0, math.sin(b / 2), 0, math.cos(b / 2)) end
+function methods:ScaleTo(k) for _, p in self:GetChildren() do p.Size *= k p.CFrame = CFrame.new(self.WorldPivot.Position + (p.CFrame.Position - self.WorldPivot.Position) * k) end self.Scale = k end function methods:GetScale() return self.Scale end START.Scale = 1
+function methods:PivotTo(c) for _, p in self:GetChildren() do p.CFrame = c * self.WorldPivot:ToObjectSpace(p.CFrame) end self.WorldPivot = c end
+Color3.fromHSV = function(h, s, v) assert(h >= 0 and h <= 1 and s <= 1 and v <= 1) local function f(n) local k = (n + h * 6) % 6 return v - v * s * math.max(0, math.min(k, 4 - k, 1)) end return Color3.new(f(5), f(3), f(1)) end
+for _, n in { "Clear", "AddPath", "AddLine" } do methods[n] = function(self) assert(self.ClassName == "WireframeHandleAdornment") self.lines = if n == "Clear" then 0 else self.lines + 1 end end START.lines = 0
+local mouse = { Button1Down = signal(), Button1Up = signal(), Move = signal() } plugin.GetMouse = function() return mouse end plugin.Activate = function(_, on) assert(on) end plugin.Deactivation = signal() plugin.Deactivate = function() plugin.Deactivation:Fire() end
 local beats = signal() local link = beats.Connect beats.Connect = function(s, f) link(s, f) return { Disconnect = function() table.remove(s.list, table.find(s.list, f)) end } end services.RunService.Heartbeat, services.RunService.PreRender = beats, beats
 task.spawn = go task.delay = function(_, f) table.insert(delayed, f) end
 local function late() local l = delayed delayed = {} for _, f in l do go(f) end tick() end
@@ -54,6 +61,7 @@ local me = make("Player") me.Character = make("Model") thing("Part", "HumanoidRo
 local function start() go(function() loaders.TreeStudio(pluginScript) end) end
 if GAME then
 	local gc = folder("GameCore", services.ReplicatedStorage) folder("CreatureKit", services.ReplicatedStorage) folder("TurnKit", services.ReplicatedStorage) folder("Wilds", workspace) folder("Town", workspace)
+	local data = folder("Data", services.ReplicatedStorage.GameCore) module("Mainland", data, function() return { AREA = 75, ids = { "meadow" }, areas = { meadow = { { 1500, 0 } } }, trees = { meadow = { { 1300, 0 } } }, forage = {}, posts = {}, signs = {}, bridges = {}, causeway = { 90000, 0, 5, 90100, 0, 5 } } end) module("Caves", data, function() return { HALF = 236, list = {} } end) module("WildZones", data, function() return { { id = "meadow", name = "Meadowlands" } } end)
 	local trees = folder("TreeModels", services.ServerStorage) for _, id in { "Pine1", "Oak1", "elderwood" } do local m = make("Model") m.Name, m.WorldPivot, m.Parent = id, CFrame.new(), trees thing("MeshPart", "Wood", m, vec(0, 5, 0), vec(2, 10, 2), { CanCollide = false }) local l = thing("MeshPart", "Leaves", m, vec(0, 7, 0), vec(6, 6, 6), { CanCollide = false }) make("SurfaceAppearance").Parent = l end
 	for _, id in { "PaleOak", "PalePine", "SnowPine" } do local s = make("SurfaceAppearance") s.Name, s.Parent = id, trees end
 end
@@ -67,19 +75,34 @@ local Tree, Fell = require(pluginScript.Tree), require(pluginScript.Fell)
 assert((panel("Wildbound's forests") ~= nil) == GAME)
 
 -- planted where you look; another wood; the code, there and back; one step of undo for each
-camera.CFrame = { Position = vec(0, 60, 0), LookVector = vec(0, -1, 0) } press("Plant it where I'm looking") saw("This is a preview")
+camera.CFrame = { Position = vec(0, 60, 0), LookVector = vec(0, -1, 0), RightVector = vec(1, 0, 0) } press("Plant it where I'm looking") saw("This is a preview")
 local tree = made()[1] assert(#made() == 1 and tree.Wood and tree.Leaves:FindFirstChildOfClass("SurfaceAppearance") and #undo.done == 1 and not tree.Archivable) assert(tree:GetPivot().Position.Y == 20)
 local foot = tree.Wood.CFrame.Position.Y - tree.Wood.Size.Y / 2 assert(foot < 20 and foot > 17.5, "the tree doesn't stand on the ground") local picture = tree.Leaves.SurfaceAppearance.ColorMap.object assert(picture.clear > 0.15 and picture.clear < 0.95, "the leaf picture has nothing to see through")
-if not GAME then press(Tree.S.WOODS.softwood.name) late() assert(#made() == 1 and made()[1] ~= tree and Tree.read(made()[1]:GetAttribute("TreeCode")).wood == "softwood") tree = made()[1]
+if not GAME and not PAINT then press(Tree.S.WOODS.softwood.name) late() assert(#made() == 1 and made()[1] ~= tree and Tree.read(made()[1]:GetAttribute("TreeCode")).wood == "softwood") tree = made()[1]
 local text = code() assert(text.Text == tree:GetAttribute("TreeCode")) for _, w in { "hardwood", "glowroot" } do for seed = 1, 3 do local d = Tree.S.design(w, seed) d.girth = 1.25 local again = Tree.read(Tree.code(d)) for k, v in d do assert(again[k] == v, k) end end end
 assert(Tree.read("TREE1:nonsense") == nil and Tree.read("print(1)") == nil) text.Text = "TREE1:!!" text.FocusLost:Fire() saw("isn't a tree code")
 code().Text = Tree.code(Tree.S.design("glowroot", 5)) code().FocusLost:Fire() late() assert(Tree.read(made()[1]:GetAttribute("TreeCode")).seed == 5) end
 
 -- chopped: it moves, falls over, comes apart, sheds leaves, and stands there again
-local count = 0 if not GAME then local before = #undo.done press("Chop it down") saw("Chopping") tree = made()[1] local rig = workspace:FindFirstChild("FallingTree") assert(rig and tree.Wood.LocalTransparencyModifier == 1 and not rig.Archivable) count = #rig:GetChildren()
+local count = 0 if not GAME and not PAINT then local before = #undo.done press("Chop it down") saw("Chopping") tree = made()[1] local rig = workspace:FindFirstChild("FallingTree") assert(rig and tree.Wood.LocalTransparencyModifier == 1 and not rig.Archivable) count = #rig:GetChildren()
 local tall = tree.Wood.Size.Y local function top() local y = -99 for _, p in rig:GetChildren() do y = math.max(y, p.CFrame.Position.Y - 20) end return y end local high, most = top(), 0
 for i = 1, 14 * 30 + 10 do beats:Fire(1 / 30) if i == 9 * 30 then assert(top() < high * 0.62, `still {top()} high of {high}`) for _, p in rig:GetChildren() do assert(p.CFrame.Position.Y > 17, p.Name .. " fell through the ground") end end if rig.Parent then most = math.max(most, #rig:GetChildren()) end end
 assert(most > count + 8 and most <= count + 70, `{most - count} loose leaves`) assert(not workspace:FindFirstChild("FallingTree") and tree.Wood.LocalTransparencyModifier == 0 and #beats.list == 0 and #undo.done == before) end
+
+-- a set of variations: the first is the design, the others stay inside their ranges; uploaded only after a yes
+do local d, wide = Tree.S.design("hardwood", 7), { height = 0.5, count = 0.5, light = 0.4 } for _ = 1, 30 do local v = Tree.vary(d, wide) assert(v.girth == d.girth and v.bark == d.bark and math.abs(v.height - d.height) <= 9.51 and v.height * 2 % 1 == 0 and v.count % 1 == 0) assert(Tree.read(Tree.code(v)).light == v.light) end end
+if PAINT then saw("6. Paint trees") saw("Make a set first") local h = code().Text local sets, was, base = services.ServerStorage, #uploaded, Tree.read(h) press("Make a set where I'm looking") saw("Click one of them")
+local row = workspace.TreeSetPreview:GetChildren() assert(#row == 5 and not workspace.TreeSetPreview.Archivable) local seen = {} for i, t in row do local text = t:GetAttribute("TreeCode") assert(not seen[text]) seen[text] = true if i > 1 then local step = t.WorldPivot.Position - row[i - 1].WorldPivot.Position assert(step.Magnitude > 15) end end assert(row[1]:GetAttribute("TreeCode") == h)
+services.Selection:Set({ row[3] }) assert(code().Text == row[3]:GetAttribute("TreeCode")) row[5].Parent = nil services.Selection:Set({ row[2] }) press("Upload and keep these 4") saw("This uploads") assert(#uploaded == was) ALLOWED = true press("Yes, keep the set") ALLOWED = false saw("ready for the brush") assert(not workspace:FindFirstChild("TreeSetPreview")) local kept = sets.TreeSets:GetChildren()[1] assert(#kept:GetChildren() == 4 and kept:GetChildren()[1].Trunk.CanCollide)
+-- painted: apart, in other sizes, one undo step; rubbed out; nothing in water or on protected land
+local function stroke(x0, x1) mouse.UnitRay = { Origin = vec(x0, 200, 0), Direction = vec(0, -1, 0) } mouse.Move:Fire() mouse.Button1Down:Fire() for x = x0, x1, 10 do mouse.UnitRay = { Origin = vec(x, 200, 0), Direction = vec(0, -1, 0) } tick(1) end mouse.Button1Up:Fire() tick() end
+local function painted() local f = workspace:FindFirstChild("PlantedTrees") return if f then f:GetChildren() else {} end local steps = #undo.done
+press("Plant") saw("Drag over the ground") stroke(1000, 1100) if GAME then saw("Nothing has changed yet") assert(#painted() == 0) press("Plant these") end saw("Planted") for _, t in painted() do assert((t.WorldPivot.Position - house).Magnitude > 13, "a tree in the house") end
+local all, sizes = painted(), {} assert(#all > 20 and #undo.done == steps + 1, `{#all} trees`) for i, a in all do sizes[a.Scale] = true assert(a.Scale >= 0.79 and a.Scale <= 1.26 and not a:GetAttribute("TreeCode") and math.abs(a.WorldPivot.Position.Y - 20) < 0.01) for j = 1, i - 1 do assert((a.WorldPivot.Position - all[j].WorldPivot.Position).Magnitude >= 18, "too close") end end local n = 0 for _ in sizes do n += 1 end assert(n > 10)
+press("Rub out") stroke(1000, 1010) if panel("Take away these") then press("Take away these") end assert(#painted() < #all and #painted() > 0) for _, t in painted() do assert((t.WorldPivot.Position - vec(1000, 20, 0)).Magnitude >= 40) end
+press("Plant") local count_ = #painted() LAND.water = function(x) return if x > 4000 then 21 else nil end stroke(4200, 4250) saw("Nothing fits there") assert(#painted() == count_) if GAME then stroke(1480, 1520) saw("close to a creature ground") stroke(0, 20) saw("close to the town") assert(#painted() == count_) end LAND.water = function() return nil end
+press("Put away") saw("put away") stroke(1000, 1100) assert(#painted() == count_ and #plugin.Deactivation.list == 1) local mesh = kept:GetChildren()[1].Wood assert(painted()[1].Wood.ClassName == mesh.ClassName)
+return `{#all} trees painted, {#uploaded} files uploaded` end
 
 -- kept: only after a yes, and only once
 assert(#uploaded == 0) press("Upload and keep") saw("This uploads 4 files") ALLOWED = true press("Yes, keep it") saw("Kept: it is saved") assert(#uploaded == 4 and #made() == 1) tree = made()[1] assert(string.find(tree.Wood.TextureID, "rbxassetid://") and string.find(tree.Leaves.SurfaceAppearance.ColorMap, "rbxassetid://") and tree.Archivable)

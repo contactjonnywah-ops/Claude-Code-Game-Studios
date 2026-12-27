@@ -125,6 +125,7 @@ function Game.put(name: string, model: Model, design: string, skins: any): strin
 		local old = clear(home, name)
 		assert(old, `ServerStorage.TreeModels.{name} isn't there.`)
 		local new, wood = model:Clone(), old.Wood
+		new.Trunk.Parent = nil -- the game makes its own
 		local foot = new:GetPivot().Position.Y
 		local k = 10 / (new.Wood.Position.Y + new.Wood.Size.Y / 2 - foot) -- the game counts on wood that is 10 studs tall
 		local frame = new:GetPivot()

@@ -30,6 +30,14 @@ Tap the trunk, press **Chop** or press the space bar. Each strike cuts a notch, 
 3. **Upload and keep** uploads two meshes and two pictures after a yes, and the tree is saved with the place. Until then it is a preview.
 4. Click a kept tree to change it again.
 
+### Variations and the brush
+
+1. **Make variations:** set how much each slider and colour may vary; the panel shows the range each one gets. Choose 1 to 8 trees and press **Make a set where I'm looking**. They stand in a row. The first is your design. Click one to change it, or delete it.
+2. **Upload and keep these** moves the set to `ServerStorage.TreeSets`.
+3. **Paint trees:** choose a set and **Plant**, then drag over the ground. Brush size, spacing, smallest, largest and steepest slope are sliders; the turn is random. **Rub out** takes away trees that the brush planted. Each stroke is one Undo step, at most 400 trees.
+
+Painted trees are in `Workspace.PlantedTrees`. The brush plants on the ground it is dragged over, not in water, on roofs or inside other things. In Wildbound it leaves protected land alone and asks before it plants more than 20. It doesn't know roads, and players can't chop what it plants.
+
 ### In Wildbound
 
 - **Make this the game's Pine1** (or Oak1, glowroot and so on) puts the design in the place of that model in `ServerStorage.TreeModels`, at the same height, with pale and snowy leaves for the zones that colour them. The game's own model is kept in `TreeModels.BeforeTreeStudio`, and one button brings it back.
@@ -55,4 +63,4 @@ Each player's device makes the moving parts of a tree when they come within 70 s
 
 `node test.mjs <wood>` tries every slider at both ends and fells the tree on all three grounds. `node test.mjs page` plays the page in a browser, desktop and phone.
 
-For the plugin: `cd plugin`, `npm install --no-save luau-web acorn playwright`, `node build.mjs`, then `node test.mjs [trees | plugin | game | edits]`. `trees` compares the plugin's trees and falls with the browser's. `edits` needs `KIT=` with the path to the plugin kit's `reference/src`.
+For the plugin: `cd plugin`, `npm install --no-save luau-web acorn playwright`, `node build.mjs`, then `node test.mjs [trees | plugin | game | paint | paintgame | edits]`. `trees` compares the plugin's trees and falls with the browser's. `edits` needs `KIT=` with the path to the plugin kit's `reference/src`.

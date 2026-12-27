@@ -1,8 +1,9 @@
 --[[
-	Roblox Tree Studio plugin: designs trees, lets you chop them to see them fall, and puts them into the place or into Wildbound's forests.
+	Roblox Tree Studio plugin: designs trees, lets you chop them to see them fall, makes variations, and puts them into the place, one by one or with a brush, or into Wildbound's forests.
 	The generator and the physics are translated from ../index.html by build.mjs, so both make the same tree for the same code. Built into TreeStudio.rbxmx; edit this file, not that one.
 ]]
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 local Selection = game:GetService("Selection")
@@ -15,6 +16,7 @@ local Core = script:WaitForChild("Core") -- shared with the Wildbound plugins
 local Ui, Record, ChangeLog = require(Core.Ui), require(Core.Record), require(Core.ChangeLog)
 local WILDBOUND = require(Core.Place)()
 local Tree, Fell = require(script:WaitForChild("Tree")), require(script.Fell)
+local Brush = require(script.Brush)
 local Game = if WILDBOUND then require(script.Game) else nil
 local S, L = Tree.S, Tree.L
 
@@ -28,6 +30,16 @@ local part, slot = "shape", nil -- the page of sliders; the game's tree to repla
 local PAGES = { { "shape", "Shape" }, { "branches", "Branches" }, { "leaves", "Leaves" }, { "chop", "Chopping" } }
 -- How the game sizes its trees: ServerScriptService.Forest's MODEL_SCALE, and how far from the middle of the trunk its glowing spots are
 local SCALES, WIDE = { Pine = 1.7, Oak = 1.4 }, { petrified = 1.95, glowroot = 1.8, emberwood = 1.85, elderwood = 2.2 }
+
+-- Variations: how much each slider and colour may vary (0 to 1), and how many trees there are in a set
+local vary, many, varied, ROW = {}, 5, "shape", "TreeSetPreview"
+for _, e in L.entries(S.SLIDERS) do
+	vary[e[1]] = 0.2
+end
+-- The brush: "plant", "rub" or nil; is the button down; what it has collected; the set it plants
+local tool, holding, plan, mix = nil, false, nil, nil
+local dabs = { radius = 40, gap = 18, small = 0.8, big = 1.25, steepest = 35 }
+local MANY = 20 -- in Wildbound, more than this waits for a button
 
 ---------------------------------------------------------------- Small things
 
@@ -111,10 +123,11 @@ local function put(frame, old, keep, words)
 		stage(if keep then "Uploading" else "Growing", 0.3)
 		local model = Tree.make(d, frame, if keep then store else nil, rest)
 		record(if keep then "keep a tree" else "a tree", function()
+			local home = if old and not keep then old.Parent else workspace -- a kept one leaves the row of a set: that row isn't saved
 			if old then
 				old.Parent = nil -- not Destroy, so that Undo can bring it back
 			end
-			model.Parent = workspace
+			model.Parent = home
 		end)
 		tree = model
 		Selection:Set({ model })
@@ -191,6 +204,209 @@ local function try()
 		return "Chopping. It stands again afterwards."
 	end)
 end
+
+---------------------------------------------------------------- A set of variations
+
+local function rowTrees(): ({ Model }, { any }) -- the trees that stand in a row now, and their designs
+	local trees, designs, row = {}, {}, workspace:FindFirstChild(ROW)
+	for _, model in if row then row:GetChildren() else {} do
+		local _, d = Tree.of(model)
+		if d then
+			table.insert(trees, model)
+			table.insert(designs, d)
+		end
+	end
+	return trees, designs
+end
+local function makeSet()
+	local middle = ahead()
+	if not middle then
+		say("Look at the ground where the row should stand, then press this again.")
+		return
+	end
+	local designs, right = { table.clone(design) }, workspace.CurrentCamera.CFrame.RightVector
+	for i = 2, many do
+		designs[i] = Tree.vary(design, vary)
+	end
+	right = Vector3.new(right.X, 0, right.Z)
+	right = if right.Magnitude > 0.01 then right.Unit else Vector3.xAxis
+	work(function(stage, rest)
+		local row = Instance.new("Folder")
+		row.Name, row.Archivable = ROW, false
+		local first
+		for i, d in designs do
+			stage(`Growing tree {i} of {many}`, (i - 1) / many)
+			local at = middle.Position + right * ((i - (many + 1) / 2) * design.height * 0.9)
+			local hit = workspace:Raycast(at + Vector3.new(0, 60, 0), Vector3.new(0, -160, 0))
+			local model = Tree.make(d, CFrame.new(if hit then hit.Position else at), nil, rest)
+			model.Parent = row
+			first = first or model
+		end
+		record("a set of trees", function()
+			local old = workspace:FindFirstChild(ROW)
+			if old then
+				old.Parent = nil
+			end
+			row.Parent = workspace
+		end)
+		tree = first
+		Selection:Set({ first })
+		return "Click one of them to change it, or delete it. Then upload the set to paint with it."
+	end)
+end
+local function keepSet()
+	local old, designs = rowTrees()
+	work(function(stage, rest)
+		local trees = {}
+		for i, d in designs do
+			stage(`Uploading tree {i} of {#designs}`, (i - 1) / #designs)
+			trees[i] = Tree.make(d, CFrame.new(), store, rest)
+		end
+		record("keep a set of trees", function()
+			mix = Brush.keep(trees[1].Name, trees)
+			workspace:FindFirstChild(ROW).Parent = nil
+		end)
+		if tree and table.find(old, tree) then
+			tree = nil
+		end
+		return `{mix} is in ServerStorage.TreeSets, and ready for the brush.`
+	end)
+end
+
+---------------------------------------------------------------- The brush
+
+local marks = Instance.new("Folder") -- in the 3D view, never part of the place
+marks.Name, marks.Archivable, marks.Parent = "TreeStudioMarks", false, CoreGui
+local function wires(): any
+	local w = Instance.new("WireframeHandleAdornment")
+	w.Adornee, w.AlwaysOnTop, w.Thickness, w.Parent = workspace.Terrain, true, 3, marks
+	return w
+end
+local ring, dots = wires(), wires()
+local function circle(w, at: Vector3, r: number)
+	local points = {}
+	for i = 1, 24 do
+		points[i] = at + Vector3.new(math.cos(i * math.pi / 12) * r, 0.5, math.sin(i * math.pi / 12) * r)
+	end
+	w:AddPath(points, true)
+end
+local mouse, protect = plugin:GetMouse(), nil
+local function blocked(p: Vector3): string? -- the land that Wildbound must keep
+	return protect and (protect:why(p, 4) or protect:why(p, 24, function(q)
+		return q.kind == "tree"
+	end))
+end
+local function aim(): RaycastResult?
+	local rays = RaycastParams.new()
+	rays.FilterType, rays.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, Brush.through()
+	local hit = workspace:Raycast(mouse.UnitRay.Origin, mouse.UnitRay.Direction * 5000, rays)
+	ring:Clear()
+	if hit then
+		circle(ring, hit.Position, dabs.radius)
+	end
+	return hit
+end
+local function forget()
+	plan = nil
+	dots:Clear()
+end
+local function chosen(): any -- the set to paint with
+	local sets = Brush.sets()
+	for _, set in sets do
+		if set.name == mix then
+			return set, sets
+		end
+	end
+	mix = sets[1] and sets[1].name
+	return sets[1], sets
+end
+local function pick(new: string?)
+	if new and WILDBOUND then -- read again each time: an outpost may have moved
+		local ok, why = pcall(function()
+			protect = require(Core.Protect).new()
+		end)
+		if not ok then
+			say(why)
+			return
+		end
+	end
+	if new and not tool then
+		plugin:Activate(true)
+	end
+	local was = tool
+	tool, holding = new, false
+	forget()
+	ring:Clear()
+	if was and not new then
+		plugin:Deactivate()
+	end
+	redraw()
+	say(if new == "plant" then "Drag over the ground. The trees stand there when you let go." elseif new == "rub" then "Drag over trees that the brush planted." else "The brush is put away.")
+end
+local function finish()
+	local p, n = plan, #plan.spots
+	local trees = `{n} tree{if n == 1 then "" else "s"}`
+	local ok, why = Record(`Tree Studio: {if p.trees then "plant" else "rub out"} {trees}`, function()
+		p:commit()
+	end)
+	forget()
+	redraw()
+	say(if not ok then `The place was not changed. {why}` else `{if p.trees then "Planted" else "Took away"} {trees}. Undo puts it back as it was.{if n >= Brush.MOST then ` {n} is the most for one go.` else ""}`)
+end
+local function drag()
+	local set = chosen()
+	if busy() or holding then
+		return
+	elseif tool == "plant" and not set then
+		say("Make a set first.")
+		return
+	end
+	holding = true
+	plan = plan or Brush.new(if tool == "plant" then set.trees else nil, dabs, blocked)
+	dots.Color3 = if tool == "plant" then Color3.fromRGB(90, 230, 255) else Color3.fromRGB(255, 80, 60)
+	local last, mine = nil, plan
+	while holding and plan == mine do
+		local hit = aim()
+		if hit and not (last and (hit.Position - last).Magnitude < dabs.radius * 0.3) then
+			last = hit.Position
+			for _, spot in mine:dab(hit) do
+				circle(dots, spot.frame.Position, 2)
+				dots:AddLine(spot.frame.Position, spot.frame.Position + Vector3.new(0, 12, 0))
+			end
+		end
+		task.wait()
+	end
+	if plan ~= mine then
+		return -- put away meanwhile
+	elseif #mine.spots == 0 then
+		forget()
+		say(if tool == "rub" then "There are no trees from the brush there." elseif mine.kept then `Nothing was planted: that is on or close to {mine.kept}.` else "Nothing fits there. Try smaller spacing, a steeper slope or another spot.")
+	elseif WILDBOUND and #mine.spots > MANY then
+		redraw()
+		say("Nothing has changed yet. Brush some more, or press the button under the brush.")
+	else
+		finish()
+	end
+end
+mouse.Move:Connect(function()
+	if tool and not holding then
+		aim()
+	end
+end)
+mouse.Button1Down:Connect(function()
+	if tool then
+		task.spawn(drag)
+	end
+end)
+mouse.Button1Up:Connect(function()
+	holding = false
+end)
+plugin.Deactivation:Connect(function() -- another tool was picked in Studio
+	if tool then
+		tool = nil
+		pick(nil)
+	end
+end)
 
 ---------------------------------------------------------------- Wildbound
 
@@ -313,8 +529,94 @@ local function sliders(group)
 	end
 end
 
+local function percent(v: number): string
+	return `{math.round(v * 100)}%`
+end
+local function variations(group)
+	ui:text("5. Make variations", "section", group)
+	ui:text("The first tree of a set is the one above. The others differ from it by as much as you allow here.", "dim", group)
+	ui:choice({ PAGES[1], PAGES[2], PAGES[3], { "colours", "Colours" } }, varied, function(key)
+		varied = key
+		redraw()
+	end, group, 2)
+	for _, e in L.entries(S.SLIDERS) do
+		local key, s = e[1], e[2]
+		if s[6] == varied then
+			ui:slider(s[1], 0, 1, 0.05, vary[key], function(v)
+				local low, high = Tree.range(design, key, v)
+				local form = if s[4] >= 1 then "%.0f" elseif s[4] >= 0.5 then "%.1f" else "%.2f"
+				return if v == 0 then "the same" else `{string.format(form, low)} to {string.format(form, high)}`
+			end, function(v)
+				vary[key] = v
+			end, group)
+		end
+	end
+	if varied == "colours" then
+		for _, e in L.entries(S.COLOURS) do
+			ui:slider(e[2], 0, 1, 0.05, vary[e[1]] or 0, function(v)
+				return if v == 0 then "the same" else percent(v)
+			end, function(v)
+				vary[e[1]] = v
+			end, group)
+		end
+		ui:text("Trees with other colours each need pictures of their own, which players' devices have to load. Keep this for small sets.", "dim", group)
+	end
+	ui:slider("Trees in the set", 1, 8, 1, many, tostring, function(v)
+		many = v
+	end, group)
+	local trees, designs = rowTrees()
+	button(if #trees > 0 then "Make another set instead" else "Make a set where I'm looking", #trees == 0, makeSet, group)
+	if #trees > 0 and not ask("set", `{files(Tree.missing(designs, {}, uploads))} The {#trees} trees then move from the row to ServerStorage.TreeSets. Do it?`, "Yes, keep the set", keepSet, group) then
+		asks(`Upload and keep these {#trees}`, "set", group)
+	end
+end
+local function brushes(group)
+	ui:text("6. Paint trees", "section", group)
+	local set, sets = chosen()
+	if not set then
+		ui:text("Make a set first, and upload it. A set of 1 works too.", "dim", group)
+		return
+	end
+	local options = {}
+	for i, s in sets do
+		options[i] = { s.name, `{s.name} ({#s.trees})` }
+	end
+	ui:choice(options, set.name, function(name)
+		mix = name
+		if tool then
+			pick(tool)
+		else
+			redraw()
+		end
+	end, group, 2)
+	ui:text(`One of these trees has about {math.round(set.triangles / 1000)},000 triangles, so 100 in view are {string.format("%.1f", set.triangles / 10000)} million. Roblox draws far ones simpler. Try dense woods on a phone.`, "dim", group)
+	ui:choice({ { "plant", "Plant" }, { "rub", "Rub out" }, { "off", "Put away" } }, tool or "off", function(v)
+		if not busy() then
+			pick(if v == "off" then nil else v)
+		end
+	end, group, 3)
+	if plan and not holding then
+		button(`{if plan.trees then "Plant" else "Take away"} these {#plan.spots}`, true, finish, group)
+		button("Forget these", false, function()
+			forget()
+			redraw()
+			say("The place was not changed.")
+		end, group)
+	end
+	for _, e in { { "Brush", "radius", 5, 120, 5, " studs" }, { "Spacing", "gap", 4, 80, 2, " studs" }, { "Smallest", "small", 0.3, 2.5, 0.05, " times" }, { "Largest", "big", 0.3, 2.5, 0.05, " times" }, { "Steepest slope", "steepest", 5, 80, 5, " degrees" } } do
+		ui:slider(e[1] :: string, e[3] :: number, e[4] :: number, e[5] :: number, (dabs :: any)[e[2]], function(v)
+			return `{if e[5] == 0.05 then string.format("%.2f", v) else tostring(v)}{e[6]}`
+		end, function(v)
+			(dabs :: any)[e[2]] = v
+		end, group)
+	end
+	if WILDBOUND then
+		ui:text("The brush leaves the town, outposts, creature grounds, choppable trees and other protected places alone. It doesn't know roads: rub out what lands on one. Players can't chop painted trees.", "dim", group)
+	end
+end
+
 local function forest(group)
-	ui:text("5. Wildbound's forests", "section", group)
+	ui:text("7. Wildbound's forests", "section", group)
 	local list = Game.trees()
 	if #list == 0 then
 		ui:text("ServerStorage.TreeModels isn't there.", "dim", group)
@@ -330,7 +632,7 @@ local function forest(group)
 		slot, asking = name, nil
 		redraw()
 	end, group, 2)
-	if not ask("forest", `{files(Tree.missing(design, Game.looks(slot), uploads))} Every {slot} that players find from then on is this tree, and the game's own one is kept in ServerStorage.TreeModels.BeforeTreeStudio. Do it?`, "Yes, replace it", function()
+	if not ask("forest", `{files(Tree.missing({ design }, Game.looks(slot), uploads))} Every {slot} that players find from then on is this tree, and the game's own one is kept in ServerStorage.TreeModels.BeforeTreeStudio. Do it?`, "Yes, replace it", function()
 		intoGame(slot)
 	end, group) then
 		asks(`Make this the game's {slot}`, "forest", group)
@@ -419,11 +721,13 @@ function redraw()
 		ui:text("Nothing to keep yet.", "dim", page)
 	elseif tree:GetAttribute("Kept") then
 		ui:text("This tree is kept, and saved when you save the place.", "dim", page)
-	elseif not ask("keep", `{files(Tree.missing(design, {}, uploads))} Do it?`, "Yes, keep it", function()
+	elseif not ask("keep", `{files(Tree.missing({ design }, {}, uploads))} Do it?`, "Yes, keep it", function()
 		put(tree:GetPivot(), tree, true, "Kept: it is saved when you save the place.")
 	end, page) then
 		asks("Upload and keep", "keep", page)
 	end
+	variations(page)
+	brushes(page)
 	if WILDBOUND then
 		forest(page)
 	end
@@ -455,7 +759,8 @@ local function undone()
 		if tree and not tree:IsDescendantOf(workspace) then
 			tree = nil
 		end
-		asking = nil
+		asking, holding = nil, false
+		forget()
 		redraw()
 	end
 end
@@ -464,6 +769,8 @@ ChangeHistoryService.OnRedo:Connect(undone)
 plugin.Unloading:Connect(function()
 	ui.changed:Disconnect()
 	stop()
+	tool, holding = nil, false
+	marks:Destroy()
 	if job then
 		job.cancelled = true
 	end

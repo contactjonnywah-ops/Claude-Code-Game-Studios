@@ -45,6 +45,37 @@ function Tree.read(code: string): any
 	return if ok and type(o) == "table" and S.WOODS[o.wood] then Shapes.clean(o) else nil
 end
 
+---------------------------------------------------------------- Variations
+
+-- From where to where a slider goes when it may vary by `much`: 1 is half its whole length to each side
+function Tree.range(d: any, key: string, much: number): (number, number)
+	local s = S.SLIDERS[key]
+	local reach = much * (s[3] - s[2]) / 2
+	return math.clamp(d[key] - reach, s[2], s[3]), math.clamp(d[key] + reach, s[2], s[3])
+end
+-- Another tree of the same kind. much: how much each slider and colour may vary, 0 to 1
+function Tree.vary(d: any, much: any): any
+	local out = table.clone(d)
+	out.seed = math.random(1, 99999)
+	for key, s in S.SLIDERS do
+		if (much[key] or 0) > 0 then
+			local low, high = Tree.range(d, key, much[key])
+			out[key] = math.clamp(s[2] + math.round((low + math.random() * (high - low) - s[2]) / s[4]) * s[4], s[2], s[3])
+		end
+	end
+	for key in S.COLOURS do
+		local m = much[key] or 0
+		if m > 0 then
+			local h, s, v = Color3.fromHex(d[key]):ToHSV()
+			local function by(reach)
+				return (math.random() * 2 - 1) * reach * m
+			end
+			out[key] = "#" .. string.lower(Color3.fromHSV((h + by(0.12)) % 1, math.clamp(s + by(0.3), 0, 1), math.clamp(v + by(0.3), 0.05, 1)):ToHex())
+		end
+	end
+	return out
+end
+
 ---------------------------------------------------------------- Pictures
 
 local function light(hex: string): Vector3 -- mixed as light, like the browser does
@@ -158,12 +189,14 @@ local function keys(d): any
 		pale = `{VERSION} tree leaf {d.leaves} pale`, snow = `{VERSION} tree leaf {d.leaves} {d.light} {d.dark} snow`,
 	}
 end
--- looks: the leaf pictures wanted besides the tree's own: "pale", "snow"
-function Tree.missing(d: any, looks: { string }, uploads: any): number
-	local k = keys(d)
-	local list = { k.Wood, k.Leaves, k.bark, k.own }
-	for _, look in looks do
-		table.insert(list, k[look])
+-- How many files these trees still need. looks: the leaf pictures wanted besides the tree's own: "pale", "snow"
+function Tree.missing(designs: { any }, looks: { string }, uploads: any): number
+	local list = {}
+	for _, d in designs do
+		local k = keys(d)
+		for _, key in { "Wood", "Leaves", "bark", "own", table.unpack(looks) } do
+			table.insert(list, k[key])
+		end
 	end
 	return Upload.missing(list, uploads)
 end
@@ -208,7 +241,8 @@ end
 function Tree.make(d: any, frame: CFrame, store: any, pause: () -> ()): Model
 	local model, k = Instance.new("Model"), keys(d)
 	model.Name = S.WOODS[d.wood].name
-	local wood, leaves = Shapes.whole(S.grow(d))
+	local g = S.grow(d)
+	local wood, leaves = Shapes.whole(g)
 	for name, sheet in { Wood = wood, Leaves = leaves } do
 		pause()
 		if #sheet.tris == 0 then
@@ -244,7 +278,14 @@ function Tree.make(d: any, frame: CFrame, store: any, pause: () -> ()): Model
 		end
 		part.Parent = model
 	end
+	if store then
+		local solid, r = Instance.new("Part"), g.radius(2) -- something to bump into
+		solid.Name, solid.Size, solid.CFrame = "Trunk", Vector3.new(r * 1.7, math.min(12, g.top), r * 1.7), frame * CFrame.new(0, math.min(12, g.top) / 2, 0)
+		solid.Anchored, solid.CanTouch, solid.CastShadow, solid.Transparency, solid.Parent = true, false, false, 1, model
+	end
 	model.WorldPivot = frame
+	model:SetAttribute("Trunk", g.radius(0))
+	model:SetAttribute("Triangles", (#wood.tris + #leaves.tris) // 3)
 	model:SetAttribute("TreeCode", Tree.code(d))
 	model:SetAttribute("Kept", store ~= nil)
 	model.Archivable = store ~= nil

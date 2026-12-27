@@ -1,5 +1,6 @@
-// Run: npm install --no-save luau-web acorn && node build.mjs && node test.mjs [trees [wood] | plugin | game | edits]   The parts can run side by side.
+// Run: npm install --no-save luau-web acorn && node build.mjs && node test.mjs [trees [wood] | plugin | game | paint | paintgame | edits]   The parts can run side by side.
 // trees: the plugin grows the browser's trees, and they fall the same way. plugin, game: the built plugin's buttons, elsewhere and in Wildbound, and a tree that is chopped, falls and comes apart.
+// paint, paintgame: a set of variations, and the brush, elsewhere and in Wildbound.
 // edits: put into the game's own scripts, and taken out again to the letter. Needs KIT=path to the plugin kit's reference/src.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -31,9 +32,9 @@ function built() { // the plugin, taken out of its file
   const shape = n => `{ c = "${n.class}", n = "${n.name}", k = {${n.kids.map(shape)}} }`;
   return `${Object.entries(sources).map(([n, s]) => `loaders["${n}"] = function(script) ${s}\nend`).join('\n')}\nlocal function build(t) local o = make(t.c) o.Name = t.n for _, k in t.k do build(k).Parent = o end return o end local pluginScript = build(${shape(root.kids[0])})\n`;
 }
-async function plugin(game) {
+async function plugin(game, paint = false) {
   const [before, after] = near('test_plugin.luau').split('--- the plugin');
-  console.log(`plugin ${game ? 'in Wildbound' : 'elsewhere'}: ok, ${await run(`${studio}local GAME, ALLOWED = ${game}, false\n${before}\n${built()}${after}`, 'plugin')}`);
+  console.log(`${paint ? 'brush' : 'plugin'} ${game ? 'in Wildbound' : 'elsewhere'}: ok, ${await run(`${studio}local GAME, PAINT, ALLOWED = ${game}, ${paint}, false\n${before}\n${built()}${after}`, 'plugin')}`);
 }
 async function edits() {
   const kit = process.env.KIT; if (!kit) return console.log('edits: needs KIT=path to reference/src'); const text = s => `"${s.replace(/\r/g, '').replace(/[\\"]/g, '\\$&').replaceAll('\n', '\\n')}"`;
@@ -43,5 +44,5 @@ async function edits() {
     local Game = require(pluginScript.Game) local why = Game.install() assert(why == nil, why) assert(Game.installed()) local now = { scripts[1][3].Source, scripts[2][3].Source } assert(Game.update() == nil) why = Game.remove() assert(why == nil, why) for _, s in scripts do assert(s[3].Source == s[2], s[1] .. " was not put back") end assert(not Game.installed()) return table.concat(now, "\\u{1}")`, 'edits')).split('\u0001');
   const state = await LuauState.createAsync(); out.forEach((s, i) => { assert.notEqual(s, files[i][2]); state.loadstring(s, files[i][1], true); }); console.log('edits: ok, 2 scripts edited, still valid, and put back to the letter');
 }
-if (!part || part === 'trees') await trees(); if (!part || part === 'plugin') await plugin(false); if (!part || part === 'game') await plugin(true); if (!part || part === 'edits') await edits();
+if (!part || part === 'trees') await trees(); if (!part || part === 'plugin') await plugin(false); if (!part || part === 'game') await plugin(true); if (!part || part === 'paint') await plugin(false, true); if (!part || part === 'paintgame') await plugin(true, true); if (!part || part === 'edits') await edits();
 process.exit(0);
