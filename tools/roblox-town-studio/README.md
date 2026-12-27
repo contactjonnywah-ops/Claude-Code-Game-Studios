@@ -18,9 +18,11 @@ This is the version to try the ideas in. The Roblox Studio plugin comes after it
 | Adventurers | League of Explorers, tavern, expeditions office |
 | Artisan | Great forge, crafting shop, architect, jeweller |
 | Science | Observatory, creature research lab, alchemist |
-| Heroes | Battle arena you can walk into, Hall of Heroes |
+| Heroes | Battle arena with its gate shut, the battlemaster's pavilion beside the gate, Hall of Heroes |
 
 **Scale.** The arena is the largest building: 104 studs across and 80 tall. It is a modern one: a white shell on a wall of glass, ribs that carry a roof of petals open to the sky, copper domes with rotors, a garden along the rim, and an island with a glowing stone moored over the sand. The other landmarks come next (38 to 71 tall), then houses, shops and the inn (24 to 54), then cottages (15 to 34). On a slope the arena stands on a mound and is cut into the hill.
+
+**Rooms.** Every building named in the table stands open, and so do the inn, the smithy, the town hall and the temple: an open door, a level floor, real walls with see-through windows, a ceiling with beams and a lamp. In a village without districts every shop is open too. The rooms are empty for you to decorate, with a clear spot for a keeper that faces the door (`plan.plots[i].rooms.keeper`). Only the ground floor has a room. The arena can't be entered: battles start at the battlemaster's desk, with a clear spot behind it.
 
 | Theme | What you get |
 |---|---|
@@ -30,7 +32,7 @@ This is the version to try the ideas in. The Roblox Studio plugin comes after it
 
 ## Using it
 
-- **Look**: drag to turn, two fingers or the wheel to zoom, right drag or two fingers to slide. Tap a house for *Another design*, *Keep*, *Remove* and a *Move* pin. Tap a street to change all its houses.
+- **Look**: drag to turn, two fingers or the wheel to zoom, right drag or two fingers to slide. Tap a house for *Another design*, *Keep*, *Open inside* (tap to close it, or to open an ordinary house), *Remove* and a *Move* pin. Tap a street to change all its houses.
 - **Move**: drag the pin. A ghost shows the building in its new place: blue is what comes, red is what goes, and the card says what changes. *Place here* does it, *Cancel* leaves the town as it was. Where nothing can stand, the ghost is red and the card says why.
 - **Lock buildings**: every other building and street stays where it is while you move one. Only a path to the new door may be added. Without the lock the town plans itself again round the building. *New town* and the other planning controls are off while it is locked.
 - **Plan**: drag the square, the districts and the ways in. The rest of the town follows. Arrow keys move a pin too.
@@ -44,16 +46,16 @@ The same settings always give the same town.
 
 ## Limits
 
-- The outside of buildings only. No rooms, town walls or towns above 60 buildings yet.
+- One empty room to a building, on the ground floor. No stairs inside, no furniture, no town walls or towns above 60 buildings yet.
 - The town fits in a square of 448 studs.
 - Player stall places are drawn only. The game has to make them work.
-- A new town holds up the page while it is worked out: about a second on a computer, longer on a phone.
+- A new town holds up the page while it is worked out: one to four seconds on a computer, longer on a phone.
 - A building has 2,000 to 18,000 triangles, split by surface. The arena has 22,000, at most 19,000 of them in one surface.
-- Towns saved before the houses stood in rows open with the same land and settings, but without the single buildings that were moved, kept, removed or redesigned.
+- Towns saved before the battlemaster came open with the same land and settings, but without the single buildings that were moved, kept, removed or redesigned.
 - Moss and the painted wear are colours on the corners of the shapes. The big clouds belong to this page only.
 
 ## For developers
 
 `index.html` holds everything. The planner (`makePlan`), the shapes (`Kit`, `drawTown`) and the walking rules (`floorsAt`, `solidAt`) use nothing from the browser, so that they can move to Luau. Plants, the renderer and the shape kit were copied from `../roblox-build-studio`.
 
-`node test.mjs` walks through 36 towns on foot and checks that every door, deck, district and way in is reached, that nothing overlaps or is buried, that the town is nearly as big as asked, that a locked move leaves everything else in place, that a ghost shows what you get, and that the page's controls work. It needs Playwright.
+`node test.mjs` walks through 36 towns on foot and checks that every door, open room, deck, district and way in is reached, that the arena is shut and the battlemaster is by its gate, that nothing overlaps or is buried, that the town is nearly as big as asked, that a locked move leaves everything else in place, that a ghost shows what you get, and that the page's controls work. It needs Playwright.
