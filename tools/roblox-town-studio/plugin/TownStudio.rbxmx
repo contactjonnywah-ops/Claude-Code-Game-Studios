@@ -768,6 +768,9 @@ end
 function L.num(v: any): number
 	return if v == true then 1 elseif v then v else 0
 end
+function L.plus(v: any): any -- +v; nothing instead of NaN
+	return if type(v) == "boolean" then L.num(v) else tonumber(v)
+end
 function L.whole(v: number): number -- v | 0
 	local n = if v < 0 then math.ceil(v) else math.floor(v)
 	if n >= 2147483648 or n < -2147483648 then
@@ -809,6 +812,14 @@ function L.assign(to: any, ...: any): any
 	return to
 end
 
+function L.without(of: any, names: { string }): any
+	local out = table.clone(of)
+	for _, name in names do
+		out[name] = nil
+	end
+	return out
+end
+
 local orders = setmetatable({}, { __mode = "k" }) :: any
 function L.ordered(keys: { string }, of: any): any
 	orders[of] = keys
@@ -827,13 +838,26 @@ local function keysOf(of: any): { any }
 	end)
 	return keys
 end
-L.keys = keysOf
+function L.keys(of: any): { any }
+	return if of.map and of.keys then table.clone(of.keys) else keysOf(of)
+end
 function L.unshift(list: any, v: any): number
 	table.insert(list, 1, v)
 	return #list
 end
 function L.entries(of: any): { any }
 	local out = {}
+	if of[1] ~= nil and #of > 0 then -- a list: { number from 0, value }
+		for i, v in of do
+			out[i] = { i - 1, v }
+		end
+		return out
+	elseif of.map and of.keys then
+		for i, k in of.keys do
+			out[i] = { k, of.map[k] }
+		end
+		return out
+	end
 	for i, k in keysOf(of) do
 		out[i] = { k, of[k] }
 	end
@@ -841,6 +865,14 @@ function L.entries(of: any): { any }
 end
 function L.values(of: any): { any }
 	local out = {}
+	if of.held then
+		return table.clone(of.list)
+	elseif of.map and of.keys then
+		for i, k in of.keys do
+			out[i] = of.map[k]
+		end
+		return out
+	end
 	for i, k in keysOf(of) do
 		out[i] = of[k]
 	end
@@ -856,12 +888,15 @@ end
 
 function L.set(list: any, at: any, value: any): any
 	if at == nil then -- a new set
-		local held = {}
-		for _, v in list do
-			held[v] = true
+		local out = { held = {}, list = {} }
+		for _, v in if list then L.each(list) else {} do
+			L.add(out, v)
 		end
-		return { held = held, list = list }
+		return out
 	elseif list.map then
+		if list.map[at] == nil then
+			table.insert(list.keys, at)
+		end
 		list.map[at] = value
 	else -- a list of numbers takes over another one
 		table.move(at, 1, #at, (value or 0) + 1, list)
@@ -869,8 +904,12 @@ function L.set(list: any, at: any, value: any): any
 	return list
 end
 function L.map(list: any, fn: any): any
-	if fn == nil then
-		return { map = {} }
+	if fn == nil then -- a new map, which keeps the order in which its keys came
+		local new = { map = {}, keys = {} }
+		for _, e in if list then L.each(list) else {} do
+			L.set(new, e[1], e[2])
+		end
+		return new
 	end
 	local out = table.create(#list)
 	for i, v in list do
@@ -888,7 +927,67 @@ function L.get(of: any, k: any): any
 	return of.map[k]
 end
 function L.each(list: any): any
-	return if list.held then list.list else list
+	return if list.held then list.list elseif list.map and list.keys then L.entries(list) else list
+end
+function L.add(of: any, v: any): any -- to a set
+	if not of.held[v] then
+		of.held[v] = true
+		table.insert(of.list, v)
+	end
+	return of
+end
+function L.delete(of: any, v: any): boolean
+	if not L.has(of, v) then
+		return false
+	end
+	local list = of.list or of.keys
+	table.remove(list, table.find(list, v))
+	if of.held then
+		of.held[v] = nil
+	else
+		of.map[v] = nil
+	end
+	return true
+end
+function L.size(of: any): any
+	return if of.held then #of.list elseif of.map and of.keys then #of.keys else of.size
+end
+function L.startsWith(text: string, with: string): boolean
+	return string.sub(text, 1, #with) == with
+end
+function L.replace(text: string, old: string, new: string): string
+	local from, to = string.find(text, old, 1, true)
+	return if from then string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1) else text
+end
+function L.text(of: any): string -- the same text for the same contents
+	if type(of) ~= "table" then
+		return if type(of) == "function" then "" else tostring(of)
+	end
+	local out = {}
+	if #of > 0 then
+		for i = 1, #of do
+			out[i] = L.text(of[i])
+		end
+	else
+		for i, k in L.keys(of) do
+			out[i] = `{tostring(k)}:{L.text(of[k])}`
+		end
+	end
+	return `[{table.concat(out, ",")}]`
+end
+function L.flat(list: any): { any } -- one level
+	local out = {}
+	for _, v in list do
+		if type(v) == "table" then
+			table.move(v, 1, #v, #out + 1, out)
+		else
+			table.insert(out, v)
+		end
+	end
+	return out
+end
+function L.split(text: string, by: string): { string }
+	return string.split(text, by)
 end
 
 function L.make(n: number, fn: any): { any }
@@ -932,7 +1031,7 @@ end
 function L.filter(list: any, fn: any): { any }
 	local out = {}
 	for i, v in list do
-		if L.yes(fn(v, i - 1)) then
+		if L.yes(fn(v, i - 1, list)) then
 			table.insert(out, v)
 		end
 	end
@@ -940,7 +1039,7 @@ function L.filter(list: any, fn: any): { any }
 end
 function L.some(list: any, fn: any): boolean
 	for i, v in list do
-		if L.yes(fn(v, i - 1)) then
+		if L.yes(fn(v, i - 1, list)) then
 			return true
 		end
 	end
@@ -948,7 +1047,7 @@ function L.some(list: any, fn: any): boolean
 end
 function L.every(list: any, fn: any): boolean
 	for i, v in list do
-		if not L.yes(fn(v, i - 1)) then
+		if not L.yes(fn(v, i - 1, list)) then
 			return false
 		end
 	end
@@ -956,7 +1055,7 @@ function L.every(list: any, fn: any): boolean
 end
 function L.findIndex(list: any, fn: any): number
 	for i, v in list do
-		if L.yes(fn(v, i - 1)) then
+		if L.yes(fn(v, i - 1, list)) then
 			return i - 1
 		end
 	end
@@ -967,13 +1066,13 @@ function L.find(list: any, fn: any): any
 end
 function L.forEach(list: any, fn: any)
 	for i, v in list do
-		fn(v, i - 1)
+		fn(v, i - 1, list)
 	end
 end
 function L.flatMap(list: any, fn: any): { any }
 	local out = {}
 	for i, v in list do
-		local more = fn(v, i - 1)
+		local more = fn(v, i - 1, list)
 		if type(more) == "table" then
 			table.move(more, 1, #more, #out + 1, out)
 		else
@@ -1013,6 +1112,9 @@ function L.reverse(list: any): any
 end
 -- Keeps equal things in their old order, like the browser does. table.sort doesn't, and that would give another town.
 function L.sort(list: any, before: any): any
+	before = before or function(a, b)
+		return if tostring(a) < tostring(b) then -1 elseif a == b then 0 else 1
+	end
 	local n, from, to = #list, list, table.create(#list)
 	local wide = 1
 	while wide < n do
@@ -1052,8 +1154,8 @@ end
 function L.at(list: any, i: number): any
 	return list[if i < 0 then #list + i + 1 else i + 1]
 end
-function L.join(list: any, by: string): string
-	return table.concat(list, by)
+function L.join(list: any, by: string?): string
+	return table.concat(list, by or ",")
 end
 function L.min(list: any): number
 	local best = math.huge
@@ -1077,7 +1179,8 @@ return L
 -- one picture for all surfaces, and what shines by itself apart. Nothing here touches the place.
 local L = require(script.Parent.Lists)
 local Shape = {}
-local FLOATS, MOST = 15, 18000
+local MOST = 18000
+Shape.FLOATS = 15 -- numbers for each corner; Build Studio, which shares this file, has 19 and sets this and CELLS
 -- Where each surface sits in the picture: column, row and width, in quarters. build.mjs paints it the same way.
 Shape.CELLS = { wood = { 0, 0, 2 }, block = { 2, 0, 2 }, roof = { 0, 2, 2 }, stone = { 2, 2, 1 }, plaster = { 3, 2, 1 }, cobble = { 2, 3, 1 }, dirt = { 3, 3, 1 } }
 Shape.EDGE = 1 / 30 -- of a cell: the surface goes on this far past its own edge
@@ -1091,6 +1194,7 @@ end
 
 -- A shape of its own that is smaller than the picture is moved to where it needs no cuts
 local function slides(v: { number }, t: { number }): { number }
+	local FLOATS = Shape.FLOATS
 	local runs, most = {}, -1
 	for i = 1, #t, 3 do
 		local a, b = min(t[i], t[i + 1], t[i + 2]), max(t[i], t[i + 1], t[i + 2])
@@ -1150,6 +1254,7 @@ end
 type Soup = { corners: { any }, tris: { number } }
 
 local function gather(kit: any, own: { [string]: any }): (Soup, Soup)
+	local FLOATS = Shape.FLOATS
 	local plain: Soup, glow: Soup = { corners = {}, tris = {} }, { corners = {}, tris = {} }
 	for _, e in L.entries(kit.mats) do
 		local name, v, t = e[1], e[2].v, e[2].i
@@ -2273,6 +2378,7 @@ local AssetService = game:GetService("AssetService")
 local Surface, Upload = require(script.Parent.Surface), require(script.Parent.Upload)
 local asset, toMesh, meshPart = Upload.asset, Upload.toMesh, Upload.meshPart
 local Build = {}
+Build.TOOL = "Town Studio"
 local VERSION = 1 -- raise this when pictures change, so that the old upload is not used again
 
 -- textures: { [surface] = image id }
@@ -2327,8 +2433,8 @@ local function plain(class, name, parent)
 	item.Parent = parent
 	return item
 end
-local function hidden(name, size, frame, parent)
-	local part = Instance.new("Part")
+local function hidden(name, size, frame, parent, class)
+	local part = Instance.new(class or "Part")
 	part.Name, part.Size, part.CFrame = name, size, frame
 	part.Anchored, part.Transparency, part.CanTouch, part.CastShadow = true, 1, false, false
 	part.Parent = parent
@@ -2336,13 +2442,13 @@ local function hidden(name, size, frame, parent)
 end
 
 --[[
-	Makes one building, or everything between the buildings, as a Model that is not in the place yet.
-	piece = { name, id, key, chunks, boxes, lamps, smoke, spots = { { name, x, y, z, turn } } }; at = where the middle of the town is.
+	Makes one building, or everything between the buildings, as a Model that is not in the place yet. Shared with Build Studio, which adds the leaves.
+	piece = { name, id, key, chunks, boxes, lamps, smoke, spots = { { name, x, y, z, turn } }, leaves = { { x, z, turn, chunks, class, open, y } } }; at = where the middle of the town is.
 	look = { textures, roof }; uploads = { [key] = asset id }, filled in as files are uploaded, and remember() saves it.
 ]]
 function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: any, remember: () -> (), pause: () -> ()): Model
 	local function stored(key, assetType, name, make)
-		return Upload.stored(uploads, remember, key, assetType, name, "Made with Roblox Town Studio", make)
+		return Upload.stored(uploads, remember, key, assetType, name, `Made with Roblox {Build.TOOL}`, make)
 	end
 	local model = Instance.new("Model")
 	model.Name = piece.name
@@ -2350,11 +2456,11 @@ function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: 
 	model:SetAttribute("Key", piece.key)
 	model:SetAttribute("Kept", keep)
 	model.Archivable = keep
-	for _, chunk in piece.chunks do
+	local function show(chunk, into)
 		pause()
 		local content
 		if keep then
-			content = Content.fromUri(stored(chunk.key, Enum.AssetType.Mesh, `Town Studio {piece.name}`, function()
+			content = Content.fromUri(stored(chunk.key, Enum.AssetType.Mesh, `{Build.TOOL} {piece.name}`, function()
 				local mesh = toMesh(chunk, pause)
 				return mesh, function()
 					mesh:Destroy()
@@ -2374,19 +2480,39 @@ function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: 
 		part.CFrame = CFrame.new(at.X + (low[1] + high[1]) / 2, at.Y + (low[2] + high[2]) / 2, at.Z + (low[3] + high[3]) / 2)
 		part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.DoubleSided = true, false, false, false, true -- rays and cameras meet the hidden walls instead
 		part.Color = Color3.new(1, 1, 1)
-		if chunk.glow then
+		if chunk.glass then
+			part.Name, part.Material, part.Transparency, part.CastShadow = "Glass", Enum.Material.Glass, 0.65, false
+		elseif chunk.glow then
 			part.Material, part.CastShadow = Enum.Material.Neon, false
 		else
 			part.Material = Enum.Material.SmoothPlastic
 			if keep then
-				part.TextureID = stored(Build.pictureKey(look.textures, look.roof), Enum.AssetType.Image, "Town Studio picture", function()
+				part.TextureID = stored(Build.pictureKey(look.textures, look.roof), Enum.AssetType.Image, `{Build.TOOL} picture`, function()
 					return Build.picture(look.textures, look.roof)
 				end)
 			else
 				part.TextureContent = Content.fromObject(Build.picture(look.textures, look.roof))
 			end
 		end
-		part.Parent = model
+		part.Parent = into
+		return part
+	end
+	for _, chunk in piece.chunks do
+		show(chunk, model)
+	end
+	for _, leaf in piece.leaves or {} do -- turns about its hinge
+		local holder = plain("Model", leaf.class, model)
+		holder:SetAttribute("Turn", leaf.turn)
+		holder:SetAttribute("Open", leaf.open or nil)
+		local hinge = hidden("Hinge", Vector3.new(0.2, 0.2, 0.2), CFrame.new(at.X + leaf.x, at.Y + leaf.y, at.Z + leaf.z), holder)
+		hinge.CanCollide, hinge.CanQuery = false, false
+		holder.PrimaryPart = hinge
+		for _, chunk in leaf.chunks do
+			show(chunk, holder)
+		end
+		if leaf.open then
+			holder:PivotTo(hinge.CFrame * CFrame.Angles(0, leaf.turn, 0))
+		end
 	end
 	local walls = plain("Folder", "Walls", model)
 	for i, b in piece.boxes do
@@ -2394,7 +2520,7 @@ function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: 
 			pause()
 		end
 		local frame = CFrame.fromMatrix(at + Vector3.new(b.x, b.y, b.z), Vector3.new(b.r[1], b.r[2], b.r[3]), Vector3.new(b.u[1], b.u[2], b.u[3]))
-		local part = hidden("Wall", Vector3.new(b.w, b.h, b.d), frame, walls)
+		local part = hidden("Wall", Vector3.new(b.w, b.h, b.d), frame, walls, if b.wedge then "WedgePart" else nil)
 		if b.round then
 			part.Shape = Enum.PartType.Cylinder
 		end
@@ -3708,7 +3834,7 @@ slope = function(x, z, e) if e == nil then
 e = 5 end
 return (hypot((wild((x + e), z) - wild((x - e), z)), (wild(x, (z + e)) - wild(x, (z - e)))) / (2 * e)) end
 dry = function(x, z) return (wild(x, z) > (S.WATER + 2.2)) end
-N = (if T(q.districts) then math.max(36, q.size) else q.size)
+N = (if T(q.districts) then math.max(36, L.size(q)) else L.size(q))
 R = math.min(200, (28 + (24 * math.sqrt(N))))
 kept = L.map((q.kept or {  }), function(b) return L.merge(b, { join = L.maybe(nil) }) end)
 plan = { q = q, R = R, streets = {  }, plots = {  }, walls = {  }, lamps = {  }, props = {  }, gardens = {  }, bridges = {  }, trees = {  }, decks = {  }, ways = {  }, spirals = {  }, courts = {  }, wild = wild, name = "" }
@@ -5546,7 +5672,7 @@ local p = S.planOnce(q, n)
 local a = L.find(p.plots, function(b) return (b.kind == "arena") end)
 local m = L.find(p.plots, function(b) return (b.kind == "master") end)
 local g = (if (a and a ~= 0 and a ~= "") then S.world2(a, 0, ((a.d / 2) + a.set)) else a)
-local miss = (math.max(0, math.ceil(((q.size * 0.8) - #p.plots))) + (if T(q.districts) then ((#L.filter(L.copy(S.NAMED), function(t) return (not L.some(p.plots, function(b) return (b.trade == t) end)) end) * 5) + (L.num((((not (g and g ~= 0 and g ~= "")) or (not (m and m ~= 0 and m ~= ""))) or (hypot((m.x - g[1]), (m.z - g[2])) > 45))) * 4)) else 0))
+local miss = (math.max(0, math.ceil(((L.size(q) * 0.8) - #p.plots))) + (if T(q.districts) then ((#L.filter(L.copy(S.NAMED), function(t) return (not L.some(p.plots, function(b) return (b.trade == t) end)) end) * 5) + (L.num((((not (g and g ~= 0 and g ~= "")) or (not (m and m ~= 0 and m ~= ""))) or (hypot((m.x - g[1]), (m.z - g[2])) > 45))) * 4)) else 0))
 if (miss < least) then
 least = miss
 best = p

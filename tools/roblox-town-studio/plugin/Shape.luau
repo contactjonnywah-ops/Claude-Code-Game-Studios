@@ -4,7 +4,8 @@
 -- one picture for all surfaces, and what shines by itself apart. Nothing here touches the place.
 local L = require(script.Parent.Lists)
 local Shape = {}
-local FLOATS, MOST = 15, 18000
+local MOST = 18000
+Shape.FLOATS = 15 -- numbers for each corner; Build Studio, which shares this file, has 19 and sets this and CELLS
 -- Where each surface sits in the picture: column, row and width, in quarters. build.mjs paints it the same way.
 Shape.CELLS = { wood = { 0, 0, 2 }, block = { 2, 0, 2 }, roof = { 0, 2, 2 }, stone = { 2, 2, 1 }, plaster = { 3, 2, 1 }, cobble = { 2, 3, 1 }, dirt = { 3, 3, 1 } }
 Shape.EDGE = 1 / 30 -- of a cell: the surface goes on this far past its own edge
@@ -18,6 +19,7 @@ end
 
 -- A shape of its own that is smaller than the picture is moved to where it needs no cuts
 local function slides(v: { number }, t: { number }): { number }
+	local FLOATS = Shape.FLOATS
 	local runs, most = {}, -1
 	for i = 1, #t, 3 do
 		local a, b = min(t[i], t[i + 1], t[i + 2]), max(t[i], t[i + 1], t[i + 2])
@@ -77,6 +79,7 @@ end
 type Soup = { corners: { any }, tris: { number } }
 
 local function gather(kit: any, own: { [string]: any }): (Soup, Soup)
+	local FLOATS = Shape.FLOATS
 	local plain: Soup, glow: Soup = { corners = {}, tris = {} }, { corners = {}, tris = {} }
 	for _, e in L.entries(kit.mats) do
 		local name, v, t = e[1], e[2].v, e[2].i

@@ -27,6 +27,9 @@ end
 function L.num(v: any): number
 	return if v == true then 1 elseif v then v else 0
 end
+function L.plus(v: any): any -- +v; nothing instead of NaN
+	return if type(v) == "boolean" then L.num(v) else tonumber(v)
+end
 function L.whole(v: number): number -- v | 0
 	local n = if v < 0 then math.ceil(v) else math.floor(v)
 	if n >= 2147483648 or n < -2147483648 then
@@ -68,6 +71,14 @@ function L.assign(to: any, ...: any): any
 	return to
 end
 
+function L.without(of: any, names: { string }): any
+	local out = table.clone(of)
+	for _, name in names do
+		out[name] = nil
+	end
+	return out
+end
+
 local orders = setmetatable({}, { __mode = "k" }) :: any
 function L.ordered(keys: { string }, of: any): any
 	orders[of] = keys
@@ -86,13 +97,26 @@ local function keysOf(of: any): { any }
 	end)
 	return keys
 end
-L.keys = keysOf
+function L.keys(of: any): { any }
+	return if of.map and of.keys then table.clone(of.keys) else keysOf(of)
+end
 function L.unshift(list: any, v: any): number
 	table.insert(list, 1, v)
 	return #list
 end
 function L.entries(of: any): { any }
 	local out = {}
+	if of[1] ~= nil and #of > 0 then -- a list: { number from 0, value }
+		for i, v in of do
+			out[i] = { i - 1, v }
+		end
+		return out
+	elseif of.map and of.keys then
+		for i, k in of.keys do
+			out[i] = { k, of.map[k] }
+		end
+		return out
+	end
 	for i, k in keysOf(of) do
 		out[i] = { k, of[k] }
 	end
@@ -100,6 +124,14 @@ function L.entries(of: any): { any }
 end
 function L.values(of: any): { any }
 	local out = {}
+	if of.held then
+		return table.clone(of.list)
+	elseif of.map and of.keys then
+		for i, k in of.keys do
+			out[i] = of.map[k]
+		end
+		return out
+	end
 	for i, k in keysOf(of) do
 		out[i] = of[k]
 	end
@@ -115,12 +147,15 @@ end
 
 function L.set(list: any, at: any, value: any): any
 	if at == nil then -- a new set
-		local held = {}
-		for _, v in list do
-			held[v] = true
+		local out = { held = {}, list = {} }
+		for _, v in if list then L.each(list) else {} do
+			L.add(out, v)
 		end
-		return { held = held, list = list }
+		return out
 	elseif list.map then
+		if list.map[at] == nil then
+			table.insert(list.keys, at)
+		end
 		list.map[at] = value
 	else -- a list of numbers takes over another one
 		table.move(at, 1, #at, (value or 0) + 1, list)
@@ -128,8 +163,12 @@ function L.set(list: any, at: any, value: any): any
 	return list
 end
 function L.map(list: any, fn: any): any
-	if fn == nil then
-		return { map = {} }
+	if fn == nil then -- a new map, which keeps the order in which its keys came
+		local new = { map = {}, keys = {} }
+		for _, e in if list then L.each(list) else {} do
+			L.set(new, e[1], e[2])
+		end
+		return new
 	end
 	local out = table.create(#list)
 	for i, v in list do
@@ -147,7 +186,67 @@ function L.get(of: any, k: any): any
 	return of.map[k]
 end
 function L.each(list: any): any
-	return if list.held then list.list else list
+	return if list.held then list.list elseif list.map and list.keys then L.entries(list) else list
+end
+function L.add(of: any, v: any): any -- to a set
+	if not of.held[v] then
+		of.held[v] = true
+		table.insert(of.list, v)
+	end
+	return of
+end
+function L.delete(of: any, v: any): boolean
+	if not L.has(of, v) then
+		return false
+	end
+	local list = of.list or of.keys
+	table.remove(list, table.find(list, v))
+	if of.held then
+		of.held[v] = nil
+	else
+		of.map[v] = nil
+	end
+	return true
+end
+function L.size(of: any): any
+	return if of.held then #of.list elseif of.map and of.keys then #of.keys else of.size
+end
+function L.startsWith(text: string, with: string): boolean
+	return string.sub(text, 1, #with) == with
+end
+function L.replace(text: string, old: string, new: string): string
+	local from, to = string.find(text, old, 1, true)
+	return if from then string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1) else text
+end
+function L.text(of: any): string -- the same text for the same contents
+	if type(of) ~= "table" then
+		return if type(of) == "function" then "" else tostring(of)
+	end
+	local out = {}
+	if #of > 0 then
+		for i = 1, #of do
+			out[i] = L.text(of[i])
+		end
+	else
+		for i, k in L.keys(of) do
+			out[i] = `{tostring(k)}:{L.text(of[k])}`
+		end
+	end
+	return `[{table.concat(out, ",")}]`
+end
+function L.flat(list: any): { any } -- one level
+	local out = {}
+	for _, v in list do
+		if type(v) == "table" then
+			table.move(v, 1, #v, #out + 1, out)
+		else
+			table.insert(out, v)
+		end
+	end
+	return out
+end
+function L.split(text: string, by: string): { string }
+	return string.split(text, by)
 end
 
 function L.make(n: number, fn: any): { any }
@@ -191,7 +290,7 @@ end
 function L.filter(list: any, fn: any): { any }
 	local out = {}
 	for i, v in list do
-		if L.yes(fn(v, i - 1)) then
+		if L.yes(fn(v, i - 1, list)) then
 			table.insert(out, v)
 		end
 	end
@@ -199,7 +298,7 @@ function L.filter(list: any, fn: any): { any }
 end
 function L.some(list: any, fn: any): boolean
 	for i, v in list do
-		if L.yes(fn(v, i - 1)) then
+		if L.yes(fn(v, i - 1, list)) then
 			return true
 		end
 	end
@@ -207,7 +306,7 @@ function L.some(list: any, fn: any): boolean
 end
 function L.every(list: any, fn: any): boolean
 	for i, v in list do
-		if not L.yes(fn(v, i - 1)) then
+		if not L.yes(fn(v, i - 1, list)) then
 			return false
 		end
 	end
@@ -215,7 +314,7 @@ function L.every(list: any, fn: any): boolean
 end
 function L.findIndex(list: any, fn: any): number
 	for i, v in list do
-		if L.yes(fn(v, i - 1)) then
+		if L.yes(fn(v, i - 1, list)) then
 			return i - 1
 		end
 	end
@@ -226,13 +325,13 @@ function L.find(list: any, fn: any): any
 end
 function L.forEach(list: any, fn: any)
 	for i, v in list do
-		fn(v, i - 1)
+		fn(v, i - 1, list)
 	end
 end
 function L.flatMap(list: any, fn: any): { any }
 	local out = {}
 	for i, v in list do
-		local more = fn(v, i - 1)
+		local more = fn(v, i - 1, list)
 		if type(more) == "table" then
 			table.move(more, 1, #more, #out + 1, out)
 		else
@@ -272,6 +371,9 @@ function L.reverse(list: any): any
 end
 -- Keeps equal things in their old order, like the browser does. table.sort doesn't, and that would give another town.
 function L.sort(list: any, before: any): any
+	before = before or function(a, b)
+		return if tostring(a) < tostring(b) then -1 elseif a == b then 0 else 1
+	end
 	local n, from, to = #list, list, table.create(#list)
 	local wide = 1
 	while wide < n do
@@ -311,8 +413,8 @@ end
 function L.at(list: any, i: number): any
 	return list[if i < 0 then #list + i + 1 else i + 1]
 end
-function L.join(list: any, by: string): string
-	return table.concat(list, by)
+function L.join(list: any, by: string?): string
+	return table.concat(list, by or ",")
 end
 function L.min(list: any): number
 	local best = math.huge

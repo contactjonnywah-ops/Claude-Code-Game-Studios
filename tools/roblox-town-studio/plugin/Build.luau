@@ -7,6 +7,7 @@ local AssetService = game:GetService("AssetService")
 local Surface, Upload = require(script.Parent.Surface), require(script.Parent.Upload)
 local asset, toMesh, meshPart = Upload.asset, Upload.toMesh, Upload.meshPart
 local Build = {}
+Build.TOOL = "Town Studio"
 local VERSION = 1 -- raise this when pictures change, so that the old upload is not used again
 
 -- textures: { [surface] = image id }
@@ -61,8 +62,8 @@ local function plain(class, name, parent)
 	item.Parent = parent
 	return item
 end
-local function hidden(name, size, frame, parent)
-	local part = Instance.new("Part")
+local function hidden(name, size, frame, parent, class)
+	local part = Instance.new(class or "Part")
 	part.Name, part.Size, part.CFrame = name, size, frame
 	part.Anchored, part.Transparency, part.CanTouch, part.CastShadow = true, 1, false, false
 	part.Parent = parent
@@ -70,13 +71,13 @@ local function hidden(name, size, frame, parent)
 end
 
 --[[
-	Makes one building, or everything between the buildings, as a Model that is not in the place yet.
-	piece = { name, id, key, chunks, boxes, lamps, smoke, spots = { { name, x, y, z, turn } } }; at = where the middle of the town is.
+	Makes one building, or everything between the buildings, as a Model that is not in the place yet. Shared with Build Studio, which adds the leaves.
+	piece = { name, id, key, chunks, boxes, lamps, smoke, spots = { { name, x, y, z, turn } }, leaves = { { x, z, turn, chunks, class, open, y } } }; at = where the middle of the town is.
 	look = { textures, roof }; uploads = { [key] = asset id }, filled in as files are uploaded, and remember() saves it.
 ]]
 function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: any, remember: () -> (), pause: () -> ()): Model
 	local function stored(key, assetType, name, make)
-		return Upload.stored(uploads, remember, key, assetType, name, "Made with Roblox Town Studio", make)
+		return Upload.stored(uploads, remember, key, assetType, name, `Made with Roblox {Build.TOOL}`, make)
 	end
 	local model = Instance.new("Model")
 	model.Name = piece.name
@@ -84,11 +85,11 @@ function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: 
 	model:SetAttribute("Key", piece.key)
 	model:SetAttribute("Kept", keep)
 	model.Archivable = keep
-	for _, chunk in piece.chunks do
+	local function show(chunk, into)
 		pause()
 		local content
 		if keep then
-			content = Content.fromUri(stored(chunk.key, Enum.AssetType.Mesh, `Town Studio {piece.name}`, function()
+			content = Content.fromUri(stored(chunk.key, Enum.AssetType.Mesh, `{Build.TOOL} {piece.name}`, function()
 				local mesh = toMesh(chunk, pause)
 				return mesh, function()
 					mesh:Destroy()
@@ -108,19 +109,39 @@ function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: 
 		part.CFrame = CFrame.new(at.X + (low[1] + high[1]) / 2, at.Y + (low[2] + high[2]) / 2, at.Z + (low[3] + high[3]) / 2)
 		part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.DoubleSided = true, false, false, false, true -- rays and cameras meet the hidden walls instead
 		part.Color = Color3.new(1, 1, 1)
-		if chunk.glow then
+		if chunk.glass then
+			part.Name, part.Material, part.Transparency, part.CastShadow = "Glass", Enum.Material.Glass, 0.65, false
+		elseif chunk.glow then
 			part.Material, part.CastShadow = Enum.Material.Neon, false
 		else
 			part.Material = Enum.Material.SmoothPlastic
 			if keep then
-				part.TextureID = stored(Build.pictureKey(look.textures, look.roof), Enum.AssetType.Image, "Town Studio picture", function()
+				part.TextureID = stored(Build.pictureKey(look.textures, look.roof), Enum.AssetType.Image, `{Build.TOOL} picture`, function()
 					return Build.picture(look.textures, look.roof)
 				end)
 			else
 				part.TextureContent = Content.fromObject(Build.picture(look.textures, look.roof))
 			end
 		end
-		part.Parent = model
+		part.Parent = into
+		return part
+	end
+	for _, chunk in piece.chunks do
+		show(chunk, model)
+	end
+	for _, leaf in piece.leaves or {} do -- turns about its hinge
+		local holder = plain("Model", leaf.class, model)
+		holder:SetAttribute("Turn", leaf.turn)
+		holder:SetAttribute("Open", leaf.open or nil)
+		local hinge = hidden("Hinge", Vector3.new(0.2, 0.2, 0.2), CFrame.new(at.X + leaf.x, at.Y + leaf.y, at.Z + leaf.z), holder)
+		hinge.CanCollide, hinge.CanQuery = false, false
+		holder.PrimaryPart = hinge
+		for _, chunk in leaf.chunks do
+			show(chunk, holder)
+		end
+		if leaf.open then
+			holder:PivotTo(hinge.CFrame * CFrame.Angles(0, leaf.turn, 0))
+		end
 	end
 	local walls = plain("Folder", "Walls", model)
 	for i, b in piece.boxes do
@@ -128,7 +149,7 @@ function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: 
 			pause()
 		end
 		local frame = CFrame.fromMatrix(at + Vector3.new(b.x, b.y, b.z), Vector3.new(b.r[1], b.r[2], b.r[3]), Vector3.new(b.u[1], b.u[2], b.u[3]))
-		local part = hidden("Wall", Vector3.new(b.w, b.h, b.d), frame, walls)
+		local part = hidden("Wall", Vector3.new(b.w, b.h, b.d), frame, walls, if b.wedge then "WedgePart" else nil)
 		if b.round then
 			part.Shape = Enum.PartType.Cylinder
 		end

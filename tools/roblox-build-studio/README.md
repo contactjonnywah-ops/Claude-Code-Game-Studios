@@ -68,7 +68,21 @@ One cell is 12 studs wide and one storey is 12 studs high. A piece is `{ id, kin
 
 Parts 1 to 7 use no browser features. Parts 1 to 5 can move to Roblox as they are.
 
-## For the Roblox version
+## The Roblox Studio plugin
+
+Copy `plugin/BuildStudio.rbxmx` to Studio's plugins folder (Plugins tab, Plugins Folder) and restart Studio. The button is in the Wildbound toolbar. It works in Edit mode only, and it is for you, not for players.
+
+1. **Start building**, choose a piece, a style and colours, and point at the ground. The blueprint is blue where the piece fits and red where it doesn't; the window says why.
+2. The first click on open ground pins a foundation. Move the mouse up or down for its height in whole studs, then click again.
+3. **R** turns a piece, **Esc** stops placing. **Change** is the hammer: click a piece, then turn, open, move, remove, restyle or copy it.
+4. **Ready-made** places a whole example where the camera looks. A file saved from this page can be opened too.
+5. Everything is a preview until **Upload and keep**. That asks first, then uploads the shapes and one picture to your account, or to the place's group. A later change uploads only the changed blocks.
+
+Each change is one step for Studio's Undo. In the place, everything is in one folder: a model for each block of 24 studs, the plan (`Plan`) that the plugin reads back, and the script `Doors`, which opens a door when a player comes near. Players walk on hidden boxes (`Walls`).
+
+Not in the plugin: sounds, the build animation, the garden's plants, and Undo for land that was dug out under a foundation you remove later. Most pieces in one place: 1000.
+
+## The version for players
 
 Decided, not built yet:
 
@@ -92,3 +106,5 @@ Decided, not built yet:
 ## Test
 
 `node test.mjs` runs everything. `rules`, `mesh`, `app`, `decorate`, `sound`, `home`, `walk` and `start` run one part each and can run side by side. All but the first two need Playwright with Chromium.
+
+`plugin/` holds the plugin. `build.mjs` cuts the building code out of `index.html`, translates it to Luau with Town Studio's `luau.mjs` and writes `BuildStudio.rbxmx`: run `npm install --no-save acorn playwright` first. `node plugin/test.mjs` needs `luau-web` and `acorn`. Its parts can run side by side: `houses` (same drawings as the browser), `aim` (same place, or same reason, for the same mouse aim), `walk` (the hidden boxes), and `plugin` and `game` (the buttons, in a stand-in for Studio). After a change to the building code in `index.html`, build again.
