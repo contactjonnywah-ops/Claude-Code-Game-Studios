@@ -947,16 +947,26 @@ function Pieces.list(places: { string }): { any } -- { { key, name } }
 end
 Pieces.VERSION = 1 -- raise this when a piece is drawn differently, so that old uploads are not used again
 
-function Pieces.get(id: string): (any, string?)
+Pieces.own = {} :: { [string]: any } -- [id or name]: { w, d, h } of a model of yours that stands in for the drawing (Models)
+function Pieces.placeholder(id: string): (any, string?)
 	local name, goods = string.match(id, "^(%a+):?(%w*)$")
 	return P[name or ""], if goods ~= "" then goods else nil
 end
+function Pieces.get(id: string): (any, string?)
+	local p, goods = Pieces.placeholder(id)
+	local own = p and (Pieces.own[id] or Pieces.own[string.match(id, "^%a+") :: string])
+	if own then
+		p = table.clone(p)
+		p.w, p.d, p.h, p.flue = own.w, own.d, own.h, nil
+	end
+	return p, goods
+end
 function Pieces.title(id: string): string
-	local p, goods = Pieces.get(id)
+	local p, goods = Pieces.placeholder(id)
 	return if goods and not p.flue then `{p.name}: {string.lower(Pieces.GOODS[goods])}` else p.name
 end
 function Pieces.draw(id: string): any -- a Kit
-	local p, goods = Pieces.get(id)
+	local p, goods = Pieces.placeholder(id)
 	local seed = 7
 	for i = 1, #id do
 		seed = (seed * 31 + string.byte(id, i)) % 1000003

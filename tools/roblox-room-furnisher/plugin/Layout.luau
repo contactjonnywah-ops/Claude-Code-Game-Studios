@@ -383,12 +383,12 @@ function Layout.plan(room: any, kind: string, full: number, keeper: any, dice: (
 		elseif p.place == "rows" then
 			return inRows(id, p)
 		end
-		return atWall(id, p) or (name == "shelf" or name == "low") and atWall("narrow:" .. goods, Pieces.P.narrow)
+		return atWall(id, p) or (name == "shelf" or name == "low") and atWall("narrow:" .. goods, Pieces.get("narrow:" .. goods))
 	end
 
 	if R.counter and room.area > 160 then
 		for _, name in { "counter", "counterS" } do
-			local p, stood = Pieces.P[name], false
+			local p, stood = Pieces.get(`{name}:{R.counter}`), false
 			for _, shift in { 0, 1.5, -1.5, 3, -3 } do
 				local x, z = keeper.x + lx * 3.2 - lz * shift, keeper.z + lz * 3.2 + lx * shift
 				if not stood and free(under(x, z, lx, lz, p.w, p.d), false) and open(under(x + lx * 2.4, z + lz * 2.4, lx, lz, p.w - 1, 2.4)) then

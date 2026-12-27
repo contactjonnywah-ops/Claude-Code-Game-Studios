@@ -13,6 +13,7 @@ end
 local Core = script:WaitForChild("Core") -- shared with the Wildbound plugins
 local Ui, Record = require(Core.Ui), require(Core.Record)
 local Pieces, Room, Layout = require(script:WaitForChild("Pieces")), require(script.Room), require(script.Layout)
+local Models = require(script.Models)
 local Shape, Build, Upload = require(script.Shape), require(script.Build), require(script.Upload)
 local L = require(script.Lists)
 local S = L.town
@@ -26,7 +27,8 @@ local ui = Ui.new(plugin, "RoomFurnisher", NAME, "Fills a room with furniture th
 local page, status, bar, redraw = nil, nil, nil, nil
 local picked, job, asking = nil, nil, nil -- the chosen room's furniture; the work going on; the question that waits for a yes
 local full = 0.6
-local place, chosen, goods = "wall", "shelf", "book" -- the piece to add by hand
+local place, chosen, goods = "wall", "shelf", "book" -- the piece to add by hand or to give a model
+local every = true -- the model is for that piece whatever stands on it
 local PLACES = { { "wall", "Against a wall" }, { "corner", "In a corner" }, { "middle", "Free-standing" }, { "hang", "On a wall" }, { "rug", "Rugs" } }
 local PREVIEW = "This is a preview, and it isn't saved with the place until you press Upload and keep."
 
@@ -98,29 +100,61 @@ local function shapes(id: string): any
 	end
 	return drawn[id]
 end
+-- Your own model of a piece if there is one, otherwise the placeholder drawn by code
 local function copy(id: string, frame: CFrame, keep: boolean, own: boolean, rest: () -> ()): Model
-	local key = `{id} {keep}`
-	if not made[key] then
-		local d, p = shapes(id), Pieces.get(id)
-		local model = Build.make({ name = Pieces.title(id), chunks = d.chunks, boxes = {}, lamps = d.lamps, smoke = {}, spots = {} }, Vector3.zero, LOOK, keep, uploads, remember, rest)
-		local triangles = 0
-		for _, chunk in d.chunks do
-			triangles += #chunk.tris // 3
+	local model, p = nil, Pieces.get(id)
+	local mine = Models.of(id)
+	if mine then
+		model = mine:Clone()
+		model.Name = Pieces.title(id)
+		model:SetAttribute("Fit", nil)
+		model:SetAttribute("Size", nil)
+		keep = true -- nothing to upload
+	else
+		local key = `{id} {keep}`
+		if not made[key] then
+			local d = shapes(id)
+			local new = Build.make({ name = Pieces.title(id), chunks = d.chunks, boxes = {}, lamps = d.lamps, smoke = {}, spots = {} }, Vector3.zero, LOOK, keep, uploads, remember, rest)
+			local triangles = 0
+			for _, chunk in d.chunks do
+				triangles += #chunk.tris // 3
+			end
+			new.Walls:Destroy()
+			new.Look.CanCollide, new.Look.CanQuery = not p.walk, true
+			new.WorldPivot = CFrame.new()
+			new:SetAttribute("Key", nil)
+			new:SetAttribute("Triangles", triangles)
+			new:SetAttribute("Placeholder", true)
+			new.Archivable = true -- or it could not be copied
+			made[key] = new
 		end
-		model.Walls:Destroy()
-		model.Look.CanCollide, model.Look.CanQuery = not p.walk, true
-		model.WorldPivot = CFrame.new()
-		model:SetAttribute("Key", nil)
-		model:SetAttribute("Piece", id)
-		model:SetAttribute("Triangles", triangles)
-		model.Archivable = true -- or it could not be copied
-		made[key] = model
+		model = made[key]:Clone()
 	end
-	local model = made[key]:Clone()
 	model:PivotTo(frame)
+	model:SetAttribute("Piece", id)
+	model:SetAttribute("Kept", keep)
+	model:SetAttribute("Deep", p.d)
 	model:SetAttribute("Own", own or nil)
+	model:SetAttribute("Scale", model:GetScale())
 	model.Archivable = keep -- a preview is not saved with the place
 	return model
+end
+-- The same piece made anew where it stands, with its back where it was. size: what you scaled it by
+local function renew(old: Model, keep: boolean, size: number, rest: () -> ()): Model
+	local id = old:GetAttribute("Piece")
+	local p, frame = Pieces.get(id), old:GetPivot()
+	if p.place == "wall" or p.place == "corner" or p.place == "hang" then
+		frame *= CFrame.new(0, 0, ((old:GetAttribute("Deep") or p.d) - p.d) / 2 * size)
+	end
+	local new = copy(id, frame, keep, old:GetAttribute("Own") == true, rest)
+	if math.abs(size - 1) > 0.001 then
+		new:ScaleTo(new:GetScale() * size)
+	end
+	return new
+end
+-- What you scaled a piece by with Studio's tools
+local function scaled(piece: Model): number
+	return piece:GetScale() / (piece:GetAttribute("Scale") or 1)
 end
 
 ---------------------------------------------------------------- Rooms in the place
@@ -369,7 +403,7 @@ local function missing(list: { Model }): number
 	local keys, seen = { Build.pictureKey(LOOK.textures, LOOK.roof) }, {}
 	for _, piece in list do
 		local id = piece:GetAttribute("Piece")
-		if not seen[id] then
+		if not seen[id] and not Models.of(id) then
 			seen[id] = true
 			for _, chunk in shapes(id).chunks do
 				table.insert(keys, chunk.key)
@@ -383,12 +417,7 @@ local function keep(list: { Model })
 		local new = {}
 		for i, old in list do
 			stage(`Uploading {old.Name}`, (i - 1) / #list)
-			local piece = copy(old:GetAttribute("Piece"), old:GetPivot(), true, old:GetAttribute("Own") == true, rest)
-			local scale = old:GetScale()
-			if math.abs(scale - 1) > 0.001 then
-				piece:ScaleTo(scale)
-			end
-			new[i] = piece
+			new[i] = renew(old, true, scaled(old), rest)
 		end
 		record("keep", function()
 			for i, old in list do
@@ -400,7 +429,7 @@ local function keep(list: { Model })
 	end)
 end
 
----------------------------------------------------------------- The window
+---------------------------------------------------------------- Your own models
 
 local function button(words, main, run, parent)
 	return ui:button(words, main, function()
@@ -409,6 +438,173 @@ local function button(words, main, run, parent)
 		end
 	end, parent)
 end
+local function named(key: string): string -- "tall shelf: books", or "every tall shelf"
+	local title = string.lower(Pieces.title(key))
+	return if not string.find(key, ":") and #Pieces.goodsFor(key) > 0 then `every {title}` else title
+end
+-- The pieces in the place that models with these keys stand for
+local function using(keys: { [string]: any }): { Model }
+	local out = {}
+	for _, model in rooms() do
+		for _, piece in pieces(model) do
+			local id = piece:GetAttribute("Piece")
+			local name, mine = string.match(id, "^%a+"), Models.of(id)
+			if keys[id] ~= nil or keys[name] ~= nil and (not mine or mine.Name == name) then
+				table.insert(out, piece)
+			end
+		end
+	end
+	return out
+end
+-- Sets models, or takes them away (false), and swaps every piece they stand for, in one undo step. make(rest) returns { [key]: Model | false } and what to say.
+local function swap(label: string, make: (() -> ()) -> (any, string))
+	work(function(stage, rest)
+		local changes, words = make(rest)
+		local models, list = Models.read(), {}
+		for _, piece in using(changes) do
+			table.insert(list, { old = piece, size = scaled(piece) })
+		end
+		for key, model in changes do
+			models[key] = model or nil
+		end
+		Models.use(models) -- redraw reads the place again, also when this fails
+		for i, p in list do
+			stage(`Swapping {p.old.Name}`, (i - 1) / #list)
+			p.new = renew(p.old, false, p.size, rest)
+		end
+		record(label, function()
+			local storage = game:GetService("ServerStorage")
+			local folder = storage:FindFirstChild(Models.HOME)
+			if not folder then
+				folder = Instance.new("Folder")
+				folder.Name, folder.Parent = Models.HOME, storage
+			end
+			for key, model in changes do
+				local old = folder:FindFirstChild(key)
+				if old then
+					old.Parent = nil
+				end
+				if model then
+					model.Parent = folder
+				end
+			end
+			for _, p in list do
+				p.new.Parent = p.old.Parent
+				p.old.Parent = nil
+			end
+		end)
+		return `{words}{if #list > 0 then ` {count(#list, "piece", "pieces")} swapped.` else ""}`
+	end)
+end
+-- items: { [key]: Instance }
+local function give(items: any, extra: string?)
+	swap("use your own models", function(rest)
+		local out, scripts, n = {}, 0, 0
+		for key, item in items do
+			rest()
+			local model, why, left = Models.prepare(item, key)
+			if not model then
+				error(why, 0)
+			end
+			out[key] = model
+			scripts += left or 0
+			n += 1
+		end
+		return out, `{count(n, "model is", "models are")} in use. If one looks the wrong way, turn it a quarter.{if scripts > 0 then ` {count(scripts, "script was", "scripts were")} left out.` else ""}{extra or ""}`
+	end)
+end
+local function selected(): { Instance } -- models that can be used, or none
+	local out = {}
+	for _, item in Selection:Get() do
+		local folder, storage = workspace:FindFirstChild(HOME), game:GetService("ServerStorage"):FindFirstChild(Models.HOME)
+		local ours = folder and (item == folder or item:IsDescendantOf(folder)) or storage and (item == storage or item:IsDescendantOf(storage))
+		if not ours and item ~= workspace.Terrain and (item:IsA("Model") or item:IsA("BasePart") or item:IsA("Folder")) then
+			table.insert(out, item)
+		end
+	end
+	return out
+end
+
+local function modelCard(group)
+	local choices = Pieces.goodsFor(chosen)
+	local key = if #choices > 0 and not every then `{chosen}:{goods}` else chosen
+	local mine = Models.read()[key]
+	ui:text("Its model", "dim", group)
+	if #choices > 0 then
+		ui:choice({ { true, `Every {string.lower(Pieces.P[chosen].name)}` }, { false, `Only with {string.lower(Pieces.GOODS[goods])}` } }, every, function(new)
+			every = new
+			redraw()
+		end, group, 1)
+	end
+	local n = #using({ [key] = true })
+	if mine then
+		local size, tris = mine:GetAttribute("Size"), mine:GetAttribute("Triangles")
+		ui:text(`Your model: {math.round(size.X * 10) / 10} wide, {math.round(size.Y * 10) / 10} high, {math.round(size.Z * 10) / 10} deep{if tris then `, {tris} triangles` else ""}. It stands in {count(n, "spot", "spots")}.`, nil, group)
+		button("Turn it a quarter", false, function()
+			swap("turn a model", function()
+				return { [key] = Models.turned(mine) }, "Turned."
+			end)
+		end, group)
+		ui:choice({ { true, "As big as the placeholder" }, { false, "Its own size" } }, mine:GetAttribute("Fit") == true, function(fit)
+			if not busy() then
+				swap("size a model", function()
+					return { [key] = Models.sized(mine, fit) }, if fit then "It fits the placeholder's space." else "It has its own size. Ask for another layout if it is too big for its spot."
+				end)
+			end
+		end, group, 1)
+		button("Back to the placeholder", false, function()
+			swap("back to the placeholder", function()
+				return { [key] = false }, "The placeholder is back."
+			end)
+		end, group)
+	else
+		ui:text(`A placeholder. Bring your model in with Studio's Import 3D or the Toolbox, select it, then press this.{if n > 0 then ` {count(n, "piece", "pieces")} in your rooms will be swapped.` else ""}`, nil, group)
+	end
+	button(`Use the selected model for {named(key)}`, not mine, function()
+		local items = selected()
+		if #items ~= 1 then
+			say(if #items == 0 then "Select your model in Explorer or in the view first, then press this again." else "Select one model, or use Match models by name.")
+			return
+		end
+		give({ [key] = items[1] })
+	end, group)
+	ui:field("Or the Roblox id of a model", "", function(text)
+		local id = tonumber(string.match(text, "%d+"))
+		if not id or busy() then
+			return
+		end
+		swap("use a model by its id", function(rest)
+			local ok, item = pcall(function()
+				return game:GetService("AssetService"):LoadAssetAsync(id)
+			end)
+			if not ok or not item then
+				error(`Model {id} could not be opened. It must be a model that you may use.`, 0)
+			end
+			local model, why, scripts = Models.prepare(item, key)
+			if not model then
+				error(why, 0)
+			end
+			return { [key] = model }, `Your model is in use. If it looks the wrong way, turn it a quarter.{if scripts and scripts > 0 then ` {count(scripts, "script was", "scripts were")} left out.` else ""}`
+		end)
+	end, group)
+end
+local function byName()
+	local items = selected()
+	if #items == 1 and #items[1]:GetChildren() > 0 and next((Models.match(items))) == nil then
+		items = items[1]:GetChildren() -- a folder or a group of them
+	end
+	local found, lost = Models.match(items)
+	if next(found) == nil then
+		say("Select models that are named after the pieces, such as Tall shelf, Anvil or Tall shelf books, or a folder with them.")
+		return
+	end
+	asking = { match = found, lost = lost }
+	redraw()
+	say("Look at the list, then press Yes.")
+end
+
+---------------------------------------------------------------- The window
+
 local function ask(what, question, yes, run, parent) -- true while the question is open
 	if asking ~= what then
 		return false
@@ -434,9 +630,10 @@ local function take(model: Instance, words: string)
 end
 
 local function card(group)
-	local list, triangles, different, seen, own = pieces(picked), 0, 0, {}, 0
+	local list, triangles, different, seen, own, stand = pieces(picked), 0, 0, {}, 0, 0
 	for _, piece in list do
 		triangles += piece:GetAttribute("Triangles") or 0
+		stand += if piece:GetAttribute("Placeholder") then 1 else 0
 		own += if piece:GetAttribute("Own") then 1 else 0
 		local id = piece:GetAttribute("Piece")
 		if not seen[id] then
@@ -445,7 +642,7 @@ local function card(group)
 		end
 	end
 	ui:text(picked.Name, "section", group)
-	ui:text(`{count(#list, "piece", "pieces")} of {count(different, "kind", "kinds")}, {triangles} triangles`, "dim", group)
+	ui:text(`{count(#list, "piece", "pieces")} of {count(different, "kind", "kinds")}, {triangles} triangles. {if stand == 0 then "All are your own models." elseif stand == #list then "All are placeholders." else `{count(stand, "is a placeholder", "are placeholders")}.`}`, "dim", group)
 	local kind = picked:GetAttribute("Kind")
 	if kind then
 		button("Another layout", true, function()
@@ -486,6 +683,7 @@ function redraw()
 	if page then
 		ui:remove(page)
 	end
+	Models.read()
 	page = ui:group()
 	ui:text("1. Furnish", "section", page)
 	ui:slider("How full", 0, 1, 0.05, full, function(v)
@@ -502,7 +700,7 @@ function redraw()
 		want.seed, want.full = dice(), full
 		fill({ want }, "furnish a room")
 	end, page)
-	if type(asking) == "table" then
+	if type(asking) == "table" and not asking.match then
 		local list, names = asking, {}
 		for i, o in list do
 			names[i] = `{o.name}: {Layout.ROOMS[o.kind].name}`
@@ -539,7 +737,7 @@ function redraw()
 	else
 		ui:text("Click a piece of furniture to change its room.", "dim", page)
 	end
-	ui:text("3. Add one piece", "section", page)
+	ui:text("3. Pieces and your own models", "section", page)
 	ui:choice(PLACES, place, function(new)
 		place = new
 		chosen = Pieces.list({ new })[1][1]
@@ -556,9 +754,30 @@ function redraw()
 		ui:text("With", "dim", page)
 		ui:choice(choices, goods, function(new)
 			goods = new
+			redraw()
 		end, page, 2)
 	end
 	button("Put it where I'm looking", true, add, page)
+	modelCard(page)
+	if type(asking) == "table" and asking.match then
+		local names, items = {}, asking.match
+		for key, item in items do
+			table.insert(names, `{item.Name}: {named(key)}`)
+		end
+		table.sort(names)
+		ui:text(`{count(#names, "model", "models")} would be used, and {count(#using(items), "piece", "pieces")} swapped:\n{table.concat(names, "\n")}{if #asking.lost > 0 then `\nNo piece is called: {table.concat(asking.lost, ", ")}` else ""}`, "dim", page)
+		button("Yes, use them", true, function()
+			asking = nil
+			give(items)
+		end, page)
+		button("No", false, function()
+			asking = nil
+			redraw()
+		end, page)
+	else
+		button("Match models by name", false, byName, page)
+		ui:text("For many at once: select models named after the pieces, or a folder with them.", "dim", page)
+	end
 	ui:text("4. Keep", "section", page)
 	local list = previews()
 	if #list == 0 then
