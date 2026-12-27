@@ -1,6 +1,6 @@
 # Wildbound plugins
 
-Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop**, **Content Editor**, **Decoration Designer**, **Cave Editor**, **Battle Stage Director** and **Release Check**.
+Roblox Studio plugins made for one game, Wildbound. They follow its production document. So far: **Map Doctor**, **Ground Painter**, **Model Intake**, **Zone Look Studio**, **World Data Editor**, **Set Dresser**, **Sound Desk**, **Creature Workshop**, **Content Editor**, **Decoration Designer**, **Cave Editor**, **Battle Stage Director**, **Release Check** and **Balance Lab**.
 
 Install them all the same way: see Map Doctor below.
 
@@ -11,7 +11,7 @@ It looks over the land and lists what's wrong. It never changes anything in the 
 **Install**
 
 1. In Studio, open a practice copy of the game: **File**, **Save to File As**, then open that file.
-2. Open the **Plugins** tab, choose **Plugins Folder**, copy the thirteen `.rbxmx` files of this folder into it and restart Studio.
+2. Open the **Plugins** tab, choose **Plugins Folder**, copy the fourteen `.rbxmx` files of this folder into it and restart Studio.
 3. In the **Plugins** tab, under **Wildbound**, press the one you want.
 
 **Use**
@@ -328,6 +328,27 @@ Each line says what to do, and **Show** selects the thing in Studio. It also cou
 - Check the size of the place file yourself: a plugin can't see it.
 - It doesn't ask Roblox whether a pass or gem pack exists, or what it costs. It only sees that an id is filled in.
 - It has been tested in a stand-in for Studio, with the game's own data, not in Studio itself.
+
+## Balance Lab
+
+It plays your game thousands of times by its own rules and shows the numbers. It never changes anything, and it doesn't say what to do about them.
+
+**Use:** choose a page, set what's on it, and press the button.
+
+- **Creatures**: every kind fights the others at one level, 1 on 1, 3 on 3 (two waiting) or 5 on 5. You see how often each wins, what makes it different, which ones it loses to, and how the rarities compare.
+- **Farming**: a week with each crop, for someone who plays a few hours a day and looks in now and then. You see the coins a day, what the Shipping Bin doesn't buy, and how long the best crop takes to pay for each land deed.
+- **Time**: how long every pickaxe, axe and creature level takes, how often a team of five beats each guardian and alpha, and what the arena pays an hour. This page can take a minute or two.
+
+**After you change a price or a creature**, run the same page with the same settings. Every number that moved says what it was before. The luck is the same each time, so whatever moved comes from your change.
+
+**Good to know**
+
+- **Played sensibly** means: heal who is badly hurt, otherwise the move that does most now. The game's computer picks its moves by chance. A good player does better than this.
+- The creatures have average or ordinary genes and no gear, and the player has no skills. Gear matters a lot against guardians and alphas, so read those numbers as the hardest case. Farming leaves out fertiliser and crossbreeding.
+- The times lean on three guesses you can set: seconds a move takes, seconds between fights, and seconds between rocks or trees. Walking to a mine isn't counted.
+- It reads the scripts as they are saved in the place. Rocks are counted from the `RockSpot` parts of your caves.
+- It doesn't play expeditions, jobs, breeding, or the player market.
+- It has been tested in a stand-in for Studio, with the game's own rules and data, not in Studio itself.
 
 ## For whoever changes this
 
