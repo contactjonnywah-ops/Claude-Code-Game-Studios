@@ -36,9 +36,9 @@ local vary, many, varied, ROW = {}, 5, "shape", "TreeSetPreview"
 for _, e in L.entries(S.SLIDERS) do
 	vary[e[1]] = 0.2
 end
--- The brush: "plant", "rub" or nil; is the button down; what it has collected; the set it plants
-local tool, holding, plan, mix = nil, false, nil, nil
-local dabs = { radius = 40, gap = 18, small = 0.8, big = 1.25, steepest = 35 }
+-- The brush: "plant", "rub" or nil; is the button down; what it has collected
+local tool, holding, plan = nil, false, nil
+local dabs = { radius = 40, gap = 18, small = 0.8, big = 1.25, steepest = 35, clumps = 0.5, share = {} } -- share: by name, how much there is of each set it plants
 local MANY = 20 -- in Wildbound, more than this waits for a button
 
 ---------------------------------------------------------------- Small things
@@ -262,14 +262,16 @@ local function keepSet()
 			stage(`Uploading tree {i} of {#designs}`, (i - 1) / #designs)
 			trees[i] = Tree.make(d, CFrame.new(), store, rest)
 		end
+		local name
 		record("keep a set of trees", function()
-			mix = Brush.keep(trees[1].Name, trees)
+			name = Brush.keep(trees[1].Name, trees)
 			workspace:FindFirstChild(ROW).Parent = nil
 		end)
 		if tree and table.find(old, tree) then
 			tree = nil
 		end
-		return `{mix} is in ServerStorage.TreeSets, and ready for the brush.`
+		dabs.share = { [name] = 1 }
+		return `{name} is in ServerStorage.TreeSets, and ready for the brush.`
 	end)
 end
 
@@ -310,15 +312,17 @@ local function forget()
 	plan = nil
 	dots:Clear()
 end
-local function chosen(): any -- the set to paint with
-	local sets = Brush.sets()
+local function chosen(): ({ any }, { any }) -- the sets to paint with, and all there are
+	local sets, out = Brush.sets(), {}
 	for _, set in sets do
-		if set.name == mix then
-			return set, sets
+		if dabs.share[set.name] then
+			table.insert(out, set)
 		end
 	end
-	mix = sets[1] and sets[1].name
-	return sets[1], sets
+	if #out == 0 and sets[1] then
+		dabs.share[sets[1].name], out[1] = 1, sets[1]
+	end
+	return out, sets
 end
 local function pick(new: string?)
 	if new and WILDBOUND then -- read again each time: an outpost may have moved
@@ -346,23 +350,23 @@ end
 local function finish()
 	local p, n = plan, #plan.spots
 	local trees = `{n} tree{if n == 1 then "" else "s"}`
-	local ok, why = Record(`Tree Studio: {if p.trees then "plant" else "rub out"} {trees}`, function()
+	local ok, why = Record(`Tree Studio: {if p.mix then "plant" else "rub out"} {trees}`, function()
 		p:commit()
 	end)
 	forget()
 	redraw()
-	say(if not ok then `The place was not changed. {why}` else `{if p.trees then "Planted" else "Took away"} {trees}. Undo puts it back as it was.{if n >= Brush.MOST then ` {n} is the most for one go.` else ""}`)
+	say(if not ok then `The place was not changed. {why}` else `{if p.mix then "Planted" else "Took away"} {trees}. Undo puts it back as it was.{if n >= Brush.MOST then ` {n} is the most for one go.` else ""}`)
 end
 local function drag()
-	local set = chosen()
+	local mix = chosen()
 	if busy() or holding then
 		return
-	elseif tool == "plant" and not set then
+	elseif tool == "plant" and #mix == 0 then
 		say("Make a set first.")
 		return
 	end
 	holding = true
-	plan = plan or Brush.new(if tool == "plant" then set.trees else nil, dabs, blocked)
+	plan = plan or Brush.new(if tool == "plant" then mix else nil, dabs, blocked)
 	dots.Color3 = if tool == "plant" then Color3.fromRGB(90, 230, 255) else Color3.fromRGB(255, 80, 60)
 	local last, mine = nil, plan
 	while holding and plan == mine do
@@ -380,7 +384,7 @@ local function drag()
 		return -- put away meanwhile
 	elseif #mine.spots == 0 then
 		forget()
-		say(if tool == "rub" then "There are no trees from the brush there." elseif mine.kept then `Nothing was planted: that is on or close to {mine.kept}.` else "Nothing fits there. Try smaller spacing, a steeper slope or another spot.")
+		say(if tool == "rub" then "There are no trees from the brush there." elseif mine.kept then `Nothing was planted: that is on or close to {mine.kept}.` else "Nothing fits there. Try less clumping, smaller spacing, a steeper slope or another spot.")
 	elseif WILDBOUND and #mine.spots > MANY then
 		redraw()
 		say("Nothing has changed yet. Brush some more, or press the button under the brush.")
@@ -572,44 +576,53 @@ local function variations(group)
 end
 local function brushes(group)
 	ui:text("6. Paint trees", "section", group)
-	local set, sets = chosen()
-	if not set then
+	local mix, sets = chosen()
+	if #mix == 0 then
 		ui:text("Make a set first, and upload it. A set of 1 works too.", "dim", group)
 		return
 	end
-	local options = {}
-	for i, s in sets do
-		options[i] = { s.name, `{s.name} ({#s.trees})` }
-	end
-	ui:choice(options, set.name, function(name)
-		mix = name
-		if tool then
-			pick(tool)
-		else
+	ui:text("Click the sets to paint with. Several are mixed.", "dim", group)
+	local triangles = 0
+	for _, s in sets do
+		local on = table.find(mix, s) ~= nil
+		triangles += if on then s.triangles / #mix else 0
+		button(`{s.name} ({#s.trees}){if on then ": painting" else ""}`, on, function()
+			if on and #mix == 1 then
+				say("One set has to stay. Click another one first.")
+				return
+			end
+			dabs.share[s.name] = if on then nil else 1
+			forget() -- what was collected is from the old mix
 			redraw()
+		end, group)
+		if on and #mix > 1 then
+			ui:slider(`How much {s.name}`, 0.1, 1, 0.1, dabs.share[s.name], percent, function(v)
+				dabs.share[s.name] = v
+			end, group)
 		end
-	end, group, 2)
-	ui:text(`One of these trees has about {math.round(set.triangles / 1000)},000 triangles, so 100 in view are {string.format("%.1f", set.triangles / 10000)} million. Roblox draws far ones simpler. Try dense woods on a phone.`, "dim", group)
+	end
+	ui:text(`One of these trees has about {math.round(triangles / 1000)},000 triangles, so 100 in view are {string.format("%.1f", triangles / 10000)} million. Roblox draws far ones simpler. Try dense woods on a phone.`, "dim", group)
 	ui:choice({ { "plant", "Plant" }, { "rub", "Rub out" }, { "off", "Put away" } }, tool or "off", function(v)
 		if not busy() then
 			pick(if v == "off" then nil else v)
 		end
 	end, group, 3)
 	if plan and not holding then
-		button(`{if plan.trees then "Plant" else "Take away"} these {#plan.spots}`, true, finish, group)
+		button(`{if plan.mix then "Plant" else "Take away"} these {#plan.spots}`, true, finish, group)
 		button("Forget these", false, function()
 			forget()
 			redraw()
 			say("The place was not changed.")
 		end, group)
 	end
-	for _, e in { { "Brush", "radius", 5, 120, 5, " studs" }, { "Spacing", "gap", 4, 80, 2, " studs" }, { "Smallest", "small", 0.3, 2.5, 0.05, " times" }, { "Largest", "big", 0.3, 2.5, 0.05, " times" }, { "Steepest slope", "steepest", 5, 80, 5, " degrees" } } do
+	for _, e in { { "Brush", "radius", 5, 120, 5, " studs" }, { "Spacing", "gap", 4, 80, 2, " studs" }, { "Smallest", "small", 0.3, 2.5, 0.05, " times" }, { "Largest", "big", 0.3, 2.5, 0.05, " times" }, { "Steepest slope", "steepest", 5, 80, 5, " degrees" }, { "Clumping", "clumps", 0, 1, 0.1, "" } } do
 		ui:slider(e[1] :: string, e[3] :: number, e[4] :: number, e[5] :: number, (dabs :: any)[e[2]], function(v)
-			return `{if e[5] == 0.05 then string.format("%.2f", v) else tostring(v)}{e[6]}`
+			return if e[2] == "clumps" then percent(v) else `{if e[5] == 0.05 then string.format("%.2f", v) else tostring(v)}{e[6]}`
 		end, function(v)
 			(dabs :: any)[e[2]] = v
 		end, group)
 	end
+	ui:text("Clumping leaves gaps between groups of trees, and keeps the trees of a set together when you mix. The gaps stay when you paint over them again: set it to 0% to fill them.", "dim", group)
 	if WILDBOUND then
 		ui:text("The brush leaves the town, outposts, creature grounds, choppable trees and other protected places alone. It doesn't know roads: rub out what lands on one. Players can't chop painted trees.", "dim", group)
 	end

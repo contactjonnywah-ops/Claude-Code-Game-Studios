@@ -34,7 +34,7 @@ Tap the trunk, press **Chop** or press the space bar. Each strike cuts a notch, 
 
 1. **Make variations:** set how much each slider and colour may vary; the panel shows the range each one gets. Choose 1 to 8 trees and press **Make a set where I'm looking**. They stand in a row. The first is your design. Click one to change it, or delete it.
 2. **Upload and keep these** moves the set to `ServerStorage.TreeSets`.
-3. **Paint trees:** choose a set and **Plant**, then drag over the ground. Brush size, spacing, smallest, largest and steepest slope are sliders; the turn is random. **Rub out** takes away trees that the brush planted. Each stroke is one Undo step, at most 400 trees.
+3. **Paint trees:** choose one or more sets and **Plant**, then drag over the ground. Brush size, spacing, smallest, largest and steepest slope are sliders; the turn is random. With several sets, each has a slider for how much of it there is. **Clumping** leaves gaps between groups of trees and keeps the trees of a set together; the gaps are in the same places every time, so painting over them keeps them. **Rub out** takes away trees that the brush planted. Each stroke is one Undo step, at most 400 trees.
 
 Painted trees are in `Workspace.PlantedTrees`. The brush plants on the ground it is dragged over, not in water, on roofs or inside other things. In Wildbound it leaves protected land alone and asks before it plants more than 20. It doesn't know roads, and players can't chop what it plants.
 
