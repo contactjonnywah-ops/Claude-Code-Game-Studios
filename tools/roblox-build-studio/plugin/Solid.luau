@@ -1,6 +1,6 @@
 --[[
 	The hidden boxes people walk on and bump into, from the same rules that the browser version walks by. Nothing here touches the place.
-	A box is { x, y, z, w, h, d, r = right, u = up, wedge }: its middle, its size, and which way it is turned.
+	A box is { x, y, z, w, h, d, r = right, u = up, wedge, level }: its middle, its size, which way it is turned, and for a floor how high its top is.
 	shortcut: gables, chimneys, roof windows, door leaves and the roof's edge past the walls have no boxes, add them when someone minds walking through one.
 ]]
 local L = require(script.Parent.Lists)
@@ -336,7 +336,11 @@ function Solid.boxes(pieces: any, ground: (number, number) -> number): { any }
 		elseif S.isRoof(p) then
 			roof(out, p, ix, T)
 		elseif p.kind ~= "dormer" then
+			local before = #out
 			cell(out, p, ix, tilt)
+			for i = before + 1, #out do
+				out[i].level = p.y
+			end
 		end
 	end
 	for _, b in out do -- the grid is rounded, so a side taken from it is not exactly one long

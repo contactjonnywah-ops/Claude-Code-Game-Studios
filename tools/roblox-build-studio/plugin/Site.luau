@@ -4,7 +4,9 @@
 ]]
 local L = require(script.Parent.Lists)
 for _, name in { "lib", "land", "plan", "examples", "decor", "copies", "shapes", "styles", "colours", "extras", "looks", "join", "places", "walk", "aim" } do -- the translated building code, in the order of the page
-	require(script.Parent[name])
+	if name ~= "examples" or script.Parent:FindFirstChild(name) then -- players build in the game without them
+		require(script.Parent[name])
+	end
 end
 local S = L.town
 local Site = {}
@@ -130,7 +132,7 @@ function Site.aim(self: any, eye: any, dir: any): any
 	local kind, p = self.kind, nil
 	if self.rise then
 		local y = height(self.rise, self.ray)
-		self.rise.lift = if y then y - (self.rise.from or y) else 0
+		self.rise.lift = self.rise.hold or if y then y - (self.rise.from or y) else 0
 		p = pinned(self)
 	elseif S.DECOR[kind] then
 		p = S.proposeDecor(kind, eye, dir, REACH, others(self), self.turn)

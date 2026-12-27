@@ -6,12 +6,13 @@
 local L, Shape, Solid = require(script.Parent.Lists), require(script.Parent.Shape), require(script.Parent.Solid)
 local S = L.town
 local House = {}
-local FLOATS, BLOCK, VERSION = 19, 24, 1 -- raise VERSION when blocks look different, so that old ones are made again
+House.BLOCK = 24 -- studs: smaller blocks are made again sooner, larger ones are fewer parts
+local FLOATS, VERSION = 19, 1 -- raise VERSION when blocks look different, so that old ones are made again
 Shape.FLOATS = FLOATS
 Shape.CELLS = { wood = { 0, 0, 2 }, stone = { 2, 0, 2 }, plaster = { 0, 2, 2 } }
 
 local function blockOf(x: number, y: number, z: number): string
-	return `{x // BLOCK} {y // BLOCK} {z // BLOCK}`
+	return `{x // House.BLOCK} {y // House.BLOCK} {z // House.BLOCK}`
 end
 local function checksum(a: number, text: string): number
 	for i = 1, #text, 4 do
@@ -77,12 +78,14 @@ end
 
 --[[
 	list: the pieces. was: what House.blocks returned last time, to draw only what is new. Returns { drawn, blocks = { [id] = { id, key, make } } }.
+	bare: leave the hidden boxes out.
 	make() gives { name, id, key, chunks, boxes, lamps, smoke, spots, leaves }; blocks with an equal key are equal.
 ]]
-function House.blocks(list: any, was: any, ground: (number, number) -> number): any
+function House.blocks(list: any, was: any, ground: (number, number) -> number, bare: boolean?): any
 	local drawn = S.assemble(list, if was then was.drawn else L.map(), 0, ground).built
 	local ix = S.indexed(list)
 	local blocks = {}
+	local thin = {} -- units whose drawing was thrown away, by block
 	local function block(id)
 		if not blocks[id] then
 			blocks[id] = { id = id, sum = VERSION, units = {}, boxes = {} }
@@ -91,24 +94,38 @@ function House.blocks(list: any, was: any, ground: (number, number) -> number): 
 	end
 	for _, e in L.entries(drawn) do
 		local id, unit = e[1], e[2]
-		local _, first = next(unit.kit.mats)
-		if first and #first.v > 0 then
-			local b = block(blockOf(first.v[1], unit.y, first.v[3]))
+		if unit.block == nil then
+			local _, first = next(unit.kit.mats)
+			unit.block = if first and #first.v > 0 then blockOf(first.v[1], unit.y, first.v[3]) else false
+		end
+		if unit.block then
+			local b = block(unit.block)
+			if unit.thin then
+				thin[b] = thin[b] or {}
+				table.insert(thin[b], id)
+			end
 			local piece = if string.sub(id, 1, 1) == "d" then L.get(ix.at, string.sub(id, 2)) else nil
 			unit.sum = unit.sum or checksum(7, unit.key)
 			b.sum = (b.sum * 131 + unit.sum + (if piece and piece.open then 1 else 0)) % 1125899906842597
 			table.insert(b.units, { unit = unit, piece = piece })
 		end
 	end
-	for _, box in Solid.boxes(list, ground) do
+	for _, box in if bare then {} else Solid.boxes(list, ground) do
 		local b = block(blockOf(box.x, box.y, box.z))
 		for _, v in { box.x, box.y, box.z, box.w, box.h, box.d } do
 			b.sum = (b.sum * 31 + math.round(v * 16) % 65536) % 1125899906842597
 		end
 		table.insert(b.boxes, box)
 	end
+	local again = false
 	for _, b in blocks do
 		b.key = `{string.format("%d", b.sum)} {#b.units} {#b.boxes}`
+		if thin[b] and was.blocks[b.id].key ~= b.key then
+			for _, id in thin[b] do
+				L.delete(was.drawn, id)
+			end
+			again = true
+		end
 		function b.make()
 			local mats, leaves, lamps, smoke = {}, {}, {}, {}
 			for _, u in b.units do
@@ -144,7 +161,26 @@ function House.blocks(list: any, was: any, ground: (number, number) -> number): 
 			return { name = "House", id = b.id, key = b.key, chunks = meshes(mats), boxes = b.boxes, lamps = lamps, smoke = smoke, spots = {}, leaves = leaves }
 		end
 	end
+	if again then
+		for _, e in L.entries(drawn) do -- keep what this round drew
+			if not e[2].thin then
+				L.set(was.drawn, e[1], e[2])
+			end
+		end
+		return House.blocks(list, was, ground, bare)
+	end
 	return { drawn = drawn, blocks = blocks }
+end
+
+-- Throws away the drawings behind blocks that are standing, which take a lot of memory. House.blocks draws them again when it needs them.
+-- keep: { [id] = true } of blocks where somebody is building, which will be needed soon.
+function House.forget(now: any, keep: any)
+	for _, unit in L.values(now.drawn) do
+		if keep[unit.block] then
+			continue
+		end
+		unit.thin, unit.kit = true, { mats = {}, next = L.map(), lamps = {}, smoke = {} }
+	end
 end
 
 -- The hard edges of a drawing as lines, for the blueprint: { x, y, z, x, y, z, ... } in pairs of places

@@ -1,5 +1,5 @@
 // Run: npm install --no-save acorn playwright && node build.mjs
-// Writes BuildStudio.rbxmx from the Luau files here, the generator in ../index.html (translated) and the surfaces that page paints, and what it shares with Town Studio and the Wildbound plugins.
+// Writes BuildStudio.rbxmx from the Luau files here, what players get in ../game, the generator in ../index.html (translated) and the surfaces that page paints, and what it shares with Town Studio and the Wildbound plugins.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { files, html, luau } from './generator.mjs';
@@ -15,7 +15,8 @@ const text = squeeze(pictures).replaceAll(']', '~'), parts = text.match(/[^]{1,1
 const item = (type, name, source, inside = '', ref = name) => { if (source.includes(']]>')) throw new Error(`${name} must not contain ]]>`); if (source.length > 199000) throw new Error(`${name} is too long for one script`); return `<Item class="${type}" referent="${ref}"><Properties><string name="Name">${name}</string><ProtectedString name="Source"><![CDATA[${source}]]></ProtectedString></Properties>${inside}</Item>`; };
 const doors = read('Doors.luau'); if (doors.includes(']==]')) throw new Error('Doors.luau must not contain ]==]');
 const picture = item('ModuleScript', 'Pictures', `-- Written by build.mjs: the painted surfaces, packed\nreturn { list = { ${pictures.map(p => p.row).join(', ')} }, text = { ${parts.map((_, i) => `require(script.Part${i + 1})`).join(', ')} } }\n`, parts.map((t, i) => item('ModuleScript', `Part${i + 1}`, `return [==[${t}]==]\n`)).join(''));
-const modules = [...['Lists', 'Shape', 'Surface', 'Upload', 'Build'].map(n => [n, read(`${town}${n}.luau`)]), ...['Solid', 'House', 'Site'].map(n => [n, read(`${n}.luau`)]), ['Doors', `-- The script that goes into the place, as text\nreturn [==[\n${doors}]==]\n`], ...Object.entries(luau())].map(([n, s]) => item('ModuleScript', n, s));
-const shared = ['Data', 'Place', 'Protect', 'Record', 'Ui'].map(n => item('ModuleScript', n, read(`${core}${n}.luau`), '', `Core${n}`)).join('');
-writeFileSync(new URL('BuildStudio.rbxmx', import.meta.url), `<roblox version="4">${item('Script', 'BuildStudio', read('plugin.luau'), `${modules.join('')}${picture}<Item class="Folder" referent="Core"><Properties><string name="Name">Core</string></Properties>${shared}</Item>`)}</roblox>\n`);
+const modules = [...['Lists', 'Shape', 'Surface', 'Upload', 'Build'].map(n => [n, read(`${town}${n}.luau`)]), ...['Solid', 'House', 'Site', 'Game'].map(n => [n, read(`${n}.luau`)]), ['Doors', `-- The script that goes into the place, as text\nreturn [==[\n${doors}]==]\n`], ...Object.entries(luau())].map(([n, s]) => item('ModuleScript', n, s));
+const shared = ['ChangeLog', 'Data', 'Place', 'Protect', 'Record', 'Source', 'Ui'].map(n => item('ModuleScript', n, read(`${core}${n}.luau`), '', `Core${n}`)).join('');
+const players = ['Pieces', 'Rules', 'Earth', 'Server', 'Draw', 'Client'].map(n => item('ModuleScript', n, read(`../game/${n}.luau`), '', `Players${n}`)).join(''), folder = (name, inside) => `<Item class="Folder" referent="${name}"><Properties><string name="Name">${name}</string></Properties>${inside}</Item>`;
+writeFileSync(new URL('BuildStudio.rbxmx', import.meta.url), `<roblox version="4">${item('Script', 'BuildStudio', read('plugin.luau'), `${modules.join('')}${picture}${folder('Core', shared)}${folder('Players', players)}`)}</roblox>\n`);
 console.log('BuildStudio.rbxmx written');

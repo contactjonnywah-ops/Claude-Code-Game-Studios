@@ -2444,7 +2444,7 @@ end
 --[[
 	Makes one building, or everything between the buildings, as a Model that is not in the place yet. Shared with Build Studio, which adds the leaves.
 	piece = { name, id, key, chunks, boxes, lamps, smoke, spots = { { name, x, y, z, turn } }, leaves = { { x, z, turn, chunks, class, open, y } } }; at = where the middle of the town is.
-	look = { textures, roof }; uploads = { [key] = asset id }, filled in as files are uploaded, and remember() saves it.
+	look = { textures, roof, freeze = what turns a finished mesh into content, if not as it is }; uploads = { [key] = asset id }, filled in as files are uploaded, and remember() saves it.
 ]]
 function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: any, remember: () -> (), pause: () -> ()): Model
 	local function stored(key, assetType, name, make)
@@ -2467,7 +2467,8 @@ function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: 
 				end
 			end))
 		else
-			content = Content.fromObject((toMesh(chunk, pause)))
+			local mesh = toMesh(chunk, pause)
+			content = if look.freeze then look.freeze(mesh) else Content.fromObject(mesh)
 		end
 		local low, high = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
 		for _, c in chunk.corners do

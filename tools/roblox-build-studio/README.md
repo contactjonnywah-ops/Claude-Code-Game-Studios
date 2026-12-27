@@ -84,16 +84,19 @@ Not in the plugin: sounds, the build animation, the garden's plants, and Undo fo
 
 ## The version for players
 
-Decided, not built yet:
+In Wildbound the plugin has the part **Building for players**. **Put it into the game** replaces the old Construct tile system with this one. It asks first, is one undo step, logs its edits in the ChangeLog, and **Take it out again** puts the game's scripts back to the letter. If one of the places it edits has changed, it does nothing and says which.
 
-- Every player has a private island, and homes are mostly decoration: nothing can damage them, and only one player's buildings are on screen.
-- The interface must match the game's own interface, not this page's blue one.
-- Building costs resources, and which ones depends on the style. Still open: which resources and how many for each piece, what restyling costs, and what you get back when you remove a piece.
-- The server checks the cost, the place and who may open a door. The player's device only shows the blueprint.
+- It adds `ReplicatedStorage.HomeKit` and makes small edits in seven game scripts. The example buildings are not in it: players get no ready-made houses.
+- Players use the game's own hammer bar, with a picture of each piece. All 11 building styles stay for sale and keep their costs per unit; each is a recoloured look of this tool. How many units a piece takes, which crafted kits it needs, and the colours of the styles are in `HomeKit.Pieces`.
+- The server checks place, price, permission and furniture. A device only draws. Homes reach it as a list of pieces, and it makes the shapes itself, so nothing is uploaded.
+- An old house is taken down when its owner next loads: coins, materials and kits come back in full. What does not fit in the bags goes to the island's storage, furniture to the ground or the bags, and a copy of the old house stays in the save.
+- A home has at most 300 pieces, and 50 more for each deed (it was 1500 and 250), because one piece now has far more detail.
+- Published games need **Allow Mesh / Image APIs** (Experience Settings, Security). Without it players see plain boxes, and the output says why.
+- Not for players: this tool's decorations (the game has its own furniture), copies, garden pieces and the build animation.
 
 ## Limits
 
-- Building is free: no wood or stone to collect, no locks, no damage.
+- In this page and the plugin building is free: no wood or stone to collect, no locks, no damage.
 - Open shutters do not stand in your way, nor do chimneys and the tips of roofs.
 - Walls that you add after the stairs do not turn the stairs round. Use the hammer's Turn.
 - The walls of a round tower stick out under a roof that is not part of the ring.
@@ -107,4 +110,4 @@ Decided, not built yet:
 
 `node test.mjs` runs everything. `rules`, `mesh`, `app`, `decorate`, `sound`, `home`, `walk` and `start` run one part each and can run side by side. All but the first two need Playwright with Chromium.
 
-`plugin/` holds the plugin. `build.mjs` cuts the building code out of `index.html`, translates it to Luau with Town Studio's `luau.mjs` and writes `BuildStudio.rbxmx`: run `npm install --no-save acorn playwright` first. `node plugin/test.mjs` needs `luau-web` and `acorn`. Its parts can run side by side: `houses` (same drawings as the browser), `aim` (same place, or same reason, for the same mouse aim), `walk` (the hidden boxes), and `plugin` and `game` (the buttons, in a stand-in for Studio). After a change to the building code in `index.html`, build again.
+`plugin/` holds the plugin. `build.mjs` cuts the building code out of `index.html`, translates it to Luau with Town Studio's `luau.mjs` and writes `BuildStudio.rbxmx`: run `npm install --no-save acorn playwright` first. `node plugin/test.mjs` needs `luau-web` and `acorn`. Its parts can run side by side: `houses` (same drawings as the browser), `aim` (same place, or same reason, for the same mouse aim), `walk` (the hidden boxes), `plugin` and `game` (the buttons, in a stand-in for Studio), and `players` (the version for players with the game's own scripts; `KIT` is the path of the game's `reference/src`, and without it this part is left out). After a change to the building code in `index.html`, build again.

@@ -16,6 +16,7 @@ end
 local Core = script:WaitForChild("Core") -- shared with the Wildbound plugins
 local Ui, Protect, Record = require(Core.Ui), require(Core.Protect), require(Core.Record)
 local WILDBOUND = require(Core.Place)()
+local Game = if WILDBOUND then require(script:WaitForChild("Game")) else nil
 local Site, House, Build = require(script:WaitForChild("Site")), require(script:WaitForChild("House")), require(script:WaitForChild("Build"))
 local Upload = require(script:WaitForChild("Upload"))
 local L, S = Site.L, Site.S
@@ -464,6 +465,52 @@ local function count()
 	return tris, doors
 end
 
+-- Building for the players of Wildbound
+local function forPlayers()
+	return `Build Studio put a new building system for players into the game: the folder ReplicatedStorage.HomeKit, whose modules start from BaseServer (Server) and GameCoreClient (Client), and small edits in {table.concat(Game.scripts(), ", ")}. Every edit is in ServerStorage.WildboundTools.ChangeLog with its old and new text: copy them into src, and add the HomeKit folder to src as it is. profile.base.structure is now \{ v = 2, pieces }; Construct.retire refunds houses from before it and keeps them as base.oldStructure. An object's l is now the height of its floor in studs. Tests that load a save with old pieces or place pieces through Construct need to expect that. Prices and looks are in HomeKit.Pieces.`
+end
+local function gamePage()
+	ui:text("Building for players", "section", page)
+	local function did(why, text)
+		asking = nil
+		redraw()
+		say(why or text)
+	end
+	if not Game.installed() then
+		ui:text("Puts this building system into the game in place of the old one. Players use their hammer as before, pay with the game's resources, and get no ready-made houses.", "dim", page)
+		if asking ~= "game" then
+			button("Put it into the game", true, function()
+				asking = "game"
+				redraw()
+			end, page)
+			return
+		end
+		ui:text(`This adds the folder ReplicatedStorage.HomeKit and makes small edits in: {table.concat(Game.scripts(), ", ")}. When a player next loads, their old house is taken down and refunded in full.`, nil, page)
+		button("Yes, put it in", true, function()
+			did(Game.install(), "It is in the game. Try it in a practice copy first. Before you publish: Experience Settings, Security, Allow Mesh / Image APIs.")
+		end, page)
+	elseif asking == "ungame" then
+		ui:text("Players who already loaded the game with it keep their refund, but homes built with it can't be shown by the old system.", nil, page)
+		button("Yes, take it out", true, function()
+			did(Game.remove(), "Taken out. The game's scripts are as they were.")
+		end, page)
+	else
+		ui:text("Players have it. Prices and styles are in ReplicatedStorage.HomeKit.Pieces.", "dim", page)
+		button("Update it from this plugin", false, function()
+			did(Game.update(), "Updated. Changes you made by hand in the HomeKit folder are gone; Undo brings them back.")
+		end, page)
+		button("Take it out again", false, function()
+			asking = "ungame"
+			redraw()
+		end, page)
+		return
+	end
+	button("No", false, function()
+		asking = nil
+		redraw()
+	end, page)
+end
+
 local function buildPage()
 	ui:choice({ { false, "Building" }, { true, "Decorations" } }, decorations, pick(function(v)
 		decorations = v
@@ -609,10 +656,16 @@ function redraw()
 		end
 	end
 
+	if WILDBOUND then
+		gamePage()
+	end
 	ui:text("Keep", "section", page)
 	local root = rootOf(false)
 	if #site.pieces == 0 then
 		ui:text("Nothing is built yet.", "dim", page)
+		if WILDBOUND and Game.installed() then
+			ui:summary(forPlayers, page)
+		end
 		return
 	end
 	local unkept, some = false, next(standing(root)) ~= nil
@@ -661,7 +714,7 @@ function redraw()
 	if WILDBOUND then
 		ui:summary(function()
 			local _, doors = count()
-			return `Build Studio: Workspace."{root.Name}" holds {#site.pieces} building pieces with {doors} doors or gates. The models are made by the plugin from the text in its "Plan" value; do not edit them by hand. Its script "Doors" opens doors for players who come near. Nothing else in the game was changed.`
+			return `Build Studio: Workspace."{root.Name}" holds {#site.pieces} building pieces with {doors} doors or gates. The models are made by the plugin from the text in its "Plan" value; do not edit them by hand. Its script "Doors" opens doors for players who come near. {if Game.installed() then forPlayers() else "Nothing else in the game was changed."}`
 		end, page)
 	end
 end

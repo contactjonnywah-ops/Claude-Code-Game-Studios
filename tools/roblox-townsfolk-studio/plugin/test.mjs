@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { LuauState } from 'luau-web';
 import { js, luau } from './generator.mjs';
 const near = f => readFileSync(new URL(f, import.meta.url), 'utf8'), [part] = process.argv.slice(2), jobs = Object.keys(js.JOBS);
-const mods = list => `local loaded, script = {}, { Parent = setmetatable({}, { __index = function(_, k) return k end }) } local function mod(n, f) loaded[n] = f(function(m) return loaded[m] end) end\n${Object.entries(list).map(([n, s]) => `mod("${n}", function(require) ${s} end)`).join('\n')}\n`;
+const mods = list => `local tostring_ = tostring local function tostring(v) assert(type(v) ~= "table", "a table as text") return tostring_(v) end local loaded, script = {}, { Parent = setmetatable({}, { __index = function(_, k) return k end }) } local function mod(n, f) loaded[n] = f(function(m) return loaded[m] end) end\n${Object.entries(list).map(([n, s]) => `mod("${n}", function(require) ${s} end)`).join('\n')}\n`;
 const run = async (code, name) => { const state = await LuauState.createAsync(), [out] = await state.loadstring(code, name, true)(); return out; }, close = (a, b) => Math.abs(a - b) < 1e-3 * Math.max(1, Math.abs(b));
 const numbers = who => { const f = js.drawFolk(who), out = [f.tall, f.wide]; for (const n of ['body', 'head', 'right', 'left', 'lids']) for (const k of Object.keys(f.kits[n].mats).sort()) { const g = f.kits[n].mats[k]; let s = 0, t = 0; g.v.forEach((v, i) => { assert.ok(Number.isFinite(v)); s += v * (i % 7 + 1); }); g.i.forEach((v, i) => { t = (t * 31 + v + i) % 1000003; }); out.push(g.v.length, g.i.length, s, t); } return out; };
 

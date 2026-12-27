@@ -16,6 +16,7 @@ end
 local Core = script:WaitForChild("Core") -- shared with the Wildbound plugins
 local Ui, Protect, Record = require(Core.Ui), require(Core.Protect), require(Core.Record)
 local WILDBOUND = require(Core.Place)()
+local Game = if WILDBOUND then require(script:WaitForChild("Game")) else nil
 local Site, House, Build = require(script:WaitForChild("Site")), require(script:WaitForChild("House")), require(script:WaitForChild("Build"))
 local Upload = require(script:WaitForChild("Upload"))
 local L, S = Site.L, Site.S
@@ -464,6 +465,52 @@ local function count()
 	return tris, doors
 end
 
+-- Building for the players of Wildbound
+local function forPlayers()
+	return `Build Studio put a new building system for players into the game: the folder ReplicatedStorage.HomeKit, whose modules start from BaseServer (Server) and GameCoreClient (Client), and small edits in {table.concat(Game.scripts(), ", ")}. Every edit is in ServerStorage.WildboundTools.ChangeLog with its old and new text: copy them into src, and add the HomeKit folder to src as it is. profile.base.structure is now \{ v = 2, pieces }; Construct.retire refunds houses from before it and keeps them as base.oldStructure. An object's l is now the height of its floor in studs. Tests that load a save with old pieces or place pieces through Construct need to expect that. Prices and looks are in HomeKit.Pieces.`
+end
+local function gamePage()
+	ui:text("Building for players", "section", page)
+	local function did(why, text)
+		asking = nil
+		redraw()
+		say(why or text)
+	end
+	if not Game.installed() then
+		ui:text("Puts this building system into the game in place of the old one. Players use their hammer as before, pay with the game's resources, and get no ready-made houses.", "dim", page)
+		if asking ~= "game" then
+			button("Put it into the game", true, function()
+				asking = "game"
+				redraw()
+			end, page)
+			return
+		end
+		ui:text(`This adds the folder ReplicatedStorage.HomeKit and makes small edits in: {table.concat(Game.scripts(), ", ")}. When a player next loads, their old house is taken down and refunded in full.`, nil, page)
+		button("Yes, put it in", true, function()
+			did(Game.install(), "It is in the game. Try it in a practice copy first. Before you publish: Experience Settings, Security, Allow Mesh / Image APIs.")
+		end, page)
+	elseif asking == "ungame" then
+		ui:text("Players who already loaded the game with it keep their refund, but homes built with it can't be shown by the old system.", nil, page)
+		button("Yes, take it out", true, function()
+			did(Game.remove(), "Taken out. The game's scripts are as they were.")
+		end, page)
+	else
+		ui:text("Players have it. Prices and styles are in ReplicatedStorage.HomeKit.Pieces.", "dim", page)
+		button("Update it from this plugin", false, function()
+			did(Game.update(), "Updated. Changes you made by hand in the HomeKit folder are gone; Undo brings them back.")
+		end, page)
+		button("Take it out again", false, function()
+			asking = "ungame"
+			redraw()
+		end, page)
+		return
+	end
+	button("No", false, function()
+		asking = nil
+		redraw()
+	end, page)
+end
+
 local function buildPage()
 	ui:choice({ { false, "Building" }, { true, "Decorations" } }, decorations, pick(function(v)
 		decorations = v
@@ -609,10 +656,16 @@ function redraw()
 		end
 	end
 
+	if WILDBOUND then
+		gamePage()
+	end
 	ui:text("Keep", "section", page)
 	local root = rootOf(false)
 	if #site.pieces == 0 then
 		ui:text("Nothing is built yet.", "dim", page)
+		if WILDBOUND and Game.installed() then
+			ui:summary(forPlayers, page)
+		end
 		return
 	end
 	local unkept, some = false, next(standing(root)) ~= nil
@@ -661,7 +714,7 @@ function redraw()
 	if WILDBOUND then
 		ui:summary(function()
 			local _, doors = count()
-			return `Build Studio: Workspace."{root.Name}" holds {#site.pieces} building pieces with {doors} doors or gates. The models are made by the plugin from the text in its "Plan" value; do not edit them by hand. Its script "Doors" opens doors for players who come near. Nothing else in the game was changed.`
+			return `Build Studio: Workspace."{root.Name}" holds {#site.pieces} building pieces with {doors} doors or gates. The models are made by the plugin from the text in its "Plan" value; do not edit them by hand. Its script "Doors" opens doors for players who come near. {if Game.installed() then forPlayers() else "Nothing else in the game was changed."}`
 		end, page)
 	end
 end
@@ -1696,7 +1749,7 @@ end
 --[[
 	Makes one building, or everything between the buildings, as a Model that is not in the place yet. Shared with Build Studio, which adds the leaves.
 	piece = { name, id, key, chunks, boxes, lamps, smoke, spots = { { name, x, y, z, turn } }, leaves = { { x, z, turn, chunks, class, open, y } } }; at = where the middle of the town is.
-	look = { textures, roof }; uploads = { [key] = asset id }, filled in as files are uploaded, and remember() saves it.
+	look = { textures, roof, freeze = what turns a finished mesh into content, if not as it is }; uploads = { [key] = asset id }, filled in as files are uploaded, and remember() saves it.
 ]]
 function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: any, remember: () -> (), pause: () -> ()): Model
 	local function stored(key, assetType, name, make)
@@ -1719,7 +1772,8 @@ function Build.make(piece: any, at: Vector3, look: any, keep: boolean, uploads: 
 				end
 			end))
 		else
-			content = Content.fromObject((toMesh(chunk, pause)))
+			local mesh = toMesh(chunk, pause)
+			content = if look.freeze then look.freeze(mesh) else Content.fromObject(mesh)
 		end
 		local low, high = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
 		for _, c in chunk.corners do
@@ -1807,7 +1861,7 @@ end
 return Build
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Solid"><Properties><string name="Name">Solid</string><ProtectedString name="Source"><![CDATA[--[[
 	The hidden boxes people walk on and bump into, from the same rules that the browser version walks by. Nothing here touches the place.
-	A box is { x, y, z, w, h, d, r = right, u = up, wedge }: its middle, its size, and which way it is turned.
+	A box is { x, y, z, w, h, d, r = right, u = up, wedge, level }: its middle, its size, which way it is turned, and for a floor how high its top is.
 	shortcut: gables, chimneys, roof windows, door leaves and the roof's edge past the walls have no boxes, add them when someone minds walking through one.
 ]]
 local L = require(script.Parent.Lists)
@@ -2143,7 +2197,11 @@ function Solid.boxes(pieces: any, ground: (number, number) -> number): { any }
 		elseif S.isRoof(p) then
 			roof(out, p, ix, T)
 		elseif p.kind ~= "dormer" then
+			local before = #out
 			cell(out, p, ix, tilt)
+			for i = before + 1, #out do
+				out[i].level = p.y
+			end
 		end
 	end
 	for _, b in out do -- the grid is rounded, so a side taken from it is not exactly one long
@@ -2161,12 +2219,13 @@ return Solid
 local L, Shape, Solid = require(script.Parent.Lists), require(script.Parent.Shape), require(script.Parent.Solid)
 local S = L.town
 local House = {}
-local FLOATS, BLOCK, VERSION = 19, 24, 1 -- raise VERSION when blocks look different, so that old ones are made again
+House.BLOCK = 24 -- studs: smaller blocks are made again sooner, larger ones are fewer parts
+local FLOATS, VERSION = 19, 1 -- raise VERSION when blocks look different, so that old ones are made again
 Shape.FLOATS = FLOATS
 Shape.CELLS = { wood = { 0, 0, 2 }, stone = { 2, 0, 2 }, plaster = { 0, 2, 2 } }
 
 local function blockOf(x: number, y: number, z: number): string
-	return `{x // BLOCK} {y // BLOCK} {z // BLOCK}`
+	return `{x // House.BLOCK} {y // House.BLOCK} {z // House.BLOCK}`
 end
 local function checksum(a: number, text: string): number
 	for i = 1, #text, 4 do
@@ -2232,12 +2291,14 @@ end
 
 --[[
 	list: the pieces. was: what House.blocks returned last time, to draw only what is new. Returns { drawn, blocks = { [id] = { id, key, make } } }.
+	bare: leave the hidden boxes out.
 	make() gives { name, id, key, chunks, boxes, lamps, smoke, spots, leaves }; blocks with an equal key are equal.
 ]]
-function House.blocks(list: any, was: any, ground: (number, number) -> number): any
+function House.blocks(list: any, was: any, ground: (number, number) -> number, bare: boolean?): any
 	local drawn = S.assemble(list, if was then was.drawn else L.map(), 0, ground).built
 	local ix = S.indexed(list)
 	local blocks = {}
+	local thin = {} -- units whose drawing was thrown away, by block
 	local function block(id)
 		if not blocks[id] then
 			blocks[id] = { id = id, sum = VERSION, units = {}, boxes = {} }
@@ -2246,24 +2307,38 @@ function House.blocks(list: any, was: any, ground: (number, number) -> number): 
 	end
 	for _, e in L.entries(drawn) do
 		local id, unit = e[1], e[2]
-		local _, first = next(unit.kit.mats)
-		if first and #first.v > 0 then
-			local b = block(blockOf(first.v[1], unit.y, first.v[3]))
+		if unit.block == nil then
+			local _, first = next(unit.kit.mats)
+			unit.block = if first and #first.v > 0 then blockOf(first.v[1], unit.y, first.v[3]) else false
+		end
+		if unit.block then
+			local b = block(unit.block)
+			if unit.thin then
+				thin[b] = thin[b] or {}
+				table.insert(thin[b], id)
+			end
 			local piece = if string.sub(id, 1, 1) == "d" then L.get(ix.at, string.sub(id, 2)) else nil
 			unit.sum = unit.sum or checksum(7, unit.key)
 			b.sum = (b.sum * 131 + unit.sum + (if piece and piece.open then 1 else 0)) % 1125899906842597
 			table.insert(b.units, { unit = unit, piece = piece })
 		end
 	end
-	for _, box in Solid.boxes(list, ground) do
+	for _, box in if bare then {} else Solid.boxes(list, ground) do
 		local b = block(blockOf(box.x, box.y, box.z))
 		for _, v in { box.x, box.y, box.z, box.w, box.h, box.d } do
 			b.sum = (b.sum * 31 + math.round(v * 16) % 65536) % 1125899906842597
 		end
 		table.insert(b.boxes, box)
 	end
+	local again = false
 	for _, b in blocks do
 		b.key = `{string.format("%d", b.sum)} {#b.units} {#b.boxes}`
+		if thin[b] and was.blocks[b.id].key ~= b.key then
+			for _, id in thin[b] do
+				L.delete(was.drawn, id)
+			end
+			again = true
+		end
 		function b.make()
 			local mats, leaves, lamps, smoke = {}, {}, {}, {}
 			for _, u in b.units do
@@ -2299,7 +2374,26 @@ function House.blocks(list: any, was: any, ground: (number, number) -> number): 
 			return { name = "House", id = b.id, key = b.key, chunks = meshes(mats), boxes = b.boxes, lamps = lamps, smoke = smoke, spots = {}, leaves = leaves }
 		end
 	end
+	if again then
+		for _, e in L.entries(drawn) do -- keep what this round drew
+			if not e[2].thin then
+				L.set(was.drawn, e[1], e[2])
+			end
+		end
+		return House.blocks(list, was, ground, bare)
+	end
 	return { drawn = drawn, blocks = blocks }
+end
+
+-- Throws away the drawings behind blocks that are standing, which take a lot of memory. House.blocks draws them again when it needs them.
+-- keep: { [id] = true } of blocks where somebody is building, which will be needed soon.
+function House.forget(now: any, keep: any)
+	for _, unit in L.values(now.drawn) do
+		if keep[unit.block] then
+			continue
+		end
+		unit.thin, unit.kit = true, { mats = {}, next = L.map(), lamps = {}, smoke = {} }
+	end
 end
 
 -- The hard edges of a drawing as lines, for the blueprint: { x, y, z, x, y, z, ... } in pairs of places
@@ -2341,7 +2435,9 @@ return House
 ]]
 local L = require(script.Parent.Lists)
 for _, name in { "lib", "land", "plan", "examples", "decor", "copies", "shapes", "styles", "colours", "extras", "looks", "join", "places", "walk", "aim" } do -- the translated building code, in the order of the page
-	require(script.Parent[name])
+	if name ~= "examples" or script.Parent:FindFirstChild(name) then -- players build in the game without them
+		require(script.Parent[name])
+	end
 end
 local S = L.town
 local Site = {}
@@ -2467,7 +2563,7 @@ function Site.aim(self: any, eye: any, dir: any): any
 	local kind, p = self.kind, nil
 	if self.rise then
 		local y = height(self.rise, self.ray)
-		self.rise.lift = if y then y - (self.rise.from or y) else 0
+		self.rise.lift = self.rise.hold or if y then y - (self.rise.from or y) else 0
 		p = pinned(self)
 	elseif S.DECOR[kind] then
 		p = S.proposeDecor(kind, eye, dir, REACH, others(self), self.turn)
@@ -2761,6 +2857,342 @@ function Site.load(self: any, list: any)
 end
 
 return Site
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Game"><Properties><string name="Name">Game</string><ProtectedString name="Source"><![CDATA[--[[
+	Puts the building system into Wildbound for its players: a folder of modules, ReplicatedStorage.HomeKit, and a few small edits in the game's own scripts.
+	Each edit changes only the text named here, is written in the change log, and is put back by Game.remove.
+]]
+local Core = script.Parent:WaitForChild("Core")
+local Record, Source = require(Core.Record), require(Core.Source)
+local Editor = game:GetService("ScriptEditorService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Game = {}
+local NAME, FOLDER, PLUGIN = "Build Studio", "HomeKit", script.Parent
+local SHARED = { "Lists", "Shape", "Surface", "Upload", "Build", "Pictures", "Solid", "House", "Site", "lib", "land", "plan", "decor", "copies", "shapes", "styles", "colours", "extras", "looks", "join", "places", "walk", "aim" } -- without the ready-made houses
+local OWN = { "Pieces", "Rules", "Earth", "Server", "Draw", "Client" }
+
+-- where, what for, the text there now, the text that takes its place
+local EDITS = {
+	{ "ReplicatedStorage.GameCore.Config", "Building pieces per island: the new ones are far more detailed",
+		"MAX_PIECES = 1500,", "MAX_PIECES = 300," },
+	{ "ReplicatedStorage.GameCore.Config", "The same, for each land deed", "PIECE_BUDGET_PER_DEED = 250,", "PIECE_BUDGET_PER_DEED = 50," },
+	{ "ReplicatedStorage.GameCore.Engine.Construct", "Saves with the new homes pass through; old houses are taken down and refunded in full",
+		[[function Construct.clean(data, base)
+]], [[function Construct.clean(data, base)
+	if type(data) == "table" and data.v == 2 then -- homes made with HomeKit, which checks them when the island opens
+		return { v = 2, pieces = type(data.pieces) == "table" and data.pieces or {} }
+	end
+]] },
+	{ "ReplicatedStorage.GameCore.Engine.Construct", "The refund for old houses",
+		[[function Construct.cleanBlueprints(data)
+]], [[-- Takes down a house from before HomeKit: everything it cost comes back (what doesn't fit the bags goes to island storage),
+-- and a copy of it stays in the save as base.oldStructure. saved: the base as it was saved. Returns the structure to start with.
+function Construct.retire(profile, saved)
+	local base = profile.base
+	base.oldStructure = type(saved.oldStructure) == "table" and saved.oldStructure or nil
+	local old = saved.structure
+	if type(old) == "table" and old.v == 2 then
+		return Construct.clean(old, base)
+	end
+	local back = {}
+	local function add(pieceId, styleId)
+		for item, n in pairs(Construct.cost(pieceId, styleId)) do
+			back[item] = (back[item] or 0) + n
+		end
+	end
+	for key, p in pairs(type(old) == "table" and type(old.pieces) == "table" and old.pieces or {}) do
+		if type(p) == "table" and Pieces.byId[p.t] and Styles.byId[p.s] then
+			add(p.t, p.s)
+			local k = p.t == "window" and Construct.parse(key)
+			if k and k.slot == "edge" then
+				add("window_frame", p.s) -- v0.11 windows were a wall with glass
+			end
+		end
+	end
+	if next(back) then
+		base.oldStructure = { pieces = old.pieces }
+		local Bags = require(script.Parent.Bags)
+		profile.storage = profile.storage or {}
+		for item, n in pairs(back) do
+			local fits = item == "coins" and n or math.max(0, math.min(n, Bags.room(profile, item)))
+			profile.inventory[item] = (profile.inventory[item] or 0) + fits
+			if fits < n then
+				profile.storage[item] = (profile.storage[item] or 0) + n - fits
+			end
+		end
+	end
+	return { pieces = {} }
+end
+
+function Construct.cleanBlueprints(data)
+]] },
+	{ "ReplicatedStorage.GameCore.Engine.Profile", "Old houses are taken down when a save is loaded",
+		[[	p.base.structure = Construct.clean(type(data.base) == "table" and data.base.structure, p.base)
+	Base.settle(p)
+]], [[	p.base.structure = Construct.retire(p, type(data.base) == "table" and data.base or {})
+	Base.settle(p)
+	p.base.structure.v = 2 -- (after settle, so that furniture from an old house comes down to the ground)
+]] },
+	{ "ReplicatedStorage.GameCore.Engine.Base", "HomeKit says what is in the way of objects at home",
+		[[function Base.structureClash(structure, x0, z0, x1, z1, l)
+]], [[function Base.structureClash(structure, x0, z0, x1, z1, l)
+	local homes = Base.homes -- set by HomeKit for the island that is open: { pieces, clash }
+	if homes and structure and homes.pieces == structure.pieces then
+		return homes.clash(x0, z0, x1, z1, l)
+	elseif structure and structure.v == 2 then
+		return nil -- another island's home: it was checked when it was built
+	end
+]] },
+	{ "ReplicatedStorage.GameCore.Engine.Base", "Floors of the new homes can be at any height: an object's l is the height in studs",
+		"if l ~= nil and not (isInt(l) and l >= 0 and l < Config.BUILD_LEVELS) then",
+		"if l ~= nil and not (isInt(l) and math.abs(l) < 1000) then" },
+	{ "ReplicatedStorage.GameCore.Engine.Base", "The same, for how high an object stands",
+		[[	if l ~= nil then
+		local t = TILE_CELLS
+]], [[	if l ~= nil then
+		local homes = Base.homes
+		if base.structure and (base.structure.v == 2 or homes and homes.pieces == base.structure.pieces) then
+			return l - Config.FOUNDATION_HEIGHT - l * Config.WALL_HEIGHT, 0 -- (Visuals.levelY(l) is added to this)
+		end
+		local t = TILE_CELLS
+]] },
+	{ "ServerScriptService.ProfileManager", "HomeKit sends the homes itself, only what changed",
+		"structure = host.base.structure.pieces,", "structure = host.base.structure.v ~= 2 and host.base.structure.pieces or nil," },
+	{ "ServerScriptService.BaseServer", "The new homes are shown instead of the old tiles",
+		[[local function renderStructure()
+]], [[local function renderStructure()
+	if Base.homes then
+		return Base.homes.open(hostProfile)
+	end
+]] },
+	{ "ServerScriptService.BaseServer", "HomeKit answers constructPlace, constructRemove and constructRestyle",
+		[[----------------------------------------------------------------------------
+-- Island management (the owner), and leaving a shared island (anyone)
+]], [[require(ReplicatedStorage.HomeKit.Server).start({
+	remotes = remotes, world = world, origin = origin, nature = World, actions = actions, profiles = ProfileManager,
+	pass = hasBuilderPass, describe = describe,
+	profile = function() return profile end,
+	actor = function() return actor end,
+	owner = function() return ownerId end,
+})
+
+----------------------------------------------------------------------------
+-- Island management (the owner), and leaving a shared island (anyone)
+]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "HomeKit does the building; the old construct mode stays asleep",
+		[[end)
+end
+
+----------------------------------------------------------------------------
+-- Forge menu
+]], [[end)
+
+buildData.construct = require(ReplicatedStorage:WaitForChild("HomeKit"):WaitForChild("Client")).start({
+	player = player, gui = gui, origin = origin, world = baseFolder, localFolder = localFolder, event = buildData.islandEvent("Homes"),
+	buildData = buildData, send = send, toast = toast, button = button, frame = frame, row = row, costText = costText,
+	unlocked = styleUnlocked, view = baseView, skills = skillView, onSync = onSync,
+	inventory = function() return inventory end,
+	open = buildData.construct.open, close = buildData.construct.close,
+})
+closeConstruct = buildData.construct.close
+end
+
+----------------------------------------------------------------------------
+-- Forge menu
+]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "Doors and windows from the toolbar place the new pieces",
+		[[for _, def in ipairs(BuildPieces.list) do
+	if def.item then
+		kitPiece[def.item] = def
+	end
+end
+]], [[for item, def in pairs(buildData.construct.kits) do
+	kitPiece[item] = def
+end
+]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "The description of a door or window in the bags",
+		[["Fits into a %s. Put it on your toolbar, press its number, then click the frame."]], [["Goes on a %s. Put it on your toolbar, press its number, then click where it should go."]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "The hammer's hint names the new pieces",
+		"hammerHint.Text = BuildPieces.byId[c.id].name ..", "hammerHint.Text = c.name .." },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "The hammer bar has two rows",
+		[[	bar.Size = UDim2.fromOffset(0, SIZE + 16)
+	bar.AutomaticSize = Enum.AutomaticSize.X
+]], [[	bar.Size = UDim2.fromOffset(14 * (SIZE + GAP), SIZE + 16)
+	bar.AutomaticSize = Enum.AutomaticSize.Y
+]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "The hammer bar has two rows",
+		[[	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	layout.Padding = UDim.new(0, GAP)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = bar
+]], [[	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.Wraps = true
+	layout.Padding = UDim.new(0, GAP)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = bar
+]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "The styles stay in one row",
+		[[	local rowLayout = layout:Clone()
+]], [[	local rowLayout = layout:Clone()
+	rowLayout.Wraps = false
+]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "Pictures of the new pieces",
+		[[		local def = BuildPieces.byId[pieceId]
+		local key = (def.slot == "cell" and "c|0|0|0") or (def.slot == "fill" and "f|0|0|0") or "e|z|0|0|0"
+		local ok, model = pcall(Visuals.buildPiece, pieceId, styleId, key)
+]], [[		local ok, model = pcall(buildData.construct.picture, pieceId, styleId)
+]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "The pictures come one after another, so that the game doesn't wait for them",
+		[[			for id, b in pairs(pieceSlots) do
+				picture(b, id, style)
+			end
+]], [[			task.spawn(function()
+				for id, b in pairs(pieceSlots) do
+					if styleId == style then
+						picture(b, id, style)
+					end
+				end
+			end)
+]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "The hammer bar lists the new pieces",
+		[[	for _, def in ipairs(BuildPieces.list) do
+		if not def.item then -- doors and windows are crafted and placed from the toolbar
+]], [[	for _, def in ipairs(buildData.construct.pieces) do
+		do
+]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "A slot for colours",
+		[[{ id = "pickup", name = "Pick up" }, { id = "style", name = "Style" },
+	}) do]], [[{ id = "pickup", name = "Pick up" }, { id = "colours", name = "Colours" }, { id = "style", name = "Style" },
+	}) do]] },
+	{ "StarterPlayer.StarterPlayerScripts.GameCoreClient", "A slot for colours",
+		[[			if t.id == "style" then
+				if styleRow.Visible then
+]], [[			if t.id == "colours" then
+				return buildData.construct.colours()
+			elseif t.id == "style" then
+				if styleRow.Visible then
+]] },
+}
+
+local function scriptAt(path: string): Instance?
+	local at: any = game
+	for name in string.gmatch(path, "[^%.]+") do
+		at = at and at:FindFirstChild(name)
+	end
+	return at
+end
+local function times(text, piece)
+	local n, from = 0, 1
+	while true do
+		local a, b = string.find(text, piece, from, true)
+		if not a then
+			return n
+		end
+		n, from = n + 1, (b :: number) + 1
+	end
+end
+
+function Game.installed(): boolean
+	return ReplicatedStorage:FindFirstChild(FOLDER) ~= nil
+end
+-- The scripts this changes, with how many places in each
+function Game.scripts(): { string }
+	local list, seen = {}, {}
+	for _, e in EDITS do
+		if not seen[e[1]] then
+			table.insert(list, e[1])
+		end
+		seen[e[1]] = (seen[e[1]] or 0) + 1
+	end
+	for i, path in list do
+		list[i] = `{string.match(path, "[^%.]+$")} ({seen[path]})`
+	end
+	return list
+end
+
+-- What is wrong, or nil. back: before taking the edits out again.
+local function check(back: boolean): string?
+	for _, e in EDITS do
+		local target = scriptAt(e[1])
+		if not target then
+			return `{e[1]} is missing.`
+		end
+		local text = Editor:GetEditorSource(target)
+		if times(text, if back then e[4] else e[3]) ~= 1 then
+			return `{e[1]} has changed since this was written: the place for "{e[2]}" was not found. Ask the main Claude chat to compare it.`
+		end
+	end
+	return nil
+end
+local function edit(back: boolean): string?
+	local from, to, step = if back then #EDITS else 1, if back then 1 else #EDITS, if back then -1 else 1
+	for i = from, to, step do
+		local e = EDITS[i]
+		local ok, why = Source.replace(scriptAt(e[1]) :: any, e[if back then 4 else 3], e[if back then 3 else 4], { plugin = NAME, what = if back then `Taken back: {e[2]}` else e[2] })
+		if not ok then
+			for j = i - step, from, -step do
+				local d = EDITS[j]
+				Source.replace(scriptAt(d[1]) :: any, d[if back then 3 else 4], d[if back then 4 else 3], { plugin = NAME, what = `Taken back: {d[2]}` })
+			end
+			return `{e[1]}: {why}`
+		end
+	end
+	return nil
+end
+local function folder(): Folder
+	local kit = Instance.new("Folder")
+	kit.Name = FOLDER
+	for _, name in SHARED do
+		PLUGIN[name]:Clone().Parent = kit
+	end
+	for _, name in OWN do
+		PLUGIN.Players[name]:Clone().Parent = kit
+	end
+	return kit
+end
+
+-- Both return nil, or why nothing was changed
+function Game.install(): string?
+	if Game.installed() then
+		return "It is in the game already."
+	end
+	local why = check(false) or edit(false)
+	if why then
+		return why
+	end
+	local ok, problem = Record("Build Studio: building for players", function()
+		folder().Parent = ReplicatedStorage
+	end)
+	if not ok then
+		edit(true)
+		return problem
+	end
+	return nil
+end
+function Game.remove(): string?
+	local why = check(true) or edit(true)
+	if why then
+		return why
+	end
+	local ok, problem = Record("Build Studio: take building for players out", function()
+		(ReplicatedStorage:FindFirstChild(FOLDER) :: any).Parent = nil
+	end)
+	if not ok then
+		edit(false)
+		return problem
+	end
+	return nil
+end
+-- After an update of this plugin: only the modules are new
+function Game.update(): string?
+	local ok, problem = Record("Build Studio: update building for players", function()
+		(ReplicatedStorage:FindFirstChild(FOLDER) :: any).Parent = nil
+		folder().Parent = ReplicatedStorage
+	end)
+	return if ok then nil else problem
+end
+
+return Game
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Doors"><Properties><string name="Name">Doors</string><ProtectedString name="Source"><![CDATA[-- The script that goes into the place, as text
 return [==[
 -- Doors made with Build Studio: they open for a player who comes near and close again afterwards.
@@ -7012,7 +7444,7 @@ local known = L.map()
 local spots = {  }
 L.forEach(PAINT[style], function(_p0, part) local choices, from, named = _p0[2], _p0[3], _p0[4]
 local groups = (if L.isList(from[1]) then from else { from })
-local pick = choices[(L.plus(paint[part + 1]) - 1) + 1]
+local pick = choices[(L.slice(paint, part, (part + 1)) - 1) + 1]
 L.forEach(groups, function(g, i) local L_ = (L.reduce(g, function(a, h) return (a + light(hx(h))) end, 0) / #g)
 local to = (if (pick and pick ~= 0 and pick ~= "") then hx((if L.isList(pick) then pick[math.fmod(i, #pick) + 1] else pick)) else pick)
 do
@@ -7034,7 +7466,7 @@ local function off(a, b) local p = tone(a)
 local q = tone(b)
 do
 return ((hypot((p[1] - q[1]), (p[2] - q[2]), (p[3] - q[3])) * 2.2) + (math.abs((light(a) - light(b))) * 0.45)) end end
-local function fn(col, part) local k = ("" .. tostring(L.map(col, function(v) return L.round((v * 255)) end)) .. "," .. tostring(part) .. "")
+local function fn(col, part) local k = ("" .. tostring(L.join(L.map(col, function(v) return L.round((v * 255)) end))) .. "," .. tostring(part) .. "")
 if L.has(known, k) then
 do
 return L.get(known, k) end
@@ -12152,7 +12584,64 @@ return S
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Pictures"><Properties><string name="Name">Pictures</string><ProtectedString name="Source"><![CDATA[-- Written by build.mjs: the painted surfaces, packed
 return { list = { { "wood", 512, 1.0113,1.0000,0.9868 }, { "stone", 256, 1.0168,1.0000,0.9855 }, { "plaster", 256, 1.0183,1.0000,0.9738 } }, text = { require(script.Part1) } }
 ]]></ProtectedString></Properties><Item class="ModuleScript" referent="Part1"><Properties><string name="Name">Part1</string><ProtectedString name="Source"><![CDATA[return [==[_ookl0001CAP3P8nLOaeoQ;l<[IGmEdM2mn4gb=J7RnY~F:D?kVeAhW>N4BZ?Lgh12>_e8_8D<l=W[@:kPeS\NgNZ0aJkoB3bnHi3HAhPJ3e=m>03lZ5gjcA;kQBhMK;i\TX[jCT00<b[LBM378mS60YdD6^D1^O0~;\=M\LT0eM04~CA~9Y6KSQ;7eMKo5JU<b=>Yf0;@^aKMZ1O0AjWNnMVmfe~cQLcf<QhX?eHEeJW3>F4NW=N73EBKeLZI\VG6~kcHDRlj`?6HUaaS@WV7BaZR118TY>f0l0823GABbk:hiim=B38>7h0SA4?KkJ<P@I5SU7fBjIkSW[Z^UJ77>?YTF5kZH0mcaPOIK2G1IO[nBVKX18SB@lX_d`2IL0n9XQn1P255~>a7Te[F0479M2FL;kiC6;La\`=V7R7AbG4V2o6cFQCVZLLo3FZ2gmYSoEBdlC;c?T7[RiCb16;QeMUoMO3Sm`Akc>@`>Y_X@>SGKC\0V_Xc0ala3Z7e1?Oam_fcFig@8T@Hnl;O4N4nI00`gYeZo=cd?O3I9~e9?Ei>__c~OlD>VIJYW0:<@`1kl;2BK\~XS<ll;~Ec5R@GY=TeR9dfX>`h4klDe?SX@5kS4<^PZVF<2B@Sn:;ANKG2JU<NfYQC@T<iYcCE7;ikG3nnRH[8YTO>@P\LF<71[?e^H\N2YZJ`c2WBZZogg11QbF=^e<ZicgZjL9TJ^R61mOCC3W9M6A;<nJgJ6MAOfJPl8S>[b;@V724=Z8Ak?ZKFYbY<~B@319?H5C_B2:MQLjfKWX:1UJ4TT[:S5670OM2^eD4VlakF2OD=NiCIQN9FFSPElXc~G^3MMiiiNS^?hQG4`f5J@7omE6^[[:><GoG^OV^I:gFk^_Oee=ddi?8b;Ud<7El1Zdik56BAaZdH3eB62BnQ9FlefP9fSCSZYU=NnQAS7DKYmB@<9;\86=?Dn0=;Q8k3:lcLTR09kJoKV4X@XA~EdkT0=:<hCGS9h[k7KBJNLBRP<gk3UdYEU^>H\CZ[fFn4EV[I=2l8_aPg:Pi[~~aF8W3DKI`Sbg:kjN7gc~kK5YY?nVBWi4nE:;=QEk4>ioBXSccOmXRLZ=A5CcFIF=>[[T4g<bd:i1_Sfa3Ui~JOmc\\S2AX4jfMBIlMF2^mO[0=^9MN7K_R384RFo=~7NC;\OPh_E:YEMOf?6S:9OQ3R6~Q6Ugmf0abh0^Hen12nfWJ\B61dmC9TdQIZGSMSJchb@F[NgBE9A7VN4MWDmaAn`DinMfoi0kkS5ecm[o_Jkf8Ym<\IJ35BgT^G@nAaYm=3D;M8<hQgGm;KcMW63O~4n`GlH6g8Jdf\\2806MOCa;VZ[4ZLW32gH[Xe4GgUK0M\X:j<BB`BCT5QAI5cNeoJ\f~iA20bG[V;DN[>VQOZB_QK0m0AXXKXcUXZIaD2b;26MACBBL^k>>K`HoHcI;L0g~GT;4Sn9;;d[h^_4547bjTJPJ=?;`JO[E4lOFJ<CKdE2Ck<eZ2E5mV<;^[HB00Aj?<lM9IXDMS0YcOjiOG0=7~=n;:o3TTHJ1ZPT;C:Qi[5Uh1jW6Jb~CJoNkD7FVGJZT;>a~j_V3V=9IcI3LBO5o>dOXoc[`8=[nENc1hGYCaAZn9Cd>\[05EX^a=JiE?@5^DeQVGRX=<WK7e0L\CENNb5\n8Z`o<nKH9d95;R0eIPXhV~7OHfCmF0A7\9_6M4\>>;eUKJn3n\8mJH4Ie9j2kA7OBj>UOI[3g1^VR3Cm>NHCiQfJ>Gn2H=a?Co7olj?PZPL0V9P\iH>dmVAPSGjS<Xg`d6cB@F;Y>HeRe;?5kC4OYH_QFViWmHhN;@eg720A0CT=5Xbbn@_ieLjBFM=DGLL<fS5chIL:M\1I[IQQej9^2Xh6l[IVHOX9eBS@P8E8;5j@Fm`g<X0bLNf_A<cSlT`E[8djBo>3\FLNj6goboOKRV19PUGT[M_8PUI;<jJT3F6[63Po\;G<2g9S^R=LBY4:NS9GcZUB:>LNU0a_LHMjHb4HI~KARdkeGj^\kPS;m[Q1KOnTlDAg6G7EoC~~4>MKV@0R3Y1U4bdDR@i<O3hH1NgV[BL65ND4<2J_[Dg1l2Vh@_>HKea`lY78<_9N;780He;Sgj^?SP04De\Gf?~ODl=?:BV_?mJL;[VF8R7f@f3?9LAh[iI[^cNB:P:`_<;BIBfhGh?fQb9<mAWl^ihF;^GIm27JC_>k4FCFQc;ijkgHZZMZmg6I5`YGFW2g;l9OJCO[L1<j:dgPQknYnHRE9jO5``[ldfhJ5Gj;[`eQ\RQgVjge[RT7C83m7nGU8o>3T1Y:T1?Q`\>;B4mWXoiC~@j~7APdF>JL@[X5_GQ;5M~~b\JUAEDNlh8=3k;:k3W@4j^4ZQ=jJ>=:\LaVCLbL_`8BH_;WSeFSX<EI8;5KW=j;?hgmNBg1RDOHQ5a<G\1e^5PF8kL=0C2aDZDPJTcWOOf_kOWHKFlBS?\_L[IiNP6HSLC<i6F5WmUVQN:N?QRWNZ3\dae<CmMD>^1mi1J4l0h6MbAMMCZ22Xcd6S;:1ldo[e1VON3QWS>8X?H<GH9UNJ@C1NGQE?Ok2XQIfJnVE8Q;Ai~oS4^28QdL[3E8d``U<oQ85aB?5oZUjIF\0E1gYVo\__\lcii@O?Q0UW54ZMoHh^23Mld`RIV\_RM^RT:kUkka0IeC3FYYZS>2ZiZU8E<;:U_Z5AfBZTB9B322i1fSenK>n_iJa6KNjSLbBP~XGeg[I[YncVCBP3C<VGYMM4=;Uk[j4QEGIlMGE[Xhl:^IdQU[~ZXCf?;[@9X[=;bl\XeJYABW8?ai@lgGHKHLABCAfSgeJ2:Weg95[<TZSYkiCdSYhiXN8NBJ`C0^lhbTUCb1e@4M420U\QZf\0T@R3K3Ic`6`oVMbTmYS66m\2JWoV~B^c8oH_NPJVYm@bg5GVmiUEQ^k6HVMVdA6echhihlf78~4Q9<iGd44P7Ucd5oVRNEGhbHgZF2PGMmgiL8NdlNiJJ3\4ciHPjkLOnoN>0J;PR0<ZRC\3hbG?J>`DQA>4AU;0Mm@1`NjDSXm4F:EhW?6Z^3:\Z>e4>:~9f9BK<OMT:T\gK7G~PDH[g:47>:;<0cd<I8YV`mlb5cD=igVZIaV3=O;AbiMb^KEREgZ;P\deAHkLN?;1~N57UI:D[<AV<eW[aaCU<MKn5?9\6_1PKWKb1dKg~QbZ2M2XED4P9;59E\mA8Y:6NkkCGihohoBH>~dBkk[6O~gRSZk<IegVe5fA;G4BDMEBBh@d<B04TSDG2Ce@;IR66[PV97<jX>>IclANU[KFd^W4=8`gE8DSILPXd:JQo5h=b@\n@\H\M:_P8d6=8JgOJ9~M4Y:_T<oiNMIj?NKZ5NOOHFm>5f>`R:A5R6nV_\0IR^NFAT1~Dl`67i_6mHo`[g~NO~PPgMU201C<AUE_LS8?nK>I^:HQlSm_nAjY8L~m>QCYlJmPZMG_>831`@oB17~Z34lkJokkOAP_>R=8dWhB2`llJ~52lW__PBLXH05L\~3_Qo;caiPa:4IN>7;:GmjJMH8anENY=VDJ3BX2B<X4WilACDFj\3RAJNOac1_eJ<MH8eDH<B1I\nKZFROOW^XFn~VU_m>oONh5UTIK18dQZ0a8n0Tf9f_88`@?J4B`?07Mf[U732jcXATC8Q:IG`Q6a>=i1CAANYclNo=Uk8~cKGYDaL@RmQ5HU<<cd?NL~`Pi4@n53<aW:T=JjU[\G@PBX:W7Y\A8fBR4g<WK>=MXAF@f1DPdgYQ`gG_fI@Nh<cUXU;cU4;1I;NF:4o=e;?>MW0QM;@B5Sk>iKO@3hH6jC83\O`W6\5\Eje\O4Ve~>TXH4l96RdZ`9[;VW>T;4e0=ha8gLjX:cQbPAQSaHUlXfmjJXXFQ~TP4bn;PP;WL^Nm>c7a[e>MfXn0IgelR?CUl2UB_lQhO360LRcP9a[Z402hnh<Wd~^lNXJeJQK:e6lWo8TM?C055P^g;0PBQ9YNcBA:>H?Dm62BQTm4_lF8`hdGClV=B>`3b8R2mmIfj>Y?;MF=CSU3jaZmG:_bMk_7[_MjIAeQ3<e44YmA>KnK?AE_lN7=Xk=X[G=imimHB:^SH5[W`31HaS~690ZOoeG40`KjRZ1m1NmOePhlLVBmR026G1UFT8W<IRoRkJG7_nAD[ffNAnE`E>4RHOWKB0D65L6Y65D173@EnIigDI:A^RR\3;3dDjZ`<TJL8ehBd;OfDo88PTDXniL9OWX_\2H_<goI7L^;;koWGC<o\i>DQiN9PM<fQbd0JoRX@g12~:^REkQVX0TEJde[<fU\_7;KL3LVd[ESCh:WjPo099QS;ZWmhQb==88M=n[HcW;o0_Q==b[jnE2NT^G^~T0KYBl?;bV@bY09Jc8kBPL08>VCY5H5QBR_EZ^U^4BZ``7E1IAn?94RQJ0BGa4iF_SLcN5:kCWoKAA4O`n~Z8U_l5L3Nd4d>K8XIl9b7ET[_[j6_~AT[<d=752dBn:d^YAda3iaE1YTXlOBhQ9KIWc;GkidFFHcklPE\e57g3ADF>`<[HRC`QZZ1Jke[G8P_jd2Y20oi2C9[VOeRoKJPHaUQIZQV6cfATgef@;O8J==lJb\o3:PYESTh=Bf\:5I;k=d:W?e;A=II_AaN3\DmjCoDXALE^kQH:19lnP5n06~`n:D_3m@`7hOc\NFhR8b^FHd6C0UEm^h~MEmShNBHWkIb[8VZI7`0c6fW^jPW8I;Xm:jI8STiA9l~>>oSH[<EndZ:9<SQRQl96?ACG_Y??RGL;fJcjC_3Y@lbT[EPZkO8LieKi=AQfZ_B:i7IdRQlbVUOFe14Ud8fO6hI~R`[F1k@bYZ0kR;^TND1P9jbak\XJ0glS@4S\6@HMBX[76icLa174k[~cCK@5:HaTh6@<Q@MBCW~C>nn=G?WVSB^<h87YD3U9<[9oQ`oj0oD>ScQ@dX~W@KZ_el:3BV?gkj3NW9\I6__JL0X6C_MGLOl=FgiG~c:;o`G?oaAT;4gZ6~Cob[Pl639BhgRdOD\;1ei5\<9PYia=FD[4?<k?W`R;TH\eiWfP@bQeklC6_YjCjI1WiYI;QlPiN<BO\==YOoghoGM98OG03=g<HdTZeThoX:iE6^T`7T7GS9kQgcoS<8^M77J0~cU:L5Nkln?U8fjYYY@d~HRfXVNno2XW>O=Si3JXljlc@E6E90mHhfoTeYT_6jo@Y~MWId5YV<V~I`:QjK?K=1LM_;eMkbA_IC_bKg7Q;9;gHg0:DZCSB1f0=~aMDX>;f;:W5aFD~TFi[e2<?F\\RM^LkBg0MmGaf8>oncIO<47jJkff~PoLe4h\;ZWKOUGd@YGMbFJ`>b2V^3>M2F@hW^j95LNQH@4H0@Z6aWY@^\BgQej2>Nkj4B_c@7T~[kU2jaS\YY=ET^BT`6:l^=fjEK>C7YfYQDL65?R:<M`X^=Uo1~f90INJdBPE5524IO1V5@QWhUR6;JHTAnNA4O4OW;m3Pn5=JbOo^JCaVj15jJ?MY8@0Ah`U5_T5<d3E69T9h:Ibkok<~1KM46DF:lh59<EoBSOCcGEf?\:VAKheMoQQfjAEAmEG>W\C2P=Fm;5:oDUKXIgl^Vj9a=FHOPP@FlmXT5l[jl>T3UaVIKoDV;hHD52:?0eH@?>nHMSJY^agY9D9E>OiMegU5[^7@Q8ZmFa4:7^DCo7iPa^8mnLb<c5>8h8ffeR;[aZfj>KhP^?Wi1^\RkVGIWiP2\EXgF_DFShkOel1imjFRCTdf?5gBHNaUWL@6kHNH<KOANe04<Vi<n9DXe29h~7jGT4=ekJQlK7@nmagPk`[AOFcdoIo3i96L>R\93FV5O5kjooZMBn<e~Ec5Nj:bjQ;o^C6YF6ST::a09W0nc8`M0;<<VkO<=\N;2H?PNE>4>iLmXi[W3NXSbZJQM5HgOk7Sd5;bRcWabaW=O\i\FV5:g@c1<o?4Wb4[9JI\DS9U5gg~@aPE666bCPbR>8aB1a=QchjCPFbc8CjZQYm8ADDZdM:CX\`nEVlFkcoY7BR\S0aB5U7@EOVXZ3JX6DTSPYnh2f0c<^WI\jhJUe8d>3KSAkDo;h4@Xi930bNVi3YGHINOb671L=lVhPbm`0@>J?D5cDbJkfcROL\Z`aWC=T^=HSDFXBgljVGEP5`CIfNPPkjGg?B_^iL0kck:H32_^K[mXUWY\=?kF7DZTlc4?`RlWJ7Fc4O?3`XY_f\E4F7^>UflVnl~>g=GGiYV>cK`f<DA;AD7gX?o@WWk2GA1:BhV=n6_eljX;_m4oLEEMRE0\69RJ_`J[[M^5Te2KdHm12[HE2=kX2bYfNd3DoTcm3hai?J@fccg5_HAc@J1eAd^1=BP:j6NUk^?LRm8BgWhN=UUGXdRYULM?WlbGck>:U`j[_7f@K0F3KEgPPc_i=^<>CW8dQAViB4m=9jiXGT8bmh>3cP?Z8EM[EJ8`SKe1gZ^1jelW1oNFg3:~Gn7=JSi2_98QaGo^XORi:gR5~NGC~LHQBQO7emOjY74e;PZgNDU;`GjTESJkXIE2ZX_he?EUcXF@933f3`l<1^<E8\Yo3NHX~\KNfdi^O^``7QWI8ZS?M>~QKeJOOc<AA7M~diGoMYmNn[Hl2V2gA0`dKnj4\Ahga0Z71CYS7L98jhhl1H3kG090U=~H^CQPGX6J2g<i32Yk~=^E7>8fVSPLHHX821W6m?>14J_K1m=S1b:OCCH5fgcbYk0gPLEH;eBP7ZV`\~Dn?O364fXM[VNf=_?L<O>M98HL@gCOPK_i>aIGDhBj[O5h=D1k<UnA`3>h153NWOeD>jZ5imkDlgmH:X1g3dF50bl?K?@gYlQDCa2fK~`EK6Sd6J>ZYVOkiA6f>i<>QIh~S3j[m7KR>dme>Ug[f=e281fV4O1ME\6eF<31Y?fI1?R^_3F7:\DO`gdWdm<FWVKmR8DXQFhBV1H8~bOJRchal1n?M9T:gak7L<7WB\66EfKU\RA^XY;5U^:PRnV3d=Fih6Z2h0Gm<OG=kWCCkmgaf@fm`IX<oSCTfKC:Yk^hh0J`<E1I4fVQF8G\[mM=N17bNNk[N6jAVd?l2Z6g<5D4f~Z>e9XL6WYL1Z`CUdMWM21OF6O\X=HT`3@ZaoPl:5@2T<93Ha\18fbFiA_>jA~E:jFGUnZ1djQHi<9e5Sk`5OZcaf2`::REQa8VnT[=8\Vo0il>@6?E~8=PRahaQD`J8j4WfBXA@G@e_mn2gi<<VSPOK=<JlJKaU0LFWJ4RnJYkH31QW4Zj^TXOMI^\o?HS:VJeI2>bX4PboP<0gMXLKgAKHi^LPf4ROMG1V1h2R7Do>5_>eAKS\`HO5^DY2UW:WK9H8_kGeYoDSRV8c>[W<c`19O2ZYXOOb[D<N?5WZT2M`W:nE8N>T76J0XF:fS1bMQdQ:DcDmeT>Q3oKKi=0b5j3L8_VNnRnhigGW4`jjVd@41h>YcocU4Lfb>1L7ZE48C;?eRWL`Ba5a`^YoZOJfn0Z20FUY92;??a\<0Be<b@5>_04P3`UI;NnjW=MRTNEiSaP7PfkhFMC1Hb=B:LmGPaAXf09?~bGJ54[Bd>RTAY@ZnV@67T:5~m9;[fX8:EfGDm1a?>8ZnZFfKNKaY2a_Z@o\mK\nA1@6D41RSE?RBMnPP7JV=e63he;?;W8`O1naNXkX7BXOgT6Gk~nU3W4>QWhjC7Z?Xhmn5;[`Q7JTj8DAE\WC\L>1U;CO4Emogf<7QSfQBnB3E?bh6b3BEeidCRSfT\Da<MmVRJ3?B?_>OX[ZYgZ;ZnO_X\@boYfm[mi>VWQ7JHH[;XIDgl80dF=gGbWiW7coQojQcXUCUE[~[aR4`SR=1mZ`4hVO3TN88S5IH=RYJaCn`cfJfEO9S7_^oC8Il8JVT3C8R[IbW<Tljm1Nh_O<`h5FVCN=3[RO2Y43<_i2AQ^2RGj:hVGibe@b~>R0O@~L:WQV^KS?Yl132@I`ihoFCV3`L7E4YGfB4_@1KF4<@3Bg6N~3<i8<W\1MDAC8bRejoBF3NX0MK8EOcdF6mHPLbPP;=`2g22aEefmI~O^GZ\dRAlWEloK@1?Egd6;kDOLZRha7i4obX\3cA`;CZXE[g~O?Fkg?Ooj[BVhX:T91OTG8i^ghMPUCj;XdW\W3U1AXlFQHF2H;;P1\km8fWV28cmYI;bAhl90H^4I`WWl4VZCj^DT<mSMZ5>o3Ed9XYaSb=jgnLnD>\\~SUXPC^HAY6aH9;bJ9L\UoFMJ^L2@><0>LZWYDOnLoOH4EUU[hcXkg1RSCDoH?RQekCOEQe\OkRXCR~8?:gMGPZnJ^3:8J\DZ0dI0;PFh>da9N0Yn11OBM_gILYLNlQ\meM5ic>4B0eAHIQm=Rk7SDN1~STGoEBB>bYnU\G31c@5LfTPfb<60ak9=@F69UELJ09L?[^g\?hN>;`0R9~_0^JkROdmZ:nOTJ3HI=9<3knoS>XL@>P^Zk[9e67M8diH>:VWaWEZ^_>38W`V0WF@XBA0GQ5TlSEg2=NVF5_KgP[PXh<hf3~Z>b`:87>KSV0bQGhSn3IEF~EG8E<MnjX8bQamnmcOG1\CYBP62_>8`b`4`=R?64[Vo7k_Sf_FZc`c<B3g2gdjZBg8HCC5DOY>KGU=4`[bacE?:nY<8dVo5jaa@fbN_\1\LYYL42nOIXQ8DQdVH>DSJV:PmH4@jdJ08LO1NCnDWa8B3B;30^bG@:bKg09K=ABBIW8LPnCYiBA6[~Jh?Y2eANa:Ea<^a9^5UKEicg\cg?hkalFMULcMjd9HDRQ4b\J\H0IWLP5O@Kcm?ODlT@h14M;0<P8F86:<S~fbkf=^0XE<c9RHQY0@m9lZGOh;Dj`aY~S`?6\ghlXHIcWh1`j^VIgKNESlODIN[[eA`[Y<NKh?N\HjnRdIU9DCVk\CQ5E0~V>_0>R38mdTJRaIMBiQ6OI=Ve5<65iT=25khU<F\=3UkFS0F96aWnTIW7InTaS10=`4:IUo=HV3X;\K@9ka6KnjICmn46UgMFcaiW@CGCPEgE~m<>W8>04ik~g6Tfh_;hBh9KKZ1JDX6i7^9<jk~VcANXT3MX0X6jH`VE[kPZnaYO\oHJ=~2JRkK@JNR>SDTThI=XKEC6`3Q9[?mFSF8Ej9ZbcQ^H~=TTFbY[NHWU_WoO>3ioJ`o43>BE6l2;FU?4=f8CNTli@L[kT4US=2<1P=nbnWj670?MYEI@h5d7Cg@S28U5nEY?[e8BCPKPUdFRL`k^dR>c3YkOICPm1c5fd>6PHQMV8RIXGe5`dLaC4Ua0:\D2F6\X>OB~dbiHn=@@nRjB^o2L9JQnS5>ZVNa6R?81N:b`S_Lkec4og;L=W5GMOkl@_DMFBGk\i585Sg`O_XBKK0F?naCS53P7AjIUKf~U9\YNBAFoDlfAi_TDa0JA2F@7<6FCF0fT~C\7FAbUd4JhGTnNJ`>@X~\B3`nCTc7n5eMd367h>;O`SPQMP_aaEZBHN=cn;H\lc@10ef^>^<G3W18R76o4D7jH=`G3V;NB~\?j@8U6<NBZBO1Y9GXFR\\YISgl5cQ8cP[V;Ddb@I_?aUG3Bk`SgO3hR`Ga:lL8?XM\QbL>JnhXJS1IhoV>^J>Q;kM<;G1H_9:gQW`mCL3KoiWfLc\kV<Wa~DOeil>JPe<@<LVPM2JH>Na@NGAjm?eb9@KUl91\lIY;cK>a>?`7N9TD@POjgcSkD_h09Yl@1O[aGg>9\QMH=InSAejge:jnISVD[:`DMJTX3@kXKBRS^jfDTmNAi~D\<03HT50>`Z<P?@e?EXN;<_AP40=84jWLT00GHeJ^3bEg^X[U7ZY^1E@LaIlI2gTQO?AJRM@2GCJ1Pje7ThPfeAIOcLG~R\=FZb;fgjQfcn5f~QL17261Tm<nMHL~>gPQ7BjFI2=1obe>~26;jkJ4_a6Za4;hDkh9AY4mUTTVEG@@~_\\e@2YM7N;NcUSaQEAc0CoJ670h4eGMD^f4I8<OFidfWinjILEdPROKb[7I\Fe9aL3i^V^_ncb:PJfM[kfb@XnU9`4eA92D;XIJ>[DoKZGSmH275>LCC5dFn7EYPLX>NK9:cGDFfScbEd^5OaR^3Rb6c\c`==R8h0\P0I[fajO:`2;\G4\3en7K8Oo>ARDS\\1AmK10JO;k4KAE~[_?`X3>A[k`Pal?Xe?`CKeo^:bS6QJk9\2[\3\gl6:>2Yho0IhB0D3Mi_[lNWH:=92Y;[d~_?mh[P87D>fD<\e_cQPTgI76~6Fn1K;Q?[Qg;i\Tb=Dk[NTEmO5bm30BKBCXe8`D@=Ng?bgDP\CPd@9cJ3U=XX:cR2LjdTgnKdi;ZaZ>:;IHkjVMGD`7A>`[OU0IP1^[13GM2WSk4:ZNQIN7aE8cm52b6F0^[47P78gl=WQheI?AIC`UAZOF5B6nnVPjD^SbCj`=BiJZm34fhTS3~\MJD~4Ua9X7ai\7cSXBi9PKCPn6Ac2CE8kSgL<gJdd2?NANinO<RHSYX1OgIJbkA=^AKHObIJ~WO0_81k_g?A04i7<?[\U<gj~dJ~KnPYUl=n5bTbn2SRWQCWa0UiPXiHi`m_9?8OPbYlB62c@0[50N^DT1KG?F@Qng8?UWf~oX1RKgGdm0lPG2<UbC5<M?A@hP<d0h~kg1K8MgB@FD@2e1S<^Yo9bf25LccM2Z3Vkf[3~cDBM_H0M[ECOX2lN4T595VW15dj<JHZ~l=nHda>?XG\\1@:iB27jalI8EWe6^=\lW1~mBa?2Il1nBUZ76;oJakJ>c@[=il5~aNi8=VVhicD_U0jd^K@J6^WVmb2h6D6R3=`~TK:YAeUd?48>=J9HHge2TF_L3lJIY27~dLKAc\\o5WP[E\n?V6Ce<Ik1Ik5[\JnUD_1XDIgkj7ZZP^WjL2_eF5:bCDBRgUgb?cMOR;>X[JYRj_iHcEE<gYWh4>N?H0Jc\LTmcG<fiZ57M6k4h_ObHG6E9FDRgnoQ7Fj<F1~0ebU__:BPK:hWnQEe`<FGBZoaiaZNRL:mIYYF3T0X0c5A:nkk?dkLAMjKhPll5<J`[?jV61W[XCC35AhGK5^^3`N0aI;OS~nm~67EFgFB9DdIXeOd>AMN9=oiHIIF:j>k?^1m_=Tgoj~?LBTcD?f<Y?QaDfJG`dJEoSHg;i^o9nY<7b;KUc94Zj\cSZWNAXL:8IbAGl~^9mVmd_???F?0:>;fE\>b1SPL\l<L1^R0BhcP1~U?81_XMlNh3Y;28fPMSY0HKThA@H@6c>Kfi2EBSUgAAUbSRfcfBTcSJ0FT6a8Wgm[6>SW\AV=oMWd7XWFB;VT[`Ia[J58RGnNUcH=;QVRV=<ZN8Zlcn06g6V7T1A;?1MA<@24d[Ic<i@^dOQ@i@c[S7Un=mc;lHWX9_>WSi0TBK4NE@anCa5;>UG8:CoJf7W=ab5fHIIU1DQ_I^e;c:kNcn_59AOZHCD5A9f6K`<IadOMonFXiNI=CTHmUT\DNIMM5iMdbKf27G?dBNn4M^B8aRSWc<DD8iMPGa;T8fgDTSg=A7Lj7mZCO6Pj2B9HiQ?QIFe2PbaGaI^kmE9DPhYel?Ic\:?C`K?ign7NZ=8iWWC_9fdb;5Xi?eoR2?XKZ0VT9FJ\Vd?E2h_~ml~9lC\MB4Pf<D@CfEnimIgX:^YLbTbg0^oZT29TdH<=ZF5cSe;MjlU;4G:MBdWBlc0`89So6G<j@^>YZ<\9ER3QN26O\[^5gakTob:~WTM9oD_@[6;[>JKYKFi=N0074ih:ai4:O8jbjoV[TYoA6a3DXC^1LclbNH~^81_GEDQe=U<5<hfWR:0LOCE_Iokb`AODA;~d:6mcCH<>ZJT;\35^?33Kn[=fa5UQi^6V:3`3l_HhIJf~kPV5dAYIRPoAFGMM>71CB[4Tcm~O:h8j_gGcG935f=_84059Lo~[10cf\3RCTfe;jFo:g?e4mR@Rg9o5XO>9lalZkgfm1AD4aI~hdgm8?Wk3M<7fL[6LImPQ?1[2FTU;~fPMnm3bWR8M\`TnK~R3h~bQVR>YFZ;\`_bkn~IKW:RgXW?gHFooB~7D@FV_FUfaUA~`n8fEgLT:LE=V@i356efo0bm@LV?GAAl50chjJN3=M1~S_biA\M6B_5eYSN6`EDWlNb3ZUU3MFYPG_O?4NZBg1Z`1bD;c0hoSjJ5JY2E5IPSToVZOI>1foi:o>AY3_\CS^9ig52Q2N=`l[4ki=m;2P>RGYn~23<;Om<8oOBKd2iI2A74@ZR61\fR:YYXoVGUmjTPT;43C0`K:=kP1`DKY`:4`?\8OYI;6hhfE0GA:bkb~38KBGFa>?ejF~fP41`W3Hij7e3CMRR9=B4DkRgeG`;:c_TOY^5GTk<J=O_HTRMN8SW~WXah4KlnbMHmB<ZaY<FPUNXO_^VjR;bk<oG0;PLIBWFiX<27laNm>CF2H:FJmWb4=kFZe>adTVE^KiNb>h55;61_`=hY;6NShg25fnW0l5Vg[ma2e?ce:f0bFd[E_T60JUhfO_Hc7N<nT9[OPfN5l:ZDYd4LQkS?AaCWf^WS4[9MO=`Y;X=2KJ33bc~MV24L=ahWKf[c`QfICXWFnAH07aMI4[W\e0Xc3N~AA`;j\DTO_g4Sn69DkAP^41KRJ~G7\DEDd<DHMcddjA7M7P5BbiD@fN4kA?4E0f=~f~Dl:@NlbW1S2R1ho2lmTie5j3m<71C^~\nBVRcJ0QMOe2_o=R<OJhLTW8:0T[@N?4R4WAFmJ61jPGDKDgW04SEM>m00i:Ta=JVjj14oHcJ@1BDQ[JS9aAZ2[WL:7ZUJ96NALbN4b\BNfJ97a9H2j4_I?T@T<OcPAE;\L=858=PESSkU?Y7OJNWKRMe6AjWAcY_R>NTl`kCUGUae93[hOiYDdWCDMFnjOVPdTdWDcU0NiWXZ_EYEb\m`3@@\R:mAWOQ6D<i53~GO3[1e;RXkB2Vd0P6RH4DXebeHmOXbc6o0?l;HMA8aToK8N[3[;K@PB\FnihhD[7ZNEkiIoWifW3CFa:Q@nE^TTjHeBn61m^22b7mTKV<ZALYlV@3`F0lCB4X6>4^R^MQG[cZ=~ja[Hl;cYn7c\\maI``\\RSgJmid\m@=;nm^E81b876QOj\H:`UJgW:<2eK:ih4RY5ZKKRo[@R`J4H>aNB56ZG@Ub_YS@^`EgZFEB?kf~?8[9S_dfD:b46VO_CI@4cW>I<29[HZUgme~QmiOADa4eFFe9\l=IQEJ0<\?O\1@FOm[h7\?1QL~bDXE2oYY=f0CcW4doJh6b0:T:P`loPQi~M~CW1gNOYcSP=T5koFiWKeXDRM1GJ^F\mBZ;bOQL;29QKi[36ZY;?aPhdS<LR>0^^i;~RcXg8WoM>2nOf_F8aY4AdFLj7_FCoaAFe<IAc0MFkMRU;Fe2RHn:7?FbWdWQGD[[QiKi40W1VDn1=>HJ_>=M>NB1on?FD=6^lf2o3nZ5DDZSolA[fCl@UIKL8T^cU0QIU5TniF?0hiOZGPQLd[1AA?DWOC`eZ9\n`QTX<:Mn:D341jE=egDm0D23[0P5N5:U:>JfKFSFTSiflIE_=W[M[8KW6bKAf<I25ief3F82@SCPiV49Ic>Kf0jBP~Ja2kO\d9H>4S=@VoOWUS5ed7HihXl[FD`5KWgc::K1lO>U4W7aL91GXL8GVGWQ[gR:cjeRR7eH=GX?A38D5MoiM>g8d1EDD7djReA;6^>48T@b?54CBNGRHDA[VadoOn@G~E6UYP:;jf5[DE_@d^:Q^RYjBWma~5V<Nn\9MF:F5QYm8BSJif3ZJ~QSJVCl6_07F5OMiPd~WYcLQ~IH9o=TfOi67DQ3Y:hlOa>~Yc`Wm_goi_ZOnQ?9\[C3fFV=dc?hf0:<2a[ZBUQ~LTo[>b~E^GHmeCVc5<8`G\FmZl`\Z>MEiFA`AT?Sb_FB^I[n=Q[OKM8mkZ=LU6E_EM0;d0IEL`\iilml3c<DWce4Wd3oX`LcncZKgJ`G_=N7R==O`Q3\b>V52>[;TG<~5DL@Y39DjYiCZTHH:7Xh>27N7ifhZiRWMRQbQZEbNhoZa`<G29K<1Eo_^bf6;bjl68md`U<ldoIM:>H?9\`i?BLH[O=~CI_eYdb<~ckJk20^CneF><jTP[eH6Z_Zc___\k8gF5>i9e;O[RjQkIm6gCn_nichh>0FUlePnPEYgPOO`j1jW7^=O@Aa3Gld<EkgCaFTi02gP2eIQ:5lfGjej4loFL52`=D0G1MjCC4nS\Pihn3Le17FnZl2Q5880QWKEhom5=7m~WLQOXXWa\?AK2~`>\Co8c3o7T66H>PEWYYJRTTJh`S0kcbXXUGj\2=;C0>U4EPP8fa\Tlcbm6M~KHH;nha^<=_;f;PF96Yg0:N?VI3NLRiYUP>^jU6gW65:hnfKfjf?PSRD~VbmJ=~mU>G7:475Q@H6XA72HP~\_ZeJZBmJDUQ8g[S6^DmM?fK[4:Yo=GQ~g49oNZXecloAdNicOo_TTIRZ:;b4^<llaelgXmJiXa\HR_~a5?ga3oF_92\?n?aO~ml:DBl@2G7OH8iccFK[P[_fCZBEndT>?~Id6<6=6MegOCT2TJ6WXc3QOCWLQ`bXD51CVSD6XUDAdoZ2\38Ng^iYo\AHL=ZSn\;H?NABIimZB@3NMaX?k:4hb0b_T??d3UFj[Z2Jj><UQXmM[hl`W0`?@KB\;lVAIQZ@6K0;f_A5mT=QAHW_?8I>VbPSC;C`ke9@o\[PI6_W6i3g8:n>1Q[k\T:ZhG~gkVWdP=Pj5JXHb6=dTe:KEYnc@f9bWY8ma9~4Se5d[_?SSQIMN?mdgoDaVALf>N4`2QB5Ig8JEG0DPh>df2Flj3V4\kLJQW3MSb16fQ_8h6cg`7:lYWBZXJJm8j67m:80G?VPXm;f0WoId\CQaLjHI`<F?1_VbfZ[mDGhFiZEFH`i`OXa@1OG;g[?7^gEDRR^@AR1LMX?gcUDR78NMER;IS0BeP[lOD^fl0?@aK_j22H40g`>D~;?a>_HekWfobS_m6\=Y[dGT~d7n;A~fRTjC`JZ<[XG1aQKg86H<3ejUcNAN77JoWJM3XR486eYL^jNK?CTJ2`Q@8ZKaUiP?YX:>WjGgRIKiEMoblghJoI;C=MN[:9VCMMNW:flWS:Ai`CUL;7;9hjiM;nI3A2::XX536kQj`I0aTQecEd7S;UT=l4T[^Z1T[3mHgi>DMO>cA@lfaVG=5_if>PcSgEb:[I_~7EEH410PG>U8n35HDilEVS0Z:e74;\CPO@fo?k\``i03?gfXM8mm3O_;BJ4Kf6lD93oLj5knDR;E\IUgY\OAg8>L`_n[5@1flQYE9XXO<i\FGefS=4I2[C>PY=aJ7nSUX`nFoKJZ>FRZ9Hhe07Z9JYRNW;5W0X>M9Q3h?`?OID^FeOXOF\V9U_:T6BU`~>eY_Bl:@>l1Q~hl\9?JSAMP8XWU5`2biUjlWE?^TS6cBUGl`=AM8l>G~WH17e_:L5Ge:2TZe3eb~bMMfGj1c[XODJ7_bM2in`d=89HHRhF1oIj:o4lAae7nU1l~DhG:<3na39W@:AAGe3`=WnS0BYZL[:CLTjbH44ZVI^bPj8Y5J4<=JOFQTFcHm`m=lUhB=HYS07j?fGS;dTV2mDHW~ZeQl?nl5nh=ZoelV`O?2MD_S@_G:Gh_KmLKgY3AEY8o4\A6?4O_bknbOTY?;HPUeUC6UXbD?KK[A>YO4?aQ5K0a[k`I^ok=@4OC6;0kj~;A\8WSJ_GYE`5CfJb:jf7:T^:;D`~cd^Z3M60[QjI9a^?CedZ9aS5=\\:=6;g`KGh[;hJ8>gY>HRPmh=WbU\63\Q=bGJ^UfSL28^;Gh[Q?BkRijn;B0lHd7FN[_V_Vl[G_P_3Fk7B2:YDH5LSe1lOK^?<RUlE`DBKf14I5;@_Yc1EX4Fi0WJdKm44=S6gY\CRF<6C2_L>I2<Va^OToPT~9iLP[@Z[0CZP2RNh=\=:NV1C>5nIo>F[o<dmdlP=Eok;8JiFifhe\=kVTI6FBY9U6GQIfL6?@PmJ\~c<CSlK_8iHPhV_@fXn<eGCLm_DXU\KMGYcZ3o2GkhZRdd9ARXBO7BU\2f0;Bm5c>h@WK=>D:WZVen<5=8:kmMOKga?4dO`1LCaF2>QC1I_nPf@M4TZ9PVU08F5eN95J=;ZHPIhYaJabiiWE<gkI51i;74>k8@?HO3^LPm9ZGGWhOZ8m@BM^IhZma`1_j5WK32WR`jd4`9ihQ1<ZQK[X@b587jcdWY<oXoaLiM_D<?L1^o>himICfFd_4_?R<DM~:J@Z:oX~E2~lo<V@DdKEU\Qc\MW4?ATUg:JJb_S?1RD7eaR55;jGoKEYDc5CTB7HX^;Oo2\2icjk~c<Q~DkVabeF>6;P;abak:Do?UBU_26Vj6IH6H3WXDm6EgC[[<BLdeiI9kBjhmeL?2<NkNLDXW=[L\??ehIMZnVh2CUUNO1QKRaAX^6a90Qccc^:_HDBZFmif=i:MPXHG86:aGfP`^2=WngdNZfWOf@LO~=9^DS?l~2eR=~Uj9Ph9HnPEJcNXRO~<RPdJPTL9e<f5@RB_ZTVk>_@cfCQQPgoJAKilG_^San40gO<EDI:k`6Mi;KSZETi9MNQO=G2Ukie=:g>RLe:d9lXJg>_RF4FQ^N=^@\L>Wn3_Zm?nlk0J38^9XMGSa~NbejV>QJWQa~cZ?e`5:emSJ[8Mn=dC~j;6n2J`;KSn6Bha;ni>HKfB^\g5~lJm0<WN2ERB6nAEK8UGUd73`Lh_>92_;9U`1@MkDh7EeM?BKa53Cc56_e[?f~;<_2A^S_FUE;8nEKUa[jd2AcJmB<i=LU5PZKHC43j\S@3L`5dE=Lem9<\mPTC0BDEnUk3lTK885R~L0C93KOSFOIZVVnCmd7a2JajM47~4hGJPcOaGc7GbckTeEG^KDP<5Fk\669Mb>IMWK\A5CDXh3mMF6>FOXZaQ3V;7aGNE<F\[~<1HCUg__o=h7e[AL7e7eSYi0HNhJFZ8>OjA3>aKbnYE_jh1O@k=K=Ab:cJX5HHNlmceZbJ8Oi^LkAl3BY8=XQL:hBaEUo;8@1g~i=n[0U^Rfn`UZ2BF~^JRJW^D<iMUMW~mN7nj_\0o6\X@8m_FQX`VZ@oL8DfUjH@2<cgf=Z9P@UClgCVeC~\coTcUSC\NTL;JFSKfG0a91bISPj^X~G@7Gnk5mVTAiHQ5Lg:<n^nkdNfMjY722O`<e@3Tde5@4DRC2Z;ZkTSc9`8iLdU0\NbOY<\nNB?jHO=KK<3:ieHN:IKfoJcUdlA6gQRnToDF0=foMAX5aPHI6H5m@^=8XjAM>b3>`D_bLLk5B_NHfh~d6?jgcndiGIXn5AZLeUA~\TAH>?NHKo^5XCR[?WGNdDo_CSOR=in9[df@_dbPa0RH32U0R?6X73>jZK?W>@J>[YKZ~5oM[HZPe;A_a>N<ELF5Ej@mdJJ>AIEeY`H3Bi7HGIO>ARHoY:le<f5I6j@jYIgWU:`a1\g6~ofQn=9Ud20jF<@hXi7^WlJPA7fV7nR<`Cj>hC>YCnhS\>C89~gb?mZVRFD?mBfLXG3O:;QG>4mHLlJJ:aoI4nU~IR5e`>MBOIE3Hcj7HX9L8ENJElfAOfXNo@H\6iX5SL~LoT1l:H3<WkUMIiA6ZU=PJ:moUERAL0Imdl=W~0H4S9k:mdWkH3o2cQalkmJnL?maIaP>:~V<7BZA:aG4:P4\1ni<8jOO`~oU8>`LV[4ZN_3Ai<Qna_DCECK`JXB\KJ8VIaPG@e>:1T`FE55DoJ3lf4_XOkKU16FfXCFBSd74H=V8^R5SG:[=56X1RCf_REdkPhM6DET[bRIe[^GTK8Y~knJF=mlj0m26_D[hTLc:j83E\ofB0aCA[?1gU2mkaCK_bl<9>Uo38ndBdO8:oNFL5J?n`SV>0D\9U_J7[i@YLQDmM77D8J4RKM5;mN9IM9O=MCk:U<L65DaITi\`8Eh29COj9E=~S^bPVikHc8~_i^SPd4R:bBBfe1Y8Oaa3_Ra~fJJ9I4?S9[~jVVMHQD[CF@ol;~nXQ9ikU@Db8dU;MI8kMG?e;3_Xn2F@nNlhf~YS7UYe1W`6:VY~KkFG29HFQX2;YT==laJf392V_5EME:@c_BGE[CNGQ=ZUJJUCJB87`~fFlY`<8hQ^QE0D4EjLPDe?SoN>XBV43`SAaCA:W0oeW[YSbfbU3a`5Q9MbVOj@D[oSfETe`gk6E8eBi`M@SU=6^CaHSEhXlZkT>>~a=M8VR26C;IMM0nZaeMk0iL7GAbKGdi[m^3XIOibSe@3O?kAL:eo9lNA:;k1KZj~@FlgR2X<1aaM^;h5iGl2~9ZnUj9V2La^AGi61[b\`oQU81a?4b`KmINdWNS:6J:[:Ac0Ke3YOknnCRkHjCnKAa=U9WmPI3hF0bcOV@<DkdGF6QMW`kISMijSRhOSCPhX[`1LGR^K:BB8QMU\^~NaKXJaB:08`_oogCM[0@2Y:FHmdZVQKW1helaKgXh>S>@eD=VLKme^U@HATef4WIT?19RoZYMJUUDBbPb^JIC4E_S9nB~`FD@D@c\deo?CTM0H?T0KfA;cgdQ0[;ca_=n@\Y>5Zd`acF092QEoiIZiaITZNMmFCYddQAbZAkOLT?01eCl_S?F_fHPIh[@QOe[9A;=8`FCaNO67G=a;CN6?DE=mn\ebNZnbhoCmZQSUj5GQY[\G0Inb>GF8EA9VSSYcBj>W2S=boUH9l9~GQ45QPeGXcmA0``h2EVc`P7SkWd>;dY^Kj1GhL~_d>jNaeWZgj1T:YW\6_5C6;k_WXJhCZM<bC>[3JSIBV~OSEd@OO8C:gnPG38Cnb6GJm`R>:766O>Bgn\MPEW^fiGWOb4NAklEQQAFbLdNRd@>TCUMP9ARlB^mWE:C=jA0n@EBVhj7EAUPC2gZE\m@Q3FMl0n>oaloO>2FZ1Eg:F90QW0iCeP2=HK3G<jkIf7DD3?KTIcf3Q=9mA8SV:_Ah\22;9CaI?8FiLi_n9L_^bP6>G~_:Y=:UH<Y\O:B9aG966?e1GfI@AJ8IOjcQcRjP5n<;\V;[H_cI`Mmm=^R8A[Rc5YhJU1kIBgdEkX^T?;640dUXTge9dZe1l>46BmV<boafBYlj2NEZ60OkCigM4iClk2k[dmi^e\83jF7b<MnA5^f2jd`HgOjK_bjc@\N7b3Uof_:^HR;jdE`F:[7acK7aj^dSoU97cVBgKbW[2[kB[U2G[IkTOo?BMbhOA?S_R\7dSLcJ82d8OURgY9IK^hHBFAAE0c?3LmLCD<S[Y_80U4aBEZDH>[N80m[c2fX8cghF44044j~:@JT^7a5QG11[>jV`:EKkGPd9;2l2VMY0aJYX0_WLT0PJ3N8@J;?:PadYa=UQPcC8klEY9kKW73kgUMAOfh;7~M3jB1\j?T>o94U=70YJ@W^oLMNM1;JF0?Z>mjRA`99TT2QBAAH`>khVAc[\NDf[@faXFmHgP_mNoP~OmS@KlGM0KURZ4I[m3~a=`211TjKoMiBUKg=AZGlHQYWM>kl;PYFG8I4XDDS^=XE4fL?C8jPURo~FL@~<5eQB@4EomBkB@[a>Od;HOhKeM>MO`5;MY`EWoR;_=_nYW2;AI[1<;^K8C4XC1f3RCl>AN42?U0LeH6IKE2nUWW^V<alKJCb\IS[>M=gRWG^m4IWU<Ii~NjaK\?VbJ1DOHONlKUd0R0LZKaQ5COOnbG1IV^;he_LMAYn<;9:H1W~mTbK44`XoT5ALIg\P1940L7GUc2FI2hk_FOT>8d2H86c;N7NkZ\NYNB1JdkjK8@Da5j?Oj7Ohbm;^<Yc1oi7JUX1_49bTkPT\F1h[S8R:C[[~fOigE[cCeQY?W24Z=<1T?j<OLbHoCZ=J@Ng4b^PJTNN3[1;Q>EE3R7<hQ_J:V<iLWmRREjgeN^7k^8gFEhM`6N6Ha>:8mj>J~j@>DD40LZEabQIhk5\7_0G;FRFlNBcXR4JoR>IO1MXlh>hoG:4h_:XKg@KF_eeOWeS[oYlY?~PE9H@?ja\iid^jEhQKo1HP;Gk0D<N>R3n:j?cmQG4iW>D=?H?n`TW=gB5c0BC;lVDQc9EUjJDgO>7_:O3bE3jka0U;M<3F0`00L6SS4D`HB@FX_RNSgAMinIHCnGSJ?n`Nje^3RSZ@DH4NjTeXJ\GaW<Z`QKabFP~b2HV628floa1lW;P4`QH><8h_nIR2DFhn[5jQ;Df=bGQG\V>T9H_gQeNhn7b9;XX72l\S<JJ1c=oP22iT5k`IVYTNOQQo@f9DEef?l8FSTN_e:[jVT82a;\1?`enEebn_\=6Tf1DhNKj8AOaZY6B6_R\M\^lZ5gib\VUndGCdH>MNP7kYdg>HOfRK\\TQ8>1A7W?SYhP<CQ@^QXiKYnJ\cWARojU\`oI77?PNBk1_O?^;6SAh><1K@gLjLeK`X~no=JJ6efj3:C^^DH`?NKWWZ6oA1KfL~9OW\1XeUOJTB>;~d[Q:4:QQ2Kf1MTI7Q6YPS`hL^KH>I\:c3U<hgR1@V7Yf9L;6RF3Y;BWHZQbfkMMG8M3Fo;4[bNWA;P<TUN6jDCP;I5Me^Gjd6G@Voj3EaU^DN;121cQ1SJDeKFb_?HE6hAmfKkhokKT=N~RflmlXnRfKabSJhLAL\[kFPjdmbch`4bL<bCXm4gI5B~_nfo[JN1g32H@>=e_2V>QSeKKDNC=BU?g=ZYZCXoVm1@VBeJMP?iOajkNn^O\74QW75ngUTZJ;JiadW=UY?bEAM1aKP2TWeNLMj9>Sb6=0S51AONPZo6NM0X~F^=IPloeSoGO?mnk71Jg?ERO^BFmW3S<aeWgBSRoORLEb5_c:fKUY2^Xef4o~bJHa\Y2JgeaY6HBR^F`l9X[98g~1h6m~B9E_=n\15T\0oBMV:YK7UNfk9\U2P;>3P>Cm40am;gUA<W3dh0jKIDTa3QE1b~G0bTlHP`3LBUfC;cT3S^KdgGl2;[`=oKJDn>4VXI~_l27jQ0o1cD`U:QX3mSj_U2ge<U>0L@8Z0IY4ek;Kg>_MF\~a>MTCf[J<K<GlJBc@Qk?\<XYMdZRP<j5JVmni=icHjiSgaN>BW>j>E>hj9Z\H^TdfFTSb2X_6<;W4<OGM8W?50ZmVclBW~8Yod[R^ZfS?1`XDPj[@0~=JHY3Jcn[T8hZXS0\J5B98D8kTAah7A?:ekUfFZoJ5~RTg\TT;JBdgH8nZd0jTARc~ohN>P~YGCj^FW[Z;;F3<82L>b2_GC?DP84E5RR0YMWX^Gc8_[F4GNhO1hgVA;d6k^Tb<2[_HPB~5~fJ1a`3TXZ@LgeU\?eZ>CnCL_OFIZR@kkKGk<mT^5jB[nai9iAIKE^Zjc@Kl~DSW2MGJVf~mDCbUIDKT83K8Ke@0XkFdR2=minO<SlYFQS4i:Q_CiDb7hbM6Dg;>TSmbdERKCfg_1oVY0CG02k7^09h0hVJGdSJCAC929ELoVG1d5BRVc_T[:4k5^8W?AdD=aCgPAJXIThfUKQ<:bmT1H2iTZ\@ZhF<BG[7N4l4@AnD=RABgV5=?^2ZN;BMmL5K;iJoYL1mCV:jUA~Z1a0IedN8aSiIN;M[PlLF[CfW[;PcFAYQckl`7eP:40>dQ@\~<[0PcYf9odTeV6LF[MD6Dof:;k1jCb96@?Hd\C7T>0[IT35FiH1K82MThWl3~;QB04eoeP?RmH7Z>;AlNTG@jgYbjlC~3nOYOaCWZNo`h622;F4UYPi2~Z=VK@Q60AgLbmi7L6^MG8R~;NIR\hLk?Y[I[NZDDK\b4:F5J5Ai43fT1FXbae?NAP5I`hXLHPZkFP`BRJED9ChYE_1k[J[lG?OQ6`aH@F:AE;eBdL:eimk4:Z_9:Kj2ST:OPnETn@[[UVaMUOJnk6SSYl47k;=bo?45@1AjNIO0?5SBAMXCY@jlUd8OG~Ub0o[eW[>VOdZ:L4?ZR4JTH`8aNjTm^AdGoHS6VenW50ha0g\2cOA>k19ci6CiUc6UaHi@V>`416[I5D\nTlh=nJ~8STNG`9Zlb9A2;O<5UHldMQQ_5VbETcFILmeIl7181RgAkZodP\LS\e1^P~c>1LL>Vd~aP28gZRf2^Jn:\`8ZmUBIhXPoI6>mUFJf;K3aP>TJ=leO^aI6`~OKW3o;D~YiiOV`HODLOG2ZKXki~Hj<gcCF;8BBfS\I2?A^Adi4_NhXAd=7~J^7>0OOiFXo2<OMNcioTAUCVE<9a3ACRfnOdCJ8iio?_CWMB8>hAf~`9:OcT\n[5O3aJ3VlS807e;6SgN6e8?Ja47gkJ:9lV<:K3MlkOHh?G[KeO6:eXG^9O\iKGBb9>0JIC4Vc8Sb23OX52iG:GWRj_Q_m;gELYT[KJPHLd_>m;NCK3DPo@lJWmBWATb@Rghg6DVMKIHfZd6ZiFSk0nXdDjYd2OlaL6:NV5e1iYHBI~kP@@J~?JUo<F4bS;WkE@[YIgD4O<RF1Jl~g1B:a4?J@D5=Z3X^i^gPS0FdnW7:jBiSkDo~EAAH6lTKUE327MG=GKJP=M4bGW_gN4@gYTfkBo<A3W6;n7[MM?0U^nKBFR~BTLOR8Q9?mMC:Ad5J<I~lRk1<KOBmUR8Ye69d[WEKP>kCoM3eGGTmEjE2I2Cd[=48njE^Q6k~=e1^lX8afX=oQUT>@9@e>M?2oARLg2fm[M2NDETn4n:SKT[9lNDZ@\DCfjn:A\mKioKAW36`9=KTQX2H4Vh0cF=`hSV=Y2C?GmO6cKcFbYna4lTEGgbmVbIcm?BnMhN?So6WSoO?Xn1`kZZN8g:2N5UTQK505LnFE3DE^=MK0N6nZJZc4CKF5UOlcJSDYBP9LJ\?fJBYLgH;hNo^IaG1VeW\0_0[DFE<FQGDBcMfc=S9omlnVk_MVeg4QESK>6:~IOeER<J8Eh8Ka`KCj\MU\a8QVI[BabS3;3giANK0?be8[~?KQ[5[NfOdGOYY2LQcRR_MYd<EY6iALC27Ll;S8Vm~JgKVg`VmQKDWBQPRlTR47>`Cgn=L;9EbYj[bQ=Q17@nZg3UH0a4<j4`^j=~Xj0GAii8i^mM;C=0_~AHe>ZOH~<LkU\X6go1V^>NgKBoc4EfaD2QoSfWg2EiBbd8@QcU@_I~@[[f41O_f4IabWb8SEJKO9H3P=C;\@D3N0==G6>>5`O@X7DMb?ZR28Q3fUBZDTA26e9h6=kGD6ThkhgR5jA5P?KF@[RLg[C:cIfA@gF>JboiB\~C11WJl37~RgP[i~_HEPaK~94>IV82hXK2Q:I~o`Y<N2g559672G<kQR<LQHcgK8ILDK=J9_FjhWFNX0SEeZWWCNGbJ?>M0UBJd\NDBe14LLBaNj6Xg?AY5I3g81lcITj[V[b5UoXlDP>;OSHX@n<n~2Ib:5EXCQ\`V:6ii4hS~^lDC[;>DADWbhBe6T25~Sm_n<=J_:RZ;efe6G>9V6U_C^>3Z1R=VDKGDK@4T9WG1~R3:ZFYU<HJ~3m\YL\9IejEf\:Ml@:E09MA3`V2c94@onPce;TaD6Sm`5eTi83~IPGe5Yj<gFJn[SZPHZ_Oalm1NOdKd5^S8k130KJGSC_59Ne9UP>8WMWl5M>YOb^0b0hmM3b5bT<FA?6j;O060eYg85[U_L8`QQj[TVC:lIB0`Z?M_:ln>5?CKO8[ARKWV@63JOc5CY587Nc7I9:[0ZRb~mFCZDVJ0H[_efm=LfBCPY<c9`8MHkCVG>md6;gi=i~_Zb[m19Yd;EDbHo^R6_MbT<Q3X70m6Td:Z:cJk<0EKfQM<T\e3aXCja;g`=Ll>mIUFLlmR<>m;@[Gm9HLZbZPZZknLZ96EM270`ThO:A?@W5;k>h4=LeQS?k;TLKd1?U>JX~dROio6RICG~mAPeB4:fIGJ5A;f^LjeNomoeXA39:N9@1\XG`?_AF4GHL1;PYC9?YPnebTWOkGMSRSl;J:<^TbIMbXWh7OUBLS1c>P1IWkkHN@:OVTAY\Kd~8KNkkRJ5=VCOn3J:CRWb9Og?07Q;YcP0`\QceTmNWo70NR8=O_jbXNSD640@S~:@;ldWiXB~SPl~H20Sm2Ro98gJ0L2dAa;b\GIZ5mPma<8;RX[F3C5A[67ed8Ti3GmE@P@MO_4cm>@mM5DZDo;Z<gKKXN^mcoQ=F1b~B1BQl2UEeYeDU~3g3bck9lRK0<l9oghR^leS>m@Va?b[_5:TMBX@M44>:7>Jm39Cag\VHSdE1~0VbP5K[aG42jEm3iWe>=;MVF=bNkl~nViiAO43o[YAEOm[CUIc1Q_QbYS09oXPK<5[URe7>6ci[Yo9<[j^2<H~W972GljiU@f23_UKM~16^O?FXH9~URXTE`<V~Z<gGS3CMHV@DkbGV?O=aOBfocS:R@7bMgFG51PV6aC1?2;kM[[^jm~ECg42E\B3mCiH>C^oEZoZA\dZgJ<2EPkR\YS2Aj`WTeUBE[lKhe1;;=46^DLAC`INHa>D<goEd9BF<=;hC?4XOP0TA3=AP~9:;FniW[_@Pk9n7Af??KDWd4Mf=CFO`Nf3[n<bi>Z5e?_[Z0Pd7l`F@OU\S@O>[m~:S3`dDYgJ6hI[IO58h<~_4[GiMb^M[K5PG>`5R>>O1\\RJ\Ah4fkREm4_7R[VU?o:>1Sb`FL6O\P`18Gk07fb=JOKXK:AdRXP8lE^0UghQ41S@5lAinN96\<B[R?_DL?B?k_A;kUMM@[n8Ofij2nJ[9FkWhRCPb0Oid86=N[QX_XGgn^?TgfaAlGIMZIHhW~hnBR9oHY8=63ZLR3O~3:4Xl8\4k~gTWLRQ?a^k;jAI:^X>_gUj0nl<HT`E``=:CXnBdS4Z88Za2gIDKX=X;FElU1`bCfSoAXA3^58RDF`S>NYmVg5;mBRVMHVECRkSE0>@cQn9OOggD=ll:FUZ0<7e9bf?i7STQC[lSW01CkEQeA_~B~DOeKoW?WR\Km_5_GV91;[hmM6Fji<dPi8aV8bOf7A85<7UD7BXYLW5PY~I~UmHS3B>0iWe`9\;=jO@_Z7:m[B<NiR^6IND2;=LgU[^~Wh9\iIJ3K?GY3HI=d[Gb6[8Jo;SJXg=@AaY1QTQc`7RAQDhWYU4YY_1313i:bh;kmN^`>Fb^:BO4~=[jHdWEhhZ<jT<4B7l@?i8jOFo[c7Y:1_Pj?gI9nW54~j0o~8mL6m757^IfU7V`RRQ8YKRVia=QSEe9caIPahdhnbFnYc[K>GfP\~6BLXS[=<T8e63SKlVF[kFUKg5I734=PW5jdFC<eZ>?F_6I^0D9hb>3=Z^T=ODdGDY4M^ikaO;fccb0PD?7ba[O`@?:<X:i\UnS8aiF=;MlDS^=6kZDQ`Nhna2n[=<VB~g5DZ?3L^JUNC>Ri=n;OOMo3H9XTN~Yi[Ind~:UL8`Jc?6a9[LB<Ti7cdnaI72o;;eR6gcJZgM5O4Q98j[Xh7WR8hb7RNXYk2DNC^EO4K\?c4@~mff4j<?QHLJ5H<6<5L1m~5A@>Hb@fa6OIjm3LNaJP2Z[Vo?8X`ZPIBgETCC~3<PkEjof0E\<=Ue72T69?\OA9jU2JUH683A0m1j?lNJGc130NH?o[G?b=aAJ_KcTfLJCBWJmf^EZoYlOQ8Q4RUnFg[\UPPCbYPW8I3;BH=<Go;_W`4K?fUYX>3^9ZJYOf6C`6LbR1cEbNRN4gdD3kD5QTe6hSaCM@R_PbNMl=Yn1[fedllAkfbJd^PfJN~Z\QkHXm>eRg8KZTdBW@VCc<JWUfh`^;Kj^?2Nc\F6fT3A:9Ak?haGYIlgcBEMbLH2NN9<oeGn1@Y^4d?fP4a`HHoC5H8TOR@Jc~UTe:BNBbENNYF`VH=AD>?EY:UQTdOWE4G^><o4o01BC=[UMJg8n5=l1WMYddn<Y5oQ3OI_SX7Q``gXdOG8eYh^4eS9VL>e28_3KUmEDKPDXS2YQJ37GVBZD^D19@1@6<LCgeBmeH44<U:;M<6_3DPl61<h\MT_mlYB@Gd[=429KSDh3J?@Jd=NG`ZGSLT6_IWETkHJDH5QWAm~8LFleR^EGE0PoJSldc^1SWOEFNWRDE8TZn@?;S^kK91EPD2^:1SX^n18=WnXIeYXV21S~bO:X^^j:_joY`?Xm7=?Q_gbgK5MgPS1_Bb4h_V0h;OlLi2kN[8NLm3KF0b~VFdk7E@36WAE[;LfJ<3X905KYh[Tf`U0F1~P;XLZ6:D1N>UKL1cOMNHAM>D4A@GNDQHB<:E4oB4S^DHZb[dlm?E\I\n[Ajk9O92OOj;mR5=VhfFA4MP1XG~gV\EZ\I8fW9biL^EP4o~helOYMOb?DJd2_1I7J<;MHd@`\;A[Of>\AEb<_mA\Om11b@oI5>?dIMmU8GNPH@>;:UdZFfGe:b=EVOhI@<4:_aV4B::6VU6l0_M~kf5UR0n1XLV7aoLdfPUJQ>o5adYMBEA=LmQD9SmkgU?2;0G4RI@5~YbB7iMW<YQWD=LYhZESDo5G0QagA=gj7UEZ2P3M`M2XV~OM:?AeT[>`M:G>m\_P3PnfPm`dA>QA322W9bIh<XXjQRIn`edjE6VP\B2\7bh1JaEhZ<gPgZ2l@N6V[Vk[d=gI94GD0gYG3[S56CA6P~U4357d0\X7=4~fOLfd4Y`h32e:>EFAho5IT0h`:U?kIJ>Q<S1;F~Ih1nNEZnoQ_gP`KmdEegO~N~UCPJLWQUBRYZ4DFlAkeDWcL;jKP^X\gbUYG0l@@7O1<nYFJ9DKNdDB~@gUhIGXf>NJA\[>>hXFaj@UI>V?g~RkGOLGm<dHUU^Z9h>?9>:O5KZ0@QI_@~K9`[<l_dnW1l:RT_UBh^4^FEb6FJ[^G~j<l2e~DOnVcV`h\eld8h8B4`mdF3L;:C@G^kAIZh4;iW@4~U:hDXJKY@k\K\X<cK_b`ej^E0L^hOjoZb56f^W[G~0<BI8;A?c;2doElUIaRhB3YiBQZ714[f9X@jM~C6cNc6>>7>c3j=\7dm~JJm2QaH=k^O@eWe[\UJG`[?EHi6lVMb~>meLkUF6=i5JQkJUB?\ABOjc8Ydfi5j?A0<2P^_IVfXF~O@O3KFg=8kd<>nh0ZI2HJ9U;<;o`=f04`aYD`0lBbokDFUoUoSVi8400;o0QOjL~M8~eeo~d:nG`5MjLSRD47\bWSPbBh`PSSS<Ko[`9Ih_H`6b;I\AdCBW_M3H@e3F?aI?1>T@FcYRo:lZEf:I5>ba?_^1d51bWjMB3^7BBaE0VA<VE^CN>g^F:\aF[;I`X1SK`bOiX^ei;jF3[Vh;:CfNT_okF<i1D1b2LnMUdB1[hYjYFPI\o3_OlmjMF3?VePncCib3dCGI\>Yg^_4V2lLWc<ACXTfl=j:=hVTLo:hdgF994O_eV@eX>oWaaX0ba3MecTUYbN\af_7fOJT;;5>[A=X<Oj~iX_7KXBkKhIi=I;LlC:J2hO`RiCOCJ;kemaQ0dIYNm5G@e9S_aig7`\R\H5?<3lS\TIVnBPLeeZ7XM5eSF1LQW;?2_dhT2Ug[M26I;a0YR7XC7PGXSC16ULbI8WR;E[aUgnNha6I_SYcoBC:Q;OCA;LYGeo?:L9i1d`ZE_5~Vd<C~NkSjjjmZ[9@H~gLmn;\F5naOHk\@KL6NG[5Q[eBb8VEHXD9nSYleS5K0A`fW@[F1^[U2TY;ZX_`1C;o[Y^JQ^7YNHV<BB6\_^Llf^Vcl5gLZPV_7_D\l@[?P~_4L5\J9=A7NB4ReHU:<EdXO=EdP7<A[3WGRRih@[\RjKLV3:Oj90Fk<IA[g\YiG?><XK<Y~7[04OR`E<SBl<>36~Z8U?R~[\cMCaTbcT^1Ehgn?0Un<LK?`TXV@3iQ>`A=e>M5O4;am^fD0^~9JZoR7YW6@jF;[i\eAN`=FS@>In2;1KgT^1CA?ec`nTHh;ldG:_KgV^\:A@VX6HRinkIo6[Fb<CQhFakVK3Ph3`L:Zb8SgaAoc_4LVZOM\mn@IeXTLAllXlXZ[nPYf3T`c:g_;lQi=GUjAM5`jj@9Zb0~DENR;;Njeo@kfYKk_UmRSVa4Jo?;C1Bb_GT=JG`@4^ROWj?MndO29Nh4:JWl2LOYg3YPbDo~[m5@OEF1GYClX\~^jSY<YQTP[64o\;c>ZnZm07Z6K:k7_<=g[GP@o\_2Q6cM=n9c92@IGIGYcTd0In=<ELcA\UDmiLQgS4ikZT\3b8WbkXSmMD48Z5E7fNgmnb00abVE~8B:@W3@HecNZSUN`U<<\a103L24bbY>HE=ZkA5F[mZl7Q1\Sc^\lHF[D5h208c4<_dU@@X_P3fGXPIno\eP:WB`d~9Y_1X\O9Ba~[N3j1gnc168Q_3jPA4QH7?Fal7DAmI__9MFEf4LNC@~dNVn24X0\4aX0Pj>?di7CfWg=gHhI`dJ;>A__Z7L79[GZgo`BGma38nR`[B;Y_CQ\4o1C>FB09=UnUWLUmmO\8Dko[@[QkBA[U=O`7I`:fUX:hb05E5d:\DSm~IFM^2XIYRA8oh6bY3Io2B:0li3D?jSDQb9KS@Daabb\CDMJMSANW8=JUcU>Ue>cjK;SJ;WgJEmYOQKWACRnP9e2C7?Qg=CXG5leGaSi=cNQAFF9NUi<@24m:6Hm76<DCWmA44Qc@26_gnYCBTgiJoM^C9BmYbXT5cjbMLbX`91hOnjI=K9Y;jfJh5l;2Z9KM^eXC^8;Wk6Bljj6TWAXOb6Fo^583KKBT1^AZhFCROWFGj2Q<1g=8;\[4W~YKl8fVA;PdoJVB5<`685fA5J2jjdNAe3\40PMYm=KT54~C6GAADBX[A4mH~2f91IMEMBMN1SWZR1\K[a7SKE~Q6LNQH?6eUl8e3Z?Bin:jTHP8Z54^U\lVbC?RcXB5\OJ:i~j@Q_W2[O5>Q<2NgkjcOOYGP=T5n^8D2UoBaXEaPL^=W5[LW:O[Nc=<M`X0F_H^e=;bnX1_SDSL1[H3QTkaaX3L?9dlI\LBDCAV58:ZO9SbhIIHcYIG\<bbI6=T:M^Rk4E`W>g[>6QmP5=J5=UYi3XjN<U0bIT<:J06EcX\NQJMC=ADAA7\@<Y?Nd=^_OZGM0iNO^mHa7=i;gZch3kR7:@nG2T<`VI_l^Y9I=dml<8@~\FiB~D?>~U\TN@BC^a\fo_CNk^1Xf@B:9PO0Ao8@Z9PRVO6VZ:ij<23Lga79gmN0=~\<Sgh<5fGQk5fK8^Zo@1d=M`_@kU20HEA_VmU~I1T911jfKAd3c8FDgUCXD>aAIn_FCXZkTUMTLOeGLClQlAZL?@NE^6RJ>H_no3`d2RFlP7c2PV^d7UB=YmAd5jO3A:2GHKM;eEST9T@@L[hc8eKLJ<=25>HoldBG:ZM1_8E;61h88oU=oiFSXQ4KM=:n>?J<`GGEfQbAP1i3abT05j^GQDNhc9KT>4lF\f`2HoQWJ1dO7^04aS4P0?mU?TCGNbnog\T9EV`PEA~LlW5:ZLIUSg<igOSM\RJ>mSU;A_KANmT0K@a^;fhiC`FHT4eeYC9<A~KRWbD7EhSW2ZlN=4nHJZe<ndHBSkjf=\`VAJ[0^M2aU0nNnc6Ra6[LW[\9Y9fckhZ2^JgUNa0~YG52P;WkXP~bE5nlAK5WY~YY1>K5jFGBJW>[K:5Dk00EIUg<H?4AdBlVG1Y[J_[knXl1^3cQ`<@T~a^7<Ckif>=?SH<O_hEI7dK`[5~YJo2h5oHkKTXdSIY0aDd<iS5BDlDEY9EZ5fNQgcPLiHnnN2NifdMSn@cLdl=Eh6OjaYU3VX0Dg=77UJm`Nj1Ma0CSNR;E2OX_2P>NN8QR[E^C[lQ3mSXL3e~FfF;3ZYo7<9WD4H0l9B;CL7giKlJ5j>aB[LGNR6VKg\<T`Jf4o`i3F:=NY1GB`j3;klX6V0inh2M8:h9^8;FUkMm9<Y8@kXT6VLF96fW3Y<d7NcX945o9\hb^R?D=<`PDgf\ENck9;g^7X4K_bbff@SJ1\:=QkOK2n^QC~EaVOO6YNZfBZNT>e1bYW4m=Ib@:M=XWK2SL_^K[>>E`<LbZIZ~aFW@ZShihnHAOgabcmi~9?0lda3PWVg307J7TCoDTOI?l26?PO;eCoCE[2Yb9~:JjAm`WVU7V4gYC6_TXNaEPlV1=UmNSkNSbIL73B=YZBAb4cTEAeVZ9oN2VjT;VY_b::c>ZaB?TNYU`3F5\`=I;UW=OkZh;;\7UT\`aEhTRXfk8F1oHegIO6jl62khPddgIVB4mTJ=`k;Y?Al55kXWjW3ZN2>=W64gER^4>PBTJFS@iMTJ^77ZEOd_fe4i^5m`W\odZfGEZnI=@;ghREOb_ZU64L1`Z39h3lHKD3h\4K:jeISPcNgOccLi~Cadm~OAk\iG?:XRTN[f\aURWLjAnc\Qb;kSQN6g:L@AD<Um:6?bDhTbFWPEPDY:RgN90kaPDW`FlKY_hPk@mK\kIR9\gT8ldk`c5RgjH6O6b>8>PR^egE>djl6ocGa\lNO;kch~C?W~8;3@DcMc^Ydo0?mIcL8j`KVQG^mfWN`\PeYYWV6BQ>[mL@VnD3B\9<_UX47LMLGRJ0hZ7l^5aR<1@NCaO0=FA0aVieIB:IC?Xe`O=ah=E825iIGDGaK<7CBW:76lJEO9P5A;CNI79W2FJn539S=h:ZLggWWL_TnWRhePWgk>iBN8lE6^TFdHlW~0kIQ=hm<fLZnn0>fEF3JHY9\8_i@2ZDHE`ABP6F0lNH[;A9W:5d@4_f71fhC\g4dTY^DO4?1h^63D[@6ifS728cC^Y?;[CJ00_oZ7UmHkYcnfR<BdT<>m@g2l[medJj9ZjVfam8T=Tm_Z=A`_k19CJXd6NPNX5\\BM\0cHYVA[A:1~d_[B`e4[nJhX[JlkoWcU^=;^`X_~ZQ_i4a3ca2X\VGk=m5nTE^;6O;bVM~Ve@E@<85AI=Ll4jkO3h[ciVg<F2=>6CVlgJ6faX\eR>f:h6fff>S=ebD6FZWMVlhChiK6QYPX@GRUV1bc6C~b@C4[lENkb\;L;VDlDBQ3?MgR9dkLC3Q?Gf2nW=6SDRI7O><bTjX1i@PJOj><3XW9?<F`@Vf[8L:8_5C98h5CPV\3>GRkFg=T>V@`S0YM^ImXUm2Qg9E;~^SEgk?MMP47MPcehcN0J^7hUgY[L6\56h^P;1H30QMj`::Tjie8[in?lNe~A@EeR84=>J6V0_DikH>2fa4Qnl2VB^CC6c9he31ZaP9kfN<RVAAjA9TejH^jmO^@~USRH0C3DX0JHcdG5iiYPSLc[`f_F9~1`TRi?hV_Gkm3C;9~EC[6KRObkkQBf=`5kX_\bQ:<1Td`HP\QG0HhhFUbRS=9cLK;i0eDbin^TOf6>b7=nm^nfjcQ93MgY1_FbUTYIXfLYOX0C;2~@l8Mn^jHRnMGe\?\D61UbfnmFfZN5?d_5id6C\fZEYNVB3KC5N~@O`jc0lL[JG9^g52@87n`=;NR=5G59c0<4~U24:><_VX@>9R8RVQBM2R_TVLdPKM<90CC7QM>lkW0c^iMnGI=?oOc[4SkXZbiH4UIoAkUJH6GO\Ak@_0C<RWcFllRdM5>3QWaB;HIm9<9MTLo3?OL`\@X=@@PGo8dLF;@cWQ:f[8V0=7h5fKXY6J0Ge05Jh5`>o5HkE4NBd`XS`3<Y=V@n<@@2biMB6[YnBZ_GFB\9kPGA~kLDUj5OAc3bAM`>C0Kd~5=R@HN63jN6dl5d^6no`AlX0<@WZ~H\Fc[Y5K\DKh@[PVmd;ZRWd4HZ6CERPdALSD9C1>nLeB`Fj6Ol:GDGYO;CE:C^VdE`khkJTEkk9^_ni70K3;A[d[B`V:?Y7=B>_e5aWmVlm7TkD8ei82ngU5ZGWQLNXbE\Tg~ReH@_nA_Q?V5DP`=[\QHBTAfH7mEV;`ISFfcMkaA~Hhj023BZdbMZ7d9lU6EY=T0o;?iQ[m~R[;@7e;e;:11AnQb_IEeJ_`diM\IiN1kMGdEX8=\c@U4H6e7I5jb~=OZodeao3S3UG~ja>aLYS2Bk<Y_bK_UCTWMU2CRDHM:L8^<^WU@oSCWT5?[j?JG<bW[Y<P5?:BH_o>:>K[hFZAL7JW<[lVbc^oNTe=D7Cf=>T3i14ELl8N0aF@R;1PVimV0fPY81Eamk>0oR6lXKBUL<6=2@e@h=fX<lAlcRcgl0G4WCGSP8m`2Unc\1Rb<>aQ3oYF`3WP\UoViW[DhdM>Im5didUc49oMZ<H`XLXfWQ1dFT[6K\deFg9B[26Jdfc2@O0fAbMhFKmTlJdhcoXbc<0VnhbA;3=D_K@Acc0O:dOic2;:FS4D92VX@VjdPF\3:ChEJ2:dBO7dmHYPK7@eGKiCLQ98^ZeWN4[M[JSQ=7MgCf;RLU[?2NNfK>d68P7:~VB1h8b<_B`Uao2@jDc\:8dan8@bM~^koeTPRb^kd^~`L~5G^K8HdkZ<Bk7V@Sg2\deh:M\M`doQ>X~M~\DbRH_ioOXQjD;2cM6U5C@:KEVJ1lGjg95[=ZY@BZ<4Bc;8YF0gV9=72kocObVAlN3gGAjTGBanNgOUVX<>hUMe2=R1QW\SV8WEHIjhbXV<;^4idTiQ_Wedi\SaRlX=b_M`8?YVSC4ah\f\60TPJUdATcA3aR45onHffckFEP5?C>Q4_HV<d[oO;H5^3lk`8g>iib:ZhYCgXcWKd=cOHgX`la9jdh62e60SgWm@>jK:@WPg`;L~^aD1`dg<??R7C3If=Yg000]==]
-]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="Core"><Properties><string name="Name">Core</string></Properties><Item class="ModuleScript" referent="CoreData"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[-- Reads the game's data fresh: Data("GameCore.Data.Mainland"). `require` would remember the first answer after an edit.
+]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="Core"><Properties><string name="Name">Core</string></Properties><Item class="ModuleScript" referent="CoreChangeLog"><Properties><string name="Name">ChangeLog</string><ProtectedString name="Source"><![CDATA[-- The list of script changes the main account copies into src/: ServerStorage.WildboundTools.ChangeLog, a ModuleScript returning entries.
+local Editor = game:GetService("ScriptEditorService")
+local ServerStorage = game:GetService("ServerStorage")
+local ChangeLog = {}
+local EMPTY = "return {\n}\n"
+
+local function find(): ModuleScript?
+	local folder = ServerStorage:FindFirstChild("WildboundTools")
+	return folder and folder:FindFirstChild("ChangeLog") :: ModuleScript?
+end
+
+-- Adds one entry. Returns nil, or why it couldn't.
+function ChangeLog.add(plugin: string, target: Instance, what: string, old: string, new: string): string?
+	local log = find()
+	if not log then
+		local folder = ServerStorage:FindFirstChild("WildboundTools") or Instance.new("Folder")
+		folder.Name = "WildboundTools"
+		folder.Parent = ServerStorage
+		log = Instance.new("ModuleScript")
+		log.Name = "ChangeLog"
+		log.Source = EMPTY
+		log.Parent = folder
+	end
+	local text = Editor:GetEditorSource(log)
+	local head = string.match(text, "^(.*)}%s*$")
+	if not head then
+		return "The change log isn't in its usual form"
+	end
+	local after = `{head}\t\{ when = {string.format("%q", os.date("%Y-%m-%d %H:%M"))}, plugin = {string.format("%q", plugin)}, script = {string.format("%q", target:GetFullName())},\n`
+		.. `\t\twhat = {string.format("%q", what)}, old = {string.format("%q", old)}, new = {string.format("%q", new)} \},\n\}\n`
+	Editor:UpdateSourceAsync(log, function()
+		return after
+	end)
+	return if Editor:GetEditorSource(log) == after then nil else "The change log couldn't be written"
+end
+
+function ChangeLog.entries(): { any }
+	local log = find()
+	if not log then
+		return {}
+	end
+	local copy = log:Clone() -- `require` would remember the first answer
+	local list = require(copy) :: any
+	copy:Destroy()
+	return list
+end
+
+-- Plain text for Jonny to paste into the main account's chat
+function ChangeLog.summary(): string
+	local lines = { "Script changes made in Studio with the Wildbound plugins. Please copy them into src/, run the tests, then empty ServerStorage.WildboundTools.ChangeLog." }
+	for i, e in ChangeLog.entries() do
+		table.insert(lines, `\n{i}. {e.what} ({e.plugin}, {e.when})\nScript: {e.script}\nOld: {e.old}\nNew: {e.new}`)
+	end
+	return table.concat(lines, "\n")
+end
+
+return ChangeLog
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="CoreData"><Properties><string name="Name">Data</string><ProtectedString name="Source"><![CDATA[-- Reads the game's data fresh: Data("GameCore.Data.Mainland"). `require` would remember the first answer after an edit.
 -- A table first gives some scripts other text, to try a change before it is saved: Data({ ["GameCore.Data.Items"] = text }, "GameCore.Data.Items")
 -- Several paths at once share what they require: change a table in one and the others see it.
 return function(...: any): ...any
@@ -12308,6 +12797,65 @@ return function(label: string, change: () -> ()): (boolean, string?)
 	ChangeHistoryService:FinishRecording(id, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
 	return ok, if ok then nil else tostring(message)
 end
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="CoreSource"><Properties><string name="Name">Source</string><ProtectedString name="Source"><![CDATA[-- Changes exactly one piece of text in a script, checks it, and writes it in the change log.
+-- Not undone by Ctrl+Z for certain: Source.replace with old and new swapped puts it back.
+local Editor = game:GetService("ScriptEditorService")
+local ChangeLog = require(script.Parent.ChangeLog)
+local Source = {}
+
+local function write(target: LuaSourceContainer, before: string, after: string): boolean
+	Editor:UpdateSourceAsync(target, function(current)
+		return if current == before then after else nil -- somebody typed in it meanwhile
+	end)
+	return Editor:GetEditorSource(target) == after
+end
+
+-- The lines that differ between two texts, as one piece that is in the old text only once: old, new
+function Source.lines(text: string, new: string): (string, string)
+	local a, b = string.split(text, "\n"), string.split(new, "\n")
+	local from, to, last = 1, #a, #b
+	while from < to and from < last and a[from] == b[from] do
+		from += 1
+	end
+	while to > from and last > from and a[to] == b[last] do
+		to -= 1
+		last -= 1
+	end
+	local old = table.concat(a, "\n", from, to)
+	while from > 1 and string.find(text, old, (string.find(text, old, 1, true) :: number) + 1, true) do
+		from -= 1
+		old = table.concat(a, "\n", from, to)
+	end
+	return old, table.concat(b, "\n", from, last)
+end
+
+-- entry: { plugin, what } for the log. check: optional, returns an error message if the changed file is wrong; the old text then comes back.
+function Source.replace(target: LuaSourceContainer, old: string, new: string, entry: { plugin: string, what: string }, check: (() -> string?)?): (boolean, string?)
+	if not game:GetService("RunService"):IsEdit() then
+		return false, "Stop the game first. This only works while editing."
+	end
+	local text = Editor:GetEditorSource(target)
+	local from, to = string.find(text, old, 1, true)
+	if not from then
+		return false, "The text wasn't found: the file has changed."
+	elseif string.find(text, old, from + 1, true) then
+		return false, "The text is there more than once."
+	end
+	local after = string.sub(text, 1, from - 1) .. new .. string.sub(text, to + 1)
+	if not write(target, text, after) then
+		return false, "Studio didn't take the change. Nothing was changed."
+	end
+	local ok, problem = pcall(function()
+		return (if check then check() else nil) or ChangeLog.add(entry.plugin, target, entry.what, old, new)
+	end)
+	if not ok or problem then
+		local back = write(target, after, text)
+		return false, `{problem}. {if back then "The old text is back." else "THE OLD TEXT COULD NOT BE PUT BACK: undo it by hand."}`
+	end
+	return true
+end
+
+return Source
 ]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="CoreUi"><Properties><string name="Name">Ui</string><ProtectedString name="Source"><![CDATA[-- One look for every Wildbound plugin: a button on the Wildbound toolbar that opens a panel following Studio's light or dark theme.
 local Ui = {}
 Ui.__index = Ui
@@ -12561,4 +13109,1318 @@ function Ui.progress(self: any, onCancel: () -> ())
 end
 
 return Ui
+]]></ProtectedString></Properties></Item></Item><Item class="Folder" referent="Players"><Properties><string name="Name">Players</string></Properties><Item class="ModuleScript" referent="PlayersPieces"><Properties><string name="Name">Pieces</string><ProtectedString name="Source"><![CDATA[-- What players can build, what it costs, and which look each of the game's building styles has. Change numbers here.
+return {
+	--[[
+		units: how much material, in units of the style (GameCore/Data/BuildStyles says what a unit costs; a wall has always been 3).
+		item: a crafted item it takes as well, and `or` another that does instead.
+	]]
+	list = {
+		{ id = "foundation", name = "Foundation", units = 4 },
+		{ id = "foundation3", name = "Triangle foundation", units = 2 },
+		{ id = "steps", name = "Steps", units = 2 },
+		{ id = "wall", name = "Wall", units = 3 },
+		{ id = "door", name = "Doorway", units = 3, item = "door_kit", other = "double_door_kit" },
+		{ id = "arch", name = "Archway", units = 3 },
+		{ id = "window", name = "Window", units = 3, item = "window_kit", other = "shutters_kit" },
+		{ id = "bay", name = "Bay window", units = 4, item = "window_kit", other = "shutters_kit" },
+		{ id = "half", name = "Half wall", units = 2 },
+		{ id = "low", name = "Railing", units = 1 },
+		{ id = "floor", name = "Floor", units = 3 },
+		{ id = "floor3", name = "Triangle floor", units = 2 },
+		{ id = "stairs", name = "Turning stairs", units = 4 },
+		{ id = "straight", name = "Straight stairs", units = 4 },
+		{ id = "spiral", name = "Spiral stairs", units = 4 },
+		{ id = "roof", name = "Roof", units = 3 },
+		{ id = "roof3", name = "Triangle roof", units = 2 },
+		{ id = "dormer", name = "Roof window", units = 3, item = "window_kit", other = "shutters_kit" },
+		{ id = "porch", name = "Porch", units = 3 },
+		{ id = "balcony", name = "Balcony", units = 3 },
+		{ id = "bridge", name = "Bridge", units = 3 },
+	},
+	same = { tower = "stairs" }, -- a tower's stairs are what the other stairs become on triangles
+	--[[
+		look: how it is drawn. paint: the choice for each part, in the order of the look's parts (PAINT in the building code);
+		0 is the look's own colour, 1 to 6 are the choices players have too, and 7 on are the ones in `extra`.
+	]]
+	styles = {
+		timber = { look = "wood", paint = "0000" },
+		mossy = { look = "grove", paint = "0000" },
+		stone = { look = "stone", paint = "0000" },
+		brick = { look = "stone", paint = "5703" }, -- roof, stone, shutters, metal
+		sandstone = { look = "stone", paint = "7802" },
+		metal = { look = "stone", paint = "5913" },
+		marble = { look = "stone", paint = "0500" },
+		crystal = { look = "crystal", paint = "0000" }, -- roof, crystals, trim, metal
+		obsidian = { look = "crystal", paint = "7773" },
+		royal = { look = "shrine", paint = "3670" }, -- roof, walls, posts, doors
+		explorer = { look = "wood", paint = "2511" }, -- roof, walls, timber, doors
+	},
+	extra = {
+		{ look = "stone", part = 1, choices = { [7] = "#c9774f" } },
+		{ look = "stone", part = 2, choices = { [7] = "#b5614a", [8] = "#e0b884", [9] = "#7f868e" } },
+		{ look = "crystal", part = 1, choices = { [7] = { "#4a3a6b", "#2f2447", "#5f3a86", "#7a3a8f", "#c848dc" } } },
+		{ look = "crystal", part = 2, choices = { [7] = { "#3f3060", "#2a2040", "#c848dc" } } },
+		{ look = "crystal", part = 3, choices = { [7] = "#3a3546" } },
+		{ look = "shrine", part = 3, choices = { [7] = "#e0b24e" } },
+	},
+}
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="PlayersRules"><Properties><string name="Name">Rules</string><ProtectedString name="Source"><![CDATA[--[[
+	The rules for building at home, the same on the server and on a player's device: what fits where, and what it costs.
+	A saved piece is { kind, style, y, v, turn, paint, lining, open, b } in the island's own studs. b: who built it, if not the owner.
+	Nothing here changes a save.
+]]
+local GameCore = game:GetService("ReplicatedStorage"):WaitForChild("GameCore")
+local Config = require(GameCore.Config)
+local Base = require(GameCore.Engine.Base)
+local Construct = require(GameCore.Engine.Construct)
+local Land = require(GameCore.Engine.Land)
+local BuildPieces = require(GameCore.Data.BuildPieces)
+local BuildStyles = require(GameCore.Data.BuildStyles)
+local Buildings = require(GameCore.Data.Buildings)
+local Pieces, Site = require(script.Parent.Pieces), require(script.Parent.Site)
+local L, S = Site.L, Site.S
+local GRID = Config.GRID
+local Rules = { S = S, L = L, Site = Site, pieces = {}, byId = {} } -- pieces: what stands on this island, by id
+
+S.LEGS, S.DIG = Config.MAX_LEGS, Config.MAX_LEGS
+for i, def in Pieces.list do
+	def.order = i
+	Rules.byId[def.id] = def
+	BuildPieces.byId["home_" .. def.id] = { id = "home_" .. def.id, name = def.name, units = def.units } -- so that Construct.cost and its skills count for them too
+end
+for from, to in Pieces.same do
+	Rules.byId[from] = Rules.byId[to]
+end
+for _, e in Pieces.extra do
+	for at, colour in e.choices do
+		S.PAINT[e.look][e.part][2][at] = colour
+	end
+end
+for _, s in BuildStyles.list do
+	assert(Pieces.styles[s.id], `The building style {s.id} has no look in HomeKit.Pieces`)
+end
+
+---------------------------------------------------------------- What is there
+
+-- A saved piece as the building code wants it: the look of its style, in the style's colours unless the player chose others
+function Rules.look(p: any, id: any): any
+	local style = Pieces.styles[p.style]
+	local paint = {}
+	for i = 1, #style.paint do
+		local own = if p.paint then string.sub(p.paint, i, i) else "0"
+		paint[i] = if own == "0" or own == "" then string.sub(style.paint, i, i) else own
+	end
+	local text = table.concat(paint)
+	return { id = id, kind = p.kind, style = style.look, y = p.y, v = p.v, turn = p.turn or 0, lining = p.lining, open = p.open, paint = if tonumber(text) ~= 0 then text else nil }
+end
+
+local list, plain
+-- Call this after every change to Rules.pieces
+function Rules.changed()
+	list, plain = nil, nil
+end
+function Rules.list(): { any }
+	if not list then
+		list = {}
+		local ids = {}
+		for id in Rules.pieces do
+			table.insert(ids, id)
+		end
+		table.sort(ids, function(a, b)
+			return tonumber(a) < tonumber(b)
+		end)
+		for i, id in ids do
+			list[i] = Rules.look(Rules.pieces[id], id)
+		end
+	end
+	return list
+end
+function Rules.index(): any
+	plain = plain or S.indexed(Rules.list())
+	return plain
+end
+
+-- An object of the game as a piece of furniture, w by d studs, so that the building code keeps walls and stairs clear of it
+local function thing(w, d, x, y, z, id)
+	local kind = `thing{w}x{d}`
+	if not S.DECOR[kind] then
+		local def = { label = "Object", on = "floor", w = w, d = d, h = 6 }
+		S.DECOR[kind], S.KINDS[kind] = def, def
+	end
+	local cell = L.find(Rules.list(), function(p)
+		return S.isFloor(p) and p.y == y and S.within({ x, z }, p.v)
+	end)
+	return { id = id, kind = kind, style = "wood", y = y, v = if cell then cell.v else S.square(x, z), turn = 0, spot = { x, z, 0 } }
+end
+local function things(base)
+	local out = {}
+	for uid, b in base.buildings do
+		if b.l then
+			local x0, z0, x1, z1 = Base.rect(b)
+			table.insert(out, thing((x1 - x0) * GRID, (z1 - z0) * GRID, (x0 + x1) / 2 * GRID, b.l, (z0 + z1) / 2 * GRID, uid))
+		end
+	end
+	return out
+end
+-- Everything, with the objects that stand on floors
+function Rules.furnished(base: any): any
+	local more = things(base)
+	return if #more > 0 then S.indexed(L.cat(Rules.list(), more)) else Rules.index()
+end
+
+local function box(v)
+	local x0, z0, x1, z1 = math.huge, math.huge, -math.huge, -math.huge
+	for _, c in v do
+		x0, z0, x1, z1 = math.min(x0, c[1]), math.min(z0, c[2]), math.max(x1, c[1]), math.max(z1, c[2])
+	end
+	return x0, z0, x1, z1
+end
+Rules.box = box
+function Rules.highest(v: any, ground: (number, number) -> number): number
+	return L.max(S.under(v, ground))
+end
+local function rectangle(x0, z0, x1, z1) -- its corners, the way round that cells go
+	local a, b = { x0, z0 }, { x1, z0 }
+	local n = S.left(a, b)
+	return if n[2] > 0 then { a, b, { x1, z1 }, { x0, z1 } } else { b, a, { x0, z1 }, { x1, z1 } }
+end
+
+-- For GameCore's Base: why an object can't stand on this rectangle, in cells. l: nil on the ground, or the height of the floor it stands on.
+function Rules.clash(x0: number, z0: number, x1: number, z1: number, l: number?): string?
+	local a, b, c, d = x0 * GRID, z0 * GRID, x1 * GRID, z1 * GRID
+	if l == nil then
+		local rect = rectangle(a + 0.05, b + 0.05, c - 0.05, d - 0.05)
+		for _, p in Rules.list() do
+			if S.isBase(p) and S.overlap(p.v, rect) then
+				return "A foundation is in the way"
+			end
+		end
+		return nil
+	end
+	local why = S.decorWhy(thing(c - a, d - b, (a + c) / 2, l, (b + d) / 2, "new"), Rules.index())
+	return if L.yes(why) then why else nil
+end
+
+---------------------------------------------------------------- What fits
+
+local function same(v, w)
+	if #v ~= #w then
+		return false
+	end
+	for _, a in v do
+		local found = false
+		for _, b in w do
+			found = found or a[1] == b[1] and a[2] == b[2]
+		end
+		if not found then
+			return false
+		end
+	end
+	return true
+end
+
+-- Is the place one that the building code offers? A player's device is not to be trusted with that.
+local function snaps(p, ix, ground)
+	for _, q in S.sockets(p.kind, ix) do
+		if q.kind == p.kind and q.y == p.y and same(q.v, p.v) then
+			if S.isStairs(p) then
+				return L.some(if p.kind == "tower" then S.towerFaces(p, ix) else S.stairFaces(p, ix), function(f)
+					return f.turn == p.turn and S.vk(f.v[1]) == S.vk(p.v[1])
+				end)
+			end
+			return true
+		end
+	end
+	if not S.isBase(p) or p.y ~= math.floor(p.y) then
+		return false
+	end
+	local cell = S.cellOn(p.v[1], p.v[2], #p.v)
+	if not same(cell, p.v) or math.abs(S.hypot(p.v[1][1] - p.v[2][1], p.v[1][2] - p.v[2][2]) - S.S) > 0.05 then
+		return false
+	end
+	local range, rest = S.liftOf(p.v, ground), math.ceil(L.max(S.under(p.v, ground)) + 0.2)
+	return p.y - rest >= range[1] and p.y - rest <= range[2]
+end
+
+-- The saved roofs that touch this one, by id. A joined roof has one style and one set of colours.
+local function beside(v, y)
+	local out = {}
+	for _, e in S.sides(v) do
+		for _, o in Rules.index().on("r", e[1], e[2], y) do
+			out[o.id] = Rules.pieces[o.id]
+		end
+	end
+	return out
+end
+-- What changes together with a piece: a joined roof, or only itself. { [id] = piece }
+function Rules.together(id: any): any
+	local p = Rules.pieces[id]
+	local set, queue = { [id] = p }, if S.isRoof(p) then { p } else {}
+	while #queue > 0 do
+		local r = table.remove(queue) :: any
+		for k, o in beside(r.v, r.y) do
+			if not set[k] and Pieces.styles[o.style].look == Pieces.styles[p.style].look then
+				set[k] = o
+				table.insert(queue, o)
+			end
+		end
+	end
+	return set
+end
+-- Why a roof can't have this style here, or nil; and a roof it joins on to. but: the pieces that change with it.
+function Rules.roof(p: any, but: any): (string?, any)
+	local join
+	for k, o in if S.isRoof(p) then beside(p.v, p.y) else {} do
+		if not but[k] and Pieces.styles[o.style].look == Pieces.styles[p.style].look then
+			if o.style ~= p.style then
+				return `The roof next to it is {BuildStyles.byId[o.style].name}. Use the same style`
+			end
+			join = o
+		end
+	end
+	return nil, join
+end
+
+-- Why this piece can't go there, or nil. base: the island. checked: the place comes from the building code itself.
+function Rules.why(p: any, base: any, checked: boolean?): string?
+	local map = Land.map(base)
+	local function ground(x, z)
+		return map:height(x, z)
+	end
+	local ix = Rules.furnished(base)
+	if not checked and not snaps(p, ix, ground) then
+		return "That doesn't fit there"
+	end
+	local x0, z0, x1, z1 = box(p.v)
+	local size = base.size * GRID
+	if x0 < 0 or z0 < 0 or x1 > size or z1 > size then
+		return "Outside your base"
+	end
+	local why = S.refusal(p, ix, ground)
+	if L.yes(why) then
+		return if why == "A decoration is in the way" then "Something is in the way" else why
+	end
+	why = Rules.roof(p, {})
+	if why then
+		return why
+	end
+	if S.isBase(p) or p.kind == "steps" or p.kind == "porch" then
+		if not S.isBase(p) then
+			x0, z0, x1, z1 = x0 - 1, z0 - 1, x1 + 1, z1 + 1
+		elseif base.seed and map:range(x0, z0, x1, z1) < Config.SEA_LEVEL + 1 then
+			return "Too close to the water"
+		end
+		for _, b in base.buildings do
+			if not b.l then
+				local a, c, d, e = Base.rect(b)
+				if S.overlap(if #p.v > 2 then p.v else rectangle(x0, z0, x1, z1), rectangle(a * GRID + 0.05, c * GRID + 0.05, d * GRID - 0.05, e * GRID - 0.05)) then
+					return "Something is in the way"
+				end
+			end
+		end
+		return Land.inTheWay(base, x0, z0, x1, z1)
+	end
+	return nil
+end
+
+-- What else would come down with this piece, or nil
+function Rules.rests(id: any, base: any): string?
+	local p = L.find(Rules.list(), function(q)
+		return q.id == id
+	end)
+	local rest = S.without(Rules.list(), { p })
+	if #rest < #Rules.list() - 1 then
+		return "Something is resting on it. Remove that first"
+	end
+	if S.isFloor(p) or S.isWall(p) then
+		local ix = S.indexed(rest)
+		for _, t in things(base) do
+			if L.yes(S.decorWhy(t, ix)) and not L.yes(S.decorWhy(t, Rules.index())) then
+				return "Something is standing on it. Move that first"
+			end
+		end
+	end
+	return nil
+end
+
+---------------------------------------------------------------- What it costs
+
+-- Coins and materials for a piece in a style; its crafted item is not in it. profile: counts the owner's building skills.
+function Rules.cost(kind: string, style: string, profile: any): { [string]: number }
+	return Construct.cost("home_" .. Rules.byId[kind].id, style, profile)
+end
+-- The same with the crafted item, for a player with these things
+function Rules.price(kind: string, style: string, profile: any, inventory: any): { [string]: number }
+	local def, cost = Rules.byId[kind], table.clone(Rules.cost(kind, style, profile))
+	if def.item then
+		cost[if (inventory[def.item] or 0) < 1 and (inventory[def.other] or 0) > 0 then def.other else def.item] = 1
+	end
+	return cost
+end
+-- Coins and materials to give all of these pieces another style
+function Rules.total(pieces: any, style: string, profile: any): { [string]: number }
+	local sum = {}
+	for _, p in pieces do
+		for item, n in if p.style ~= style then Rules.cost(p.kind, style, profile) else {} do
+			sum[item] = (sum[item] or 0) + n
+		end
+	end
+	return sum
+end
+function Rules.refund(kind: string, style: string, whole: boolean): { [string]: number }
+	local back = {}
+	for item, n in Rules.cost(kind, style) do
+		local r = math.floor(n * Config.PIECE_REFUND)
+		if r > 0 then
+			back[item] = r
+		end
+	end
+	if whole and Rules.byId[kind].item then
+		back[Rules.byId[kind].item] = 1
+	end
+	return back
+end
+
+---------------------------------------------------------------- Data from outside
+
+local function number(v, most)
+	return type(v) == "number" and v == v and math.abs(v) < most
+end
+-- A clean copy of a piece from a save or a player, or nil if it isn't one
+function Rules.read(p: any): any
+	local def = type(p) == "table" and Rules.byId[p.kind]
+	local kind = def and S.KINDS[p.kind]
+	local style = kind and Pieces.styles[p.style]
+	if not style or not number(p.y, 1000) or type(p.v) ~= "table" or #p.v ~= (kind.cell or 2) then
+		return nil
+	end
+	local v = {}
+	for k, c in ipairs(p.v) do
+		if type(c) ~= "table" or not number(c[1], 1e4) or not number(c[2], 1e4) then
+			return nil
+		end
+		v[k] = S.pt(c[1], c[2])
+	end
+	local q = { kind = p.kind, style = p.style, y = S.q8(p.y), v = v, turn = if number(p.turn, 1e4) then math.floor(math.abs(p.turn)) % S.turnsOf(p.kind) else 0 } :: any
+	local part = S.liningOf({ kind = p.kind, style = style.look })
+	q.lining = if part and number(p.lining, 100) and S.LININGS[part][p.lining] then p.lining else nil
+	q.paint = if type(p.paint) == "string" and string.match(p.paint, "^[0-6]+$") and #p.paint == #style.paint and tonumber(p.paint) ~= 0 then p.paint else nil
+	q.open = if p.open == true and p.kind == "window" then true else nil
+	q.b = if number(p.b, 1e15) then p.b else nil
+	return q
+end
+
+return Rules
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="PlayersEarth"><Properties><string name="Name">Earth</string><ProtectedString name="Source"><![CDATA[--[[
+	Land that comes up through the floor of a home is dug out, and comes back when the foundation goes. Only on the server.
+	Only how full each cube of land is changes, so the ground keeps its own pictures. Islands are grown anew each time, so nothing is saved.
+]]
+local Earth = {}
+local CELL, CHANNELS = 4, { "SolidMaterialIndex", "SolidOccupancy", "LiquidOccupancy" }
+local held = {} -- [id] = { { x, y, z, slot, full }, ... }: how the cubes were
+local taken = {} -- [cube] = id of the foundation that holds it
+
+local function region(list)
+	local a, b = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	for _, c in list do
+		local v = Vector3.new(c[1], c[2], c[3])
+		a, b = a:Min(v), b:Max(v)
+	end
+	return Region3.new(a * CELL, (b + Vector3.one) * CELL), a
+end
+local function change(list, set)
+	local box, from = region(list)
+	local was = workspace.Terrain:ReadVoxelChannels(box, CELL, CHANNELS)
+	local slots, solid = was.SolidMaterialIndex, was.SolidOccupancy
+	for _, c in list do
+		local i, j, k = c[1] - from.X + 1, c[2] - from.Y + 1, c[3] - from.Z + 1
+		slots[i][j][k], solid[i][j][k] = set(c, slots[i][j][k], solid[i][j][k])
+	end
+	workspace.Terrain:WriteVoxelChannels(box, CELL, { SolidMaterialIndex = slots, SolidOccupancy = solid, LiquidOccupancy = was.LiquidOccupancy })
+end
+
+-- v: the corners of the foundation in the world, y: the top of its floor, top: the highest land under it
+function Earth.dig(id: string, v: { any }, y: number, top: number, within: (any, any) -> boolean)
+	if top <= y - 0.4 or held[id] then
+		return
+	end
+	local x0, z0, x1, z1 = math.huge, math.huge, -math.huge, -math.huge
+	for _, c in v do
+		x0, z0, x1, z1 = math.min(x0, c[1]), math.min(z0, c[2]), math.max(x1, c[1]), math.max(z1, c[2])
+	end
+	local list = {}
+	for X = x0 // CELL, math.ceil(x1 / CELL) - 1 do
+		for Z = z0 // CELL, math.ceil(z1 / CELL) - 1 do
+			if within({ (X + 0.5) * CELL, (Z + 0.5) * CELL }, v) then
+				for Y = (y - 6) // CELL, math.ceil((top + 4) / CELL) do
+					if not taken[`{X} {Y} {Z}`] then
+						table.insert(list, { X, Y, Z })
+					end
+				end
+			end
+		end
+	end
+	if #list == 0 then
+		return
+	end
+	held[id] = list
+	change(list, function(c, slot, full)
+		c[4], c[5] = slot, full
+		taken[`{c[1]} {c[2]} {c[3]}`] = id
+		local want = math.min(full, math.clamp((y - 2.5) / CELL - c[2], 0, 1)) -- land shows about 2 studs above its cubes
+		return if want == 0 then 0 else slot, want
+	end)
+end
+function Earth.fill(id: string)
+	local list = held[id]
+	if list then
+		held[id] = nil
+		change(list, function(c)
+			taken[`{c[1]} {c[2]} {c[3]}`] = nil
+			return c[4], c[5]
+		end)
+	end
+end
+function Earth.forget() -- the island itself is gone
+	table.clear(held)
+	table.clear(taken)
+end
+
+return Earth
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="PlayersServer"><Properties><string name="Name">Server</string><ProtectedString name="Source"><![CDATA[--[[
+	Building at home, on the island's server: it checks and pays for every piece, keeps the save, and puts up the hidden boxes people walk on.
+	BaseServer hands its own things over in start(). The players' devices draw the houses themselves (Client, Draw).
+]]
+local GameCore = game:GetService("ReplicatedStorage"):WaitForChild("GameCore")
+local Base = require(GameCore.Engine.Base)
+local Construct = require(GameCore.Engine.Construct)
+local Inventory = require(GameCore.Engine.Inventory)
+local Island = require(GameCore.Engine.Island)
+local Land = require(GameCore.Engine.Land)
+local Rules, Earth, Solid = require(script.Parent.Rules), require(script.Parent.Earth), require(script.Parent.Solid)
+local S = Rules.S
+local Server = {}
+
+function Server.start(env: any)
+	local origin: CFrame = env.origin
+	local event = Instance.new("RemoteEvent")
+	event.Name = "Homes" -- server -> client: ("all", pieces) or ("some", { [id] = piece or false }); client -> server: "hello"
+	event.Parent = env.remotes
+	local folder = Instance.new("Folder")
+	folder.Name = "Home"
+	folder.Parent = env.world
+	local island, nextId = nil, 1 -- the profile whose island this is
+	local shown = {} -- [key of a box] = its part
+	local mown = {}
+
+	local function ground(x, z)
+		return Land.map(island.base):height(x, z)
+	end
+
+	-- Puts up the boxes that are new and takes down those that are gone
+	local function solids()
+		local gone, list = table.clone(shown), if island then Solid.boxes(Rules.list(), ground) else {}
+		for _, b in list do
+			local key = string.format("%.2f %.2f %.2f %.2f %.2f %.2f %.3f %.3f %.3f %s", b.x, b.y, b.z, b.w, b.h, b.d, b.r[1], b.r[3], b.u[1], tostring(b.level))
+			if gone[key] then
+				gone[key] = nil
+			elseif not shown[key] then
+				local part = Instance.new(if b.wedge then "WedgePart" else "Part")
+				part.Name, part.Anchored, part.Transparency, part.CanTouch, part.CastShadow = "Wall", true, 1, false, false
+				part.Size = Vector3.new(b.w, b.h, b.d)
+				part.CFrame = origin * CFrame.fromMatrix(Vector3.new(b.x, b.y, b.z), Vector3.new(b.r[1], b.r[2], b.r[3]), Vector3.new(b.u[1], b.u[2], b.u[3]))
+				if b.level then -- objects can be put on it: the game looks for these two
+					part:SetAttribute("Piece", "floor")
+					part:SetAttribute("Level", b.level)
+				end
+				part.Parent = folder
+				shown[key] = part
+			end
+		end
+		for key, part in gone do
+			part:Destroy()
+			shown[key] = nil
+		end
+	end
+	-- Clears the grass and the land under a foundation, or lets it come back
+	local function land(id, p)
+		if mown[id] and not p then
+			mown[id] = nil
+			env.nature.unmow("home" .. id)
+			Earth.fill(id)
+		elseif p and S.isBase(p) and not mown[id] then
+			mown[id] = true
+			local at, v = origin.Position, {}
+			for i, c in p.v do
+				v[i] = { c[1] + at.X, c[2] + at.Z }
+			end
+			local x0, z0, x1, z1 = Rules.box(v)
+			env.nature.mow("home" .. id, x0, z0, x1, z1)
+			Earth.dig(id, v, p.y + at.Y, Rules.highest(p.v, ground) + at.Y, S.within)
+		end
+	end
+	local function changed(ids)
+		Rules.changed()
+		local news = {}
+		for id in ids do
+			news[id] = Rules.pieces[id] or false
+			land(id, Rules.pieces[id])
+		end
+		solids()
+		event:FireAllClients("some", news)
+	end
+
+	-- For BaseServer: shows this island's homes, or clears them away when it closes (nil)
+	local homes = { pieces = Rules.pieces, clash = Rules.clash }
+	function homes.open(profile: any)
+		for id in mown do
+			land(id, nil)
+		end
+		island, nextId = profile, 1
+		local pieces = {}
+		if profile then
+			S.setLand(ground, -1e9)
+			for id, raw in profile.base.structure.pieces do
+				local p, n = Rules.read(raw), tonumber(id)
+				if p and n and n == math.floor(n) and n > 0 then
+					pieces[id] = p
+					nextId = math.max(nextId, n + 1)
+				end
+			end
+			profile.base.structure = { v = 2, pieces = pieces }
+		else
+			Earth.forget()
+		end
+		Rules.pieces, homes.pieces = pieces, pieces
+		Rules.changed()
+		for id, p in pieces do
+			land(id, p)
+		end
+		solids()
+		event:FireAllClients("all", pieces)
+	end
+	Base.homes = homes
+	event.OnServerEvent:Connect(function(player, what)
+		if what == "hello" then
+			event:FireClient(player, "all", Rules.pieces)
+		end
+	end)
+
+	---------------------------------------------------------------- What players ask for. BaseServer has checked who may do it.
+
+	local actions = env.actions
+	function actions.constructPlace(ask)
+		local profile, player = env.profile(), env.actor()
+		local p = Rules.read(ask)
+		if not p then
+			return false, "Bad piece"
+		elseif not Construct.unlocked(profile, p.style, env.pass(player)) then
+			return false, "You haven't unlocked that style"
+		elseif Construct.count(Rules.pieces) >= Construct.budget(profile.base) then
+			return false, "You've used your island's piece budget. Land deeds raise it"
+		end
+		local why = Rules.why(p, island.base)
+		if why then
+			return false, why
+		end
+		local price = Rules.price(p.kind, p.style, profile, profile.inventory)
+		if not Inventory.pay(profile, price) then
+			return false, "You can't afford that"
+		end
+		local _, roof = Rules.roof(p, {})
+		if roof then
+			p.paint, p.turn = roof.paint, roof.turn
+		end
+		p.open, p.b = nil, nil
+		if player.UserId ~= env.owner() then
+			p.b = player.UserId -- permit holders may remove only their own
+			Island.addContrib(env.profiles.get(player), price)
+		end
+		local id = tostring(nextId)
+		nextId += 1
+		Rules.pieces[id] = p
+		changed({ [id] = true })
+		return true
+	end
+	function actions.constructRemove(ask)
+		local id = ask.key
+		local p = type(id) == "string" and Rules.pieces[id]
+		if not p then
+			return false, "Nothing there"
+		end
+		local why = Rules.rests(id, island.base)
+		if why then
+			return false, why
+		end
+		local back = Rules.refund(p.kind, p.style, true)
+		Inventory.give(env.profile(), back, true)
+		Rules.pieces[id] = nil
+		changed({ [id] = true })
+		return true, if next(back) then "Refunded " .. env.describe(back) else "Removed"
+	end
+	-- Another style costs the new one and gives back part of the old; other colours and finishes in the same style are free
+	function actions.constructRestyle(ask)
+		local profile, id = env.profile(), ask.key
+		local old = type(id) == "string" and Rules.pieces[id]
+		if not old then
+			return false, "Nothing there"
+		end
+		local function dressed(p)
+			local q = table.clone(p)
+			q.style, q.paint, q.lining = ask.style, ask.paint, ask.lining
+			return Rules.read(q)
+		end
+		local new, set = dressed(old), Rules.together(id)
+		if not new or not Construct.unlocked(profile, new.style, env.pass(env.actor())) then
+			return false, "You haven't unlocked that style"
+		elseif new.style == old.style and new.paint == old.paint and new.lining == old.lining then
+			return false, "Already that style"
+		end
+		for _, p in set do
+			local why = Rules.roof(dressed(p), set)
+			if why then
+				return false, why
+			end
+		end
+		local price = Rules.total(set, new.style, profile)
+		if next(price) and not Inventory.pay(profile, price) then
+			return false, "You can't afford that"
+		end
+		for k, p in set do
+			if p.style ~= new.style then
+				Inventory.give(profile, Rules.refund(p.kind, p.style, false), true)
+			end
+			Rules.pieces[k] = dressed(p)
+		end
+		changed(set)
+		return true, 1
+	end
+	-- Opens or closes the shutters of a window. Doors open by themselves for whoever comes near.
+	Island.NEEDS.homeShutters = "help"
+	function actions.homeShutters(ask)
+		local p = type(ask.key) == "string" and Rules.pieces[ask.key]
+		if not p or p.kind ~= "window" then
+			return false, "This does not open"
+		end
+		p.open = if p.open then nil else true
+		changed({ [ask.key] = true })
+		return true
+	end
+
+	-- Homes from before this system were taken down when the save was loaded (Construct.retire): say so once
+	env.profiles.onLoaded(function(player, profile)
+		local old = profile.base.oldStructure
+		if old and not old.told then
+			old.told = true
+			task.wait(8)
+			env.profiles.toast(player, "Building works differently now. Your old house was taken down. Everything it cost is back in your bags, and what did not fit is in your island storage.")
+		end
+	end)
+end
+
+return Server
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="PlayersDraw"><Properties><string name="Name">Draw</string><ProtectedString name="Source"><![CDATA[--[[
+	Draws the homes on a player's own device. Only what changed is drawn again, a little each frame, so that the game keeps running smoothly.
+	Doors open for whoever comes near. Meshes made by code need "Allow Mesh / Image APIs" in Experience Settings, Security;
+	without it, or when a device runs out of memory, the plain boxes people walk on are shown instead.
+]]
+local AssetService = game:GetService("AssetService")
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Rules, House, Build = require(script.Parent.Rules), require(script.Parent.House), require(script.Parent.Build)
+local L, S = Rules.L, Rules.S
+local SLICE = 0.008 -- seconds of drawing in one frame
+local NEARBY = 24 -- so many blocks, the last ones built on, can be drawn again quickly
+local NEAR, FAR, TIME = 7, 10, 0.6 -- studs at which a door opens and closes, seconds it takes
+local Draw = {}
+House.BLOCK = 12 -- a new wall shows up sooner than with the plugin's larger blocks
+
+-- L.pulse calls this from inside the drawing code. Only the coroutines that draw take a rest, never the blueprint.
+local slow = {}
+local function rest()
+	local me = coroutine.running()
+	if slow[me] and os.clock() - slow[me] > SLICE then
+		task.wait()
+		slow[me] = os.clock()
+	end
+end
+L.rest = rest
+local function slowly(act)
+	local me = coroutine.running()
+	slow[me] = os.clock()
+	local ok, why = pcall(act)
+	slow[me] = nil
+	return ok, why
+end
+
+local function freeze(mesh) -- a finished mesh takes less of a device's memory
+	local content = Content.fromObject(mesh)
+	local ok, result, solid = pcall(AssetService.CreateDataModelContentAsync, AssetService, content)
+	if ok and result == Enum.CreateContentResult.Success then
+		mesh:Destroy()
+		return solid
+	end
+	return content
+end
+local LOOK = { textures = {}, roof = "house", freeze = freeze }
+local function make(block, at): Model
+	return Build.make(block.make(), at, LOOK, false, {}, function() end, rest)
+end
+
+-- One piece by itself, for the build bar. style: one of the game's
+local CELL = { { 6, 6 }, { 18, 6 }, { 18, 18 }, { 6, 18 } }
+local HOST = { steps = "foundation", porch = "foundation", balcony = "floor", dormer = "roof" }
+function Draw.picture(kind: string, style: string): Model
+	local model = Instance.new("Model")
+	local v = if S.left(CELL[1], CELL[2])[2] > 0 then CELL else { CELL[2], CELL[1], CELL[4], CELL[3] }
+	local list = {}
+	for _, k in { HOST[kind] or false, kind } do
+		if k then
+			local n = S.KINDS[k].cell
+			table.insert(list, Rules.look({ kind = k, style = style, y = 12, v = if n == 4 then v elseif n == 3 then S.cellOn(v[1], v[2], 3) else { v[1], v[2] } }, #list + 1))
+		end
+	end
+	local ok, why = slowly(function()
+		for _, block in House.blocks(list, nil, function()
+			return 11.5
+		end, true).blocks do
+			make(block, Vector3.zero).Parent = model
+		end
+	end)
+	if not ok then
+		error(why, 0)
+	end
+	return model
+end
+
+-- world: where the server keeps its hidden boxes, in "Home". Returns a function to call after every change.
+function Draw.start(origin: CFrame, parent: Instance, world: Instance, ground: (number, number) -> number): () -> ()
+	local now, busy, again, plain = nil :: any, false, false, false
+	local models, doors = {}, {} -- by block: its model; its doors
+	local fresh = {} -- the blocks changed last, newest first
+	local function boxes()
+		local home = not plain and world:WaitForChild("Home", 10)
+		if home then
+			plain = true
+			local function show(part)
+				part.Transparency, part.Material, part.Color = 0, Enum.Material.WoodPlanks, Color3.fromRGB(176, 128, 84)
+			end
+			home.ChildAdded:Connect(show)
+			for _, part in home:GetChildren() do
+				show(part)
+			end
+		end
+	end
+	local function drop(id)
+		if models[id] then
+			models[id].model:Destroy()
+			models[id], doors[id] = nil, nil
+		end
+	end
+	local function put(block)
+		local model = make(block, origin.Position)
+		drop(block.id)
+		doors[block.id] = {}
+		for _, leaf in model:GetChildren() do
+			local turn = leaf:IsA("Model") and leaf:GetAttribute("Turn")
+			if turn and leaf.PrimaryPart then
+				local value, shut = Instance.new("NumberValue"), leaf:GetPivot()
+				value.Changed:Connect(function(part)
+					leaf:PivotTo(shut * CFrame.Angles(0, turn * part, 0))
+				end)
+				table.insert(doors[block.id], { at = shut.Position, value = value, open = false })
+			end
+		end
+		model.Parent = parent
+		models[block.id] = { model = model, key = block.key }
+	end
+	local function round()
+		local new = House.blocks(Rules.list(), now, ground, true)
+		now = new
+		for id in models do
+			if not new.blocks[id] then
+				drop(id)
+			end
+		end
+		local todo, eye = {}, origin:PointToObjectSpace(workspace.CurrentCamera.CFrame.Position)
+		for id, block in new.blocks do
+			if not models[id] or models[id].key ~= block.key then
+				local x, y, z = string.match(id, "^(%-?%d+) (%-?%d+) (%-?%d+)")
+				table.insert(todo, { block = block, far = (Vector3.new(tonumber(x), tonumber(y), tonumber(z)) * House.BLOCK - eye).Magnitude })
+			end
+		end
+		table.sort(todo, function(a, b)
+			return a.far < b.far
+		end)
+		for _, e in todo do
+			if again then
+				return -- something changed meanwhile: start over with that
+			end
+			put(e.block)
+		end
+		if #todo <= NEARBY then -- not the first drawing of the whole home
+			for _, e in todo do
+				local at = table.find(fresh, e.block.id)
+				if at then
+					table.remove(fresh, at)
+				end
+				table.insert(fresh, 1, e.block.id)
+			end
+		end
+		local keep = {}
+		for i = 1, math.min(NEARBY, #fresh) do
+			keep[fresh[i]] = true
+		end
+		House.forget(new, keep)
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			local people = {}
+			for _, player in Players:GetPlayers() do
+				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if root then
+					table.insert(people, root.Position)
+				end
+			end
+			for _, list in doors do
+				for _, door in list do
+					local near = false
+					for _, p in people do
+						near = near or (p - door.at).Magnitude < (if door.open then FAR else NEAR)
+					end
+					if near ~= door.open then
+						door.open = near
+						TweenService:Create(door.value, TweenInfo.new(TIME), { Value = if near then 1 else 0 }):Play()
+					end
+				end
+			end
+		end
+	end)
+	return function()
+		again = true
+		if busy or plain then
+			return
+		end
+		busy = true
+		task.spawn(function()
+			while again do
+				again = false
+				local ok, why = slowly(round)
+				if not ok then
+					warn(`[HomeKit] A home could not be drawn, so its plain boxes are shown. Is "Allow Mesh / Image APIs" on in Experience Settings, Security? {why}`)
+					boxes()
+					break
+				end
+			end
+			busy = false
+		end)
+	end
+end
+
+return Draw
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="PlayersClient"><Properties><string name="Name">Client</string><ProtectedString name="Source"><![CDATA[--[[
+	Building at home, on the player's device: the blueprint, clicks and keys, and the colours. The game's own hammer bar chooses pieces and tools.
+	GameCoreClient hands its helpers over in start() and gets back what buildData.construct was before.
+]]
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local GameCore = game:GetService("ReplicatedStorage"):WaitForChild("GameCore")
+local Base = require(GameCore.Engine.Base)
+local Land = require(GameCore.Engine.Land)
+local BuildPieces = require(GameCore.Data.BuildPieces)
+local BuildStyles = require(GameCore.Data.BuildStyles)
+local Rules, House, Draw, Pieces = require(script.Parent.Rules), require(script.Parent.House), require(script.Parent.Draw), require(script.Parent.Pieces)
+local Site, S = Rules.Site, Rules.S
+local BLUE, WRONG, GOLD = Color3.fromRGB(70, 160, 255), Color3.fromRGB(255, 80, 60), Color3.fromRGB(255, 177, 74)
+local DARK, PALE = Color3.fromRGB(30, 34, 44), Color3.fromRGB(240, 225, 170)
+local UP = 320 -- the game's build bar ends this far above the bottom of the screen
+local Client = {}
+
+function Client.start(env: any): any
+	local origin: CFrame, data = env.origin, env.buildData
+	local function ground(x, z)
+		return Land.map(data.land or {}):height(x, z)
+	end
+	local site = Site.new(ground)
+	local mode, piece, style = nil :: string?, nil :: string?, "timber"
+	local paints, touched = {}, nil :: Vector2? -- the colours chosen for each style; where a finger tapped
+	local ghost, answer, stale, last = nil :: any, nil :: any, true, 0 -- stale: look again even if the mouse stays where it is
+	local draw = Draw.start(origin, env.localFolder, env.world, ground)
+
+	local label = Instance.new("TextLabel")
+	label.Name = "HomeReason"
+	label.AnchorPoint, label.Position, label.Size = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -UP - 56), UDim2.fromOffset(560, 24)
+	label.BackgroundTransparency, label.TextStrokeTransparency = 1, 0.3
+	label.Font, label.TextSize, label.TextColor3, label.Text = Enum.Font.GothamMedium, 15, Color3.new(1, 1, 1), ""
+	label.Parent = env.gui
+	local lines = Instance.new("WireframeHandleAdornment")
+	lines.Name, lines.Adornee, lines.Thickness, lines.AlwaysOnTop, lines.Parent = "HomeBlueprint", workspace.Terrain, 2, true, env.localFolder
+
+	---------------------------------------------------------------- What stands on this island
+
+	local function use(pieces)
+		Rules.pieces, data.structure = pieces, pieces
+		Base.homes = { pieces = pieces, clash = Rules.clash }
+		Rules.changed()
+		stale = true
+		draw()
+	end
+	use({})
+	env.event.OnClientEvent:Connect(function(what, news)
+		if what == "all" then
+			use(news)
+			return
+		end
+		for id, p in news do
+			Rules.pieces[id] = p or nil
+		end
+		use(Rules.pieces)
+	end)
+	if env.event.Parent then -- in town there is nobody to answer
+		env.event:FireServer("hello")
+	end
+	table.insert(env.onSync, function()
+		stale = true
+	end)
+
+	---------------------------------------------------------------- The blueprint
+
+	local buttons: any = nil
+	local function clear()
+		lines:Clear()
+		ghost, answer = nil, nil
+		label.Text = ""
+	end
+	local function set(new, id)
+		site:stop()
+		clear()
+		mode, piece, touched, stale = new, id, nil, true
+		site.turn = 0
+	end
+
+	local function afford(cost)
+		local mine = env.inventory()
+		for item, n in cost do
+			if (mine[item] or 0) < n then
+				return false
+			end
+		end
+		return true
+	end
+	-- What the game itself says about the place under the mouse: may it be done, and the words for it
+	local function judge(new): (boolean, string)
+		if mode == "place" then
+			local why, view = new.why, env.view()
+			local p = table.clone(new.piece)
+			p.style = style
+			local cost = Rules.price(p.kind, style, env.skills, env.inventory())
+			local n = 0
+			for _ in Rules.pieces do
+				n += 1
+			end
+			if why == "" then
+				if not env.unlocked(style) then
+					why = "Style locked"
+				elseif n >= (data.budget or math.huge) then
+					why = "Building limit reached"
+				else
+					why = Rules.why(p, view, true) or (if afford(cost) then "" else `Not enough materials: {env.costText(cost)}`)
+				end
+			end
+			if why ~= "" then
+				return false, why
+			end
+			local words = `{Rules.byId[p.kind].name}: {env.costText(cost)}`
+			return true, if site.rise then `{words}. Move up or down for the height, click to build, Q to go back` elseif new.note ~= "" then `{words}. {new.note}` else words
+		end
+		local old = new.target and Rules.pieces[new.target]
+		if not old then
+			return false, if mode == "remove" then "Point at a piece to take it down (half the cost back)" else `Point at a piece to rebuild it in {BuildStyles.byId[style].name}`
+		end
+		local name = `{BuildStyles.byId[old.style].name} {string.lower(Rules.byId[old.kind].name)}`
+		if mode == "remove" then
+			return true, `Take down: {name}`
+		end
+		local cost = Rules.total(Rules.together(new.target), style, env.skills)
+		return true, if next(cost) then `{name}, rebuild in {BuildStyles.byId[style].name}: {env.costText(cost)}` else `{name}: new colours are free`
+	end
+	local function aim()
+		local at = touched or UserInputService:GetMouseLocation()
+		local ray = workspace.CurrentCamera:ViewportPointToRay(at.X, at.Y)
+		local o, d = origin:PointToObjectSpace(ray.Origin), origin:VectorToObjectSpace(ray.Direction)
+		site.pieces = Rules.list()
+		site.tool = if mode == "place" then "build" else "change"
+		site.kind, site.style = piece or site.kind, Pieces.styles[style].look
+		local new = site:aim({ o.X, o.Y, o.Z }, { d.X, d.Y, d.Z })
+		if ghost and new.key == ghost.key and not stale then
+			ghost = new
+			return
+		end
+		stale = false
+		lines:Clear()
+		ghost = new
+		local ok, words = judge(new)
+		answer = { ok = ok, words = words }
+		label.Text = words
+		label.TextColor3 = if not ok and mode == "place" then Color3.fromRGB(255, 140, 140) elseif mode == "place" then Color3.fromRGB(150, 200, 255) else PALE
+		if new.lines then
+			local points = {}
+			for i, c in House.lines(new.lines, new.around, ground) do
+				points[i] = origin:PointToWorldSpace(Vector3.new(c[1], c[2], c[3]))
+			end
+			lines.Color3 = if mode ~= "place" then GOLD elseif ok then BLUE else WRONG
+			if #points > 0 then
+				lines:AddLines(points)
+			end
+		end
+	end
+	RunService.RenderStepped:Connect(function()
+		if mode and os.clock() - last > 0.04 then
+			aim()
+			last = os.clock()
+		end
+		local touch = mode == "place" and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		if buttons.Visible ~= touch then
+			buttons.Visible = touch
+		end
+	end)
+
+	local function lining(kind)
+		local part = S.liningOf({ kind = kind, style = Pieces.styles[style].look })
+		return part and site.lining[part]
+	end
+	local function act()
+		if not mode then
+			return
+		end
+		stale = true
+		aim()
+		local new = ghost
+		if not answer.ok then
+			if mode == "place" then
+				env.toast(answer.words)
+			end
+		elseif mode == "place" then
+			if new.free and not site.rise then -- the first click pins a foundation, the mouse then sets its height
+				site:click(new)
+				stale = true
+				return
+			end
+			local p = new.piece
+			local ok, why = env.send("constructPlace", { kind = p.kind, style = style, y = p.y, v = p.v, turn = p.turn, paint = paints[style], lining = lining(p.kind) })
+			if ok then
+				site:stop()
+				local m = S.mid(p.v)
+				data.thud(origin:PointToWorldSpace(Vector3.new(m[1], p.y, m[2])))
+			else
+				env.toast(why)
+			end
+		elseif mode == "remove" then
+			local _, words = env.send("constructRemove", { key = new.target })
+			env.toast(words)
+		else
+			local ok, why = env.send("constructRestyle", { key = new.target, style = style, paint = paints[style], lining = lining(Rules.pieces[new.target].kind) })
+			if not ok then
+				env.toast(why)
+			end
+		end
+		stale = true
+	end
+	local function turn()
+		site.turn = (site.turn + 1) % 24
+	end
+	local function cancel()
+		if site:stop() then -- back to choosing where the foundation goes
+			stale = true
+			return
+		end
+		set(nil)
+		data.putDown()
+	end
+
+	buttons = env.frame(env.gui)
+	buttons.AnchorPoint, buttons.Position, buttons.Visible = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -UP), false
+	env.row(buttons, true)
+	for i, b in { { "Rotate", turn }, { "Lower", -1 }, { "Higher", 1 }, { "Place", act }, { "Cancel", cancel } } do
+		local item = env.button(b[1], buttons)
+		item.LayoutOrder = i
+		item.Activated:Connect(function()
+			if type(b[2]) == "function" then
+				b[2]()
+			elseif site.rise then
+				site.rise.hold = math.round((site.rise.lift or 0) + b[2])
+				stale = true
+			end
+		end)
+	end
+
+	-- With empty hands, a click on a window close by opens or closes its shutters
+	local function shutters(at)
+		local root = env.player.Character and env.player.Character:FindFirstChild("HumanoidRootPart")
+		if not root or data.handsFull() or #Rules.list() == 0 then
+			return
+		end
+		local ray = workspace.CurrentCamera:ViewportPointToRay(at.X, at.Y)
+		local o, d = origin:PointToObjectSpace(ray.Origin), origin:VectorToObjectSpace(ray.Direction)
+		local p = S.trace({ o.X, o.Y, o.Z }, { d.X, d.Y, d.Z }, 60, Rules.index(), false, true).piece
+		if p and p.kind == "window" then
+			local m = S.mid(p.v)
+			if (origin:PointToWorldSpace(Vector3.new(m[1], p.y + 5, m[2])) - root.Position).Magnitude < 14 then
+				env.send("homeShutters", { key = p.id })
+			end
+		end
+	end
+	UserInputService.TouchTapInWorld:Connect(function(at, used)
+		if used then
+			return
+		elseif not mode then
+			shutters(at)
+			return
+		end
+		touched, stale = at, true
+		if mode ~= "place" then
+			act()
+		end
+	end)
+	UserInputService.InputBegan:Connect(function(input, used)
+		if used then
+			return
+		elseif not mode then
+			if input.UserInputType == Enum.UserInputType.MouseButton1 then
+				shutters(UserInputService:GetMouseLocation())
+			end
+		elseif input.KeyCode == Enum.KeyCode.R then
+			turn()
+		elseif input.KeyCode == Enum.KeyCode.Q then
+			cancel()
+		elseif input.KeyCode == Enum.KeyCode.X then
+			set(if mode ~= "remove" then "remove" else nil)
+		elseif input.KeyCode == Enum.KeyCode.Return or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			act()
+		end
+	end)
+
+	---------------------------------------------------------------- Colours and inside finishes of the style in use. They are free.
+
+	local panel = Instance.new("Frame")
+	panel.Name = "HomeColours"
+	panel.AnchorPoint, panel.Position = Vector2.new(1, 0.5), UDim2.new(1, -16, 0.42, 0)
+	panel.AutomaticSize, panel.BackgroundColor3, panel.BackgroundTransparency, panel.Visible = Enum.AutomaticSize.XY, DARK, 0.1, false
+	panel.Parent = env.gui
+	local corner, pad = Instance.new("UICorner"), Instance.new("UIPadding")
+	corner.CornerRadius, corner.Parent = UDim.new(0, 8), panel
+	pad.PaddingTop, pad.PaddingBottom, pad.PaddingLeft, pad.PaddingRight, pad.Parent = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 12), UDim.new(0, 12), panel
+	env.row(panel, false, 4)
+	local function hex(c)
+		return Color3.fromHex(if type(c) == "table" then c[1] else c)
+	end
+	local fill
+	-- options: { { value, words, colour } }
+	local function choice(order, title, options, chosen, pick)
+		local text = Instance.new("TextLabel")
+		text.BackgroundTransparency, text.Size, text.Font, text.TextSize, text.TextColor3 = 1, UDim2.fromOffset(200, 18), Enum.Font.GothamMedium, 13, PALE
+		text.TextXAlignment, text.Text, text.LayoutOrder, text.Parent = Enum.TextXAlignment.Left, title, order, panel
+		local holder = env.frame(panel)
+		holder.LayoutOrder = order + 1
+		env.row(holder, true, 5)
+		for i, o in options do
+			local b = env.button(o[2], holder, if o[3] then 30 else 72, 30)
+			b.LayoutOrder, b.TextSize = i, 11
+			b.BackgroundColor3 = o[3] or b.BackgroundColor3
+			local stroke = Instance.new("UIStroke")
+			stroke.Color, stroke.Thickness, stroke.ApplyStrokeMode = GOLD, 2.5, Enum.ApplyStrokeMode.Border
+			stroke.Transparency, stroke.Parent = if o[1] == chosen then 0 else 1, b
+			b.Activated:Connect(function()
+				pick(o[1])
+				stale = true
+				fill()
+			end)
+		end
+	end
+	function fill()
+		for _, item in panel:GetChildren() do
+			if item:IsA("GuiObject") then
+				item:Destroy()
+			end
+		end
+		local own = Pieces.styles[style]
+		local now = paints[style] or string.rep("0", #own.paint)
+		for i, part in S.PAINT[own.look] do
+			local k = tonumber(string.sub(own.paint, i, i)) :: number
+			local options = { { 0, "", hex(if k == 0 then part[3][1] else part[2][k]) } }
+			for j = 1, 6 do
+				options[j + 1] = part[2][j] and { j, "", hex(part[2][j]) }
+			end
+			choice(i * 2, part[1], options, tonumber(string.sub(now, i, i)), function(v)
+				local new = string.sub(now, 1, i - 1) .. v .. string.sub(now, i + 1)
+				paints[style] = if tonumber(new) ~= 0 then new else nil
+			end)
+		end
+		for i, e in { { "wall", "Inside walls" }, { "floor", "Floors" } } do
+			local options = { { 0, "As it comes" } }
+			for j, name in S.LININGS[e[1]] do
+				options[j + 1] = { j, name }
+			end
+			choice(100 + i * 2, e[2], options, site.lining[e[1]] or 0, function(v)
+				site.lining[e[1]] = v
+			end)
+		end
+	end
+
+	---------------------------------------------------------------- What the game's hammer bar and toolbar use
+
+	BuildPieces.byId.home_edge = { name = "Floor's edge" }
+	local construct = { pieces = {}, kits = {}, styleUnlocked = env.unlocked, picture = Draw.picture }
+	for i, def in Pieces.list do
+		construct.pieces[i] = { id = def.id, name = def.name }
+	end
+	for i = #Pieces.list, 1, -1 do -- a crafted item places the first piece in the list that takes it
+		local def = Pieces.list[i]
+		if def.item then
+			construct.kits[def.item] = { id = def.id, frame = "home_edge" }
+			construct.kits[def.other] = construct.kits[def.item]
+		end
+	end
+	local active = false
+	function construct.open()
+		env.open()
+		active = true
+	end
+	function construct.close()
+		active = false
+		panel.Visible = false
+		set(nil)
+		env.close()
+	end
+	function construct.setMode(new, id)
+		if not active then
+			construct.open()
+		end
+		set(new, id)
+	end
+	function construct.mode()
+		return mode, piece, style
+	end
+	function construct.setStyle(id)
+		if not env.unlocked(id) then
+			return false
+		end
+		style, stale = id, true
+		if panel.Visible then
+			fill()
+		end
+		return true
+	end
+	function construct.colours()
+		panel.Visible = not panel.Visible
+		if panel.Visible then
+			fill()
+		end
+	end
+	return construct
+end
+
+return Client
 ]]></ProtectedString></Properties></Item></Item></Item></roblox>
