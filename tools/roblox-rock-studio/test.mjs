@@ -1,10 +1,10 @@
-// node test.mjs [shape|limits|break|brush|page ...]   without a name: everything but the page, which needs Playwright
+// node test.mjs [shape|limits|break|veins|brush|page ...]   without a name: everything but the page, which needs Playwright
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const file = new URL('./index.html',import.meta.url), html = fs.readFileSync(file,'utf8'), core = html.slice(html.indexOf('/* @core */'),html.indexOf('/* @page */'));
-const R = new Function(core+';return { SLIDERS, COLOURS, BODIES, ORES, ROCKS, PICKS, MINES, LANDS, design, varied, grow, shatter, weigh, reach, strikes, pickFor, Break, Scatter, heightOn, slopeOn, rng, hypot };')();
+const R = new Function(core+';return { SLIDERS, COLOURS, BODIES, ORES, ROCKS, PICKS, MINES, LANDS, design, varied, grow, shatter, weigh, reach, strikes, pickFor, seam, Break, Scatter, heightOn, slopeOn, rng, hypot };')();
 // `half=1` or `half=2` takes every other kind, to run two at once
 const half = +process.argv.find(a => a.startsWith('half='))?.slice(5), asked = process.argv.slice(2).filter(a => !a.startsWith('half=')), KINDS = Object.keys(R.ROCKS).filter((_,i) => !half || i%2 === half-1), MOST = 20000;
 
@@ -30,7 +30,8 @@ const PARTS = {
   break() {
     let slow = 0, far = 0; for (const kind of KINDS) for (const land of Object.keys(R.LANDS)) {
       const name = `${kind} on ${land}`, d = R.design(kind,4), g = R.grow(d), pick = R.pickFor(kind), hits = R.strikes(d,pick), b = new R.Break(g,R.LANDS[land],hits); assert.equal(hits,Math.ceil(R.ROCKS[kind].d.hp/R.PICKS[pick][2])); assert.equal(b.step(1/60),false,`${name}: stands still`);
-      const at = b.aim([0,g.top*.4,40],[0,0,-1]); assert(at && Math.abs(at.p[2]) < d.width,`${name}: can be hit`); let out = 0; for (let k = 1; k <= hits; k++) { const o = b.strike(at.p), now = b.list.filter(p => !b.b[p.id].held).length; assert.equal(!!o.broken,k === hits,`${name}: strike ${k} of ${hits}`); assert(now >= out); out = now; if (k < hits) { assert(now < b.list.length,`${name}: gone too early`); assert.equal(o.left,hits-k); } for (let j = 0; j < 24; j++) b.step(1/60); } assert.equal(out,b.list.length); assert(b.strike(at.p).over); assert(b.events.some(e => e.kind === 'burst') && b.events.some(e => e.kind === 'thud'));
+      const at = b.aim([0,g.top*.4,40],[0,0,-1]); assert(at && Math.abs(at.p[2]) < d.width,`${name}: can be hit`); let out = 0; for (let k = 1; k <= hits; k++) { const o = b.strike(at.p), now = b.list.filter(p => !b.b[p.id].held).length; assert.equal(!!o.broken,k === hits,`${name}: strike ${k} of ${hits}`); assert(now >= out); out = now; if (k < hits) { assert(now < b.list.length,`${name}: gone too early`); assert.equal(o.left,hits-k); } for (let j = 0; j < 36; j++) b.step(1/60);
+        if (k < hits) b.b.forEach((q,i) => { if (q.held || i === b.whole) return; const deep = b.inside([q.x,q.y,q.z])[0]; assert(deep > -.1,`${name}: a loose piece is ${-deep} inside the rock after strike ${k}`); }); } assert.equal(out,b.list.length); assert(b.strike(at.p).over); assert(b.events.some(e => e.kind === 'burst') && b.events.some(e => e.kind === 'thud'));
       let t = 0; while (t < 14 && b.step(1/60)) t += 1/60; assert(t < 13,`${name}: never comes to rest`); slow = Math.max(slow,t); b.b.forEach((q,i) => { if (q.held) return; far = Math.max(far,Math.hypot(q.x,q.z)); assert(Math.hypot(q.x,q.z) < 45,`${name}: flew ${Math.hypot(q.x,q.z)}`); let low = 9; for (const p of q.pts) { const w = b.at(i,p.map((v,j) => v+q.c[j])); low = Math.min(low,w[1]-R.heightOn(R.LANDS[land],w[0],w[2])); } assert(low > -.35,`${name}: ${low} in the ground`); assert(low < 3.2,`${name}: ${low} above the ground`); });
     } return `${KINDS.length*4} rocks broken, at rest within ${slow.toFixed(1)} s, at most ${far.toFixed(0)} studs away`;
   },
@@ -41,6 +42,10 @@ const PARTS = {
     const flat = q => paint(new R.Scatter(R.LANDS.hills),{ ...set, steepest:q }).spots.every(p => Math.acos(R.slopeOn(R.LANDS.hills,p.x,p.z)[1])*180/Math.PI <= q); assert(flat(8)); const c = paint(new R.Scatter(R.LANDS.flat),{ ...set, clumps:1 }), e = paint(new R.Scatter(R.LANDS.flat)); assert(c.spots.length < e.spots.length*.75 && c.spots.length > 10,`clumps ${c.spots.length} of ${e.spots.length}`);
     const total = a.spots.length; a.begin(); const gone = a.rub(0,0,20); a.end(); assert(gone.length > 3 && a.spots.every(p => Math.hypot(p.x,p.z) >= 20)); assert(a.undo()); assert.equal(a.spots.length,total); a.clear(); assert.equal(a.spots.length,0); a.undo(); assert.equal(a.spots.length,total); a.move(R.LANDS.slope); assert(a.spots.every(p => Math.abs(p.y-R.heightOn(R.LANDS.slope,p.x,p.z)) < 1e-9)); a.undo(); assert.equal(a.spots.length,0); assert.equal(a.undo(),false);
     const f = new R.Scatter(R.LANDS.flat); for (let k = 0; k < 40; k++) paint(f,{ ...set, gap:2 }); assert(f.spots.length <= f.MOST); assert.equal(new R.Scatter(R.LANDS.flat).dab(0,0,set,[{ share:0, many:1 }]).length,0); for (const k in R.MINES) for (const id in R.MINES[k][1]) assert(R.ROCKS[id],id); return `${total} rocks painted`;
+  },
+  /* The lumps sit on the veins: nearer to them than the stone is as a whole */
+  veins() {
+    const mid = l => l.sort((a,b) => a-b)[l.length>>1], said = []; for (const kind of ['copper_vein','iron_vein','gold_vein','mithril_vein']) { const ore = [], all = []; for (const seed of [1,2,3,4,5,6]) { const g = R.grow(R.design(kind,seed)), near = (p,n) => Math.min(...g.veins.map(v => R.seam(v,p,n,g.unit,g.d.thick))), s = g.solids[0]; assert.equal(g.veins.length,g.d.veins); s.p.forEach((p,k) => { if (p[1] > .4) all.push([near(p,s.normal[k]),p]); }); for (const o of g.ores) { let best = 1e9, v = 0; s.p.forEach((p,k) => { const e = R.hypot(p[0]-o.p[0],p[1]-o.p[1],p[2]-o.p[2]); if (e < best) { best = e; v = near(p,s.normal[k]); } }); ore.push(v); } } const a = mid(ore), b = mid(all.map(q => q[0])); assert(a < b*.6,`${kind}: lumps ${a}, stone ${b}`); said.push(kind); } return said.join(', ');
   },
   async page() {
     const { chromium } = createRequire('/usr/lib/node_modules/')('playwright'), browser = await chromium.launch({ args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] }), said = [];
