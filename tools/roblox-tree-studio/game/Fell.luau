@@ -7,7 +7,6 @@
 		rig:strike(from) rig:fell(dir, a, b) rig:jolt() rig:split() rig:step(dt) rig:destroy()
 	Works in the tree's own studs, so that a scaled tree moves like the one in the browser.
 ]]
-local AssetService = game:GetService("AssetService")
 local Shapes, Upload = require(script.Parent.Shapes), require(script.Parent.Upload)
 local L, S = Shapes.L, Shapes.S
 local Fell = {}
@@ -19,15 +18,6 @@ local GRID = 1.5 -- studs between the places where the ground is measured
 local WIND = 0.5
 local ready = {} -- by key: { g, parts, cuts, leaf, holder }
 
-local function freeze(mesh) -- a finished mesh takes less of a device's memory
-	local content = Content.fromObject(mesh)
-	local ok, result, solid = pcall(AssetService.CreateDataModelContentAsync, AssetService, content)
-	if ok and result == Enum.CreateContentResult.Success then
-		mesh:Destroy()
-		return solid
-	end
-	return content
-end
 local function still(part, name)
 	part.Name, part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = name, true, false, false, false
 end
@@ -43,7 +33,7 @@ function Fell.prepare(key: string, design: any, wood: any, leaves: any, low: num
 	local heart = Color3.fromHex(design.heart)
 	local function make(sheet, kind)
 		local mesh, middle = Upload.toMesh(sheet, pause)
-		local part = Upload.meshPart(freeze(mesh))
+		local part = Upload.meshPart(Upload.freeze(mesh))
 		local like = if kind == "leaf" then leaves else wood
 		still(part, kind)
 		part.DoubleSided = true -- a torn end shows some of its inside

@@ -78,10 +78,10 @@ local function upload(object, assetType, name, about)
 end
 
 -- A mesh that was uploaded a moment ago may not be ready yet
-function Upload.meshPart(content)
+function Upload.meshPart(content, shape: any)
 	local problem
 	for try = 1, 6 do
-		local ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, content, { CollisionFidelity = Enum.CollisionFidelity.Box })
+		local ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, content, { CollisionFidelity = shape or Enum.CollisionFidelity.Box })
 		if ok then
 			return part
 		end
@@ -89,6 +89,17 @@ function Upload.meshPart(content)
 		task.wait(try)
 	end
 	error(`A mesh could not be loaded: {problem}`, 0)
+end
+
+-- A finished mesh that nobody changes any more takes less of a device's memory
+function Upload.freeze(mesh)
+	local content = Content.fromObject(mesh)
+	local ok, result, solid = pcall(AssetService.CreateDataModelContentAsync, AssetService, content)
+	if ok and result == Enum.CreateContentResult.Success then
+		mesh:Destroy()
+		return solid
+	end
+	return content
 end
 
 -- The id of an upload, made the first time it is asked for. make() returns the mesh or picture, and what to do with it afterwards.

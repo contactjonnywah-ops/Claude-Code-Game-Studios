@@ -1688,10 +1688,10 @@ local function upload(object, assetType, name, about)
 end
 
 -- A mesh that was uploaded a moment ago may not be ready yet
-function Upload.meshPart(content)
+function Upload.meshPart(content, shape: any)
 	local problem
 	for try = 1, 6 do
-		local ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, content, { CollisionFidelity = Enum.CollisionFidelity.Box })
+		local ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, content, { CollisionFidelity = shape or Enum.CollisionFidelity.Box })
 		if ok then
 			return part
 		end
@@ -1699,6 +1699,17 @@ function Upload.meshPart(content)
 		task.wait(try)
 	end
 	error(`A mesh could not be loaded: {problem}`, 0)
+end
+
+-- A finished mesh that nobody changes any more takes less of a device's memory
+function Upload.freeze(mesh)
+	local content = Content.fromObject(mesh)
+	local ok, result, solid = pcall(AssetService.CreateDataModelContentAsync, AssetService, content)
+	if ok and result == Enum.CreateContentResult.Success then
+		mesh:Destroy()
+		return solid
+	end
+	return content
 end
 
 -- The id of an upload, made the first time it is asked for. make() returns the mesh or picture, and what to do with it afterwards.
@@ -1839,20 +1850,12 @@ return function(o: any): any
 
 	return Patch
 end
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Tree"><Properties><string name="Name">Tree</string><ProtectedString name="Source"><![CDATA[-- The tree in the place while it is designed: its code, its pictures and its two meshes, as a preview or uploaded.
-local AssetService = game:GetService("AssetService")
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Code"><Properties><string name="Name">Code</string><ProtectedString name="Source"><![CDATA[-- Designs as the text that the browser versions copy and paste, and short names for long texts. Shared by Tree Studio and Rock Studio.
 local HttpService = game:GetService("HttpService")
-local PLUGIN = script.Parent
-local Shapes, Surface, Upload = require(PLUGIN.Shapes), require(PLUGIN.Surface), require(PLUGIN.Upload)
-local S, L = Shapes.S, Shapes.L
-local Tree = { S = S, L = L }
-local VERSION = 1 -- raise this when the same design is drawn differently, so that old uploads are not used again
-local ABOUT = "Made with Roblox Tree Studio"
+local Code = {}
 local WORDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
----------------------------------------------------------------- Codes: the same text as in the browser version
-
-function Tree.code(d: any): string
+function Code.write(start: string, d: any): string
 	local text, out = HttpService:JSONEncode(d), {}
 	for i = 1, #text, 3 do
 		local a, b, c = string.byte(text, i, i + 2)
@@ -1862,11 +1865,11 @@ function Tree.code(d: any): string
 			table.insert(out, if k == 2 and not b or k == 3 and not c then "=" else string.sub(WORDS, at, at))
 		end
 	end
-	return "TREE1:" .. table.concat(out)
+	return start .. table.concat(out)
 end
--- The design in a code, or nil if it isn't one
-function Tree.read(code: string): any
-	local text = string.match(code, "^%s*TREE1:([%w%+/]+)=*%s*$")
+-- The table in a code, or nil if it isn't one. What is in it still has to be checked.
+function Code.read(start: string, code: string): any
+	local text = string.match(code, `^%s*{start}([%w%+/]+)=*%s*$`)
 	if not text or #text > 8000 then
 		return nil
 	end
@@ -1883,7 +1886,38 @@ function Tree.read(code: string): any
 		table.insert(out, string.sub(string.char(v // 65536, v // 256 % 256, v % 256), 1, n - 1))
 	end
 	local ok, o = pcall(HttpService.JSONDecode, HttpService, table.concat(out))
-	return if ok and type(o) == "table" and S.WOODS[o.wood] then Shapes.clean(o) else nil
+	return if ok and type(o) == "table" then o else nil
+end
+
+function Code.mark(text: string): string -- a short name for a long text
+	local a, b = 2166136261, 5381
+	for i = 1, #text do
+		local c = string.byte(text, i)
+		a, b = bit32.bxor(a, c) * 403 % 4294967296, (b * 33 + c) % 4294967296
+	end
+	return string.format("%08x%08x", a, b)
+end
+
+return Code
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Tree"><Properties><string name="Name">Tree</string><ProtectedString name="Source"><![CDATA[-- The tree in the place while it is designed: its code, its pictures and its two meshes, as a preview or uploaded.
+local AssetService = game:GetService("AssetService")
+local PLUGIN = script.Parent
+local Shapes, Surface, Upload = require(PLUGIN.Shapes), require(PLUGIN.Surface), require(PLUGIN.Upload)
+local Code = require(PLUGIN.Code)
+local S, L = Shapes.S, Shapes.L
+local Tree = { S = S, L = L }
+local VERSION = 1 -- raise this when the same design is drawn differently, so that old uploads are not used again
+local ABOUT = "Made with Roblox Tree Studio"
+
+---------------------------------------------------------------- Codes: the same text as in the browser version
+
+function Tree.code(d: any): string
+	return Code.write("TREE1:", d)
+end
+-- The design in a code, or nil if it isn't one
+function Tree.read(code: string): any
+	local o = Code.read("TREE1:", code)
+	return if o and S.WOODS[o.wood] then Shapes.clean(o) else nil
 end
 
 ---------------------------------------------------------------- Variations
@@ -2005,14 +2039,6 @@ end
 
 ---------------------------------------------------------------- What is uploaded, under which name it is remembered
 
-local function mark(text: string): string -- a short name for a long text
-	local a, b = 2166136261, 5381
-	for i = 1, #text do
-		local c = string.byte(text, i)
-		a, b = bit32.bxor(a, c) * 403 % 4294967296, (b * 33 + c) % 4294967296
-	end
-	return string.format("%08x%08x", a, b)
-end
 local function shape(d): string -- what changes the meshes
 	local out = { d.wood, d.seed, d.crown, d.leaves }
 	for _, e in L.entries(S.SLIDERS) do
@@ -2020,7 +2046,7 @@ local function shape(d): string -- what changes the meshes
 			table.insert(out, `{e[1]}={math.round(d[e[1]] * 1000)}`)
 		end
 	end
-	return mark(table.concat(out, " "))
+	return Code.mark(table.concat(out, " "))
 end
 local function keys(d): any
 	return {
@@ -2146,11 +2172,12 @@ function Tree.of(item: Instance?): (Model?, any)
 end
 
 return Tree
-]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Brush"><Properties><string name="Name">Brush</string><ProtectedString name="Source"><![CDATA[-- Sets of trees, and the brush that plants them. A plan only collects; Brush.commit changes the place.
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="Brush"><Properties><string name="Name">Brush</string><ProtectedString name="Source"><![CDATA[-- Sets of trees, and the brush that plants them. Shared with Rock Studio, which sets its own names below. A plan only collects; Brush.commit changes the place.
 local ServerStorage = game:GetService("ServerStorage")
 local Brush = { MOST = 400 } -- trees in one plan, so that a slip of the brush can't fill the map
+Brush.SETS, Brush.PLANTED = "TreeSets", "PlantedTrees" -- folders in ServerStorage and in the Workspace
+Brush.PART, Brush.CODE = "Wood", "TreeCode" -- a part that every tree has, and the attribute with its design
 Brush.__index = Brush
-local SETS, PLANTED = "TreeSets", "PlantedTrees" -- folders in ServerStorage and in the Workspace
 
 local function child(home: Instance, name: string): Folder -- call inside a recording
 	local folder = home:FindFirstChild(name)
@@ -2164,11 +2191,11 @@ end
 ---------------------------------------------------------------- Sets
 
 function Brush.sets(): { any } -- { name, trees, triangles in one of them }
-	local out, home = {}, ServerStorage:FindFirstChild(SETS)
+	local out, home = {}, ServerStorage:FindFirstChild(Brush.SETS)
 	for _, folder in if home then home:GetChildren() else {} do
 		local trees, sum = {}, 0
 		for _, tree in folder:GetChildren() do
-			if tree:IsA("Model") and tree:FindFirstChild("Wood") then
+			if tree:IsA("Model") and tree:FindFirstChild(Brush.PART) then
 				table.insert(trees, tree)
 				sum += tree:GetAttribute("Triangles") or 0
 			end
@@ -2183,7 +2210,7 @@ function Brush.sets(): { any } -- { name, trees, triangles in one of them }
 	return out
 end
 function Brush.keep(name: string, trees: { Model }): string -- returns the name it got
-	local home, n = child(ServerStorage, SETS), 1
+	local home, n = child(ServerStorage, Brush.SETS), 1
 	while home:FindFirstChild(`{name} set {n}`) do
 		n += 1
 	end
@@ -2196,9 +2223,9 @@ end
 
 ---------------------------------------------------------------- The plan of one go with the brush
 
--- sets: what it plants, from Brush.sets, or nil to rub out. set: { radius, gap, small, big, steepest, clumps, share = by name of a set }, read afresh at every dab. blocked: (place) -> why nothing may stand there, or nil
+-- sets: what it plants, from Brush.sets, or nil to rub out. set: { radius, gap, small, big, steepest, clumps, lean = how far it leans with the slope (0 to 1, or nil), share = by name of a set }, read afresh at every dab. blocked: (place) -> why nothing may stand there, or nil
 function Brush.new(sets: { any }?, set: any, blocked: (Vector3) -> string?): any
-	local planted = workspace:FindFirstChild(PLANTED)
+	local planted = workspace:FindFirstChild(Brush.PLANTED)
 	local self = setmetatable({ mix = sets, set = set, blocked = blocked, spots = {}, known = {} }, Brush)
 	for _, tree in if planted then planted:GetChildren() else {} do
 		if tree:IsA("Model") then
@@ -2210,7 +2237,7 @@ function Brush.new(sets: { any }?, set: any, blocked: (Vector3) -> string?): any
 end
 -- What the brush looks through: the trees it planted
 function Brush.through(): { Instance }
-	return { workspace:FindFirstChild(PLANTED) :: any }
+	return { workspace:FindFirstChild(Brush.PLANTED) :: any }
 end
 
 local SEED = 41.7 -- always the same, so that a second stroke keeps the gaps of the first
@@ -2274,8 +2301,14 @@ local function plant(self, hit) -- one dab: `hit` is where the mouse meets the g
 		if free then
 			local tree = choose(self, x, z, wide)
 			local k = set.small + (math.max(set.big, set.small) - set.small) * math.random()
-			local sink = (tree:GetAttribute("Trunk") or 1) * k * math.min(math.tan(slope), 2) * 0.7 -- so that no root hangs in the air
-			local spot = { x = x, z = z, tree = tree, k = k, frame = CFrame.new(x, down.Position.Y - sink, z) * CFrame.Angles(0, math.random() * 2 * math.pi, 0) }
+			local lean = set.lean or 0
+			local sink = (tree:GetAttribute("Trunk") or 1) * k * math.min(math.tan(slope * (1 - lean)), 2) * 0.7 -- so that no root hangs in the air
+			local frame = CFrame.new(x, down.Position.Y - sink, z)
+			if lean > 0 and slope > 0.01 then
+				local up = Vector3.yAxis:Lerp(down.Normal, lean).Unit
+				frame = CFrame.fromMatrix(frame.Position, up:Cross(Vector3.zAxis).Unit, up)
+			end
+			local spot = { x = x, z = z, tree = tree, k = k, frame = frame * CFrame.Angles(0, math.random() * 2 * math.pi, 0) }
 			table.insert(self.spots, spot)
 			table.insert(self.known, spot)
 			table.insert(near, spot)
@@ -2304,10 +2337,10 @@ function Brush.commit(self: any) -- call inside a recording
 		end
 		return
 	end
-	local home = child(workspace, PLANTED)
+	local home = child(workspace, Brush.PLANTED)
 	for _, spot in self.spots do
 		local tree = spot.tree:Clone()
-		tree:SetAttribute("TreeCode", nil) -- clicking it doesn't load it: it is one of many
+		tree:SetAttribute(Brush.CODE, nil) -- clicking it doesn't load it: it is one of many
 		tree:ScaleTo(tree:GetScale() * spot.k)
 		tree:PivotTo(spot.frame)
 		tree.Parent = home
@@ -2740,7 +2773,6 @@ return Shapes
 		rig:strike(from) rig:fell(dir, a, b) rig:jolt() rig:split() rig:step(dt) rig:destroy()
 	Works in the tree's own studs, so that a scaled tree moves like the one in the browser.
 ]]
-local AssetService = game:GetService("AssetService")
 local Shapes, Upload = require(script.Parent.Shapes), require(script.Parent.Upload)
 local L, S = Shapes.L, Shapes.S
 local Fell = {}
@@ -2752,15 +2784,6 @@ local GRID = 1.5 -- studs between the places where the ground is measured
 local WIND = 0.5
 local ready = {} -- by key: { g, parts, cuts, leaf, holder }
 
-local function freeze(mesh) -- a finished mesh takes less of a device's memory
-	local content = Content.fromObject(mesh)
-	local ok, result, solid = pcall(AssetService.CreateDataModelContentAsync, AssetService, content)
-	if ok and result == Enum.CreateContentResult.Success then
-		mesh:Destroy()
-		return solid
-	end
-	return content
-end
 local function still(part, name)
 	part.Name, part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = name, true, false, false, false
 end
@@ -2776,7 +2799,7 @@ function Fell.prepare(key: string, design: any, wood: any, leaves: any, low: num
 	local heart = Color3.fromHex(design.heart)
 	local function make(sheet, kind)
 		local mesh, middle = Upload.toMesh(sheet, pause)
-		local part = Upload.meshPart(freeze(mesh))
+		local part = Upload.meshPart(Upload.freeze(mesh))
 		local like = if kind == "leaf" then leaves else wood
 		still(part, kind)
 		part.DoubleSided = true -- a torn end shows some of its inside

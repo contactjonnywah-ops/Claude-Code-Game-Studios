@@ -1,8 +1,9 @@
--- Sets of trees, and the brush that plants them. A plan only collects; Brush.commit changes the place.
+-- Sets of trees, and the brush that plants them. Shared with Rock Studio, which sets its own names below. A plan only collects; Brush.commit changes the place.
 local ServerStorage = game:GetService("ServerStorage")
 local Brush = { MOST = 400 } -- trees in one plan, so that a slip of the brush can't fill the map
+Brush.SETS, Brush.PLANTED = "TreeSets", "PlantedTrees" -- folders in ServerStorage and in the Workspace
+Brush.PART, Brush.CODE = "Wood", "TreeCode" -- a part that every tree has, and the attribute with its design
 Brush.__index = Brush
-local SETS, PLANTED = "TreeSets", "PlantedTrees" -- folders in ServerStorage and in the Workspace
 
 local function child(home: Instance, name: string): Folder -- call inside a recording
 	local folder = home:FindFirstChild(name)
@@ -16,11 +17,11 @@ end
 ---------------------------------------------------------------- Sets
 
 function Brush.sets(): { any } -- { name, trees, triangles in one of them }
-	local out, home = {}, ServerStorage:FindFirstChild(SETS)
+	local out, home = {}, ServerStorage:FindFirstChild(Brush.SETS)
 	for _, folder in if home then home:GetChildren() else {} do
 		local trees, sum = {}, 0
 		for _, tree in folder:GetChildren() do
-			if tree:IsA("Model") and tree:FindFirstChild("Wood") then
+			if tree:IsA("Model") and tree:FindFirstChild(Brush.PART) then
 				table.insert(trees, tree)
 				sum += tree:GetAttribute("Triangles") or 0
 			end
@@ -35,7 +36,7 @@ function Brush.sets(): { any } -- { name, trees, triangles in one of them }
 	return out
 end
 function Brush.keep(name: string, trees: { Model }): string -- returns the name it got
-	local home, n = child(ServerStorage, SETS), 1
+	local home, n = child(ServerStorage, Brush.SETS), 1
 	while home:FindFirstChild(`{name} set {n}`) do
 		n += 1
 	end
@@ -48,9 +49,9 @@ end
 
 ---------------------------------------------------------------- The plan of one go with the brush
 
--- sets: what it plants, from Brush.sets, or nil to rub out. set: { radius, gap, small, big, steepest, clumps, share = by name of a set }, read afresh at every dab. blocked: (place) -> why nothing may stand there, or nil
+-- sets: what it plants, from Brush.sets, or nil to rub out. set: { radius, gap, small, big, steepest, clumps, lean = how far it leans with the slope (0 to 1, or nil), share = by name of a set }, read afresh at every dab. blocked: (place) -> why nothing may stand there, or nil
 function Brush.new(sets: { any }?, set: any, blocked: (Vector3) -> string?): any
-	local planted = workspace:FindFirstChild(PLANTED)
+	local planted = workspace:FindFirstChild(Brush.PLANTED)
 	local self = setmetatable({ mix = sets, set = set, blocked = blocked, spots = {}, known = {} }, Brush)
 	for _, tree in if planted then planted:GetChildren() else {} do
 		if tree:IsA("Model") then
@@ -62,7 +63,7 @@ function Brush.new(sets: { any }?, set: any, blocked: (Vector3) -> string?): any
 end
 -- What the brush looks through: the trees it planted
 function Brush.through(): { Instance }
-	return { workspace:FindFirstChild(PLANTED) :: any }
+	return { workspace:FindFirstChild(Brush.PLANTED) :: any }
 end
 
 local SEED = 41.7 -- always the same, so that a second stroke keeps the gaps of the first
@@ -126,8 +127,14 @@ local function plant(self, hit) -- one dab: `hit` is where the mouse meets the g
 		if free then
 			local tree = choose(self, x, z, wide)
 			local k = set.small + (math.max(set.big, set.small) - set.small) * math.random()
-			local sink = (tree:GetAttribute("Trunk") or 1) * k * math.min(math.tan(slope), 2) * 0.7 -- so that no root hangs in the air
-			local spot = { x = x, z = z, tree = tree, k = k, frame = CFrame.new(x, down.Position.Y - sink, z) * CFrame.Angles(0, math.random() * 2 * math.pi, 0) }
+			local lean = set.lean or 0
+			local sink = (tree:GetAttribute("Trunk") or 1) * k * math.min(math.tan(slope * (1 - lean)), 2) * 0.7 -- so that no root hangs in the air
+			local frame = CFrame.new(x, down.Position.Y - sink, z)
+			if lean > 0 and slope > 0.01 then
+				local up = Vector3.yAxis:Lerp(down.Normal, lean).Unit
+				frame = CFrame.fromMatrix(frame.Position, up:Cross(Vector3.zAxis).Unit, up)
+			end
+			local spot = { x = x, z = z, tree = tree, k = k, frame = frame * CFrame.Angles(0, math.random() * 2 * math.pi, 0) }
 			table.insert(self.spots, spot)
 			table.insert(self.known, spot)
 			table.insert(near, spot)
@@ -156,10 +163,10 @@ function Brush.commit(self: any) -- call inside a recording
 		end
 		return
 	end
-	local home = child(workspace, PLANTED)
+	local home = child(workspace, Brush.PLANTED)
 	for _, spot in self.spots do
 		local tree = spot.tree:Clone()
-		tree:SetAttribute("TreeCode", nil) -- clicking it doesn't load it: it is one of many
+		tree:SetAttribute(Brush.CODE, nil) -- clicking it doesn't load it: it is one of many
 		tree:ScaleTo(tree:GetScale() * spot.k)
 		tree:PivotTo(spot.frame)
 		tree.Parent = home

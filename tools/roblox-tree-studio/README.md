@@ -63,4 +63,4 @@ Each player's device makes the moving parts of a tree when they come within 70 s
 
 `node test.mjs <wood>` tries every slider at both ends and fells the tree on all three grounds. `node test.mjs page` plays the page in a browser, desktop and phone.
 
-For the plugin: `cd plugin`, `npm install --no-save luau-web acorn playwright`, `node build.mjs`, then `node test.mjs [trees | plugin | game | paint | paintgame | edits]`. `trees` compares the plugin's trees and falls with the browser's. `edits` needs `KIT=` with the path to the plugin kit's `reference/src`.
+For the plugin: `cd plugin`, `npm install --no-save luau-web acorn`, `node build.mjs`, then `node test.mjs [trees | plugin | game | paint | paintgame | edits]`. `trees` compares the plugin's trees and falls with the browser's. `edits` needs `KIT=` with the path to the plugin kit's `reference/src`.
