@@ -87,18 +87,35 @@ local function standing(root)
 	return out
 end
 
--- Land that comes up through a floor is dug out. shortcut: it stays dug when the foundation is removed later; only Undo brings it back.
+-- Land that comes up through a floor is dug out. Only how full each cube of land is changes, so the ground keeps its own pictures.
+-- shortcut: it stays dug when the foundation is removed later; only Undo brings it back.
+local CELL, CHANNELS = 4, { "SolidMaterialIndex", "SolidOccupancy", "LiquidOccupancy" }
 local function dig(list)
 	for _, p in list do
-		if S.isBase(p) then
-			local top = L.max(S.under(p.v, ground))
-			if top > p.y - 0.4 then
-				local a, b, m = p.v[1], p.v[2], S.mid(p.v)
-				local size = if #p.v == 4 then 12 else 7
-				local right = Vector3.new(b[1] - a[1], 0, b[2] - a[2]).Unit
-				terrain:FillBlock(CFrame.fromMatrix(Vector3.new(m[1], (p.y + top + 3) / 2, m[2]), right, Vector3.new(0, 1, 0)), Vector3.new(size, top + 5 - p.y, size), Enum.Material.Air)
+		local top = if S.isBase(p) then L.max(S.under(p.v, ground)) else -math.huge
+		if top <= p.y - 0.4 then
+			continue
+		end
+		local x0, z0, x1, z1 = math.huge, math.huge, -math.huge, -math.huge
+		for _, c in p.v do
+			x0, z0, x1, z1 = math.min(x0, c[1]), math.min(z0, c[2]), math.max(x1, c[1]), math.max(z1, c[2])
+		end
+		local X, Y, Z = x0 // CELL, (p.y - 8) // CELL, z0 // CELL
+		local box = Region3.new(Vector3.new(X, Y, Z) * CELL, Vector3.new(math.ceil(x1 / CELL), math.ceil((top + 4) / CELL), math.ceil(z1 / CELL)) * CELL)
+		local was = terrain:ReadVoxelChannels(box, CELL, CHANNELS)
+		local slots, solid = was.SolidMaterialIndex, was.SolidOccupancy
+		for i, sheet in solid do
+			for j, column in sheet do
+				for k, full in column do
+					local want = math.clamp((p.y - 2.5) / CELL - (Y + j - 1), 0, 1) -- the land shows about 2 studs above its cubes
+					if full > want and S.within({ (X + i - 0.5) * CELL, (Z + k - 0.5) * CELL }, p.v) then
+						column[k] = want
+						slots[i][j][k] = if want == 0 then 0 else slots[i][j][k]
+					end
+				end
 			end
 		end
+		terrain:WriteVoxelChannels(box, CELL, { SolidMaterialIndex = slots, SolidOccupancy = solid, LiquidOccupancy = was.LiquidOccupancy })
 	end
 end
 
