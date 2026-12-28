@@ -130,6 +130,11 @@ fight = fight.replaceAll('</script>','').replaceAll('<script>',''); fight = swap
 fight = swapCut(fight,'const SOLID = [];','/* ---------- Input:',"const RINGS = [], DRAFT = { x:1e9, z:0, r:1, top:0 }, RINGSIZE = 1, HOME = [0,0,-2], REACH = 30;\n");
 fight = swapCut(fight,'const fits = (p,n,t,size,far) =>','function bleed(dt)',''); fight = swapCut(fight,'function drawRoom() {','for (const b of bits)','/*').replace(/\/\*for \(const b of bits\).*\n/,'\n');
 { const a = find(fight,'function camera(dt'), b = find(fight,'const tall = () =>'); fight = fight.slice(0,a)+fight.slice(a,b).replace(/\bnear\(/g,'sight(')+fight.slice(b); }
+/* upright: the lens of the film cuts, not a wider one that stretches him, and so much further back that he stays as large */
+for (const [was,now,n] of [['tall() ? 1.12 : .92','tall() ? .90 : .92',2],['tall() ? 4.9 : 3.7','tall() ? 6.35 : 3.7',2],['tall() ? 1.22 : 1','tall() ? 1.58 : 1',1]]) { if (fight.split(was).length !== n+1) throw new Error('The camera has changed: '+was); fight = fight.replaceAll(was,now); }
+/* the film borrows the camera: afterwards it goes on from behind him, not from where the film stood */
+fight = swap(fight,['if (film) { cam.eye = film.eye; cam.at = film.at; }','if (film) { cam.back = cam.at; cam.eye = film.eye; cam.at = film.at; }'],['  const k = tune.look_speed; cam.still =','  if (cam.back) { cam.at = cam.back; cam.back = null; } const k = tune.look_speed; cam.still ='],
+  ['(tall() ? .27 : .21)-cam.pitch','(tall() ? .23 : .21)-cam.pitch'],["(P.st === 'glide' ? .34 : .15)-cam.pitch","(P.st === 'glide' ? .34 : tall() ? .11 : .15)-cam.pitch"]);
 if (!fight.includes('P.p[0] > 58')) throw new Error('The grey room has changed'); fight = fight.replaceAll(' && P.p[0] > 58','');
 fight = swap(fight,['soft:6, floor:2','soft:6, floor:0'],['START = [0,0,27]','START = [0,0,17]'],['GANG = [0,1,2,3,4,4,4].map','GANG = [0,1,2,3,4,5,6].map'],['mates(f).every(q => q === f || q.hp <= 0)','GANG.every(q => q === f || q.hp <= 0)'],['mates(f).length > 1 && mates(f).every(q2 => q2.hp <= 0)','GANG.every(q2 => q2.hp <= 0)'],
   ['POSTS.forEach((_,k) => { const w = GANG.filter(f => f.post === k);','0 && POSTS.forEach((_,k) => { const w = GANG.filter(f => f.post === k);'],

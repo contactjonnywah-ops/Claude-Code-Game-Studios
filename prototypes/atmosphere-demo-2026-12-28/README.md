@@ -54,7 +54,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 ```
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
-node test.mjs             all checks; add beat, notes, hammer, leaves, floor, pack, glory, around, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add beat, notes, hammer, leaves, pace, lens, floor, pack, glory, around, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
 node sculpt.mjs           shapes the figures again, then build
 python3 -I music.py DIR   writes the tunes and places again from DIR/ID.mp3, then build again
@@ -66,7 +66,7 @@ Names, lines and the order of parts are at the top of `journey.js` and in its `W
 
 What the camera and the shadows cannot see is not drawn (`DEMO.sees` in `page.html`, water in squares, men in `play.js`). Plants near the eye are prepared ahead, nearest first (`prime` in `world.js`). At most 14 sword sounds play at once.
 
-Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds and the music were judged by measuring pitch, loudness and seams, not by ear. Music plays in the journey only; Pause has a switch for it. The page is 7.8 MB, three quarters of it sound. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
+Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds and the music were judged by measuring pitch, loudness and seams, not by ear. Music plays in the journey only; Pause has a switch for it. The page is 7.8 MB, three quarters of it sound. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down to fewer pixels and fewer, wider blades of grass, and comes back up (`STEPS` and `keepPace` in `app.js`; cuts and single slow pictures do not count).
 
 ## Looks: tuning and locking in
 

@@ -44,7 +44,7 @@ function gather() { for (const k in shapes) shapes[k].list.length = 0; drawing =
 const set = (p,hold2) => { const [x,z] = flatTo(p[0],p[2]); return [x,(hold2 ?? World.height(x,z))+p[1]*SIZE,z]; };
 function view() {
   if (scene) return sceneView();
-  const s = shake*tune.shake*.10, jo = cam.jx || [0,0,0], hh = .012*tune.cam_film*(cam.fight || 0), hand = q => [sin(clock*1.9+q)*hh,sin(clock*2.7+q*2)*hh,sin(clock*1.3+q*3)*hh], e = add(add(add(cam.eye,[sin(clock*61)*s,sin(clock*73)*s,sin(clock*67)*s]),jo,.5),hand(0)), t = add(add(add(cam.at,[0,sin(clock*57)*s*.6,0]),jo,1.4),hand(2)), wide = (tall() ? 1.12 : .92)-(cam.kick || 0)*.10*tune.cam_film+(P.run ? .06 : 0)+(P.st === 'attack' ? smooth(5,20,flat(P.v))*.16*tune.cam_film : 0); cam.wide = lerp(cam.wide || wide,wide,cam.kick > .1 ? .30 : .12); const F = cam.film?.eye ? cam.film : null;
+  const s = shake*tune.shake*.10, jo = cam.jx || [0,0,0], hh = .012*tune.cam_film*(cam.fight || 0), hand = q => [sin(clock*1.9+q)*hh,sin(clock*2.7+q*2)*hh,sin(clock*1.3+q*3)*hh], e = add(add(add(cam.eye,[sin(clock*61)*s,sin(clock*73)*s,sin(clock*67)*s]),jo,.5),hand(0)), t = add(add(add(cam.at,[0,sin(clock*57)*s*.6,0]),jo,1.4),hand(2)), wide = (tall() ? .90 : .92)-(cam.kick || 0)*.06*tune.cam_film+(P.run ? .03 : 0)+(P.st === 'attack' ? smooth(5,20,flat(P.v))*.05*tune.cam_film : 0); cam.wide = lerp(cam.wide || wide,wide,cam.kick > .1 ? .30 : .12); const F = cam.film?.eye ? cam.film : null;
   return { eye:set(e,base), at:set(t,base), fov:F ? F.wide : cam.wide, roll:-((cam.roll || 0)*tune.cam_film+(F ? F.roll*tune.cam_film*2 : 0)), R:40, near:true, raw:true, cut:!!F };
 }
 /* The way of the blade and the ring under the man you face, as light. Four numbers a corner: where, and how bright */
