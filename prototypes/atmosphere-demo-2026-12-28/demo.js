@@ -39,7 +39,7 @@ async function build() {
   if (bake) { const h = new Uint16Array(bake.buffer,0,65536), wet = new Float32Array(65536); for (let j = 1; j < 255; j++) for (let i = 1; i < 255; i++) { let n = 0; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (h[(j+b)*256+i+a] > 40) n++; wet[j*256+i] = n/9; } DEMO.bank = (x,z) => { const i = clamp(Math.round((x+255)/2),1,254), j = clamp(Math.round((z+255)/2),1,254); return max(wet[j*256+i],.6*max(wet[j*256+i-1],wet[j*256+i+1],wet[j*256-256+i],wet[j*256+256+i])); }; }
   for (const [x0,z0,r0,r1] of DEMO.level) { const at = c => [(c%256+.5)*2-256,((c/256|0)+.5)*2-256], y0 = w.at(w.land,x0,z0); for (let c = 0; c < w.land.length; c++) { const [x,z] = at(c), d = hypot(x-x0,z-z0); if (d < r1) w.land[c] = lerp(y0,w.land[c],step(r0,r1,d)); } }
   DEMO.short = (x,z) => DEMO.field(x,z) ? 1.5 : lerp(.55,1,step(44,66,hypot(x-FIELD[0],z-FIELD[1]))); DEMO.open = (x,z,R) => hypot(x-FIELD[0],z-FIELD[1]) < 62+R*1.5 || DEMO.kept(x,z,R);
-  World.carve((x,z) => w.at(w.land,x,z)); const all = World.left; while (!World.mesh()) { told(`Shaping cliffs ${Math.round(100-World.left/all*100)}%`); await pause(); } told('Letting in the water'); await pause(); Water.stand((x,z) => World.height(x,z),bake); Object.assign(Actors.place,{ x:FIELD[0]+7*sin(TURN), z:FIELD[1]+7*cos(TURN), turn:TURN }); [Stain.mid[0],Stain.mid[1]] = FIELD; Fight.fence(c => !w.sea[c] && w.h[c] > .35 || w.sea[c],DEMO.trees); DEMO.rest = !!bake; Actors.sculpted(await unpack('body-bake')); const tape = await unpack('duel-bake'); if (tape) Actors.load(tape);
+  World.carve((x,z) => w.at(w.land,x,z)); const all = World.left; while (!World.mesh()) { told(`Shaping cliffs ${Math.round(100-World.left/all*100)}%`); await pause(); } told('Letting in the water'); await pause(); Water.stand((x,z) => World.height(x,z),bake); Object.assign(Actors.place,{ x:FIELD[0]+7*sin(TURN), z:FIELD[1]+7*cos(TURN), turn:TURN }); [Stain.mid[0],Stain.mid[1]] = FIELD; Fight.fence(c => !w.sea[c] && w.h[c] > .35 || w.sea[c],DEMO.trees); DEMO.rest = !!bake; Actors.sculpted(await unpack('body-bake'));
 }
 /* ---------- Effects standing in the world ---------- */
 const live = []; // { fx, at, yaw, size, t }
@@ -48,12 +48,12 @@ function effects(see) { const total = { bright:0, contrast:0, saturation:0, shak
 /* ---------- One picture ---------- */
 let hit = null; const moment = () => { if (!hit) return Post.calm; const m = Post.momentAt(hit.name,hit.t), g = run.game ? .35 : 1, k1 = min(1,hit.k)*(run.game ? mine.time.hit : 1), o = { ...m }; for (const k of ['bright','contrast','saturation','blur','exposure','vignette','lines']) o[k] = m[k]*k1*(k === 'blur' || k === 'vignette' ? g : 1); o.tint = m.tint.map(v => lerp(1,v,min(1,k1*g))); return o; };
 let quality = 1, clock = 0, look = null; // set when the film starts
-let tape = -1; const gleam = Array.from({ length:4 },() => ({ at:[0,-999,0], r:1, c:[0,0,0] })); const seenNow = () => run.game || tape >= 0; DEMO.cast = lvp => { if (seenNow()) Actors.cast(lvp); }; DEMO.people = use => { if (seenNow()) Actors.draw(use,DEMO.wet); };
+const gleam = Array.from({ length:4 },() => ({ at:[0,-999,0], r:1, c:[0,0,0] })); DEMO.cast = lvp => { if (run.game) Actors.cast(lvp); }; DEMO.people = use => { if (run.game) Actors.draw(use,DEMO.wet); };
 DEMO.air = u => { Water.lend(u); Stain.bind(u); if (u['lamp[0]']) { gl.uniform4fv(u['lamp[0]'],gleam.flatMap(g => [g.at[0],g.at[1]+24,g.at[2],g.r])); gl.uniform3fv(u['lampc[0]'],gleam.flatMap(g => g.c)); } };
 function shot(eye, at, fov, roll = 0, focus = FIELD, R = 120, raw = false) {
-  DEMO.glade = run.game && Fight.cam.film?.eye; DEMO.frame(lens(eye,at,fov,roll,raw).vp); DEMO.focus = [...focus,R]; if (run.game) Actors.live(Fight.gather(),24,Fight.lone,Fight.still(eye),eye); else if (tape >= 0) Actors.pose(tape,24);
+  DEMO.glade = run.game && Fight.cam.film?.eye; DEMO.frame(lens(eye,at,fov,roll,raw).vp); DEMO.focus = [...focus,R]; if (run.game) Actors.live(Fight.gather(),24,Fight.lone,Fight.still(eye),eye);
   Stain.draw(); const k = min(devicePixelRatio || 1,1.5)*quality; screen(max(2,Math.round(innerWidth*k)),max(2,Math.round(innerHeight*k))); const see = lens(eye,at,fov,roll,raw), light = Water.light; Object.assign(see,{ sun:light.sun, wind:clamp(.25+Water.W.wind*.55,0,1), R, mid:[focus[0],World.height(...focus),focus[1]] }); const d = V.sub(eye,at); Object.assign(Water.cam,{ x:at[0], z:at[2], yaw:Math.atan2(d[0],d[2]), dist:min(150,hypot(...d)) });
-  DEMO.sunNow = light.sun; Water.share(see); World.walker.x = focus[0]; World.walker.z = focus[1]; World.draw(see); Water.draw(DEMO.lvp); if (run.game) Actors.thrown(Fight,Fight.SPRAY,Fight.news()); else if (tape >= 0) Actors.recorded(); if (seenNow()) Actors.blood(see.vp,see.eye,run.game ? Fight.clock : Actors.info(tape).clock,[0,1,2].map(i => light.sunc[i]*.5+light.ambu[i]*1.2).map(v => v*2)); const steel = light.sunc.map((v,i) => .25+v*.5+light.ambu[i]*.4); if (run.game) Actors.sheet(see.vp,Fight.lights(),steel); else if (tape >= 0) Actors.streak(see.vp,tape,steel); const add = effects(see); add.lights.sort((a,b) => b.c[0]+b.c[1]+b.c[2]-a.c[0]-a.c[1]-a.c[2]); gleam.forEach((g,i) => Object.assign(g,add.lights[i] || { at:[0,-999,0], r:1, c:[0,0,0] })); resolve(); const m = moment(), grey = run.game ? Fight.mono*(1-killK) : 0, from = { ...see, hero:hypot(...d) }; keepNow(from); Post.render(look,from,{ ...m, bright:m.bright+add.bright*.5, contrast:m.contrast+add.contrast*.5+grey*.12, saturation:m.saturation+add.saturation*.5-grey*.5, tint:m.tint.map((v,i) => v*lerp(1,add.tint[i],.5)) },clock); if (run.game) Fight.overlay(see.vp); return add;
+  DEMO.sunNow = light.sun; Water.share(see); World.walker.x = focus[0]; World.walker.z = focus[1]; World.draw(see); Water.draw(DEMO.lvp); if (run.game) Actors.thrown(Fight,Fight.SPRAY,Fight.news()); if (run.game) Actors.blood(see.vp,see.eye,Fight.clock,[0,1,2].map(i => light.sunc[i]*.5+light.ambu[i]*1.2).map(v => v*2)); const steel = light.sunc.map((v,i) => .25+v*.5+light.ambu[i]*.4); if (run.game) Actors.sheet(see.vp,Fight.lights(),steel); const add = effects(see); add.lights.sort((a,b) => b.c[0]+b.c[1]+b.c[2]-a.c[0]-a.c[1]-a.c[2]); gleam.forEach((g,i) => Object.assign(g,add.lights[i] || { at:[0,-999,0], r:1, c:[0,0,0] })); resolve(); const m = moment(), grey = run.game ? Fight.mono*(1-killK) : 0, from = { ...see, hero:hypot(...d) }; keepNow(from); Post.render(look,from,{ ...m, bright:m.bright+add.bright*.5, contrast:m.contrast+add.contrast*.5+grey*.12, saturation:m.saturation+add.saturation*.5-grey*.5, tint:m.tint.map((v,i) => v*lerp(1,add.tint[i],.5)) },clock); if (run.game) Fight.overlay(see.vp); return add;
 }
 
 /* ---------- Weather: every number comes from the water tool, the film only says which weather and when ---------- */
@@ -74,10 +74,7 @@ const LOOKS = {
 };
 const looks = Object.fromEntries(Object.entries(LOOKS).map(([k,v]) => [k,Post.conform({ ...v, bars:0, dof:false, name:k })]));
 
-/* ---------- The fight: what is heard and seen at each blow. The recording says when. ---------- */
-const FIGHT = [235,987], SLOW = [[276,286,.4],[385,412,.32],[526,533,.5],[671,681,.45],[828,856,.24]]; // tape frames and how fast they run
-const rate = f => { let r = 1; for (const [a,b,k] of SLOW) if (f > a-3 && f < b+6) r = min(r,lerp(1,k,step(a-3,a,f)*step(b+6,b,f))); return r; };
-const timeAt = new Float32Array(2000); // seconds of film from tape frame 0 to each frame
+/* ---------- The fight: what is heard and seen at each blow ---------- */
 const say = (name,vol,pitch) => { if (!Fx.ui.mute) Fx.sound(name,vol,pitch).catch(() => {}); }, wait = []; const later = (s,f) => wait.push([s,f]);
 function flash(near = false) { Water.strike(); later(near ? .12 : .5+Math.random()*.7,() => say('Thunder',near ? .7 : .45,near ? 1 : .8)); }
 /* Every sound of the fight: v how strong, from the side it is seen on */
@@ -93,51 +90,16 @@ function blow(k, v, I, last, pitch = 1) {
   if (k === 'slam') { const e = I.ey > -9 ? Actors.world(I.ex,0,I.ez) : foe; cast('Ground Slam',[e[0],e[1]+1.7,e[2]],{ size:.55 }); }
   if (k === 'dodge') cast('Dash',at,{ size:.6, yaw });
   if (k === 'ouch') hitAt('Hit',.6);
-  if (last && k === (run.game ? 'spray' : 'cut')) { cast('Finishing Blow',foe,{ size:.75, yaw }); const back = V.norm(V.sub(foe,at)), b = V.add(foe,back,9); cast('Lightning Strike',[b[0],World.height(b[0],b[2])+3,b[2]],{ size:1.1 }); flash(true); hitAt('Hit',.55); }
+  if (last && k === 'spray') { cast('Finishing Blow',foe,{ size:.75, yaw }); const back = V.norm(V.sub(foe,at)), b = V.add(foe,back,9); cast('Lightning Strike',[b[0],World.height(b[0],b[2])+3,b[2]],{ size:1.1 }); flash(true); hitAt('Hit',.55); }
 }
 /* a voice, from where the man stands */ DEMO.cry = (k,v,pitch,x,z,wait2) => { if (run.game) hear2(k,v,pitch,x,z,wait2); };
 Fight.heard = (k,v,pitch) => { if (run.game) blow(k,v,Fight.info(),Fight.stage === 'captain' && Fight.E.hp <= 0,pitch); };
-/* In the recording the number behind some sounds is not how strong they are */
-const STRONG = ['step','land','thud','slam','don','ka','spray'], taped = ([f,k,v]) => blow(k,STRONG.includes(k) ? v : 1,Actors.info(f),f > 824 && f < 834,k === 'clean' ? 2**(v/12) : 1);
-/* Moves the recording on and plays what lies between */
-function roll(to) { if (to < tape) { tape = to; return; } if (Actors.tape) for (const e of Actors.tape.log) if (e[0] > tape && e[0] <= to) taped(e); tape = to; }
-/* The recorded blood, up to where the recording is now */
-let marked = 0; function mark(dt) { if (tape < 0) { if (marked) { marked = 0; Stain.wipe(); } return; } const T = Actors.tape, now = Actors.info(tape).clock; if (marked && T.marks[marked-1][0] > now+.02) { marked = 0; Stain.wipe(); } for (; marked < T.marks.length && T.marks[marked][0] <= now; marked++) { const [at,p,size,way,far,seed,pool,much] = T.marks[marked]; if (pool > 0) { if (now-at < pool*4) Stain.spread(p[0],p[1],size,seed,pool); else Stain.add(p[0],p[1],size,0,1,seed,pool); } else Stain.add(p[0],p[1],size,way,far,seed,pool,much); } Stain.step(dt); }
-
-/* ---------- The film ---------- */
-const P3 = (x,y,z) => Actors.world(x,y,z); /* the middle of the fight around frame f, without its jolts */ function middle(f) { const o = [0,0,0,0]; let n = 0; for (let k = -24; k <= 24; k += 4) { const I = Actors.info(clamp(f+k,FIGHT[0]-135,FIGHT[1])), w = 1+cos(k/24*PI), l = hypot(I.px-I.nx,I.pz-I.nz), e = .45*step(6.5,3.5,l); o[0] += lerp(I.px,I.nx,e)*w; o[2] += lerp(I.pz,I.nz,e)*w; o[3] += min(l,5)*w; n += w; } return o.map(v => v/n); }
-/* A camera beside the fight. a: from which side, 0 is behind the hero; d: how far off in metres, h: how high, up: where it looks */
-const beside = (f, a0, a1, d0, d1, h, up, fov, tilt = 0) => u => { const m = middle(f(u)), a = lerp(a0,a1,u), d = (lerp(d0,d1,u)+min(3,m[3])*.35)*(innerWidth < innerHeight ? 1.28 : 1); /* an upright phone sees less to the sides */ return { eye:P3(m[0]+sin(a)*d,h,m[2]+cos(a)*d), at:P3(m[0],up,m[2]), fov, roll:tilt, R:46, near:true }; };
-const SHOTS = [], shotAt = (name,d,cam,o = {}) => SHOTS.push({ name, d, cam, look:'Evening', a:MOODS.Evening, b:MOODS.Evening, from:-1, to:-1, ...o });
-function script() {
-  for (let f = 1; f < timeAt.length; f++) timeAt[f] = timeAt[f-1]+1/30/rate(f-.5); const M = MOODS, ease = u => u*u*(3-2*u);
-  shotAt('valley',7,u => ({ eye:mix([118,92,176],[88,70,128],ease(u)), at:mix([-4,18,-30],[-10,30,-34],u), fov:.80 }));
-  shotAt('falls',5.5,u => ({ eye:mix([-2,38,12],[-13,36.5,-4],u), at:mix([-22,38,-60],[-21,52,-70],ease(u)), fov:.95 }));
-  shotAt('sea',4.5,u => ({ eye:mix([20,50,-30],[4,46,-12],ease(u)), at:[-150,22,78], fov:.78 }));
-  shotAt('stand-off',5,u => ({ ...beside(() => 150,-1.95,-1.8,10.5,8.5,.9,1.5,.50)(u) }),{ from:100, to:196, b:M.Clouds });
-  const fight = (name,from,to,cam,o = {}) => shotAt(name,timeAt[to]-timeAt[from],null,{ from, to, fight:true, look:'Storm', a:M.Storm, b:M.Storm, ...o }) && (SHOTS.at(-1).cam = cam(u => lerp(from,to,u)));
-  fight('hero',196,246,f => u => { const I = Actors.info(220), y = I.yaw; return { eye:P3(I.px+sin(y+.7)*lerp(4.4,3.6,u),.75,I.pz+cos(y+.7)*lerp(4.4,3.6,u)), at:P3(I.px,1.25,I.pz), fov:.55, R:30, near:true }; },{ a:blendMood(M.Clouds,M.Storm,.6) });
-  fight('first cuts',246,312,f => beside(f,1.75,1.45,5.4,4.6,1.0,1.05,.62,.03));
-  fight('second man',312,358,f => beside(f,.55,.35,4.6,4.0,1.9,1.0,.72));
-  fight('breath',358,424,f => beside(f,-1.35,-1.05,4.6,3.4,.65,1.15,.60,-.05));
-  fight('the Captain comes',424,514,f => u => { const I = Actors.info(f(u)), m = middle(f(u)), d = V.norm([I.ex-m[0],0,I.ez-m[2]]); return { eye:P3(m[0]-d[0]*3.6+d[2]*.9,1.15,m[2]-d[2]*3.6-d[0]*.9), at:P3(lerp(m[0],I.ex,.5),1.35,lerp(m[2],I.ez,.5)), fov:.62, R:46, near:true }; });
-  fight('his weight',514,594,f => beside(f,1.9,1.55,5.0,4.4,.8,1.15,.62,.04));
-  fight('close',594,690,f => beside(f,-.7,-1.0,4.0,3.6,1.6,1.1,.66,-.03));
-  fight('from above',690,756,f => beside(f,2.5,2.1,8.5,7.0,5.2,.6,.60));
-  fight('face to face',756,812,f => beside(f,1.15,.85,4.6,3.8,1.0,1.15,.62,-.03));
-  fight('the last cut',812,878,f => beside(f,-1.75,-1.5,4.5,3.3,.55,1.2,.58,.05));
-  fight('still',878,987,f => u => { const m = middle(914), e = ease(u); return { eye:P3(m[0]+sin(.5)*lerp(4.5,13,e),lerp(1.3,7.5,e),m[2]+cos(.5)*lerp(4.5,13,e)), at:P3(m[0],lerp(1.1,1.9,e),m[2]-e*1.2), fov:.66, R:70, near:true }; },{ b:blendMood(M.Storm,M.After,.55) });
-  shotAt('after',9,u => ({ eye:mix([64,46,62],[78,62,92],ease(u)), at:mix([-8,38,-34],[-14,36,-44],u), fov:.78, R:90 }),{ from:987, to:987, look:'After', a:blendMood(M.Storm,M.After,.55), b:M.After, quick:3 });
-  let t = 0; for (const q of SHOTS) { q.at = t; t += q.d; } SHOTS.length_ = t;
-}
-const tapeIn = (q,t) => { if (!q.fight) return q.from < 0 ? -1 : lerp(q.from,q.to,t/q.d); const want = timeAt[q.from]+t; let a = q.from, b = q.to; while (b-a > 1) { const m = a+b>>1; if (timeAt[m] <= want) a = m; else b = m; } return a+(want-timeAt[a])/max(1e-6,timeAt[b]-timeAt[a]); };
-const shotOf = t => SHOTS.findLast(q => t >= q.at) || SHOTS[0];
 
 /* ---------- Running ---------- */
-const run = { film:true, game:false, pace:3.5, play:true, t:0, shot:null, yaw:2.2, pitch:.2, dist:40, focus:[...FIELD], to:MOODS.Evening, from:MOODS.Evening, k:1, flash:3, look:'Evening', strike:0, seenAt:0 };
+const run = { game:false, pace:3.5, play:true, t:0, shot:null, yaw:2.2, pitch:.2, dist:40, focus:[...FIELD], to:MOODS.Evening, from:MOODS.Evening, k:1, flash:3, look:'Evening', strike:0, seenAt:0 };
 const STRIKES = ['Lightning Strike','Black Flash','Water Burst','Autumn Gust','Ground Slam','Domain Burst','Falling Star','Ice Eruption','Ink Slash','Spirit Pillar'];
-function safe(c) { const e = c.eye, y = max(World.height(e[0],e[2]),0)+(c.near ? 1.1 : 2); if (e[1] < y) c.eye = [e[0],y,e[2]]; return c; }
-function tickWorld(dt) { for (let i = wait.length; i--;) if ((wait[i][0] -= dt) <= 0) wait.splice(i,1)[0][1](); for (let i = live.length; i--;) { live[i].t += dt; if (live[i].t > live[i].end+.1) live.splice(i,1); } if (hit) { hit.t += dt; if (hit.t > 2) hit = null; } clock += dt; Water.advance(dt); if (run.game) World.press(Fight.feet(),dt); else if (tape >= 0) { const I = Actors.info(tape), a = Actors.world(I.px,0,I.pz), b = Actors.world(I.nx,0,I.nz); World.press([[a[0],a[2],0,0],[b[0],b[2],0,0]],dt); } }
+function safe(c) { const e = c.eye, y = max(World.height(e[0],e[2]),0)+1.1; if (e[1] < y) c.eye = [e[0],y,e[2]]; return c; }
+function tickWorld(dt) { for (let i = wait.length; i--;) if ((wait[i][0] -= dt) <= 0) wait.splice(i,1)[0][1](); for (let i = live.length; i--;) { live[i].t += dt; if (live[i].t > live[i].end+.1) live.splice(i,1); } if (hit) { hit.t += dt; if (hit.t > 2) hit = null; } clock += dt; Water.advance(dt); if (run.game) World.press(Fight.feet(),dt); }
 /* Between two looks, in twenty-four steps */
 const between = new Map(), numbers = new WeakMap(); let nth = 0; const numberOf = p => numbers.get(p) || (numbers.set(p,++nth),nth); function mixLook(a, b, t) { const A = looks[a] || a, B = looks[b] || b; t = Math.round(clamp(t,0,1)*24)/24; if (!t || A === B) return A; if (t === 1) return B; const id = numberOf(A)+' '+numberOf(B)+' '+t; let o = between.get(id); if (!o) { if (between.size > 300) between.clear(); const h = (p,q) => '#'+[1,3,5].map(i => Math.round(lerp(parseInt(p.slice(i,i+2),16),parseInt(q.slice(i,i+2),16),t)).toString(16).padStart(2,'0')).join(''); o = { ...(t < .5 ? A : B) }; for (const k in A) if (typeof A[k] === 'number' && typeof B[k] === 'number') o[k] = lerp(A[k],B[k],t); else if (/^#[0-9a-f]{6}$/i.test(A[k]) && /^#[0-9a-f]{6}$/i.test(B[k])) o[k] = h(A[k],B[k]); if (A.dof !== B.dof) { const k = A.dof ? 1-t : t, F = A.dof ? A : B; for (const f of ['focus','radius','follow']) o[f] = F[f]; o.dof = true; for (const f of ['near','far']) o[f] = F[f]*k; } o.mixOf = [A,B,t]; between.set(id,o); } return o; }
 const abs = Math.abs; /* The weather follows the fight: clouds as he comes near, the storm with the first blade, the sun when the Captain is dead */
@@ -149,17 +111,13 @@ function playing(dt) {
 }
 /* Fires that burn as long as he is near them */
 const burning = new Map(); function burn() { for (const [e] of burning) if (!live.includes(e)) burning.delete(e); for (const f of Fight.fires) { const [name,x,z,size] = f; if (hypot(x-c.at[0],z-c.at[2]) > 150) continue; let n = 0; for (const [e,q] of burning) if (q === f && e.t < 2.2) n++; if (!n) burning.set(cast(name,[x,World.height(x,z)+3*size,z],{ size }),f); } }
-function begin(part = -1, kept = null) { run.film = false; run.game = true; tape = -1; live.length = 0; hit = null; Stain.wipe(); marked = 0; skyNow = skyWas = 'Evening'; heat = 0; run.from = run.to = MOODS.Evening; run.k = 1; setMood(MOODS.Evening,true); fade = 1; if (part < 0) Fight.anew(); else { Fight.setOut(part,kept); skyNow = skyWas = Fight.sky; run.from = run.to = MOODS[skyNow]; setMood(run.to,true); } c = Fight.view(); Fight.use(true); }
+function begin(part = -1, kept = null) { run.game = true; live.length = 0; hit = null; Stain.wipe(); skyNow = skyWas = 'Evening'; heat = 0; run.from = run.to = MOODS.Evening; run.k = 1; setMood(MOODS.Evening,true); fade = 1; if (part < 0) Fight.anew(); else { Fight.setOut(part,kept); skyNow = skyWas = Fight.sky; run.from = run.to = MOODS[skyNow]; setMood(run.to,true); } c = Fight.view(); Fight.use(true); }
 let c = null; function frame(dt) {
   if (run.game) return void (run.play && playing(dt));
-  const T = SHOTS.length_; if (run.film) { if (run.play) run.t += dt; if (run.t >= T) { run.t = 0; run.shot = null; tape = -1; live.length = 0; }
-    const q = shotOf(run.t), t = run.t-q.at, u = clamp(t/q.d,0,1), jump = q !== run.shot; if (jump) { if (q.at === 0) setMood(q.a,true); run.shot = q; look = looks[q.look]; if (q.from >= 0 && q.name === 'stand-off') tape = q.from; if (q.from < 0) tape = -1; } setMood(blendMood(q.a,q.b,min(1,u*(q.quick || 1))),jump); if (q.from >= 0) roll(tapeIn(q,t)); if (q.look === 'Storm' && (run.flash -= dt) < 0) { run.flash = 2.5+Math.random()*3; flash(); }
-    c = safe(q.cam(u)); fade = max(step(1.2,0,run.t),step(T-1.4,T-.1,run.t)); mark(run.play ? dt : 0); tickWorld(run.play ? dt*(q.fight ? lerp(1,rate(tape),.75) : 1) : 0);
-  } else { run.k = min(1,run.k+dt/3.5); setMood(blendMood(run.from,run.to,run.k)); fade = 0; if (Actors.tape) { if (tape < FIGHT[0]) tape = FIGHT[0]; const next = tape+dt*30*rate(tape); roll(next >= FIGHT[1] ? FIGHT[0] : next); mark(dt); } if (run.to === MOODS.Storm && (run.flash -= dt) < 0) { run.flash = 3+Math.random()*4; flash(); }
-    const m = middle(tape), f = P3(m[0],1.3,m[2]), q = 1-Math.exp(-dt*2.5); run.focus = [lerp(run.focus[0],f[0],q),lerp(run.focus[1],f[2],q)]; const y = World.height(...run.focus)+4; c = safe({ eye:[run.focus[0]+sin(run.yaw)*cos(run.pitch)*run.dist,y+sin(run.pitch)*run.dist,run.focus[1]+cos(run.yaw)*cos(run.pitch)*run.dist], at:[run.focus[0],y,run.focus[1]], fov:.8, R:clamp(run.dist*1.5,46,130), near:true }); tickWorld(dt); }
+  /* looking around: the valley without anybody, from where he stood */ run.k = min(1,run.k+dt/3.5); setMood(blendMood(run.from,run.to,run.k)); fade = 0; if (run.to === MOODS.Storm && (run.flash -= dt) < 0) { run.flash = 3+Math.random()*4; flash(); }
+  const y = World.height(...run.focus)+4; c = safe({ eye:[run.focus[0]+sin(run.yaw)*cos(run.pitch)*run.dist,y+sin(run.pitch)*run.dist,run.focus[1]+cos(run.yaw)*cos(run.pitch)*run.dist], at:[run.focus[0],y,run.focus[1]], fov:.8, R:clamp(run.dist*1.5,46,130), near:true }); tickWorld(dt);
 }
-let fade = 1, shake = 0; function show() { const s = shake, j = q => (sin(clock*61+q)*.6+sin(clock*97+q*2)*.4)*s*.05, hold = c.near ? .035 : .12, h = q => sin(clock*.9+q)*hold; const at = [c.at[0]+j(1)+h(0),c.at[1]+j(4)+h(2)*.6,c.at[2]+j(7)+h(4)], add = c.raw ? shot(c.eye,c.at,c.fov,c.roll,run.focus,c.R,true) : shot(c.eye,at,c.fov,(c.roll || 0)+j(9)*.1,run.film && !c.near ? [FIELD[0]*.5,FIELD[1]] : [c.at[0],c.at[2]],c.R || 120); shake = min(3,add.shake*(180/PI)*.35+(hit ? max(0,.4-hit.t)*2*hit.k : 0)); }
+let fade = 1, shake = 0; function show() { const s = shake, j = q => (sin(clock*61+q)*.6+sin(clock*97+q*2)*.4)*s*.05, hold = .035, h = q => sin(clock*.9+q)*hold; const at = [c.at[0]+j(1)+h(0),c.at[1]+j(4)+h(2)*.6,c.at[2]+j(7)+h(4)], add = c.raw ? shot(c.eye,c.at,c.fov,c.roll,run.focus,c.R,true) : shot(c.eye,at,c.fov,(c.roll || 0)+j(9)*.1,[c.at[0],c.at[2]],c.R || 120); shake = min(3,add.shake*(180/PI)*.35+(hit ? max(0,.4-hit.t)*2*hit.k : 0)); }
 
-Object.assign(window,{ demo:{ Fight, Stain, Steel, Score, begin, World, Water, Post, Actors, Fx, DEMO, cast, live, shot, MOODS, looks, setMood, SHOTS, run, STRIKES, frame, show, set tape(v) { tape = v; }, get tape() { return tape; }, set look(v) { look = v; }, get stats() { return World.stats; }, step(k) { pace_(k); }, get cam() { return c; }, get fade() { return fade; },
-  /* jumps to second t of the film; the weather is there at once, the effects start one second before */ seek(t) { run.film = true; run.game = false; live.length = 0; hit = null; const q = shotOf(t); run.t = max(q.at,t-1); run.shot = null; if (q.from >= 0) tape = tapeIn(q,run.t-q.at); setMood(blendMood(q.a,q.b,(run.t-q.at)/q.d),true); look = looks[q.look]; run.shot = q; while (run.t < t-.001) frame(min(.0334,t-run.t)); },
-  advance(dt,n = 1) { for (let i = 0; i < n; i++) tickWorld(dt); }, ready:build().then(() => { script(); look = looks.Evening; demo.done = true; }) } });
+Object.assign(window,{ demo:{ Fight, Stain, Steel, Score, begin, World, Water, Post, Actors, Fx, DEMO, cast, live, shot, MOODS, looks, setMood, run, STRIKES, frame, show, set look(v) { look = v; }, get stats() { return World.stats; }, step(k) { pace_(k); }, get cam() { return c; }, get fade() { return fade; },
+  advance(dt,n = 1) { for (let i = 0; i < n; i++) tickWorld(dt); }, ready:build().then(() => { look = looks.Evening; demo.done = true; }) } });

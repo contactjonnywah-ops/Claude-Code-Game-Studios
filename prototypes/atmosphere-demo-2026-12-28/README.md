@@ -14,7 +14,7 @@ Five kinds of men: swordsmen, a duelist who only answers, an ambush, a hammer th
 him off; then their leader Raizo. Three hidden Jizo each give one more life. Progress is kept in the browser at every part.
 The test player, who never gets lost and never dies, needs 4 minutes; how long a person needs is not measured.
 
-**Only fight** is the sword fight alone, **Watch the film** the one-minute film it grew from. In the fight: three men, each on his own spot so that every fight is one on one, then their Captain, then more men. Open `index.html` in a browser; it is one file and needs no network.
+**Only fight** is the sword fight alone: three men, each on his own spot so that every fight is one on one, then their Captain, then more men. Open `index.html` in a browser; it is one file and needs no network.
 
 | Part | Comes from |
 |---|---|
@@ -22,7 +22,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | River, pool, waterfall, sea, sky, clouds, rain, lightning, rainbow | `tools/roblox-water-studio` |
 | Hit effects, strikes, lightning on the ground, thunder | `tools/roblox-fx-studio` |
 | Bloom, sun rays, colour looks, grain, vignette, hit flashes | `tools/roblox-postfx-studio` |
-| The fight | `prototypes/grey-room-spike-2026-12-28`, running live on the ground of the valley (`play.js`). In the film: a recording of it |
+| The fight | `prototypes/grey-room-spike-2026-12-28`, running live on the ground of the valley (`play.js`) |
 | Look editor | the settings, film looks and presets of `tools/roblox-postfx-studio`, panel in `looks.js` |
 | The journey: story, scenes, kinds of men, climbing, gliding, bridges, houses, props | made here (`journey.js`); climbing and gliding on the grey room's code |
 | How men die, and the blade that stays in the wound | made here (`dying.js`), on the same ragdoll |
@@ -50,20 +50,19 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 ```
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
-node bake.mjs duel 1      records a new fight, the number picks which one, then build again
-node test.mjs             all checks; add floor, pack, glory, film1, film2, story, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add floor, pack, glory, around, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
-node sculpt.mjs           shapes the figures again, then build; after a change to body.js or gait.js also: node bake.mjs duel 1, and check the frame numbers of the shots in demo.js
+node sculpt.mjs           shapes the figures again, then build
 python3 -I music.py DIR   writes the tunes and places again from DIR/ID.mp3, then build again
 ```
 
-`demo.js` holds the land, the weather, the looks, the shots and what happens at each blow. `app.js` holds the buttons.
+`demo.js` holds the land, the weather, the looks and what happens at each blow. `app.js` holds the buttons.
 
 Names, lines and the order of parts are at the top of `journey.js` and in its `WAY` list.
 
 What the camera and the shadows cannot see is not drawn (`DEMO.sees` in `page.html`, water in squares, men in `play.js`). Plants near the eye are prepared ahead, nearest first (`prime` in `world.js`). At most 14 sword sounds play at once.
 
-Limits: the film and its recorded fight still show the old cuts. Climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds and the music were judged by measuring pitch, loudness and seams, not by ear. Music plays in the journey only; Pause has a switch for it. The page is 9.4 MB, half of it sound. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
+Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds and the music were judged by measuring pitch, loudness and seams, not by ear. Music plays in the journey only; Pause has a switch for it. The page is 7.8 MB, three quarters of it sound. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
 
 ## Looks: tuning and locking in
 
@@ -72,4 +71,4 @@ men run through, the Captain). Changes show on a still kept from that moment, st
 File as `storm-looks.json` or as text. To lock a file in, save it here as `looks.json` and run `node build.mjs`.
 Built in now: hand-painted greens and sky while exploring, a faded wide-screen samurai film in combat, and black and
 white with a blurred background on gory kills, where only blood keeps its colour (it marks itself in the picture, so red
-leaves and cloth go grey). `null` for exploring or combat means that look follows the weather. The film keeps its own looks.
+leaves and cloth go grey). `null` for exploring or combat means that look follows the weather.

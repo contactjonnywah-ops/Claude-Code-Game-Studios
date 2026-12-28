@@ -1,5 +1,5 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-/* ================= Bodies: the points of a man become the bones of a sculpted figure (sculpt.mjs). Also used while the film's fight is recorded =================
+/* ================= Bodies: the points of a man become the bones of a sculpted figure (sculpt.mjs) =================
    Each bone is one entry in the list of its figure: how it is turned from the way it was sculpted, where its joint is, and in its colour a piece of the figure's look. */
 const BODY_REACH = '%%REACH%%', ARM0 = [.8,-.6,0], KNEE0 = norm([.028,-.429,.012]), SHIN0 = norm([.022,-.429,-.012]), GONE = { head:1, armL:2, armR:4, legL:8, legR:16, hat:64 }, ONLY = 128, TWO = 256;
 const mir = (v,e) => [v[0]*e,v[1],v[2]], spin = (v,k,c) => { const a = cross(k,v), b = cross(k,a), q = 1/max(.03,1+c); return add(add(v,a),b,q); };
