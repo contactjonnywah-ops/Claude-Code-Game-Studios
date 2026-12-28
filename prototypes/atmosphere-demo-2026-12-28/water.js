@@ -19,10 +19,15 @@ let base = null; function share(see) {
 }
 const AIR = ['sunc','ambu','ambd','skyt','skyl','fogc','haze','start','low','flash','cloud','rain','gust','skyd','sail','dip','wtop'];
 function lend(u) { for (const k of AIR) { const l = u[k], v = base[k]; if (!l) continue; if (typeof v === 'number') gl.uniform1f(l,v); else gl[`uniform${v.length}fv`](l,v); } if (u.markT) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,markTex); gl.uniform1i(u.markT,7); } }
+/* The surface in squares of 16 by 16 cells, so that only the water in the picture is drawn */
+let plots = []; const PLOT = 16, PLOTS = Math.ceil(N/PLOT), plotOf = c => (c/N/PLOT|0)*PLOTS+(c%N/PLOT|0);
+function sortWater(T, n) { const many2 = new Uint32Array(PLOTS*PLOTS+1), out = new Uint32Array(n); for (let i = 0; i < n; i += 3) many2[plotOf(T[i])+1] += 3; for (let i = 0; i < PLOTS*PLOTS; i++) many2[i+1] += many2[i]; plots = []; const lo = new Float32Array(PLOTS*PLOTS).fill(1e9), hi = new Float32Array(PLOTS*PLOTS).fill(-1e9), at = many2.slice(); for (let i = 0; i < n; i += 3) { const c = T[i], p = plotOf(c); out.set([T[i],T[i+1],T[i+2]],at[p]); at[p] += 3; lo[p] = Math.min(lo[p],world.bed[c]); hi[p] = Math.max(hi[p],world.bed[c]+world.h[c],SEA); }
+  for (let p = 0; p < PLOTS*PLOTS; p++) if (many2[p+1] > many2[p]) { const h = (hi[p]-lo[p])/2+6; plots.push({ from:many2[p], n:many2[p+1]-many2[p], x:mid(p%PLOTS*PLOT)+PLOT, y:(hi[p]+lo[p])/2, z:mid((p/PLOTS|0)*PLOT)+PLOT, r:Math.hypot(h,PLOT*1.5) }); } return out; }
+function surface() { gl.bindVertexArray(waterShape.vao); let a = -1, b = -1; const go = () => a >= 0 && gl.drawElements(gl.TRIANGLES,b-a,gl.UNSIGNED_INT,a*4); for (const p of plots) { if (!DEMO.sees(p.x,p.y,p.z,p.r)) continue; if (p.from !== b) { go(); a = p.from; } b = p.from+p.n; } go(); }
 /* The water tool's own order of drawing, without its land and plants */
 function draw(lvp) {
   base.lvp = lvp; const go = p => { uni(p,base); plug(p); }; gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); go(manyProg); many.rock.draw(); gl.bindVertexArray(dropVao); go(skyProg); gl.drawArrays(gl.TRIANGLES,0,3);
-  gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA); go(waterProg); gl.bindVertexArray(waterShape.vao); gl.drawElements(gl.TRIANGLES,waterShape.n,gl.UNSIGNED_INT,0);
+  gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA); go(waterProg); surface();
   gl.depthMask(false); if (fallShape.n) { go(fallProg); gl.bindVertexArray(fallShape.vao); for (const q of [0,1]) { gl.uniform1f(fallProg.u.layer,q); gl.drawArrays(gl.TRIANGLES,0,fallShape.n); } }
   gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); go(floatProg); drift.draw(); go(puffProg); puffs.draw();
   { const d = light.disc, turn = cam.yaw+Math.PI, back = step(-.25,.45,-(Math.sin(turn)*d[0]+Math.cos(turn)*d[2])/hypot(d[0],d[2])), low = step(.02,.12,d[1])*step(.88,.5,d[1])*step(.85,.45,W.cloud)*back; if (low > .01) { go(archProg); gl.bindVertexArray(dropVao); for (const p of pools) { if (p.s <= 0 || p.drop < 9) continue; const r = p.r*.9+p.drop*.28; gl.uniform4f(archProg.u.at,p.x,p.y+r*.62,p.z,r); gl.uniform1f(archProg.u.much,low*Math.min(1,.35+p.s)); gl.drawArrays(gl.TRIANGLE_STRIP,0,4); } } }

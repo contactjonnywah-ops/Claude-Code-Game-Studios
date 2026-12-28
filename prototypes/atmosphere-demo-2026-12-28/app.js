@@ -39,7 +39,7 @@ function strikeAt(p) { cast(strikeName,[p[0],p[1]+3,p[2]],{ yaw:run.yaw }); hitA
 /* Steps from best to fastest: size of the picture, edge smoothing, reach of grass and detail, blades in a clump, clumps. Too slow goes one down within a second, room to spare goes one up, but never back to a step that was too slow */
 const STEPS = [[1,4,1,1,1],[.9,4,.85,.7,1],[.8,4,.7,.4,1],[.72,2,.58,.32,.9],[.62,2,.46,.26,.8],[.52,2,.38,.2,.7],[.44,2,.3,.17,.6]]; let at_ = 0, floor_ = 0; function pace_(k) { at_ = clamp(k,0,STEPS.length-1); const [q,n,r,...lawn] = STEPS[at_]; quality = q; smooth_.n = n; World.ui.quality = r; DEMO.lawn = lawn; Fx.density = at_ > 2 ? .5 : 1; slow = since = 0; }
 let last = 0, slow = 0, since = 0; function loop(now) {
-  requestAnimationFrame(loop); if (document.hidden || !started) { last = now; return; } const ms_ = min(200,now-last), dt = min(.05,ms_/1000); last = now; slow = slow ? lerp(slow,ms_,.06) : ms_; since += ms_;
+  requestAnimationFrame(loop); if (document.hidden) { last = now; return; } if (demo.done) World.prime(c ? c.eye : [0,40,0],started ? 1.5 : 8); if (!started) { last = now; return; } const ms_ = min(200,now-last), dt = min(.05,ms_/1000); last = now; slow = slow ? lerp(slow,ms_,.06) : ms_; since += ms_;
   if (since > 900) { if (slow > 21 && at_ < STEPS.length-1) { floor_ = at_+1; pace_(at_+(slow > 40 ? 2 : 1)); } else if (slow < 17.2 && at_ > floor_ && since > 7000) pace_(at_-1); }
   if (!(run.game && !run.play)) { frame(dt); show(); } else if (editing) drawEdit(); hear(dt); $('fade').style.opacity = fade; idle += dt; if (idle > 4 && run.film && run.play && !bar.contains(document.activeElement)) bar.classList.add('away');
 }

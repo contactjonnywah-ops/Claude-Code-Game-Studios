@@ -51,9 +51,9 @@ let quality = 1, clock = 0, look = null; // set when the film starts
 let tape = -1; const gleam = Array.from({ length:4 },() => ({ at:[0,-999,0], r:1, c:[0,0,0] })); const seenNow = () => run.game || tape >= 0; DEMO.cast = lvp => { if (seenNow()) Actors.cast(lvp); }; DEMO.people = use => { if (seenNow()) Actors.draw(use,DEMO.wet); };
 DEMO.air = u => { Water.lend(u); Stain.bind(u); if (u['lamp[0]']) { gl.uniform4fv(u['lamp[0]'],gleam.flatMap(g => [g.at[0],g.at[1]+24,g.at[2],g.r])); gl.uniform3fv(u['lampc[0]'],gleam.flatMap(g => g.c)); } };
 function shot(eye, at, fov, roll = 0, focus = FIELD, R = 120, raw = false) {
-  if (run.game) Actors.live(Fight.gather(),24,Fight.lone,Fight.still(eye,at),eye); else if (tape >= 0) Actors.pose(tape,24);
+  DEMO.frame(lens(eye,at,fov,roll,raw).vp); DEMO.focus = [...focus,R]; if (run.game) Actors.live(Fight.gather(),24,Fight.lone,Fight.still(eye),eye); else if (tape >= 0) Actors.pose(tape,24);
   Stain.draw(); const k = min(devicePixelRatio || 1,1.5)*quality; screen(max(2,Math.round(innerWidth*k)),max(2,Math.round(innerHeight*k))); const see = lens(eye,at,fov,roll,raw), light = Water.light; Object.assign(see,{ sun:light.sun, wind:clamp(.25+Water.W.wind*.55,0,1), R, mid:[focus[0],World.height(...focus),focus[1]] }); const d = V.sub(eye,at); Object.assign(Water.cam,{ x:at[0], z:at[2], yaw:Math.atan2(d[0],d[2]), dist:min(150,hypot(...d)) });
-  Water.share(see); World.walker.x = focus[0]; World.walker.z = focus[1]; World.draw(see); Water.draw(DEMO.lvp); if (run.game) Actors.thrown(Fight,Fight.SPRAY,Fight.news()); else if (tape >= 0) Actors.recorded(); if (seenNow()) Actors.blood(see.vp,see.eye,run.game ? Fight.clock : Actors.info(tape).clock,[0,1,2].map(i => light.sunc[i]*.5+light.ambu[i]*1.2).map(v => v*2)); const steel = light.sunc.map((v,i) => .25+v*.5+light.ambu[i]*.4); if (run.game) Actors.sheet(see.vp,Fight.lights(),steel); else if (tape >= 0) Actors.streak(see.vp,tape,steel); const add = effects(see); add.lights.sort((a,b) => b.c[0]+b.c[1]+b.c[2]-a.c[0]-a.c[1]-a.c[2]); gleam.forEach((g,i) => Object.assign(g,add.lights[i] || { at:[0,-999,0], r:1, c:[0,0,0] })); resolve(); const m = moment(), grey = run.game ? Fight.mono*(1-killK) : 0, from = { ...see, hero:hypot(...d) }; keepNow(from); Post.render(look,from,{ ...m, bright:m.bright+add.bright*.5, contrast:m.contrast+add.contrast*.5+grey*.12, saturation:m.saturation+add.saturation*.5-grey*.5, tint:m.tint.map((v,i) => v*lerp(1,add.tint[i],.5)) },clock); if (run.game) Fight.overlay(see.vp); return add;
+  DEMO.sunNow = light.sun; Water.share(see); World.walker.x = focus[0]; World.walker.z = focus[1]; World.draw(see); Water.draw(DEMO.lvp); if (run.game) Actors.thrown(Fight,Fight.SPRAY,Fight.news()); else if (tape >= 0) Actors.recorded(); if (seenNow()) Actors.blood(see.vp,see.eye,run.game ? Fight.clock : Actors.info(tape).clock,[0,1,2].map(i => light.sunc[i]*.5+light.ambu[i]*1.2).map(v => v*2)); const steel = light.sunc.map((v,i) => .25+v*.5+light.ambu[i]*.4); if (run.game) Actors.sheet(see.vp,Fight.lights(),steel); else if (tape >= 0) Actors.streak(see.vp,tape,steel); const add = effects(see); add.lights.sort((a,b) => b.c[0]+b.c[1]+b.c[2]-a.c[0]-a.c[1]-a.c[2]); gleam.forEach((g,i) => Object.assign(g,add.lights[i] || { at:[0,-999,0], r:1, c:[0,0,0] })); resolve(); const m = moment(), grey = run.game ? Fight.mono*(1-killK) : 0, from = { ...see, hero:hypot(...d) }; keepNow(from); Post.render(look,from,{ ...m, bright:m.bright+add.bright*.5, contrast:m.contrast+add.contrast*.5+grey*.12, saturation:m.saturation+add.saturation*.5-grey*.5, tint:m.tint.map((v,i) => v*lerp(1,add.tint[i],.5)) },clock); if (run.game) Fight.overlay(see.vp); return add;
 }
 
 /* ---------- Weather: every number comes from the water tool, the film only says which weather and when ---------- */
@@ -75,7 +75,7 @@ const LOOKS = {
 const looks = Object.fromEntries(Object.entries(LOOKS).map(([k,v]) => [k,Post.conform({ ...v, bars:0, dof:false, name:k })]));
 
 /* ---------- The fight: what is heard and seen at each blow. The recording says when. ---------- */
-const FIGHT = [235,943], SLOW = [[276,286,.4],[393,420,.32],[545,552,.5],[674,684,.45],[784,812,.24]]; // tape frames and how fast they run
+const FIGHT = [235,987], SLOW = [[276,286,.4],[385,412,.32],[526,533,.5],[671,681,.45],[828,856,.24]]; // tape frames and how fast they run
 const rate = f => { let r = 1; for (const [a,b,k] of SLOW) if (f > a-3 && f < b+6) r = min(r,lerp(1,k,step(a-3,a,f)*step(b+6,b,f))); return r; };
 const timeAt = new Float32Array(2000); // seconds of film from tape frame 0 to each frame
 const say = (name,vol,pitch) => { if (!Fx.ui.mute) Fx.sound(name,vol,pitch).catch(() => {}); }, wait = []; const later = (s,f) => wait.push([s,f]);
@@ -97,7 +97,7 @@ function blow(k, v, I, last, pitch = 1) {
 }
 Fight.heard = (k,v,pitch) => { if (run.game) blow(k,v,Fight.info(),Fight.stage === 'captain' && Fight.E.hp <= 0,pitch); };
 /* In the recording the number behind some sounds is not how strong they are */
-const STRONG = ['step','land','thud','slam','don','ka','spray'], taped = ([f,k,v]) => blow(k,STRONG.includes(k) ? v : 1,Actors.info(f),f > 780 && f < 790,k === 'clean' ? 2**(v/12) : 1);
+const STRONG = ['step','land','thud','slam','don','ka','spray'], taped = ([f,k,v]) => blow(k,STRONG.includes(k) ? v : 1,Actors.info(f),f > 824 && f < 834,k === 'clean' ? 2**(v/12) : 1);
 /* Moves the recording on and plays what lies between */
 function roll(to) { if (to < tape) { tape = to; return; } if (Actors.tape) for (const e of Actors.tape.log) if (e[0] > tape && e[0] <= to) taped(e); tape = to; }
 /* The recorded blood, up to where the recording is now */
@@ -117,15 +117,16 @@ function script() {
   const fight = (name,from,to,cam,o = {}) => shotAt(name,timeAt[to]-timeAt[from],null,{ from, to, fight:true, look:'Storm', a:M.Storm, b:M.Storm, ...o }) && (SHOTS.at(-1).cam = cam(u => lerp(from,to,u)));
   fight('hero',196,246,f => u => { const I = Actors.info(220), y = I.yaw; return { eye:P3(I.px+sin(y+.7)*lerp(4.4,3.6,u),.75,I.pz+cos(y+.7)*lerp(4.4,3.6,u)), at:P3(I.px,1.25,I.pz), fov:.55, R:30, near:true }; },{ a:blendMood(M.Clouds,M.Storm,.6) });
   fight('first cuts',246,312,f => beside(f,1.75,1.45,5.4,4.6,1.0,1.05,.62,.03));
-  fight('second man',312,366,f => beside(f,.55,.35,4.6,4.0,1.9,1.0,.72));
-  fight('breath',366,432,f => beside(f,-1.35,-1.05,4.6,3.4,.65,1.15,.60,-.05));
-  fight('the Captain comes',432,532,f => u => { const I = Actors.info(f(u)), m = middle(f(u)), d = V.norm([I.ex-m[0],0,I.ez-m[2]]); return { eye:P3(m[0]-d[0]*3.6+d[2]*.9,1.15,m[2]-d[2]*3.6-d[0]*.9), at:P3(lerp(m[0],I.ex,.5),1.35,lerp(m[2],I.ez,.5)), fov:.62, R:46, near:true }; });
-  fight('his weight',532,612,f => beside(f,1.9,1.55,5.0,4.4,.8,1.15,.62,.04));
-  fight('close',612,690,f => beside(f,-.7,-1.0,4.0,3.6,1.6,1.1,.66,-.03));
-  fight('from above',690,768,f => beside(f,2.5,2.1,8.5,7.0,5.2,.6,.60));
-  fight('the last cut',768,834,f => beside(f,-1.75,-1.5,4.5,3.3,.55,1.2,.58,.05));
-  fight('still',834,943,f => u => { const m = middle(870), e = ease(u); return { eye:P3(m[0]+sin(.5)*lerp(4.5,13,e),lerp(1.3,7.5,e),m[2]+cos(.5)*lerp(4.5,13,e)), at:P3(m[0],lerp(1.1,1.9,e),m[2]-e*1.2), fov:.66, R:70, near:true }; },{ b:blendMood(M.Storm,M.After,.55) });
-  shotAt('after',9,u => ({ eye:mix([64,46,62],[78,62,92],ease(u)), at:mix([-8,38,-34],[-14,36,-44],u), fov:.78, R:90 }),{ from:943, to:943, look:'After', a:blendMood(M.Storm,M.After,.55), b:M.After, quick:3 });
+  fight('second man',312,358,f => beside(f,.55,.35,4.6,4.0,1.9,1.0,.72));
+  fight('breath',358,424,f => beside(f,-1.35,-1.05,4.6,3.4,.65,1.15,.60,-.05));
+  fight('the Captain comes',424,514,f => u => { const I = Actors.info(f(u)), m = middle(f(u)), d = V.norm([I.ex-m[0],0,I.ez-m[2]]); return { eye:P3(m[0]-d[0]*3.6+d[2]*.9,1.15,m[2]-d[2]*3.6-d[0]*.9), at:P3(lerp(m[0],I.ex,.5),1.35,lerp(m[2],I.ez,.5)), fov:.62, R:46, near:true }; });
+  fight('his weight',514,594,f => beside(f,1.9,1.55,5.0,4.4,.8,1.15,.62,.04));
+  fight('close',594,690,f => beside(f,-.7,-1.0,4.0,3.6,1.6,1.1,.66,-.03));
+  fight('from above',690,756,f => beside(f,2.5,2.1,8.5,7.0,5.2,.6,.60));
+  fight('face to face',756,812,f => beside(f,1.15,.85,4.6,3.8,1.0,1.15,.62,-.03));
+  fight('the last cut',812,878,f => beside(f,-1.75,-1.5,4.5,3.3,.55,1.2,.58,.05));
+  fight('still',878,987,f => u => { const m = middle(914), e = ease(u); return { eye:P3(m[0]+sin(.5)*lerp(4.5,13,e),lerp(1.3,7.5,e),m[2]+cos(.5)*lerp(4.5,13,e)), at:P3(m[0],lerp(1.1,1.9,e),m[2]-e*1.2), fov:.66, R:70, near:true }; },{ b:blendMood(M.Storm,M.After,.55) });
+  shotAt('after',9,u => ({ eye:mix([64,46,62],[78,62,92],ease(u)), at:mix([-8,38,-34],[-14,36,-44],u), fov:.78, R:90 }),{ from:987, to:987, look:'After', a:blendMood(M.Storm,M.After,.55), b:M.After, quick:3 });
   let t = 0; for (const q of SHOTS) { q.at = t; t += q.d; } SHOTS.length_ = t;
 }
 const tapeIn = (q,t) => { if (!q.fight) return q.from < 0 ? -1 : lerp(q.from,q.to,t/q.d); const want = timeAt[q.from]+t; let a = q.from, b = q.to; while (b-a > 1) { const m = a+b>>1; if (timeAt[m] <= want) a = m; else b = m; } return a+(want-timeAt[a])/max(1e-6,timeAt[b]-timeAt[a]); };

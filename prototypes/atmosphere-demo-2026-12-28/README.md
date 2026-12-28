@@ -26,6 +26,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | Look editor | the settings, film looks and presets of `tools/roblox-postfx-studio`, panel in `looks.js` |
 | The journey: story, scenes, kinds of men, climbing, gliding, bridges, houses, props | made here (`journey.js`); climbing and gliding on the grey room's code |
 | How men die, and the blade that stays in the wound | made here (`dying.js`), on the same ragdoll |
+| How everybody stands, walks, runs, jumps and climbs | made here (`gait.js`): steps from speed, so a planted foot stays where it is. Look: `evidence/moves-*.jpg` |
 | Sword sounds | real recordings, sources and licences in `SOUNDS.md`; cut by `sounds.py`, played by `sound.js` |
 | Figures | `sculpt.mjs` shapes Isaku, the ronin and Raizo by formula, one skin each over 18 bones (20,000 to 30,000 triangles near, 4,600 to 7,000 far); `body.js` poses them from the fight's own points, `figures.js` draws cloth, hair, armour and blood. Faces stay in shadow. Look: `evidence/figures.jpg` |
 | Music and ambience | tunes written in `music.py` for recorded koto, shakuhachi and taiko, places from field recordings; `score.js` follows the story, the fights, the weather and where he stands |
@@ -47,9 +48,9 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
 node bake.mjs duel 1      records a new fight, the number picks which one, then build again
-node test.mjs             all checks; add film1, film2, story, road, cliff, camp, kept, score, hands, touch, dying, looks, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add film1, film2, story, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
-node sculpt.mjs           shapes the figures again, then build; after a change to body.js also: node bake.mjs duel
+node sculpt.mjs           shapes the figures again, then build; after a change to body.js or gait.js also: node bake.mjs duel 1, and check the frame numbers of the shots in demo.js
 python3 -I music.py DIR   writes the tunes and places again from DIR/ID.mp3, then build again
 ```
 
@@ -57,7 +58,9 @@ python3 -I music.py DIR   writes the tunes and places again from DIR/ID.mp3, the
 
 Names, lines and the order of parts are at the top of `journey.js` and in its `WAY` list.
 
-Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds and the music were judged by measuring pitch, loudness and seams, not by ear. Music plays in the journey only; Pause has a switch for it. The page is 7.8 MB, half of it sound. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
+What the camera and the shadows cannot see is not drawn (`DEMO.sees` in `page.html`, water in squares, men in `play.js`). Plants near the eye are prepared ahead, nearest first (`prime` in `world.js`). At most 14 sword sounds play at once.
+
+Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds and the music were judged by measuring pitch, loudness and seams, not by ear. Music plays in the journey only; Pause has a switch for it. The page is 8.5 MB, half of it sound. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
 
 ## Looks: tuning and locking in
 
