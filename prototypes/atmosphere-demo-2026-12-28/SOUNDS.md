@@ -17,4 +17,25 @@ All of them are recordings under CC0 (free for any use, also in games that are s
 | Steps, dodges, falls | [Fantozzi's footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi |
 | Leather grip, buckles | [Fantasy weapons and apparel SFX library](https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library) | Vehicle |
 
-Rain, wind, falling water and thunder are still made by calculation.
+## Music and ambience (`music.py`, played by `score.js`)
+
+The tunes are written in `music.py`, note by note, in the *miyako-bushi* scale on G (the kite in *min'yo*). Each note is one recorded string, drum or breath, tuned to its place. Licences read on each page on 2026-12-28; those marked CC BY need their maker named wherever the game is shown.
+
+| Used for | Recording | By | Licence |
+|---|---|---|---|
+| Shakuhachi: whole phrases of the player Todd Barton | [470651](https://freesound.org/s/470651/) | makenoisemusic | CC0 |
+| Koto strings | [365242](https://freesound.org/s/365242/) | RutgerMuller | CC0 |
+| Low strings (a kayageum, the koto's Korean relative) | [24551](https://freesound.org/s/24551/) | spt3125 | CC0 |
+| Every drum | [taiko1](https://freesound.org/s/95624/) | whatsanickname4u | **CC BY 3.0** |
+| Falls | [165108](https://freesound.org/s/165108/), [274259](https://freesound.org/s/274259/) | LXX.70, kwahmah_02 | CC0 |
+| River | [231536](https://freesound.org/s/231536/) | VKProduktion | CC0 |
+| Wind | [156992](https://freesound.org/s/156992/) | chrscrwfrd18 | CC0 |
+| Dry grass | [Wind and Insects (Crete)](https://freesound.org/s/744207/) | iainmccurdy | **CC BY 4.0** |
+| Forest birds | [385280](https://freesound.org/s/385280/) | bajko | CC0 |
+| Bush warbler | [09053104n](https://freesound.org/s/73387/) | snotch | **CC BY 4.0** |
+| Crows | [Crows call from distant woods](https://freesound.org/s/403978/) | arundasstp | **CC BY 4.0** |
+| Evening insects, Kashiwa | [365257](https://freesound.org/s/365257/) | RutgerMuller | CC0 |
+| Rain | [656754](https://freesound.org/s/656754/) | tsunchoo | CC0 |
+| Fire | [249418](https://freesound.org/s/249418/) | midimagician | CC0 |
+
+Cut from the site's 128 kbit/s previews. For a game that is sold, download the originals and run `music.py` again. Thunder is still made by calculation.

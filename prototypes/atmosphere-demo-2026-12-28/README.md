@@ -27,6 +27,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | The journey: story, scenes, kinds of men, climbing, gliding, bridges, houses, props | made here (`journey.js`); climbing and gliding on the grey room's code |
 | How men die, and the blade that stays in the wound | made here (`dying.js`), on the same ragdoll |
 | Sword sounds | real recordings, sources and licences in `SOUNDS.md`; cut by `sounds.py`, played by `sound.js` |
+| Music and ambience | tunes written in `music.py` for recorded koto, shakuhachi and taiko, places from field recordings; `score.js` follows the story, the fights, the weather and where he stands |
 | Blood on the ground, the grass and the rocks | made here: one map of the valley floor that all of them look up (`stain.js`) |
 
 | Do | Touch | Keys and mouse |
@@ -45,15 +46,16 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
 node bake.mjs duel 1      records a new fight, the number picks which one, then build again
-node test.mjs             all checks; add film1, film2, story, road, cliff, camp, kept, hands, touch, dying, looks, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add film1, film2, story, road, cliff, camp, kept, score, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
+python3 -I music.py DIR   writes the tunes and places again from DIR/ID.mp3, then build again
 ```
 
 `demo.js` holds the land, the weather, the looks, the shots and what happens at each blow. `app.js` holds the buttons.
 
 Names, lines and the order of parts are at the top of `journey.js` and in its `WAY` list.
 
-Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds were judged by their spectra, not by ear. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
+Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds and the music were judged by measuring pitch, loudness and seams, not by ear. Music plays in the journey only; Pause has a switch for it. The page is 7.8 MB, half of it sound. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
 
 ## Looks: tuning and locking in
 
