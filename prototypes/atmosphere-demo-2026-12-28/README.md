@@ -29,6 +29,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | How everybody strikes | made here (`strikes.js`): one table a cut. Look: `evidence/cuts-*.jpg` |
 | Who strikes when, and what they shout | made here (`pack.js`): one man at a time, a breath between them (`breath`), the longest-waiting first |
 | The beat | made here (`beat.js`): every blow at the hero lands on a beat of what is heard (`aim`), strings (`KOTO`) or drums (`TAIKO`) announce it, the gold ring closes on the beat (`meet`). `heat` rises with cuts in time and kills, falls by more than half with a cut taken; `score.js` adds `fight`, then `blaze` or `fury`. Without music `drums.js` keeps the beat. One note for each cut, block and dodge, a trill for a kill, a climb to the beat of the film cut for a great kill (`note`, `crescendo`); `VOICES` says which instrument, by song and weapon |
+| Leaves, petals and dust | made here (`leaves.js` draws, `kick.js` decides when): only out of tufts that `World.sown` finds planted there; dust where the warhammer meets the ground. Look: `evidence/plume-hammer.jpg`, `evidence/leaves-sword.jpg` |
 | The warhammer | made here (`crush.js`): folded, skull gone, face first, thrown up, or two blows with the second on the climax. Look: `evidence/kill-hammer.jpg` |
 | Everything over the picture | made here (`ink.js`: brush, seal, icons, torn paper; `hud.js`: life, rings, buttons; `page.html`: title, pause). Look: `evidence/ui.jpg` |
 | Great kills | made here (`glory.js`): `SHOT` holds the camera places, `PLANS` what follows what, `HOLD` how long time almost stops. Look: `evidence/kill-*.jpg` |
@@ -53,7 +54,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 ```
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
-node test.mjs             all checks; add beat, notes, hammer, floor, pack, glory, around, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add beat, notes, hammer, leaves, floor, pack, glory, around, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
 node sculpt.mjs           shapes the figures again, then build
 python3 -I music.py DIR   writes the tunes and places again from DIR/ID.mp3, then build again

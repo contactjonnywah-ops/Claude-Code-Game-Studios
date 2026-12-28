@@ -53,7 +53,7 @@ DEMO.air = u => { Water.lend(u); Stain.bind(u); if (u['lamp[0]']) { gl.uniform4f
 function shot(eye, at, fov, roll = 0, focus = FIELD, R = 120, raw = false) {
   DEMO.glade = run.game && Fight.cam.film?.eye; DEMO.frame(lens(eye,at,fov,roll,raw).vp); DEMO.focus = [...focus,R]; if (run.game) Actors.live(Fight.gather(),24,Fight.lone,Fight.still(eye),eye);
   Stain.draw(); const k = min(devicePixelRatio || 1,1.5)*quality; screen(max(2,Math.round(innerWidth*k)),max(2,Math.round(innerHeight*k))); const see = lens(eye,at,fov,roll,raw), light = Water.light; Object.assign(see,{ sun:light.sun, wind:clamp(.25+Water.W.wind*.55,0,1), R, mid:[focus[0],World.height(...focus),focus[1]] }); const d = V.sub(eye,at); Object.assign(Water.cam,{ x:at[0], z:at[2], yaw:Math.atan2(d[0],d[2]), dist:min(150,hypot(...d)) });
-  DEMO.sunNow = light.sun; Water.share(see); World.walker.x = focus[0]; World.walker.z = focus[1]; World.draw(see); Water.draw(DEMO.lvp); if (run.game) Actors.thrown(Fight,Fight.SPRAY,Fight.news()); if (run.game) Actors.blood(see.vp,see.eye,Fight.clock,[0,1,2].map(i => light.sunc[i]*.5+light.ambu[i]*1.2).map(v => v*2)); const steel = light.sunc.map((v,i) => .25+v*.5+light.ambu[i]*.4); if (run.game) Actors.sheet(see.vp,Fight.lights(),steel); const add = effects(see); add.lights.sort((a,b) => b.c[0]+b.c[1]+b.c[2]-a.c[0]-a.c[1]-a.c[2]); gleam.forEach((g,i) => Object.assign(g,add.lights[i] || { at:[0,-999,0], r:1, c:[0,0,0] })); resolve(); const m = moment(), grey = run.game ? Fight.mono*(1-killK) : 0, from = { ...see, hero:hypot(...d) }; keepNow(from); Post.render(look,from,{ ...m, bright:m.bright+add.bright*.5, contrast:m.contrast+add.contrast*.5+grey*.12, saturation:m.saturation+add.saturation*.5-grey*.5, tint:m.tint.map((v,i) => v*lerp(1,add.tint[i],.5)) },clock); if (run.game) Fight.overlay(see.vp); return add;
+  DEMO.sunNow = light.sun; Water.share(see); World.walker.x = focus[0]; World.walker.z = focus[1]; World.draw(see); Water.draw(DEMO.lvp); if (run.game) Actors.thrown(Fight,Fight.SPRAY,Fight.news()); if (run.game) Actors.blood(see.vp,see.eye,Fight.clock,[0,1,2].map(i => light.sunc[i]*.5+light.ambu[i]*1.2).map(v => v*2)); const steel = light.sunc.map((v,i) => .25+v*.5+light.ambu[i]*.4); if (run.game) { Actors.sheet(see.vp,Fight.lights(),steel); Leaves.draw(see.vp,see.right,see.up,light.sunc.map((v,i) => v*.55+light.ambu[i]*1.1)); } const add = effects(see); add.lights.sort((a,b) => b.c[0]+b.c[1]+b.c[2]-a.c[0]-a.c[1]-a.c[2]); gleam.forEach((g,i) => Object.assign(g,add.lights[i] || { at:[0,-999,0], r:1, c:[0,0,0] })); resolve(); const m = moment(), grey = run.game ? Fight.mono*(1-killK) : 0, from = { ...see, hero:hypot(...d) }; keepNow(from); Post.render(look,from,{ ...m, bright:m.bright+add.bright*.5, contrast:m.contrast+add.contrast*.5+grey*.12, saturation:m.saturation+add.saturation*.5-grey*.5, tint:m.tint.map((v,i) => v*lerp(1,add.tint[i],.5)) },clock); if (run.game) Fight.overlay(see.vp); return add;
 }
 
 /* ---------- Weather: every number comes from the water tool, the film only says which weather and when ---------- */
@@ -76,7 +76,7 @@ const looks = Object.fromEntries(Object.entries(LOOKS).map(([k,v]) => [k,Post.co
 
 /* ---------- The fight: what is heard and seen at each blow ---------- */
 const say = (name,vol,pitch) => { if (!Fx.ui.mute) Fx.sound(name,vol,pitch).catch(() => {}); }, wait = []; const later = (s,f) => wait.push([s,f]);
-function flash(near = false) { Water.strike(); later(near ? .12 : .5+Math.random()*.7,() => say('Thunder',near ? .7 : .45,near ? 1 : .8)); }
+function flash(near = false) { Water.strike(); later(near ? .12 : .5+Math.random()*.7,() => say('Thunder',near ? .7 : Fight.busy ? .18 : .45,near ? 1 : .8)); }
 /* Every sound of the fight: v how strong, from the side it is seen on */
 function hear2(k, v, pitch, x, z, wait2 = 0) { let pan = 0; if (c) { const f = V.norm(V.sub(c.at,c.eye)), d = V.norm([x-c.eye[0],0,z-c.eye[2]]); pan = (d[2]*f[0]-d[0]*f[2])*.7; } Steel.play(k,v,pan,pitch,wait2); }
 const hitAt = (name,k = 1) => { if (!hit || hit.t > .15 || k > hit.k) hit = { name, t:0, k }; };
@@ -87,20 +87,19 @@ function blow(k, v, I, last, pitch = 1) {
   if (k === 'cut' || k === 'stab') { cast('Light Hit',foe,{ size:.5, yaw }); hitAt('Hit',.2); }
   if (k === 'clean') cast('Crescent Wave',at,{ size:.55, yaw });
   if (k === 'spray' && !last) { flash(true); hitAt('Hit',.4); }
-  if (k === 'slam') { const e = I.ey > -9 ? Actors.world(I.ex,0,I.ez) : foe; cast('Ground Slam',[e[0],e[1]+1.7,e[2]],{ size:.55 }); }
   if (k === 'dodge') cast('Dash',at,{ size:.6, yaw });
   if (k === 'ouch') hitAt('Hit',.6);
   if (last && k === 'spray') { cast('Finishing Blow',foe,{ size:.75, yaw }); const back = V.norm(V.sub(foe,at)), b = V.add(foe,back,9); cast('Lightning Strike',[b[0],World.height(b[0],b[2])+3,b[2]],{ size:1.1 }); flash(true); hitAt('Hit',.55); }
 }
 /* the beat of the music, and the notes that go with the fight */ DEMO.tempo = () => run.game ? Score.tempo() : null; DEMO.cue = (...a) => { if (run.game) Score.cue(...a); }; DEMO.swell = T => { if (run.game) Score.swell(T); };
-/* a voice, from where the man stands */ DEMO.cry = (k,v,pitch,x,z,wait2) => { if (run.game) hear2(k,v,pitch,x,z,wait2); };
+DEMO.fling = Leaves.fling; DEMO.plume = Leaves.plume; /* a voice, from where the man stands */ DEMO.cry = (k,v,pitch,x,z,wait2) => { if (run.game) hear2(k,v,pitch,x,z,wait2); };
 Fight.heard = (k,v,pitch) => { if (run.game) blow(k,v,Fight.info(),Fight.stage === 'captain' && Fight.E.hp <= 0,pitch); };
 
 /* ---------- Running ---------- */
 const run = { game:false, pace:3.5, play:true, t:0, shot:null, yaw:2.2, pitch:.2, dist:40, focus:[...FIELD], to:MOODS.Evening, from:MOODS.Evening, k:1, flash:3, look:'Evening', strike:0, seenAt:0 };
 const STRIKES = ['Lightning Strike','Black Flash','Water Burst','Autumn Gust','Ground Slam','Domain Burst','Falling Star','Ice Eruption','Ink Slash','Spirit Pillar'];
 function safe(c) { const e = c.eye, y = max(World.height(e[0],e[2]),0)+1.1; if (e[1] < y) c.eye = [e[0],y,e[2]]; return c; }
-function tickWorld(dt) { for (let i = wait.length; i--;) if ((wait[i][0] -= dt) <= 0) wait.splice(i,1)[0][1](); for (let i = live.length; i--;) { live[i].t += dt; if (live[i].t > live[i].end+.1) live.splice(i,1); } if (hit) { hit.t += dt; if (hit.t > 2) hit = null; } clock += dt; Water.advance(dt); if (run.game) World.press(Fight.feet(),dt); }
+function tickWorld(dt) { for (let i = wait.length; i--;) if ((wait[i][0] -= dt) <= 0) wait.splice(i,1)[0][1](); for (let i = live.length; i--;) { live[i].t += dt; if (live[i].t > live[i].end+.1) live.splice(i,1); } if (hit) { hit.t += dt; if (hit.t > 2) hit = null; } clock += dt; Water.advance(dt); if (run.game) World.press([...Fight.feet(),...Fight.wind2],dt); }
 /* Between two looks, in twenty-four steps */
 const between = new Map(), numbers = new WeakMap(); let nth = 0; const numberOf = p => numbers.get(p) || (numbers.set(p,++nth),nth); function mixLook(a, b, t) { const A = looks[a] || a, B = looks[b] || b; t = Math.round(clamp(t,0,1)*24)/24; if (!t || A === B) return A; if (t === 1) return B; const id = numberOf(A)+' '+numberOf(B)+' '+t; let o = between.get(id); if (!o) { if (between.size > 300) between.clear(); const h = (p,q) => '#'+[1,3,5].map(i => Math.round(lerp(parseInt(p.slice(i,i+2),16),parseInt(q.slice(i,i+2),16),t)).toString(16).padStart(2,'0')).join(''); o = { ...(t < .5 ? A : B) }; for (const k in A) if (typeof A[k] === 'number' && typeof B[k] === 'number') o[k] = lerp(A[k],B[k],t); else if (/^#[0-9a-f]{6}$/i.test(A[k]) && /^#[0-9a-f]{6}$/i.test(B[k])) o[k] = h(A[k],B[k]); if (A.dof !== B.dof) { const k = A.dof ? 1-t : t, F = A.dof ? A : B; for (const f of ['focus','radius','follow']) o[f] = F[f]; o.dof = true; for (const f of ['near','far']) o[f] = F[f]*k; } o.mixOf = [A,B,t]; between.set(id,o); } return o; }
 const abs = Math.abs; /* The weather follows the fight: clouds as he comes near, the storm with the first blade, the sun when the Captain is dead */
@@ -108,11 +107,11 @@ const SKYS = { Evening:['Evening',4], Clouds:['Evening',9], Storm:['Storm',7], A
 function turnSky(k) { if (k === skyNow) return; run.from = blendMood(run.from,run.to,run.k); run.to = MOODS[k]; run.k = 0; run.pace = SKYS[k][1]; skyWas = skyNow; skyNow = k; }
 function playing(dt) {
   const real = Fight.run(dt), S = Fight.stage; turnSky(Fight.sky ? Fight.sky : S === 'quiet' ? 'After' : S === 'captain' || Fight.busy ? 'Storm' : skyNow === 'Storm' ? 'Storm' : Fight.nearest < 13 ? 'Clouds' : 'Evening'); run.k = min(1,run.k+dt/run.pace); setMood(blendMood(run.from,run.to,run.k)); look = lookNow(mixLook(SKYS[skyWas][0],SKYS[skyNow][0],run.k*1.4-.2),S === 'captain' || Fight.busy,dt); if (skyNow === 'Storm' && run.k > .5 && (run.flash -= dt) < 0) { run.flash = 4+Math.random()*5; flash(); }
-  fade = max(Fight.blink(),fade-dt*1.2,0); burn(); Stain.step(real,Fight.clock); tickWorld(max(real,dt*.25)); c = Fight.view(); const y = max(World.height(c.eye[0],c.eye[2]),0)+.9; if (c.eye[1] < y) c.eye[1] = y; run.focus = [c.at[0],c.at[2]];
+  fade = max(Fight.blink(),fade-dt*1.2,0); burn(); Stain.step(real,Fight.clock); Leaves.step(Fight.clock); tickWorld(max(real,dt*.25)); c = Fight.view(); const y = max(World.height(c.eye[0],c.eye[2]),0)+.9; if (c.eye[1] < y) c.eye[1] = y; run.focus = [c.at[0],c.at[2]];
 }
 /* Fires that burn as long as he is near them */
 const burning = new Map(); function burn() { for (const [e] of burning) if (!live.includes(e)) burning.delete(e); for (const f of Fight.fires) { const [name,x,z,size] = f; if (hypot(x-c.at[0],z-c.at[2]) > 150) continue; let n = 0; for (const [e,q] of burning) if (q === f && e.t < 2.2) n++; if (!n) burning.set(cast(name,[x,World.height(x,z)+3*size,z],{ size }),f); } }
-function begin(part = -1, kept = null) { run.game = true; live.length = 0; hit = null; Stain.wipe(); skyNow = skyWas = 'Evening'; heat = 0; run.from = run.to = MOODS.Evening; run.k = 1; setMood(MOODS.Evening,true); fade = 1; if (part < 0) Fight.anew(); else { Fight.setOut(part,kept); skyNow = skyWas = Fight.sky; run.from = run.to = MOODS[skyNow]; setMood(run.to,true); } c = Fight.view(); Fight.use(true); }
+function begin(part = -1, kept = null) { run.game = true; live.length = 0; hit = null; Stain.wipe(); Leaves.clear(); skyNow = skyWas = 'Evening'; heat = 0; run.from = run.to = MOODS.Evening; run.k = 1; setMood(MOODS.Evening,true); fade = 1; if (part < 0) Fight.anew(); else { Fight.setOut(part,kept); skyNow = skyWas = Fight.sky; run.from = run.to = MOODS[skyNow]; setMood(run.to,true); } c = Fight.view(); Fight.use(true); }
 let c = null; function frame(dt) {
   if (run.game) return void (run.play && playing(dt));
   /* looking around: the valley without anybody, from where he stood */ run.k = min(1,run.k+dt/3.5); setMood(blendMood(run.from,run.to,run.k)); fade = 0; if (run.to === MOODS.Storm && (run.flash -= dt) < 0) { run.flash = 3+Math.random()*4; flash(); }
@@ -120,5 +119,5 @@ let c = null; function frame(dt) {
 }
 let fade = 1, shake = 0; function show() { const s = shake, j = q => (sin(clock*61+q)*.6+sin(clock*97+q*2)*.4)*s*.05, hold = .035, h = q => sin(clock*.9+q)*hold; const at = [c.at[0]+j(1)+h(0),c.at[1]+j(4)+h(2)*.6,c.at[2]+j(7)+h(4)], add = c.raw ? shot(c.eye,c.at,c.fov,c.roll,run.focus,c.R,true) : shot(c.eye,at,c.fov,(c.roll || 0)+j(9)*.1,[c.at[0],c.at[2]],c.R || 120); shake = min(3,add.shake*(180/PI)*.35+(hit ? max(0,.4-hit.t)*2*hit.k : 0)); }
 
-Object.assign(window,{ demo:{ Fight, Stain, Steel, Score, begin, World, Water, Post, Actors, Fx, DEMO, cast, live, shot, MOODS, looks, setMood, run, STRIKES, frame, show, set look(v) { look = v; }, get stats() { return World.stats; }, step(k) { pace_(k); }, get cam() { return c; }, get fade() { return fade; },
+Object.assign(window,{ demo:{ Fight, Stain, Leaves, Steel, Score, begin, World, Water, Post, Actors, Fx, DEMO, cast, live, shot, MOODS, looks, setMood, run, STRIKES, frame, show, set look(v) { look = v; }, get stats() { return World.stats; }, step(k) { pace_(k); }, get cam() { return c; }, get fade() { return fade; },
   advance(dt,n = 1) { for (let i = 0; i < n; i++) tickWorld(dt); }, ready:build().then(() => { look = looks.Evening; demo.done = true; }) } });
