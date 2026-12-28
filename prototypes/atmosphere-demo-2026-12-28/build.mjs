@@ -22,6 +22,8 @@ water = swap(water,[', small = Math.min(innerWidth,innerHeight) < 600;',';'],
   ['air.now += dt*air.speed; air.when = timeOf(air.now);','air.when = { day:0, at:DEMO.hour };'],
   ['if (W.flash > .3 && (air.next -= dt) < 0)','if (DEMO.bolts && W.flash > .3 && (air.next -= dt) < 0)'],
   ['start:cam.dist*.6','start:DEMO.start'],
+  // the river has come to rest before the demo starts: only its surface moves, and the graphics chip does that
+  ['while (owed >= DT) { world.tick(); owed -= DT; }','if (DEMO.rest) owed = 0; while (owed >= DT) { world.tick(); owed -= DT; }'],['if (frames%6 === 0) {','if (frames%6 === 0 && !DEMO.rest) {'],['if (frames%30 === 0) {','if (frames%30 === 0 && !DEMO.rest) {'],['survey = world.survey(); } sendWater();','survey = world.survey(); } if (!DEMO.rest) sendWater();'],
   ['const rng = s =>','const rng = s =>'],
   ['o=vec4(vec3(1.,.97,1.)*min(1.,flash*1.6),0.);','o=vec4(vec3(5.,5.4,7.)*min(1.,flash*1.6),0.);'],
   ["if (looked === 3) say(''); if (looked === 2 && !stocked) { stocked = true; world.stock(cam.x,cam.z); }",''],
@@ -39,19 +41,30 @@ water += read('water.js');
 /* ---------- World ---------- */
 let world = cut(tool('world'),'const TAU = Math.PI*2, GOLD','/* ---------- App ---------- */');
 world = swapCut(world,'const $ = id =>','/* Some phone drivers','');
+world = world.replaceAll('1.6/2048.','1.6/${SHADE3}.').replaceAll('2048','SHADE3').replace('const TAPS =','const SHADE3 = DEMO.low ? 1024 : 2048; const TAPS ='); // phones get smaller shadow maps
 const blow = cut(world,'#if SIMPLE<2\nvec2 blow','vec3 paint(');
 const lamps = `uniform sampler2D bloodT; uniform vec3 bloodAt; vec2 bloodOn(vec2 p){ vec2 q=(p-bloodAt.xy)/bloodAt.z+.5; vec2 b=texture(bloodT,q).rg; return any(greaterThan(abs(q-.5),vec2(.495)))?vec2(0):b; }
-uniform vec4 lamp[4]; uniform vec3 lampc[4]; vec3 lamps(vec3 w,vec3 n){ vec3 s=vec3(0); for(int i=0;i<4;i++){ vec3 d=lamp[i].xyz-w; float l=length(d), f=max(0.,1.-l/max(lamp[i].w,.01)); s+=lampc[i]*f*f*(.3+.7*max(0.,dot(n,d/max(l,.01)))); } return s; }\n`;
+uniform vec4 lamp[4]; uniform vec3 lampc[4]; vec3 lamps(vec3 w,vec3 n){ vec3 s=vec3(0); if(dot(lampc[0],vec3(1))<=0.) return s; for(int i=0;i<4;i++){ vec3 d=lamp[i].xyz-w; float l=length(d), f=max(0.,1.-l/max(lamp[i].w,.01)); s+=lampc[i]*f*f*(.3+.7*max(0.,dot(n,d/max(l,.01)))); } return s; }\n`;
 const common = waterCommon.replaceAll('${HALF-60}','196').replaceAll('${HALF-3}','253').replaceAll('${SIZE}','512').replace('(22.-p.y)',`(22.-p.y+${LIFT}.)`);
 if (common.includes('${')) throw new Error('The water shaders hold a number this build does not know');
 world = swapCut(world,'const COMMON = `','/* Two shadow maps:','const COMMON = `uniform float plain;\n'+common+blow+lamps+'`;\n');
 world = swap(world,["const waterProg = program('water'","const waterProg = 0 && program('water'"],["const skyProg = program('sky'","const skyProg = 0 && program('sky'"],
+  // pure turf needs none of the rock's thirty lookups
+  ['vec4 big=tri(c4,k,.011),mid=tri(c4,k,.045),fine=tri(c4,k,.19);','float turf=smoothstep(.49,.51,mb.w); vec4 gb=texture(noise,w.xz*.0041),gm=texture(noise,w.xz*.021+w.y*.013),gf=texture(noise,w.xz*.09),big=texture(noise,c4.xz*.011),mid=texture(noise,c4.xz*.045),fine=texture(noise,c4.xz*.19),col=vec4(.5); float thin=.5,face=.5; vec3 rock=pal[2],brushed=vec3(1); if(turf<.999){ big=big*k.y+two(c4,k,.011); mid=mid*k.y+two(c4,k,.045); fine=fine*k.y+two(c4,k,.19);'],
+  ['vec4 tri(vec3 p,vec3 k,float s){','vec4 two(vec3 p,vec3 k,float s){ return texture(noise,p.zy*s)*k.x+texture(noise,p.xy*s)*k.z; }\nvec4 tri(vec3 p,vec3 k,float s){'],
+  ['.37+big.a*.05),3.5).a, thin=texture(','.37+big.a*.05),3.5).a; thin=texture('],['.7),2.5).a; vec4 col=texture(','.7),2.5).a; col=texture('],
+  ['.0047); float face=.42','.0047); face=.42'],['(col.r-.5)*.3; vec3 rock=mix(pal[3],pal[2],clamp(','(col.r-.5)*.3; rock=mix(pal[3],pal[2],clamp('],['smoothstep(.25,.4,col.a)); vec3 brushed=vec3(1);','smoothstep(.25,.4,col.a));'],
+  ['  // grass: the colours of the blades that stand on it\n  vec4 gb=texture(noise,w.xz*.0041),gm=texture(noise,w.xz*.021+w.y*.013),gf=texture(noise,w.xz*.09); vec3 wash','  }\n  vec3 wash'],
+  ['float turf=smoothstep(.49,.51,mb.w); w7[2]+=w7[0]*(1.-turf);','w7[2]+=w7[0]*(1.-turf);'],
+  ['vec3 c=vec3(0); float t=0.,soft=0.; for(int i=0;i<7;i++){','vec3 c=vec3(0); float t=0.,soft=0.; if(turf>=.999){ c=grass; t=soft=1.; } else for(int i=0;i<7;i++){'],
+  ['c/=max(t,1e-6); soft/=max(t,1e-6);','if(turf<.999){ c/=max(t,1e-6); soft/=max(t,1e-6); }'],
+  ['for (let level = 0; level < 3; level++)','for (let level = DEMO.low; level < 3; level++)'],
   // blood soaks the ground and runs down the blades
-  ['vec3 q=paint(c*mix(.36,1.06,ao*ao),n,v,shade(w+g*.5),0.,mid.a);','vec2 bl=bloodOn(w.xz)*smoothstep(.35,.65,g.y); if(bl.x>.01) bl.x=smoothstep(.30,.64,bl.x+(texture(noise,w.xz*.61).r-.5)*.5+(texture(noise,w.xz*2.3).r-.5)*.3); c=mix(c,mix(vec3(.21,.002,.008),vec3(.09,.001,.005),bl.y),bl.x*.96); vec3 q=paint(c*mix(.36,1.06,ao*ao),n,v,shade(w+g*.5),0.,mid.a); if(bl.x>.02) q+=bl.x*(.3+bl.y)*(sunc*pow(max(dot(n,normalize(v+sun)),0.),70.)*.5+sky(reflect(-v,n))*.10*pow(1.-max(dot(n,v),0.),2.));'],
+  ['vec3 q=paint(c*mix(.36,1.06,ao*ao),n,v,shade(w+g*.5),0.,mid.a);','vec2 bl=bloodOn(w.xz)*smoothstep(.35,.65,g.y); if(bl.x>.01) bl.x=smoothstep(.30,.64,bl.x+(texture(noise,w.xz*.61).r-.5)*.5+(texture(noise,w.xz*2.3).r-.5)*.3); c=mix(c,mix(vec3(.21,.002,.008),vec3(.09,.001,.005),bl.y),bl.x*.96); float sh0=shade(w+g*.5); vec3 q=paint(c*mix(.36,1.06,ao*ao),n,v,sh0,0.,mid.a); if(bl.x>.02) q+=bl.x*(.3+bl.y)*(sunc*pow(max(dot(n,normalize(v+sun)),0.),70.)*.5+sky(reflect(-v,n))*.10*pow(1.-max(dot(n,v),0.),2.));'],
   ['float s=shade(w+n*.35);','if(turf){ vec2 bl=bloodOn(w.xz); float coat=bl.x*smoothstep(.30,.62,texture(noise,w.xz*.83+w.y*.21).r+bl.y*.35+x.x*.12); q=mix(q,mix(vec3(.24,.002,.009),vec3(.11,.001,.005),bl.y*.8),coat*.95); } float s=shade(w+n*.35);'],
   ['solids.push(','DEMO.trees.push([x,z,0,stone ? 0 : t.d.height*plant.height*s]); solids.push('],
   // rain darkens the ground, and puddles gather where it is flat
-  ["float hot=pow(max(w7[6],0.),5.)/max(t,1e-6);",`q+=c*lamps(w,n); vec4 K=mark(w.xz); q*=1.-.42*K.b*(1.-.5*turf); { float flat_=smoothstep(.955,.992,g.y), pond=smoothstep(1.06-K.g*.62,1.10-K.g*.60,texture(noise,w.xz*.012+.31).r*.62+fine.r*.10+(1.-mid.r)*.42)*flat_*smoothstep(0.,.08,K.g)*step(${LIFT+1}.,w.y); vec2 rr=rain>.02?rings(w.xz*1.3,length(fwidth(w.xz))):vec2(0); rr+=(texture(noise,w.xz*.09-sail*.2).gb-.5)*.05; vec3 pn=normalize(vec3(rr.x*.8,1.,rr.y*.8)), R=reflect(-v,pn); R.y=abs(R.y); float f=.05+.85*pow(1.-max(dot(v,pn),0.),3.), sh2=shade(w+g*.5); q=mix(q,mix(q*.55,sky(R)*mix(.8,1.,sh2),f)+sunc*pow(max(dot(R,sun),0.),200.)*2.*sh2+lamps(w,pn)*.25,pond); q+=K.b*(1.-pond)*sky(vec3(R.x,R.y,R.z))*.16*pow(1.-max(dot(v,g),0.),3.); } float hot=pow(max(w7[6],0.),5.)/max(t,1e-6);`],
+  ["float hot=pow(max(w7[6],0.),5.)/max(t,1e-6);",`q+=c*lamps(w,n); vec4 K=mark(w.xz); q*=1.-.42*K.b*(1.-.5*turf); { float flat_=smoothstep(.955,.992,g.y), pond=smoothstep(1.06-K.g*.62,1.10-K.g*.60,texture(noise,w.xz*.012+.31).r*.62+fine.r*.10+(1.-mid.r)*.42)*flat_*smoothstep(0.,.08,K.g)*step(${LIFT+1}.,w.y); vec2 rr=rain>.02?rings(w.xz*1.3,length(fwidth(w.xz))):vec2(0); rr+=(texture(noise,w.xz*.09-sail*.2).gb-.5)*.05; vec3 pn=normalize(vec3(rr.x*.8,1.,rr.y*.8)), R=reflect(-v,pn); R.y=abs(R.y); float f=.05+.85*pow(1.-max(dot(v,pn),0.),3.), sh2=sh0; q=mix(q,mix(q*.55,sky(R)*mix(.8,1.,sh2),f)+sunc*pow(max(dot(R,sun),0.),200.)*2.*sh2+lamps(w,pn)*.25,pond); q+=K.b*(1.-pond)*sky(vec3(R.x,R.y,R.z))*.16*pow(1.-max(dot(v,g),0.),3.); } float hot=pow(max(w7[6],0.),5.)/max(t,1e-6);`],
   ["o=vec4(tone(air(q,w)),al); }`);\nconst depthProg","q+=c.rgb*c.rgb*lamps(w,n); q*=1.-.28*mark(w.xz).b; o=vec4(tone(air(q,w)),al); }`);\nconst depthProg"],
   // only dry ground is planted, and the clearing stays clear
   ['const beach = water > 1 ?','const damp = DEMO.bank((x-N/2)*STUD,(z-N/2)*STUD), bare = DEMO.bare((x-N/2)*STUD,(z-N/2)*STUD,n); const beach = damp > .02 ? damp : water > 1 ?'],
@@ -59,20 +72,33 @@ world = swap(world,["const waterProg = program('water'","const waterProg = 0 && 
   ['|| drift(index,x,z) < t.patch*(stone ? 1.15 : .8)) continue;','|| drift(index,x,z) < t.patch*(stone ? 1.15 : .8) || DEMO.bank(x,z) > .02 || DEMO.open(x,z,R)) continue;'],
   ["|| (t.patch && drift(index,x,z)+","|| DEMO.bank(x,z) > .7 || (t.group !== 'grass' || plant.type === 'tall') && DEMO.open(x,z,0) || (t.patch && drift(index,x,z)+"],
   ['z,s*edge,Math.cos(a)','z,s*edge*DEMO.short(x,z),Math.cos(a)'],
+  // fewer, wider blades on slower devices: DEMO.lawn holds the most blades of a clump and the share of clumps
+  ['uniform float kind,tall,range,straight;','uniform float kind,tall,range,straight; uniform vec2 lawn;'],['float D=clamp(lod.x/max(far,.01),lod.y,1.),F=clamp((lod.w-far)/(lod.w-lod.z),0.,1.);','float D=clamp(lod.x/max(far,.01),lod.y,kind<.5?lawn.x:1.),F=clamp((lod.w-far)/(lod.w-lod.z),0.,1.)*(kind<.5?lawn.y:1.);'],
+  ['F = clamp((L[3]-d)/(L[3]-L[2]),0,1), D = clamp(L[0]/Math.max(d,.01),L[1],1);','F = clamp((L[3]-d)/(L[3]-L[2]),0,1)*(grassy ? DEMO.lawn[1] : 1), D = clamp(L[0]/Math.max(d,.01),L[1],grassy ? DEMO.lawn[0] : 1);'],
+  ['gl.uniform4fv(u.lod,LODS[g]);','gl.uniform4fv(u.lod,LODS[g]); gl.uniform2fv(u.lawn,DEMO.lawn);'],['gl.uniform4f(u.lod,1e6,1,1e6,2e6);','gl.uniform4f(u.lod,1e6,1,1e6,2e6); gl.uniform2f(u.lawn,1,1);'],
+  // one soft lookup in the smaller shadow map of a phone
+  ['return mix(shadow4(q,reach.x),1.,','return mix(texture(shadow,vec3(q.xy,q.z-reach.x)),1.,'],
+  // near land first, so that hills hide what is behind them before it is coloured in
+  ['const land = solo ? [] : [...chunks.values()].filter(c => c.n)','const land = [...chunks.values()].filter(c => c.n).sort((a,b) => Math.hypot(a.mid[0]-eye[0],a.mid[1]-eye[1],a.mid[2]-eye[2])-a.R-Math.hypot(b.mid[0]-eye[0],b.mid[1]-eye[1],b.mid[2]-eye[2])+b.R)'],
   // drawing: the camera, the light and the target come from the demo
-  ['depth = solo ? R*2.6 : 1500, ortho = (R,c,depth) => { const V = look(add(c,sun,depth*.5),c)','depth = 1500, ortho = (R,c,depth,s = sun) => { const V = look(add(c,s,depth*.5),c)'],
+  ['depth = solo ? R*2.6 : 1500, ortho = (R,c,depth) => { const V = look(add(c,sun,depth*.5),c)','depth = 1500, ortho = (R,c,depth,s = farSun || sun) => { const V = look(add(c,s,depth*.5),c)'],
   ['lfar = ortho(HALF*1.45,[0,NY*STUD*.3,0],2400);','turned = !farSun || dot(farSun,sun) < .99996, lfar = ortho(HALF*1.45,[0,NY*STUD*.3,0],2400,turned ? farSun = sun : farSun);'],
-  ['farOld || draw.sun !== sun.join()','farOld || turned'],[' draw.sun = sun.join();',''],
+  ['farOld || draw.sun !== sun.join()','farOld || turned'],['else if (D && top) { sortTiles(eye);','else if (D && top && stale(eye,vp,shadowNew)) { sortTiles(eye);'],['  const planes = [0,1,2].flatMap','  const shadowKey = [version,R,...at3,...farSun].join(), shadowNew = shadowKey !== kept; kept = shadowKey;\n  const planes = [0,1,2].flatMap'],
+  ['!outside(planes,c,pad); if (seen','!outside(planes,c,pad+6); if (seen'],['if (shadow && !seen && !ui.full) { const e','if (0) { const e'],
+  ['  gl.bindFramebuffer(gl.FRAMEBUFFER,nearShadow.fb); gl.clear(gl.DEPTH_BUFFER_BIT); u = use(landDepth);','  if (shadowNew) { gl.bindFramebuffer(gl.FRAMEBUFFER,stillShadow.fb); gl.clear(gl.DEPTH_BUFFER_BIT); u = use(landDepth);'],[' draw.sun = sun.join();',''],
   ["gl.uniform1f(u.wind,project.wind); gl.uniform1f(u.plain,+(project.look === 'plain')); gl.uniform1f(u.haze,map ? Math.max(2800,dist*3.6) : 1300);","DEMO.air(u); gl.uniform1f(u.wind,see.wind); gl.uniform1f(u.plain,0);"],
   ["gl.uniform3f(u.walker,ui.mode === 'walk' ? walker.x : 1e6,at[1],walker.z)","gl.uniform3f(u.walker,walker.x,0,walker.z)"],
-  ["plant(u,it,it.dark); if (ui.mode === 'walk') person(u);\n  gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,w,h); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);","plant(u,it,it.dark); gl.bindVertexArray(null); DEMO.cast(lvp,LIFT);\n  DEMO.target(); DEMO.shadow = nearShadow.t; DEMO.lvp = lifted(lvp,1);"],
+  ["plant(u,it,it.dark); if (ui.mode === 'walk') person(u);\n  gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,w,h); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);","plant(u,it,it.dark); gl.bindVertexArray(null); }\n  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,stillShadow.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,nearShadow.fb); gl.blitFramebuffer(0,0,SHADE3,SHADE3,0,0,SHADE3,SHADE3,gl.DEPTH_BUFFER_BIT,gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER,nearShadow.fb); DEMO.cast(lvp,LIFT);\n  DEMO.target(); DEMO.shadow = nearShadow.t; DEMO.lvp = lifted(lvp,1);"],
   ["gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (ui.mode === 'walk') person(u); if (!stroke)","gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (!stroke)"]);
-world = swapCut(world,'let sharp = 1, reachBack = 30, walkY = null; function draw() {','  const R = solo ?',`let farSun = null; const LIFT = ${LIFT}, lifted = (m,k) => { const o = new Float32Array(m); for (let i = 0; i < 4; i++) o[12+i] += k*m[4+i]*LIFT; return o; };
+world = swapCut(world,'let sharp = 1, reachBack = 30, walkY = null; function draw() {','  const R = solo ?',`/* The shadows of what stands still are drawn once and kept until the view has moved on. The plants are sorted anew only when the eye has moved or turned */
+const STEP3 = 10, stillShadow = shadowMap(); let at3 = null, R3 = 0, kept = '', seen3 = null, age3 = 0; const still3 = (p,R) => { if (!at3 || R !== R3 || Math.hypot(p[0]-at3[0],p[2]-at3[2]) > STEP3*.8 || Math.abs(p[1]-at3[1]) > STEP3) { at3 = p; R3 = R; } return at3; };
+const stale = (eye,vp,shadowNew) => { const f = [vp[3],vp[7],vp[11]], q = seen3; if (q && !shadowNew && q.v === version && q.k === ui.quality && q.l === DEMO.lawn && Math.hypot(eye[0]-q.e[0],eye[1]-q.e[1],eye[2]-q.e[2]) < 1.5 && Math.hypot(f[0]-q.f[0],f[1]-q.f[1],f[2]-q.f[2]) < .05 && Math.abs(vp[5]/q.z-1) < .03) return false; seen3 = { e:eye, f, v:version, k:ui.quality, l:DEMO.lawn, z:vp[5] }; return true; };
+let farSun = null; const LIFT = ${LIFT}, lifted = (m,k) => { const o = new Float32Array(m); for (let i = 0; i < 4; i++) o[12+i] += k*m[4+i]*LIFT; return o; };
 /* see: { eye, at, vp, sun, wind, w, h, mid, R } with the sea at 0 */
 function draw(see) {
   const up = p => [p[0],p[1]+LIFT,p[2]], solo = null, map = false, size = 0, G = project.global, sun = see.sun, eye = up(see.eye), at = up(see.at), vp = lifted(see.vp,-1), range = 1/ui.quality, dist = 100; camM = { vp, inv:null, eye };
 `);
-world = swap(world,['const R = solo ? size*1.1 : map ? clamp(dist*.75,150,HALF*1.2) : 150, mid = solo || map ? at : [eye[0],height(eye[0],eye[2]),eye[2]],','const R = see.R, mid = up(see.mid),']);
+world = swap(world,['const R = solo ? size*1.1 : map ? clamp(dist*.75,150,HALF*1.2) : 150, mid = solo || map ? at : [eye[0],height(eye[0],eye[2]),eye[2]],','const mid = still3(up(see.mid),see.R), R = see.R+STEP3,']);
 world = swapCut(world,'  u = use(skyProg);','\n}\n','  DEMO.people(use);');
 world = world.replace('uniform1f(u.haze','uniform1f(u.haze'); world += read('world.js').replaceAll('$LIFT',LIFT);
 
@@ -96,8 +122,8 @@ fight = swapCut(fight,'const SOLID = [];','/* ---------- Input:',"const RINGS = 
 fight = swapCut(fight,'const fits = (p,n,t,size,far) =>','function bleed(dt)',''); fight = swapCut(fight,'function drawRoom() {','for (const b of bits)','/*').replace(/\/\*for \(const b of bits\).*\n/,'\n');
 { const a = find(fight,'function camera(dt'), b = find(fight,'const tall = () =>'); fight = fight.slice(0,a)+fight.slice(a,b).replace(/\bnear\(/g,'sight(')+fight.slice(b); }
 if (!fight.includes('P.p[0] > 58')) throw new Error('The grey room has changed'); fight = fight.replaceAll(' && P.p[0] > 58','');
-fight = swap(fight,['soft:6, floor:2','soft:6, floor:0'],['START = [0,0,27]','START = [0,0,17]'],['GANG = [0,1,2,3,4,4,4].map','GANG = [0,0,0,0,0,0,0].map'],["{ at:[-4,0,8], cuts:['over','over','side'], tells:'Slow cuts from above. Good for learning to turn a blade aside' }","{ at:[0,0,-2], cuts:['over','side','twin','over','thrust'], tells:'Three of them. One comes at a time' }"],
-  ['POSTS.forEach((_,k) => { const w = GANG.filter(f => f.post === k);','0 && POSTS.forEach((_,k) => { const w = GANG.filter(f => f.post === k);'],['P.p[2]-POSTS[f.post].at[2]) < 12.5','P.p[2]-POSTS[f.post].at[2]) < 45'],
+fight = swap(fight,['soft:6, floor:2','soft:6, floor:0'],['START = [0,0,27]','START = [0,0,17]'],['GANG = [0,1,2,3,4,4,4].map','GANG = [0,1,2,3,4,5,6].map'],['mates(f).every(q => q === f || q.hp <= 0)','GANG.every(q => q === f || q.hp <= 0)'],['mates(f).length > 1 && mates(f).every(q2 => q2.hp <= 0)','GANG.every(q2 => q2.hp <= 0)'],
+  ['POSTS.forEach((_,k) => { const w = GANG.filter(f => f.post === k);','0 && POSTS.forEach((_,k) => { const w = GANG.filter(f => f.post === k);'],
   ["if (E.st === 'dead') { if (E.t > 14)","if (E.st === 'gone') return; if (E.st === 'dead') { if (0)"],['&& P.p[1] < 9 && P.p[1] > .5;','&& P.p[1] < 9;'],['E.p = add(E.p,E.v,dt); const c = sub(E.p,HOME)','E.p = inside(add(E.p,E.v,dt)); const c = sub(E.p,HOME)'],['wardenPose(E.stop > 0',"if (E.st !== 'gone') wardenPose(E.stop > 0"],
   ["if (P.p[0] > 55) { reborn([64,2.2,-4],PI/2); wake(); } else { reborn([0,.1,19],PI); gang(); } cam.yaw = P.yaw; say('Once more.',2);",'again();'],["near(add(P.p,UP,.4),2.2).d > 1.3 && took('jump')","0 && took('jump')"],['if (chest.d < .62 &&','if (0 && chest.d < .62 &&'],["P.st === 'air' ? 'Glide' : 'Jump'","'Jump'"],
   ["P.hp > 0 && P.p[0] > 60 && E.hp > 0","P.hp > 0 && E.hp > 0 && E.st !== 'gone'"],["if (P.p[1] > 15) return `Jump off, then ${J} again to glide`; if (P.p[2] < -12 && P.p[0] < 26) return 'Push against any wall to climb it';",''],['return P.p[2] > 24 && clock < 14 ?',"return round === 1 && stage === 'men' && clock-began < 12 ?"],

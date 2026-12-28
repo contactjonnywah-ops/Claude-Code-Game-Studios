@@ -24,7 +24,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#gl{po
 'use strict';
 const canvas = document.getElementById('gl'), gl = canvas.getContext('webgl2',{ antialias:false, alpha:false, powerPreference:'high-performance' });
 if (!gl) throw new Error('This browser has WebGL2 turned off. Turn on hardware acceleration or try another browser.');
-const DEMO = { mix:[['clear',1]], wet:0, puddle:0, hour:17.2, bolts:false, start:60, bank:() => 0, bare:() => 0, open:() => false, trees:[], short:() => 1, cast() {}, people() {}, air:u => Water.lend(u) };
+const DEMO = { low:+(Math.min(innerWidth,innerHeight) < 600 || /[?&]low/.test(location.search)), rest:false, lawn:[1,1], mix:[['clear',1]], wet:0, puddle:0, hour:17.2, bolts:false, start:60, bank:() => 0, bare:() => 0, open:() => false, trees:[], short:() => 1, cast() {}, people() {}, air:u => Water.lend(u) };
 %%WATER%%
 %%WORLD%%
 %%POST%%
