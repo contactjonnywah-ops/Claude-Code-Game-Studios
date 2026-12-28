@@ -61,11 +61,13 @@ world = swap(world,["const waterProg = program('water'","const waterProg = 0 && 
   ['for (let level = 0; level < 3; level++)','for (let level = DEMO.low; level < 3; level++)'],
   // blood soaks the ground and runs down the blades
   ['vec3 q=paint(c*mix(.36,1.06,ao*ao),n,v,shade(w+g*.5),0.,mid.a);','vec2 bl=bloodOn(w.xz)*smoothstep(.35,.65,g.y); if(bl.x>.01) bl.x=smoothstep(.30,.64,bl.x+(texture(noise,w.xz*.61).r-.5)*.5+(texture(noise,w.xz*2.3).r-.5)*.3); c=mix(c,mix(vec3(.21,.002,.008),vec3(.09,.001,.005),bl.y),bl.x*.96); float sh0=shade(w+g*.5); vec3 q=paint(c*mix(.36,1.06,ao*ao),n,v,sh0,0.,mid.a); if(bl.x>.02) q+=bl.x*(.3+bl.y)*(sunc*pow(max(dot(n,normalize(v+sun)),0.),70.)*.5+sky(reflect(-v,n))*.10*pow(1.-max(dot(n,v),0.),2.));'],
-  ['float s=shade(w+n*.35);','if(turf){ vec2 bl=bloodOn(w.xz); float coat=bl.x*smoothstep(.30,.62,texture(noise,w.xz*.83+w.y*.21).r+bl.y*.35+x.x*.12); q=mix(q,mix(vec3(.24,.002,.009),vec3(.11,.001,.005),bl.y*.8),coat*.95); } float s=shade(w+n*.35);'],
+  ['float s=shade(w+n*.35);','if(turf){ vec2 bl=bloodOn(w.xz); float coat=bl.x*smoothstep(.30,.62,texture(noise,w.xz*.83+w.y*.21).r+bl.y*.35+x.x*.12); q=mix(q,mix(vec3(.24,.002,.009),vec3(.11,.001,.005),bl.y*.8),coat*.95); red1=coat; } float s=shade(w+n*.35);'],
+  ['if(stone){ vec4 st=texture(','float red1=0.; if(stone){ vec4 st=texture('],
   ['solids.push(','DEMO.trees.push([x,z,0,stone ? 0 : t.d.height*plant.height*s]); solids.push('],
   // rain darkens the ground, and puddles gather where it is flat
   ["float hot=pow(max(w7[6],0.),5.)/max(t,1e-6);",`q+=c*lamps(w,n); vec4 K=mark(w.xz); q*=1.-.42*K.b*(1.-.5*turf); { float flat_=smoothstep(.955,.992,g.y), pond=smoothstep(1.06-K.g*.62,1.10-K.g*.60,texture(noise,w.xz*.012+.31).r*.62+fine.r*.10+(1.-mid.r)*.42)*flat_*smoothstep(0.,.08,K.g)*step(${LIFT+1}.,w.y); vec2 rr=rain>.02?rings(w.xz*1.3,length(fwidth(w.xz))):vec2(0); rr+=(texture(noise,w.xz*.09-sail*.2).gb-.5)*.05; vec3 pn=normalize(vec3(rr.x*.8,1.,rr.y*.8)), R=reflect(-v,pn); R.y=abs(R.y); float f=.05+.85*pow(1.-max(dot(v,pn),0.),3.), sh2=sh0; q=mix(q,mix(q*.55,sky(R)*mix(.8,1.,sh2),f)+sunc*pow(max(dot(R,sun),0.),200.)*2.*sh2+lamps(w,pn)*.25,pond); q+=K.b*(1.-pond)*sky(vec3(R.x,R.y,R.z))*.16*pow(1.-max(dot(v,g),0.),3.); } float hot=pow(max(w7[6],0.),5.)/max(t,1e-6);`],
-  ["o=vec4(tone(air(q,w)),al); }`);\nconst depthProg","q+=c.rgb*c.rgb*lamps(w,n); q*=1.-.28*mark(w.xz).b; o=vec4(tone(air(q,w)),al); }`);\nconst depthProg"],
+  ["o=vec4(tone(air(q,w)),al); }`);\nconst depthProg","q+=c.rgb*c.rgb*lamps(w,n); q*=1.-.28*mark(w.xz).b; o=vec4(tone(air(q,w)),red1>.02&&al>.6?1.+red1:al); }`);\nconst depthProg"],
+  ['q=mix(q,vec3(2.2,1.7,.6),smoothstep(2.2,.6,d)); } o=vec4(tone(air(q,w)),1); }','q=mix(q,vec3(2.2,1.7,.6),smoothstep(2.2,.6,d)); } o=vec4(tone(air(q,w)),1.+bl.x); }'],
   // only dry ground is planted, and the clearing stays clear
   ['const beach = water > 1 ?','const damp = DEMO.bank((x-N/2)*STUD,(z-N/2)*STUD), bare = DEMO.bare((x-N/2)*STUD,(z-N/2)*STUD,n); const beach = damp > .02 ? damp : water > 1 ?'],
   ['const worn = step(.84-lean,.72-lean,ny)*.55;','const worn = Math.max(step(.84-lean,.72-lean,ny)*.55,bare);'],
@@ -108,6 +110,11 @@ post += cut(postAll,'const HALF = !!(gl.getExtension','const WAVE = `')+cut(post
 post += cut(postAll,'const linear = h =>','function daylight(p)')+cut(postAll,'let tg = null, W = 0, H = 0;','/* ---------- Roblox export ---------- */');
 post = swap(post,['let photo = null, tiles = {};','let time = 0, tiles = {};']);
 post = swapCut(post,'  const w = canvas.width, h = canvas.height;','  const blur2 =',"  const w = canvas.width, h = canvas.height, pic = null, L = { sun:cam.sun }, vp = cam.vp, n = cam.near, far = cam.far; gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST);\n");
+// black and white, except where blood is: what is drawn as blood says so itself
+post = swap(post,['const START = Object.fromEntries(',"FIELDS.mono = ['colour','Black and white','All but the blood',0,1,.01,0,'%'];\nconst START = Object.fromEntries("],['clamp(hit*.55,0.,1.)*inkA); } o=vec4(c,1); }','clamp(hit*.55,0.,1.)*inkA); } o=vec4(c,max(0.,-s.a)); }'],
+  ['uniform float blurK,','uniform float mono,blurK,'],['c=graded(clamp(c,0.,1.));','vec3 bare=c; float gore=texture(tex,t).a; c=graded(clamp(c,0.,1.));'],
+  ['  vec2 q=vec2(t.x,1.-t.y); if(mixT',`  if(mono>0.){ float red=smoothstep(.04,.16,bare.r-max(bare.g,bare.b)); c=mix(c,mix(vec3(y1(c)),bare*vec3(1.12,.16,.26),red*\${HALF ? 'smoothstep(.05,.45,gore)' : 'step(bare.g*2.2,bare.r)'}),mono); }\n  vec2 q=vec2(t.x,1.-t.y); if(mixT`],
+  ['mVig:now.vignette,','mono:p.mono, mVig:now.vignette*(1-p.mono),']);
 post += read('post.js');
 
 /* ---------- The fighters: the bodies of the grey room ---------- */

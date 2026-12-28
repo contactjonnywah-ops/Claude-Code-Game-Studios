@@ -7,7 +7,7 @@ const STATES = { calm:'Exploring', combat:'Combat', kill:'Gory kill' }, TIMES = 
 function readLooks(q) { if (!q || typeof q !== 'object' || q.looks !== 1) throw new Error('That is not a looks file from this game.'); const one = v => v && typeof v === 'object' && !Array.isArray(v) ? Post.conform(v) : null, time = {}; for (const [k,[,a,b,,d]] of Object.entries(TIMES)) { const v = q.time?.[k]; time[k] = Number.isFinite(v) ? clamp(v,a,b) : d; } return { calm:one(q.calm), combat:one(q.combat), kill:one(q.kill) || Post.conform({ name:'Gory kill' }), time }; }
 /* Only what differs from a plain picture is written down, so that it fits in a message */
 function writeLooks(m = mine) { const o = { looks:1 }; for (const k in STATES) { o[k] = m[k] && { name:m[k].name }; if (m[k]) { for (const f in Post.FIELDS) if (m[k][f] !== Post.START[f]) o[k][f] = m[k][f]; if (m[k].own && m[k].lut === 'Your own') Object.assign(o[k],{ own:m[k].own, ownName:m[k].ownName }); } } o.time = m.time; return JSON.stringify(o); }
-const BUILT = readLooks(JSON.parse($('look-file').textContent)); let mine = BUILT; try { const s = localStorage.getItem('storm-looks'); if (s) mine = readLooks(JSON.parse(s)); } catch { /* not allowed to keep anything here, or something else was kept: the built-in looks it is */ }
+const BUILT = readLooks(JSON.parse($('look-file').textContent)); let mine = BUILT; /* changes belong to the built-in looks they were made on: with new ones, those come first */ const KEPT = 'storm-looks '+[...$('look-file').textContent].reduce((h,c) => (h*31+c.charCodeAt(0))|0,7); try { const s = localStorage.getItem(KEPT); if (s) mine = readLooks(JSON.parse(s)); } catch { /* not allowed to keep anything here, or something else was kept: the built-in looks it is */ }
 
 /* ---------- Which look it is now ---------- */
 let heat = 0, killK = 0, autoLook = null, keptAt = 0; const killAt = t => { const { killIn:a, killHold:b, killOut:o } = mine.time; return t < a ? t/a : t < a+b ? 1 : max(0,1-(t-a-b)/o); };
@@ -17,11 +17,11 @@ let killKept = true; function keepNow(see) { if (!run.game || !run.play) return;
 
 /* ---------- The panel ---------- */
 let editing = null, tab = 'Looks', stale2 = false, before = false, P = null, lastKey = '';
-const TABS2 = { Looks:null, Light:'light', Colour:'colour', Cel:'cel', Lens:'lens', File:null }, IDLE = ['adapt','inkProps'], PRESETS = { ...looks, ...Object.fromEntries(Object.entries(Post.LOOKS).filter(([k]) => k !== 'Roblox default' && !looks[k]).map(([k,v]) => [k,Post.conform({ ...v, name:k })])) };
+const TABS2 = { Looks:null, Light:'light', Colour:'colour', Cel:'cel', Lens:'lens', File:null }, IDLE = ['adapt','inkProps','outline','ink','inkAlpha'] /* these do nothing here: the fighters have drawn lines of their own */, PRESETS = { ...looks, ...Object.fromEntries(Object.entries(Post.LOOKS).filter(([k]) => k !== 'Roblox default' && !looks[k]).map(([k,v]) => [k,Post.conform({ ...v, name:k })])) };
 const FIELDS = Object.fromEntries(Object.entries(Post.FIELDS).filter(([k,f]) => f[1] !== 'Sun and air' && !IDLE.includes(k))), START = Post.START;
 %%CONTROL%%
 const nowLook = (m = mine) => m[editing] || autoLook || looks.Evening, tellMe = t => { $('tune-say').textContent = t; clearTimeout(tellMe.t); tellMe.t = setTimeout(() => $('tune-say').textContent = '',6000); };
-let keeping = 0; const keepMine = () => { clearTimeout(keeping); keeping = setTimeout(() => { try { localStorage.setItem('storm-looks',writeLooks()); } catch { /* it still holds until the page closes */ } },400); };
+let keeping = 0; const keepMine = () => { clearTimeout(keeping); keeping = setTimeout(() => { try { localStorage.setItem(KEPT,writeLooks()); } catch { /* it still holds until the page closes */ } },400); };
 function put(next) { for (const k in STATES) if (mine[k] && mine[k] !== next[k] && mine[k] !== BUILT[k]) Post.forget(mine[k]); mine = next; P = nowLook(); stale2 = true; keepMine(); }
 function change(fn) { const p = { ...nowLook() }; delete p.mixOf; fn(p); const q = Post.conform(p); if (q.name === P.name && !/ \*$/.test(q.name)) q.name = q.name.slice(0,38)+' *'; put({ ...mine, [editing]:q }); }
 /* The picture while editing: again only when something was changed */
