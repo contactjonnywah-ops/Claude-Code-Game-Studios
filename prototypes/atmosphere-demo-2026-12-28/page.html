@@ -17,7 +17,7 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#gl{po
 <button id="menu" hidden>Pause</button><div id="how" hidden><div><h2>Paused</h2><dl id="keys"></dl></div></div>
 <div id="bar" class="away"><button id="fight" aria-pressed="false">Fight</button><button id="again" hidden>Start again</button><button id="film" aria-pressed="true">Film</button><button id="walk" aria-pressed="false">Look around</button><button id="pause">Pause</button><button id="weather" hidden></button><button id="looks" hidden></button><button id="strike" hidden></button><button id="sound" aria-pressed="false">Sound off</button></div>
 <div id="start"><h1>Storm at the falls</h1><p id="told" role="status">Loading</p><button id="go" disabled>One moment</button><button id="watch" hidden>Watch the film</button></div>
-<script type="text/plain" id="water-bake">%%WATERBAKE%%</script><script type="text/plain" id="duel-bake">%%DUEL%%</script>
+<script type="text/plain" id="water-bake">%%WATERBAKE%%</script><script type="text/plain" id="duel-bake">%%DUEL%%</script><script type="text/plain" id="sound-list">%%SOUNDLIST%%</script><script type="text/plain" id="sound-tape">%%SOUNDS%%</script>
 <script type="text/plain" id="sim-dust">%%DUST%%</script>
 <script>addEventListener('error',e => { if (!window.demo?.done) { document.getElementById('told').textContent = 'The demo could not start. '+(e.message || ''); window.failed = 1; } }); addEventListener('unhandledrejection',e => { if (!window.demo?.done) { document.getElementById('told').textContent = 'The demo could not start. '+(e.reason?.message || ''); window.failed = 1; } });</script>
 <script type="module">
