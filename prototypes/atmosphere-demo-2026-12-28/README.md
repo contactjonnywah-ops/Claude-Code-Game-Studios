@@ -8,7 +8,13 @@ PROTOTYPE - NOT FOR PRODUCTION
 
 **Findings:** the code of all four runs on one page once light is kept linear until the last step, and camera, sun, weather and ground are shared. Open: how it runs and sounds on a real phone.
 
-A playable sword fight in a valley, plus the one-minute film it grew from, made to see how the four art tools look together. Three men, each on his own spot so that every fight is one on one, then their Captain, then more men. Open `index.html` in a browser; it is one file and needs no network.
+**The journey** (Begin): Isaku, a farmer, follows the ronin who burnt his farm, killed his wife and son and took his
+daughter Hana. Thirteen short parts across the whole valley: farm, road, bridge, tall grass, cliff, falls, glide, camp.
+Five kinds of men: swordsmen, a duelist who only answers, an ambush, a hammer that cannot be blocked, a spear that keeps
+him off; then their leader Raizo. Three hidden Jizo each give one more life. Progress is kept in the browser at every part.
+The test player, who never gets lost and never dies, needs 4 minutes; how long a person needs is not measured.
+
+**Only fight** is the sword fight alone, **Watch the film** the one-minute film it grew from. In the fight: three men, each on his own spot so that every fight is one on one, then their Captain, then more men. Open `index.html` in a browser; it is one file and needs no network.
 
 | Part | Comes from |
 |---|---|
@@ -18,6 +24,7 @@ A playable sword fight in a valley, plus the one-minute film it grew from, made 
 | Bloom, sun rays, colour looks, grain, vignette, hit flashes | `tools/roblox-postfx-studio` |
 | The fight | `prototypes/grey-room-spike-2026-12-28`, running live on the ground of the valley (`play.js`). In the film: a recording of it |
 | Look editor | the settings, film looks and presets of `tools/roblox-postfx-studio`, panel in `looks.js` |
+| The journey: story, scenes, kinds of men, climbing, gliding, bridges, houses, props | made here (`journey.js`); climbing and gliding on the grey room's code |
 | How men die, and the blade that stays in the wound | made here (`dying.js`), on the same ragdoll |
 | Sword sounds | real recordings, sources and licences in `SOUNDS.md`; cut by `sounds.py`, played by `sound.js` |
 | Blood on the ground, the grass and the rocks | made here: one map of the valley floor that all of them look up (`stain.js`) |
@@ -27,7 +34,9 @@ A playable sword fight in a valley, plus the one-minute film it grew from, made 
 | Move, look | left thumb, right thumb | W A S D, mouse |
 | Strike, Heavy | Strike, Heavy | left button or J, F |
 | Block, Dodge | Block, Dodge | right button or K, Shift |
-| Weapon | small button | 1 2 3 4 |
+| Jump, then Jump again in the air: the kite | Jump | Space |
+| Climb: push against rock | left thumb | W |
+| Weapon | small button | 1 2 3 4, once he owns them |
 | Pause | Pause | Esc |
 
 `build.mjs` cuts the working code out of the tools and joins it: one camera, one sun, one weather, one picture. The tools are not changed. If a tool changes so that a cut no longer fits, the build stops and names the line.
@@ -36,13 +45,15 @@ A playable sword fight in a valley, plus the one-minute film it grew from, made 
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
 node bake.mjs duel 1      records a new fight, the number picks which one, then build again
-node test.mjs             all checks; add film1, film2, story, hands, touch, dying, looks, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add film1, film2, story, road, cliff, camp, kept, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
 ```
 
 `demo.js` holds the land, the weather, the looks, the shots and what happens at each blow. `app.js` holds the buttons.
 
-Limits: no climbing or gliding here, and water, steep rock and tree trunks are walls. Blood shows on the 256 studs around the clearing. The sounds were judged by their spectra, not by ear. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
+Names, lines and the order of parts are at the top of `journey.js` and in its `WAY` list.
+
+Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds were judged by their spectra, not by ear. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
 
 ## Looks: tuning and locking in
 
