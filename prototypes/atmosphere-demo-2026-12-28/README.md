@@ -17,6 +17,7 @@ A playable sword fight in a valley, plus the one-minute film it grew from, made 
 | Hit effects, strikes, lightning on the ground, thunder | `tools/roblox-fx-studio` |
 | Bloom, sun rays, colour looks, grain, vignette, hit flashes | `tools/roblox-postfx-studio` |
 | The fight | `prototypes/grey-room-spike-2026-12-28`, running live on the ground of the valley (`play.js`). In the film: a recording of it |
+| Look editor | the settings, film looks and presets of `tools/roblox-postfx-studio`, panel in `looks.js` |
 | How men die, and the blade that stays in the wound | made here (`dying.js`), on the same ragdoll |
 | Sword sounds | real recordings, sources and licences in `SOUNDS.md`; cut by `sounds.py`, played by `sound.js` |
 | Blood on the ground, the grass and the rocks | made here: one map of the valley floor that all of them look up (`stain.js`) |
@@ -28,7 +29,6 @@ A playable sword fight in a valley, plus the one-minute film it grew from, made 
 | Block, Dodge | Block, Dodge | right button or K, Shift |
 | Weapon | small button | 1 2 3 4 |
 | Pause | Pause | Esc |
-| Look editor | the settings, film looks and presets of `tools/roblox-postfx-studio`, panel in `looks.js` |
 
 `build.mjs` cuts the working code out of the tools and joins it: one camera, one sun, one weather, one picture. The tools are not changed. If a tool changes so that a cut no longer fits, the build stops and names the line.
 
