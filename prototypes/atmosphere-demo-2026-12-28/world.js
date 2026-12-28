@@ -1,0 +1,13 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+/* ================= Added for the demo: the world tool without its panel ================= */
+let project = null, busy = false, stroke = null; const drawPanel = () => {}, placePins = drawPanel;
+function begin(p) { project = conform(p); N = project.size; P = N+1; TC = N/CH; HALF = N*STUD/2; TILES = TC*PER; const made = terrain()({ size:N, landforms:project.landforms, global:project.global },() => {}); base = D = made.D; hint = made.hint; paint = new Uint8Array(D.length); top = new Float32Array(P*P); for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) top[z*P+x] = topOf(x,z); }
+/* Takes over the ground that the water tool has dug out. Columns it left alone keep their ledges. */
+function carve(at) { const H = new Float32Array(P*P), Q = P*P; for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) H[z*P+x] = Math.max(.6,(at((x-N/2)*STUD,(z-N/2)*STUD)+$LIFT)/STUD); let n = 0;
+  for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) { const i = z*P+x, h = H[i]; if (Math.abs(h-top[i]) < .22) continue; n++; const a = H[z*P+Math.max(0,x-1)]-H[z*P+Math.min(N,x+1)], b = H[Math.max(0,z-1)*P+x]-H[Math.min(N,z+1)*P+x], s = Math.sqrt(1+(a*a+b*b)/4), edge = Math.min(x,z,N-x,N-z)-.5; for (let y = 0; y <= NY; y++) D[y*Q+i] = Math.min((h-y)/s,edge,y-.5); } allDirty(); return n; }
+const height2 = (x,z) => topAt(x,z)-$LIFT;
+/* Feet press the grass flat. feet: [x, z, dx, dz] */
+function press(feet, dt) { const keep = Math.exp(-dt/2.2), R = 2.6, cs = WORLD/PUSH; for (let i = 0; i < trail.length; i++) trail[i] *= keep; for (const [fx,fz,dx,dz] of feet) for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const X = Math.floor(fx/cs)+i, Z = Math.floor(fz/cs)+j, ox = (X+.5)*cs-fx, oz = (Z+.5)*cs-fz, d = Math.hypot(ox,oz); if (d > R) continue; const k = (((Z%PUSH)+PUSH)%PUSH*PUSH+((X%PUSH)+PUSH)%PUSH)*2, q = step(R,R*.5,d); let tx = (ox/(d+.4)+dx)*q, tz = (oz/(d+.4)+dz)*q; const big = Math.max(1,Math.hypot(tx,tz)); tx /= big; tz /= big; if (Math.hypot(tx,tz) > Math.hypot(trail[k],trail[k+1])*.9) { trail[k] = tx; trail[k+1] = tz; } }
+  for (let i = 0; i < PUSH*PUSH; i++) { trailPx[i*4] = trail[i*2]*127+128; trailPx[i*4+1] = trail[i*2+1]*127+128; } gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,pushTex); gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,PUSH,PUSH,gl.RGBA,gl.UNSIGNED_BYTE,trailPx); }
+ui.mode = 'film';
+return { begin, carve, lifted, get lvp() { return farSun && DEMO.lvp; }, height:height2, draw, press, walker, ui, COMMON, SHADOW, program, mean:c => c, get stats() { return stats; }, mesh() { updateLand(); return settled(); }, get left() { return dirty.size+later.size; }, PLANTINGS, farShadow, nearShadow, noiseTex, get R() { return HALF; } };

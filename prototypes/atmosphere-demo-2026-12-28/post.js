@@ -1,0 +1,6 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+/* ================= Added for the demo: the post-processing tool without its panel ================= */
+/* The largest moment running now, as the tool shows it: it comes in, holds, and goes */
+function momentAt(name, t) { const m = MOMENTS[name], all = m.in+m.hold+m.out; if (t < 0 || t > all) return calm; const k = t < m.in ? step(0,m.in,t) : t < m.in+m.hold ? 1 : 1-step(m.in+m.hold,all,t), s = k*(1-(m.pulse || 0)*.5*(.5+.5*Math.sin(t*8))); return { bright:m.bright*s, contrast:m.contrast*s, saturation:m.saturation*s, tint:unit(m.tint).map(v => lerp(1,v,s)), blur:m.blur*s, exposure:m.exposure*s, vignette:m.vignette*s, colour:unit(m.colour), lines:m.lines*s }; }
+let lutKey = ''; function setLook(p) { const k = JSON.stringify(p); if (k === lutKey) return; lutKey = k; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,lutTex); gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,32,gl.RGBA,gl.UNSIGNED_BYTE,strip(bake(grader(p)))); }
+return { look, conform, LOOKS, MOMENTS, momentAt, calm, HALF, HEAD, program, FULL, cover, image, target, targets(w,h) { targets(w,h); return tg; }, render(p,cam,now,t) { time = t; setLook(p); render(p,lutTex,cam,now,0); } };

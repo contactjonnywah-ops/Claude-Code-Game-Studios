@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Storm at the falls</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0d10;overflow:hidden;overscroll-behavior:none;font:16px/1.4 system-ui,sans-serif;color:#f1ece2}
+#fade{position:fixed;inset:0;background:#050608;pointer-events:none}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#0b0d10;text-align:center;padding:24px;z-index:3}
+#start h1{font:600 34px/1.15 Georgia,"Times New Roman",serif;margin:0}#start p{margin:0;max-width:34ch;color:#c9c2b4}
+button{font:inherit;color:#f1ece2;background:rgba(16,18,22,.72);border:1px solid rgba(241,236,226,.28);border-radius:8px;min-height:46px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #ffb46a;outline-offset:2px}button[aria-pressed=true]{background:#f1ece2;color:#14161a}#start button{font-size:18px;padding:12px 26px;background:#a8321f;border-color:#a8321f}#start button[disabled]{background:#24272c;border-color:#24272c;color:#c9c2b4}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px max(10px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:8px;justify-content:center;transition:opacity .5s;z-index:2}
+#bar small{display:block;font-size:14px;line-height:1.1;color:#c9c2b4}#bar.away{opacity:0;pointer-events:none}@media (prefers-reduced-motion:reduce){#bar{transition:none}}[hidden]{display:none!important}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+</style></head><body><canvas id="gl" aria-label="A film of a sword fight by a waterfall. Drag to look around."></canvas><div id="fade"></div>
+<div id="bar" class="away"><button id="film" aria-pressed="true">Film</button><button id="walk" aria-pressed="false">Look around</button><button id="pause">Pause</button><button id="weather" hidden></button><button id="looks" hidden></button><button id="strike" hidden></button><button id="sound" aria-pressed="false">Sound off</button></div>
+<div id="start"><h1>Storm at the falls</h1><p id="told" role="status">Loading</p><button id="go" disabled>One moment</button></div>
+<script type="text/plain" id="water-bake">%%WATERBAKE%%</script><script type="text/plain" id="duel-bake">%%DUEL%%</script>
+<script type="text/plain" id="sim-dust">%%DUST%%</script>
+<script>addEventListener('error',e => { if (!window.demo?.done) { document.getElementById('told').textContent = 'The demo could not start. '+(e.message || ''); window.failed = 1; } }); addEventListener('unhandledrejection',e => { if (!window.demo?.done) { document.getElementById('told').textContent = 'The demo could not start. '+(e.reason?.message || ''); window.failed = 1; } });</script>
+<script type="module">
+'use strict';
+const canvas = document.getElementById('gl'), gl = canvas.getContext('webgl2',{ antialias:false, alpha:false, powerPreference:'high-performance' });
+if (!gl) throw new Error('This browser has WebGL2 turned off. Turn on hardware acceleration or try another browser.');
+const DEMO = { mix:[['clear',1]], wet:0, puddle:0, hour:17.2, bolts:false, start:60, bank:() => 0, bare:() => 0, open:() => false, short:() => 1, cast() {}, people() {}, air:u => Water.lend(u) };
+%%WATER%%
+%%WORLD%%
+%%POST%%
+%%ACTORS%%
+%%FX%%
+%%DEMO%%
+%%APP%%
+</script></body></html>
