@@ -51,7 +51,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
 node bake.mjs duel 1      records a new fight, the number picks which one, then build again
-node test.mjs             all checks; add pack, glory, film1, film2, story, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add floor, pack, glory, film1, film2, story, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
 node sculpt.mjs           shapes the figures again, then build; after a change to body.js or gait.js also: node bake.mjs duel 1, and check the frame numbers of the shots in demo.js
 python3 -I music.py DIR   writes the tunes and places again from DIR/ID.mp3, then build again

@@ -43,8 +43,9 @@ function manners(dt) { for (const f of GANG) { if (f.hp <= 0 || !f.kind) continu
   /* never first, always back: his guard only opens when his own answer is turned aside or cut short */ if (f.kind === 'duelist') { f.think = 9; f.bal = 9; if (f.st === 'stalk') { f.guard = 1; f.lax = 9; } if (f.st === 'clash') f.answer = true; }
   if (f.kind === 'brute' && f.st === 'stalk') { f.guard = 0; f.lax = 9; }
   if (f.kind === 'spear' && f.st === 'stalk') { f.guard = 0; f.lax = 9; f.back = (f.back || 0)-dt; const d = sub(f.p,P.p), l = flat(d); if (l < 2.4 && f.back < 0) { f.back = 2.6; f.st = 'slip'; f.t = 0; f.v = mulv([d[0]/l,0,d[2]/l],8); sound('step',1.6); } } } }
+const floored = f => f.free || f.st === 'rise';
 /* A cut that would kill the better ones only opens them, the first time */
-function endures(f, n, cutd) { if (!(f.grit > 0)) return false; f.grit--; f.hp = tune.husk_health; Object.assign(f,{ st:'reel', t:0, guard:0, ft:null, v:mulv(n,3.6), soak:min(.7,f.soak+.35) }); P.wet = 1; push(f,add(f.p,UP,1.1),add(mulv(cutd,6),n,3),.9); sound('spray',.6); say('Deep, but he is still on his feet.',1.8); return true; }
+function endures(f, n, cutd) { if (!(f.grit > 0)) return false; f.grit--; f.hp = tune.husk_health; f.soak = min(.7,f.soak+.35); if (!floored(f)) Object.assign(f,{ st:'reel', t:0, guard:0, ft:null, v:mulv(n,3.6) }); P.wet = 1; push(f,add(f.p,UP,1.1),add(mulv(cutd,6),n,3),.9); sound('spray',.6); say(floored(f) ? 'Deep, but he is getting up again.' : 'Deep, but he is still on his feet.',1.8); return true; }
 const lying = (g,f) => { if (f.hide) Object.assign(g,{ hip:[0,.40,0], lean:.72, twist:0, fL:[.16,.07,-.30], fR:[-.14,.07,.24], hL:[.30,.30,.42], hR:[-.26,.34,.36], sw:[-.3,-.05,.95] }); else if (f.arm === 'spear' && f.hp > 0) { if (f.st === 'wait' || f.st === 'home') Object.assign(g,{ hR:[-.28,1.12,.14], sw:[.02,1,.06] }); else if (f.st !== 'attack') Object.assign(g,{ hR:[-.26,g.set2 === g.hip ? 1.06 : .98,.02], sw:[.18,.12,.97] }); } };
 
 /* ---------- Showing: a row of still or slowly moving pictures with a line under each. Any button goes on ---------- */
