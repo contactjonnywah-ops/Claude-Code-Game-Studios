@@ -16,6 +16,8 @@ All of them are recordings under CC0 (free for any use, also in games that are s
 | Blood spray, heavy landings | [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | rubberduck |
 | Steps, dodges, falls | [Fantozzi's footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi |
 | Leather grip, buckles | [Fantasy weapons and apparel SFX library](https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library) | Vehicle |
+| Ronin and Raizo: attack shouts, breath, roars | [Male Grunt/Yelling sounds](https://opengameart.org/content/male-gruntyelling-sounds) (offered under CC0 and OGA-BY; CC0 taken) | megaboots |
+| Ronin: wounds, last breath, fear | [Grunts of male death and pain](https://opengameart.org/content/grunts-male-death-and-pain) | Pompei2 |
 
 ## Music and ambience (`music.py`, played by `score.js`)
 

@@ -51,7 +51,7 @@ let quality = 1, clock = 0, look = null; // set when the film starts
 let tape = -1; const gleam = Array.from({ length:4 },() => ({ at:[0,-999,0], r:1, c:[0,0,0] })); const seenNow = () => run.game || tape >= 0; DEMO.cast = lvp => { if (seenNow()) Actors.cast(lvp); }; DEMO.people = use => { if (seenNow()) Actors.draw(use,DEMO.wet); };
 DEMO.air = u => { Water.lend(u); Stain.bind(u); if (u['lamp[0]']) { gl.uniform4fv(u['lamp[0]'],gleam.flatMap(g => [g.at[0],g.at[1]+24,g.at[2],g.r])); gl.uniform3fv(u['lampc[0]'],gleam.flatMap(g => g.c)); } };
 function shot(eye, at, fov, roll = 0, focus = FIELD, R = 120, raw = false) {
-  DEMO.frame(lens(eye,at,fov,roll,raw).vp); DEMO.focus = [...focus,R]; if (run.game) Actors.live(Fight.gather(),24,Fight.lone,Fight.still(eye),eye); else if (tape >= 0) Actors.pose(tape,24);
+  DEMO.glade = run.game && Fight.cam.film?.eye; DEMO.frame(lens(eye,at,fov,roll,raw).vp); DEMO.focus = [...focus,R]; if (run.game) Actors.live(Fight.gather(),24,Fight.lone,Fight.still(eye),eye); else if (tape >= 0) Actors.pose(tape,24);
   Stain.draw(); const k = min(devicePixelRatio || 1,1.5)*quality; screen(max(2,Math.round(innerWidth*k)),max(2,Math.round(innerHeight*k))); const see = lens(eye,at,fov,roll,raw), light = Water.light; Object.assign(see,{ sun:light.sun, wind:clamp(.25+Water.W.wind*.55,0,1), R, mid:[focus[0],World.height(...focus),focus[1]] }); const d = V.sub(eye,at); Object.assign(Water.cam,{ x:at[0], z:at[2], yaw:Math.atan2(d[0],d[2]), dist:min(150,hypot(...d)) });
   DEMO.sunNow = light.sun; Water.share(see); World.walker.x = focus[0]; World.walker.z = focus[1]; World.draw(see); Water.draw(DEMO.lvp); if (run.game) Actors.thrown(Fight,Fight.SPRAY,Fight.news()); else if (tape >= 0) Actors.recorded(); if (seenNow()) Actors.blood(see.vp,see.eye,run.game ? Fight.clock : Actors.info(tape).clock,[0,1,2].map(i => light.sunc[i]*.5+light.ambu[i]*1.2).map(v => v*2)); const steel = light.sunc.map((v,i) => .25+v*.5+light.ambu[i]*.4); if (run.game) Actors.sheet(see.vp,Fight.lights(),steel); else if (tape >= 0) Actors.streak(see.vp,tape,steel); const add = effects(see); add.lights.sort((a,b) => b.c[0]+b.c[1]+b.c[2]-a.c[0]-a.c[1]-a.c[2]); gleam.forEach((g,i) => Object.assign(g,add.lights[i] || { at:[0,-999,0], r:1, c:[0,0,0] })); resolve(); const m = moment(), grey = run.game ? Fight.mono*(1-killK) : 0, from = { ...see, hero:hypot(...d) }; keepNow(from); Post.render(look,from,{ ...m, bright:m.bright+add.bright*.5, contrast:m.contrast+add.contrast*.5+grey*.12, saturation:m.saturation+add.saturation*.5-grey*.5, tint:m.tint.map((v,i) => v*lerp(1,add.tint[i],.5)) },clock); if (run.game) Fight.overlay(see.vp); return add;
 }
@@ -81,7 +81,7 @@ const timeAt = new Float32Array(2000); // seconds of film from tape frame 0 to e
 const say = (name,vol,pitch) => { if (!Fx.ui.mute) Fx.sound(name,vol,pitch).catch(() => {}); }, wait = []; const later = (s,f) => wait.push([s,f]);
 function flash(near = false) { Water.strike(); later(near ? .12 : .5+Math.random()*.7,() => say('Thunder',near ? .7 : .45,near ? 1 : .8)); }
 /* Every sound of the fight: v how strong, from the side it is seen on */
-function hear2(k, v, pitch, x, z) { let pan = 0; if (c) { const f = V.norm(V.sub(c.at,c.eye)), d = V.norm([x-c.eye[0],0,z-c.eye[2]]); pan = (d[2]*f[0]-d[0]*f[2])*.7; } Steel.play(k,v,pan,pitch); }
+function hear2(k, v, pitch, x, z, wait2 = 0) { let pan = 0; if (c) { const f = V.norm(V.sub(c.at,c.eye)), d = V.norm([x-c.eye[0],0,z-c.eye[2]]); pan = (d[2]*f[0]-d[0]*f[2])*.7; } Steel.play(k,v,pan,pitch,wait2); }
 const hitAt = (name,k = 1) => { if (!hit || hit.t > .15 || k > hit.k) hit = { name, t:0, k }; };
 /* k: what the fight calls it; I: where everybody is; last: the blow that ends it */
 function blow(k, v, I, last, pitch = 1) {
@@ -95,6 +95,7 @@ function blow(k, v, I, last, pitch = 1) {
   if (k === 'ouch') hitAt('Hit',.6);
   if (last && k === (run.game ? 'spray' : 'cut')) { cast('Finishing Blow',foe,{ size:.75, yaw }); const back = V.norm(V.sub(foe,at)), b = V.add(foe,back,9); cast('Lightning Strike',[b[0],World.height(b[0],b[2])+3,b[2]],{ size:1.1 }); flash(true); hitAt('Hit',.55); }
 }
+/* a voice, from where the man stands */ DEMO.cry = (k,v,pitch,x,z,wait2) => { if (run.game) hear2(k,v,pitch,x,z,wait2); };
 Fight.heard = (k,v,pitch) => { if (run.game) blow(k,v,Fight.info(),Fight.stage === 'captain' && Fight.E.hp <= 0,pitch); };
 /* In the recording the number behind some sounds is not how strong they are */
 const STRONG = ['step','land','thud','slam','don','ka','spray'], taped = ([f,k,v]) => blow(k,STRONG.includes(k) ? v : 1,Actors.info(f),f > 824 && f < 834,k === 'clean' ? 2**(v/12) : 1);

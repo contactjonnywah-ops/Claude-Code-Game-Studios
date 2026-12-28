@@ -28,6 +28,9 @@ low = lambda v, **k: L('qubodupImpactStone',0,.5,v,**{'lp':700,**k})
 sand = lambda n, v=1, **k: L('Fantozzi-Sand'+n,0,.4,v,**{'fade':.1,**k})
 kat = lambda **k: L('544508__busiuq__swing-the-katana',.03,.28,**{'rise':.01,'fade':.06,**k})
 woo = lambda n, **k: L('263595__porkmuncher__swoosh',(0,.53,1.03,1.55)[n],.2,**{'rise':.01,'fade':.05,'lp':9000,**k})
+# Men's voices, taken down a little and pressed as on an old film track: name of the take, where it starts, how long it lasts, how fast
+man = lambda n, a, T, speed=.87, **k: [L(n,max(0,a-.03),T+.10,speed=speed,**{'hp':130,'lp':8500,'rise':.012,'fade':.09,**k}),L(n,max(0,a-.03),T+.10,.35,speed=speed*.94,**{'hp':110,'lp':2200,'rise':.012,'fade':.09,**k})]
+dying = lambda a, T, **k: man('death pain grunts',a,T,**{'speed':.92,'fade':.25,**k})
 SL = ((.125,.40),(.755,.50),(1.51,.68),(2.415,.84)); sla = lambda n, **k: L('512785__nekoninja__samurai-slash2',*SL[n],**{'fade':.14,'hp':80,**k})
 R = { # name: loudness, versions
  'swing':(.6,[[kat(),edge(.93,.2,v=.3,speed=.8)],[woo(0,speed=1.15),kat(v=.55,speed=1.15)],[kat(speed=.86),woo(1,v=.5)],[woo(2,speed=1.2),edge(2.52,.22,v=.35,speed=.8)],[kat(speed=1.12),woo(3,v=.6,speed=1.1)]]),
@@ -58,6 +61,12 @@ R = { # name: loudness, versions
  'ouch':(.95,[[slide(3.3,.12,v=.5,speed=1.1),L('qubodupImpactMeat01',0,.5,1,speed=.85,fade=.2),low(.8,speed=.8),L('squish_05',0,.4,.4,at=.04)],[slide(1.45,.12,v=.5,speed=1.1),L('qubodupImpactMeat02',0,.5,1,speed=.9,fade=.2),low(.8,speed=.8),L('squishsplat_impact',0,.3,.5,at=.03)]]),
  'don':(.9,[[low(1,speed=.36,lp=420),L('qubodupImpactWood',0,.45,.3,speed=.4,lp=900)],[low(1,speed=.33,lp=420),L('qubodupImpactMeat02',0,.5,.35,speed=.45,lp=700)]]),
  'ka':(.4,[[L('Spear Spear Haft on Haft',a,.3,fade=.12)] for a in (2.3,4.87,2.99)]),
+ 'grunt':(.6,[man(*q) for q in (('1yell1',.32,.30),('1yell7',.54,.32),('1yell16',.54,.28),('1yell4',.12,.56,.84),('2yell1',.42,.30),('3grunt1',.54,.30,.84),('3grunt5',.16,.34,.84),('yell12',.24,.44),('yell13',.34,.42),('yell7',.20,.56,.92))]),
+ 'kiai':(.85,[man(*q) for q in (('yell4',.48,1.0,.90),('yell8',.38,.70),('yell3',.44,.64),('1yell3',.78,.64),('1yell5',.38,.54,.84),('2yell4',.66,1.1),('2yell9',.36,.58),('3yell8',.18,.66),('3yell14',.24,.84,.84),('3yell2',.26,1.1))]),
+ 'hurt':(.65,[man(*q) for q in (('1yell9',.26,.18,.84),('1yell12',.30,.50,.84),('2yell7',.62,.52),('3yell3',.26,.26),('3yell4',.26,.34),('3grunt4',.28,.16,.80),('yell6',.36,.56,.92))]),
+ 'die':(.8,[dying(*q) for q in ((.52,1.26),(3.96,1.7),(8.36,.70),(14.46,1.5),(20.40,1.2),(23.88,1.7),(35.98,1.2),(47.40,1.3))]+[man('yell5',.44,1.16,fade=.25),man('2yell8',.18,1.06,fade=.25)]),
+ 'dread':(.4,[dying(*q) for q in ((17.46,.92),(33.58,1.10),(38.84,.46),(44.96,.88))]),
+ 'roar':(.95,[man(*q,fade=.3) for q in (('yell11',.48,1.6,.80),('3yell6',.40,1.9,.80),('yell10',.32,1.46,.80))]),
  'beat':(.4,[[low(1,speed=.5,lp=160),low(.6,speed=.45,lp=160,at=.17)]]),
 }
 STEEL = { 'parry':4, 'clank':3.5, 'block':3, 'break':2.6, 'draw':2.6, 'click':2.4, 'drop':2.4 }  # pressed harder, as on an old film track: more of the ring, less of the first spike

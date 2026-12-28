@@ -1,5 +1,5 @@
 {"looks":1,
-"calm":{"name":"Hand-painted","exposure":0.35,"tone":"Retro","lut":"Hand-painted","bloom":0.5,"bloomSize":46,"bloomFrom":1.4,"rays":0.16,"raySpread":0.7,"contrast":0.05,"vibrance":0.18,"bands":6,"bandSoft":0.85,"bandMix":0.4,"shade":"#4a6f9c","shadeMix":0.25,"pattern":"Paper","patternMix":0.05,"patternSize":512},
+"calm":{"name":"Hand-painted","exposure":0.12,"tone":"Retro","lut":"Hand-painted","lutMix":0.75,"bloom":0.32,"bloomSize":46,"bloomFrom":1.6,"rays":0.12,"raySpread":0.7,"contrast":0.05,"saturation":-0.12,"vibrance":-0.08,"bands":6,"bandSoft":0.85,"bandMix":0.4,"shade":"#4a6f9c","shadeMix":0.25,"pattern":"Paper","patternMix":0.05,"patternSize":512},
 "combat":{"name":"Samurai film","exposure":0.4,"bloom":0.5,"bloomSize":36,"bloomFrom":1.5,"lut":"Faded film","lutMix":0.45,"temp":0.04,"contrast":0.24,"saturation":-0.55,"split":0.25,"low":"#26343c","high":"#e6d6b4","vignette":0.4,"vigReach":0.36,"bars":0.1,"pattern":"Film grain","patternMix":0.2},
-"kill":{"name":"Black, white and red","exposure":0.15,"bloom":0.4,"bloomSize":36,"bloomFrom":1.5,"contrast":0.35,"mono":1,"dof":true,"radius":4,"near":0,"far":1,"vignette":0.5,"vigReach":0.38,"bars":0.1,"pattern":"Film grain","patternMix":0.28},
+"kill":{"name":"Black, white and red","exposure":-0.25,"bloom":0.4,"bloomSize":36,"bloomFrom":1.5,"contrast":0.35,"mono":1,"dof":true,"radius":4,"near":0,"far":1,"vignette":0.5,"vigReach":0.38,"bars":0.1,"pattern":"Film grain","patternMix":0.28},
 "time":{"combat":1.2,"killIn":0.05,"killHold":1,"killOut":0.6,"hit":1}}

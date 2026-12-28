@@ -11,7 +11,8 @@ const BUILT = readLooks(JSON.parse($('look-file').textContent)); let mine = BUIL
 
 /* ---------- Which look it is now ---------- */
 let heat = 0, killK = 0, autoLook = null, keptAt = 0; const killAt = t => { const { killIn:a, killHold:b, killOut:o } = mine.time; return t < a ? t/a : t < a+b ? 1 : max(0,1-(t-a-b)/o); };
-function lookNow(auto, fighting, dt) { autoLook = auto; heat = clamp(heat+(fighting ? 1 : -1)*dt/max(.02,mine.time.combat),0,1); killK = killAt(Fight.gore); return mixLook(mixLook(mine.calm || auto,mine.combat || auto,step(0,1,heat)),mine.kill,step(0,1,killK)); }
+function lookNow(auto, fighting, dt) { autoLook = auto; heat = clamp(heat+(fighting ? 1 : -1)*dt/max(.02,mine.time.combat),0,1); killK = killAt(Fight.gore); const kill = mine.kill; /* a great kill begins with one picture as if cut out of paper, a tenth of a second long and never twice within three seconds */ if (Fight.gore < stamped && clock-stampedAt > 3 && Fight.cam.film && !Fight.cam.film.duel) stampedAt = clock; stamped = Fight.gore; const on = clock-stampedAt < .11 && Fight.gore < .25; if (on && paperOf !== kill) { paperOf = kill; paper = Post.conform({ ...kill, name:'Paper', contrast:1, exposure:min(3,(kill.exposure || 0)+.55), dof:false, vignette:0, bloom:0, patternMix:0 }); } return on ? paper : mixLook(mixLook(mine.calm || auto,mine.combat || auto,step(0,1,heat)),kill,step(0,1,killK)); }
+let stamped = 99, stampedAt = -9, paper = null, paperOf = null;
 /* Keeps the picture of each kind of moment, before anything is done to it */
 let killKept = true; function keepNow(see) { if (!run.game || !run.play) return; if (Fight.gore < .12) killKept = false; if (!killKept && Fight.gore > .22) { killKept = true; Post.keep('kill',see); } else if (!killK && (heat === 0 || heat === 1) && clock-keptAt > 1.5) { keptAt = clock; Post.keep(heat ? 'combat' : 'calm',see); } }
 
