@@ -92,7 +92,7 @@ function blow(k, v, I, last, pitch = 1) {
   if (k === 'ouch') hitAt('Hit',.6);
   if (last && k === 'spray') { cast('Finishing Blow',foe,{ size:.75, yaw }); const back = V.norm(V.sub(foe,at)), b = V.add(foe,back,9); cast('Lightning Strike',[b[0],World.height(b[0],b[2])+3,b[2]],{ size:1.1 }); flash(true); hitAt('Hit',.55); }
 }
-/* the beat of the music, and the notes that go with the fight */ DEMO.tempo = () => run.game ? Score.tempo() : null; DEMO.cue = (...a) => { if (run.game) Score.cue(...a); };
+/* the beat of the music, and the notes that go with the fight */ DEMO.tempo = () => run.game ? Score.tempo() : null; DEMO.cue = (...a) => { if (run.game) Score.cue(...a); }; DEMO.swell = T => { if (run.game) Score.swell(T); };
 /* a voice, from where the man stands */ DEMO.cry = (k,v,pitch,x,z,wait2) => { if (run.game) hear2(k,v,pitch,x,z,wait2); };
 Fight.heard = (k,v,pitch) => { if (run.game) blow(k,v,Fight.info(),Fight.stage === 'captain' && Fight.E.hp <= 0,pitch); };
 

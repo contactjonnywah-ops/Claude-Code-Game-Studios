@@ -28,7 +28,10 @@ The tunes are written in `music.py`, note by note, in the *miyako-bushi* scale o
 | Shakuhachi: whole phrases of the player Todd Barton | [470651](https://freesound.org/s/470651/) | makenoisemusic | CC0 |
 | Koto strings | [365242](https://freesound.org/s/365242/) | RutgerMuller | CC0 |
 | Low strings (a kayageum, the koto's Korean relative) | [24551](https://freesound.org/s/24551/) | spt3125 | CC0 |
-| Every drum | [taiko1](https://freesound.org/s/95624/) | whatsanickname4u | **CC BY 3.0** |
+| Shamisen | [Suiko VS-1 Shamisen C5](https://freesound.org/s/729363/), its low pick from [shamisen](https://freesound.org/s/721267/) | brotherandroid, claywh | CC0 |
+| Temple bell | [Bell at Daitokuji temple, Kyoto](https://freesound.org/s/131348/) | nahmandub | CC0 |
+| Drum kit of the grooves: low, middle, small, high | [taikoset1](https://freesound.org/s/127337/) | whatsanickname4u | **CC BY 3.0** |
+| Great drum and sticks | [taiko1](https://freesound.org/s/95624/) | whatsanickname4u | **CC BY 3.0** |
 | Falls | [165108](https://freesound.org/s/165108/), [274259](https://freesound.org/s/274259/) | LXX.70, kwahmah_02 | CC0 |
 | River | [231536](https://freesound.org/s/231536/) | VKProduktion | CC0 |
 | Wind | [156992](https://freesound.org/s/156992/) | chrscrwfrd18 | CC0 |
@@ -40,6 +43,6 @@ The tunes are written in `music.py`, note by note, in the *miyako-bushi* scale o
 | Rain | [656754](https://freesound.org/s/656754/) | tsunchoo | CC0 |
 | Fire | [249418](https://freesound.org/s/249418/) | midimagician | CC0 |
 
-`blaze` and `fury` go on top of `fight` and `raizo`; `koto` and `taiko` are the single string and drum that announce a blow. All four come from the same recordings.
+Chords and lead tunes of both fights are in `tunes.json`; `music.py` plays them and the game looks its own notes up in the same file. `stalk` is the beat, `fight` and `blaze` go on top of it, `fury` on top of `raizo`. `koto`, `taiko`, `tom`, `shami`, `biwa`, `flute`, `kaya` and `bell` are single notes: the warnings, and what the hero plays with his weapon. The flute lines are one long note of Todd Barton's, tuned.
 
 Cut from the site's 128 kbit/s previews. For a game that is sold, download the originals and run `music.py` again. Thunder is still made by calculation.
