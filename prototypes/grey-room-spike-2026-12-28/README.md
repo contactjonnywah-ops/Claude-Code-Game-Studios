@@ -12,4 +12,6 @@ PROTOTYPE - NOT FOR PRODUCTION · 2026-12-28
 
 **Status:** in progress, waiting for a person to play it.
 
-**Findings:** none yet. The test bot can finish the room; that says nothing about whether it is fun.
+**Findings:**
+- First combat version: "doesn't feel fluid or rewarding". Filmed frame by frame, the hit counted while the sword was still behind the hero, only the arm moved, and every strike snapped to a new pose.
+- Second version: keyed swings with hips, chest, arm and blade following each other, feet that step into the blow, momentum kept between moves, hits timed to the blade, knocks in the direction of the cut. Waiting for a person to play it.
