@@ -28,6 +28,7 @@ A playable sword fight in a valley, plus the one-minute film it grew from, made 
 | Block, Dodge | Block, Dodge | right button or K, Shift |
 | Weapon | small button | 1 2 3 4 |
 | Pause | Pause | Esc |
+| Look editor | the settings, film looks and presets of `tools/roblox-postfx-studio`, panel in `looks.js` |
 
 `build.mjs` cuts the working code out of the tools and joins it: one camera, one sun, one weather, one picture. The tools are not changed. If a tool changes so that a cut no longer fits, the build stops and names the line.
 
@@ -35,10 +36,17 @@ A playable sword fight in a valley, plus the one-minute film it grew from, made 
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
 node bake.mjs duel 1      records a new fight, the number picks which one, then build again
-node test.mjs             all checks; add film1, film2, story, hands, touch, dying, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add film1, film2, story, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
 ```
 
 `demo.js` holds the land, the weather, the looks, the shots and what happens at each blow. `app.js` holds the buttons.
 
 Limits: no climbing or gliding here, and water, steep rock and tree trunks are walls. Blood shows on the 256 studs around the clearing. The sounds were judged by their spectra, not by ear. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down within a second to fewer pixels and fewer, wider blades of grass (`STEPS` in `app.js`).
+
+## Looks: tuning and locking in
+
+In the fight, Pause, then Edit looks. There is one look each for exploring, combat and gory kills (perfect cuts,
+men run through, the Captain). Changes show on a still kept from that moment, stay in the browser, and go out under
+File as `storm-looks.json` or as text. To lock a file in, save it here as `looks.json` and run `node build.mjs`.
+`null` for exploring or combat means that look follows the weather. The film keeps its own looks.
