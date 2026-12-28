@@ -17,7 +17,8 @@ A playable sword fight in a valley, plus the one-minute film it grew from, made 
 | Hit effects, strikes, lightning on the ground, thunder | `tools/roblox-fx-studio` |
 | Bloom, sun rays, colour looks, grain, vignette, hit flashes | `tools/roblox-postfx-studio` |
 | The fight | `prototypes/grey-room-spike-2026-12-28`, running live on the ground of the valley (`play.js`). In the film: a recording of it |
-| Sword sounds | real recordings under CC0, sources in `SOUNDS.md`; cut by `sounds.py`, played by `sound.js` |
+| How men die, and the blade that stays in the wound | made here (`dying.js`), on the same ragdoll |
+| Sword sounds | real recordings, sources and licences in `SOUNDS.md`; cut by `sounds.py`, played by `sound.js` |
 | Blood on the ground, the grass and the rocks | made here: one map of the valley floor that all of them look up (`stain.js`) |
 
 | Do | Touch | Keys and mouse |
@@ -34,7 +35,7 @@ A playable sword fight in a valley, plus the one-minute film it grew from, made 
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
 node bake.mjs duel 1      records a new fight, the number picks which one, then build again
-node test.mjs             all checks; add film1, film2, story, hands, touch, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add film1, film2, story, hands, touch, dying, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
 ```
 
