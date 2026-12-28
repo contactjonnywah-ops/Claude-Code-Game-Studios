@@ -40,4 +40,6 @@ The tunes are written in `music.py`, note by note, in the *miyako-bushi* scale o
 | Rain | [656754](https://freesound.org/s/656754/) | tsunchoo | CC0 |
 | Fire | [249418](https://freesound.org/s/249418/) | midimagician | CC0 |
 
+`blaze` and `fury` go on top of `fight` and `raizo`; `koto` and `taiko` are the single string and drum that announce a blow. All four come from the same recordings.
+
 Cut from the site's 128 kbit/s previews. For a game that is sold, download the originals and run `music.py` again. Thunder is still made by calculation.

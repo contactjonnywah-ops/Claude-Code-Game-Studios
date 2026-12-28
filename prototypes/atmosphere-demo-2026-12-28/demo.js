@@ -92,6 +92,7 @@ function blow(k, v, I, last, pitch = 1) {
   if (k === 'ouch') hitAt('Hit',.6);
   if (last && k === 'spray') { cast('Finishing Blow',foe,{ size:.75, yaw }); const back = V.norm(V.sub(foe,at)), b = V.add(foe,back,9); cast('Lightning Strike',[b[0],World.height(b[0],b[2])+3,b[2]],{ size:1.1 }); flash(true); hitAt('Hit',.55); }
 }
+/* the beat of the music, and the notes that go with the fight */ DEMO.tempo = () => run.game ? Score.tempo() : null; DEMO.cue = (...a) => { if (run.game) Score.cue(...a); };
 /* a voice, from where the man stands */ DEMO.cry = (k,v,pitch,x,z,wait2) => { if (run.game) hear2(k,v,pitch,x,z,wait2); };
 Fight.heard = (k,v,pitch) => { if (run.game) blow(k,v,Fight.info(),Fight.stage === 'captain' && Fight.E.hp <= 0,pitch); };
 
@@ -115,7 +116,7 @@ function begin(part = -1, kept = null) { run.game = true; live.length = 0; hit =
 let c = null; function frame(dt) {
   if (run.game) return void (run.play && playing(dt));
   /* looking around: the valley without anybody, from where he stood */ run.k = min(1,run.k+dt/3.5); setMood(blendMood(run.from,run.to,run.k)); fade = 0; if (run.to === MOODS.Storm && (run.flash -= dt) < 0) { run.flash = 3+Math.random()*4; flash(); }
-  const y = World.height(...run.focus)+4; c = safe({ eye:[run.focus[0]+sin(run.yaw)*cos(run.pitch)*run.dist,y+sin(run.pitch)*run.dist,run.focus[1]+cos(run.yaw)*cos(run.pitch)*run.dist], at:[run.focus[0],y,run.focus[1]], fov:.8, R:clamp(run.dist*1.5,46,130), near:true }); tickWorld(dt);
+  const y = World.height(...run.focus)+4, high = innerHeight > innerWidth, ti = demo.titled, dn = ti && high ? run.dist*.34 : 0, sd = ti && !high ? run.dist*.24 : 0; /* on the title the falls stand beside the sheet of paper, or above it */ c = safe({ eye:[run.focus[0]+sin(run.yaw)*cos(run.pitch)*run.dist,y+sin(run.pitch)*run.dist,run.focus[1]+cos(run.yaw)*cos(run.pitch)*run.dist], at:[run.focus[0]-cos(run.yaw)*sd,y-dn,run.focus[1]+sin(run.yaw)*sd], fov:.8, R:clamp(run.dist*1.5,46,130), near:true }); tickWorld(dt);
 }
 let fade = 1, shake = 0; function show() { const s = shake, j = q => (sin(clock*61+q)*.6+sin(clock*97+q*2)*.4)*s*.05, hold = .035, h = q => sin(clock*.9+q)*hold; const at = [c.at[0]+j(1)+h(0),c.at[1]+j(4)+h(2)*.6,c.at[2]+j(7)+h(4)], add = c.raw ? shot(c.eye,c.at,c.fov,c.roll,run.focus,c.R,true) : shot(c.eye,at,c.fov,(c.roll || 0)+j(9)*.1,[c.at[0],c.at[2]],c.R || 120); shake = min(3,add.shake*(180/PI)*.35+(hit ? max(0,.4-hit.t)*2*hit.k : 0)); }
 

@@ -28,6 +28,8 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | How men die, and the blade that stays in the wound | made here (`dying.js`), on the same ragdoll |
 | How everybody strikes | made here (`strikes.js`): one table a cut. Look: `evidence/cuts-*.jpg` |
 | Who strikes when, and what they shout | made here (`pack.js`): one man at a time, a breath between them (`breath`), the longest-waiting first |
+| The beat | made here (`beat.js`): every blow at the hero lands on a beat of what is heard (`aim`), strings (`KOTO`) or drums (`TAIKO`) announce it, the gold ring closes on the beat (`meet`). `heat` rises with cuts in time and kills, falls by more than half with a cut taken; `score.js` adds `fight`, then `blaze` or `fury`. Without music `drums.js` keeps the beat |
+| Everything over the picture | made here (`ink.js`: brush, seal, icons, torn paper; `hud.js`: life, rings, buttons; `page.html`: title, pause). Look: `evidence/ui.jpg` |
 | Great kills | made here (`glory.js`): `SHOT` holds the camera places, `PLANS` what follows what, `HOLD` how long time almost stops. Look: `evidence/kill-*.jpg` |
 | How everybody stands, walks, runs, jumps and climbs | made here (`gait.js`): steps from speed, so a planted foot stays where it is. Look: `evidence/moves-*.jpg` |
 | Sword sounds | real recordings, sources and licences in `SOUNDS.md`; cut by `sounds.py`, played by `sound.js` |
