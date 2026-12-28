@@ -1,11 +1,11 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 /* Plays one real fight in the grey room, one man against three and then their Captain, and writes down where every part of every body is, 30 times a second. */
-import fs from 'node:fs'; import path from 'node:path'; import { here, swap } from './build.mjs';
+import fs from 'node:fs'; import path from 'node:path'; import { here, swap, bodies } from './build.mjs';
 const ROOM = path.join(here,'../grey-room-spike-2026-12-28/');
 export async function record(p, B64, seed) {
   const test = fs.readFileSync(ROOM+'test.mjs','utf8'), line = n => test.split('\n').find(l => l.startsWith(`const ${n} = `)), from = test.indexOf('const TOOLS2'), tools = line('TOOLS')+test.slice(from,test.indexOf('const open = async')), f = path.join(here,'bake','room.html');
   // the Captain comes down to the same floor and waits until his men have fallen
-  fs.writeFileSync(f,swap(fs.readFileSync(ROOM+'index.html','utf8'),['HOME = [79,2,-4]','HOME = [0,0,-13]'],['soft:6, floor:2 }','soft:6, floor:0 }'],['&& P.p[1] < 9 && P.p[1] > .5;','&& P.p[1] < 9;'],['if (seen && l < 11) {','if (seen && goals.gang) {'],["{ at:[-10,0,-8], cuts:['over'","{ at:[0,0,-2], cuts:['over'"]));
+  fs.writeFileSync(f,bodies(swap(fs.readFileSync(ROOM+'index.html','utf8'),['HOME = [79,2,-4]','HOME = [0,0,-13]'],['soft:6, floor:2 }','soft:6, floor:0 }'],['&& P.p[1] < 9 && P.p[1] > .5;','&& P.p[1] < 9;'],['if (seen && l < 11) {','if (seen && goals.gang) {'],["{ at:[-10,0,-8], cuts:['over'","{ at:[0,0,-2], cuts:['over'"],['  const cube = [];',"  for (const k of ['farmer','ronin','raizo','katana']) shape(k,[0,0,0,0,1,0]); const cube = [];"])));
   await p.goto('file://'+f+`?manual=1&seed=${seed}`); const out = await p.evaluate(`(() => { ${tools}; TOOLS(); TOOLS2(); ${B64}
     const g = game, P = g.P, E = g.E, KINDS = Object.keys(shapes), FPS = 30, log = [], frames = [], fine = []; SOLID.length = 1; g.D.p = [0,-40,0]; g.D.home = [0,-40,0]; tune.cam_cut = 1;
     g.restart(); g.wield('sword'); g.reborn([0,.02,9.5],Math.PI); g.cam.yaw = Math.PI; for (const f of g.GANG) if (f.post !== 4) { f.st = 'dead'; f.t = -1e9; f.hp = 0; f.p = [0,-40,0]; f.b = null; } const men = g.GANG.filter(f => f.post === 4);

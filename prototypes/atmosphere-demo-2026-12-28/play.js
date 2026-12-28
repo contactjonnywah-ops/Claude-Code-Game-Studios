@@ -1,7 +1,7 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 /* ================= Added for the demo: the grey room's fight, live, on the ground of the valley =================
    The fight runs on a flat floor in metres. Every point is then set down on the land; where the land is too steep, wet or overgrown there is a wall. */
-const SIZE = 3, hud = document.getElementById('hud'), X = hud.getContext('2d'), shapes = Object.fromEntries(['cube','stone','ball','limb','cone','flare','drop','pipe'].map(k => [k,{ list:[] }])), place = Actors.place;
+const SIZE = 3, hud = document.getElementById('hud'), X = hud.getContext('2d'), shapes = Object.fromEntries(['cube','stone','ball','limb','cone','flare','drop','pipe','farmer','ronin','raizo','katana'].map(k => [k,{ list:[] }])), place = Actors.place;
 const flatTo = (x,z) => { const c = cos(place.turn), s = sin(place.turn); return [place.x+(x*c+z*s)*SIZE,place.z+(z*c-x*s)*SIZE]; }, H = (x,z) => World.height(...flatTo(x,z)), turnTo = v => { const c = cos(place.turn), s = sin(place.turn); return [v[0]*c+v[2]*s,v[1],v[2]*c-v[0]*s]; };
 /* How far it is, in studs, to the nearest place nobody can stand. Below 0 inside it */
 const G = 256, kind = new Uint8Array(G*G); let far, farHome, farWide; /* round the clearing, and the whole valley */ function fence(wetAt, trees) {

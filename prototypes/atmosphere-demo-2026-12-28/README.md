@@ -27,6 +27,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | The journey: story, scenes, kinds of men, climbing, gliding, bridges, houses, props | made here (`journey.js`); climbing and gliding on the grey room's code |
 | How men die, and the blade that stays in the wound | made here (`dying.js`), on the same ragdoll |
 | Sword sounds | real recordings, sources and licences in `SOUNDS.md`; cut by `sounds.py`, played by `sound.js` |
+| Figures | `sculpt.mjs` shapes Isaku, the ronin and Raizo by formula, one skin each over 18 bones (20,000 to 30,000 triangles near, 4,600 to 7,000 far); `body.js` poses them from the fight's own points, `figures.js` draws cloth, hair, armour and blood. Faces stay in shadow. Look: `evidence/figures.jpg` |
 | Music and ambience | tunes written in `music.py` for recorded koto, shakuhachi and taiko, places from field recordings; `score.js` follows the story, the fights, the weather and where he stands |
 | Blood on the ground, the grass and the rocks | made here: one map of the valley floor that all of them look up (`stain.js`) |
 
@@ -48,6 +49,7 @@ node bake.mjs water       lets the river run until it rests (after a change to t
 node bake.mjs duel 1      records a new fight, the number picks which one, then build again
 node test.mjs             all checks; add film1, film2, story, road, cliff, camp, kept, score, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
+node sculpt.mjs           shapes the figures again, then build; after a change to body.js also: node bake.mjs duel
 python3 -I music.py DIR   writes the tunes and places again from DIR/ID.mp3, then build again
 ```
 
