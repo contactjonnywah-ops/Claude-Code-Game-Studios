@@ -18,7 +18,7 @@ The browser version is for trying out looks and rules on five test landscapes. I
 - **Coast**: every place where water meets land is sorted by how steeply the land rises there: under .26 beach, under .62 rock, above that cliff. How far one can look out over open water sets the strength of the surf, so bays are calmer.
 - **Sea** (`windOf`, `seaState`, `tideAt`): the wind sets how high, how choppy and how quick the waves are, and a gale drives the water up the shore. High tide comes twice a day by the clock. The coast is looked at again as the water moves, a little in every frame.
 - **Zones**: the water and its weather take the zone of the nearest banks, and blend between them. A zone may turn weather into its own: rain is snow in Frostfang Reach and ash on Cinder Peak.
-- **Rocks** (`collide`): speed, depth and size give one of five answers: still, ripples, wake, rapids, torrent. They set how far the water piles up, the wake, the foam and the spray. A waterfall begins on the river above it, follows the water over the edge, and breaks on ledges.
+- **Rocks** (`collide`): speed, depth and size give one of five answers: still, ripples, wake, rapids, torrent. They set how far the water piles up, the wake, the foam and the spray. A waterfall begins on the river above it, follows the water over the edge, and breaks on ledges. It is drawn with the river's own water: clear over the edge, and whiter the further it has fallen.
 - **Weather** (`forecast`): worked out from the time, the zone and one number, so every server and player gets the same without messages.
 
 ## Checks
