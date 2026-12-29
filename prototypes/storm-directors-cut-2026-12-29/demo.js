@@ -91,6 +91,7 @@ function blow(k, v, I, last, pitch = 1) {
   if (last && k === 'spray') { cast('Finishing Blow',foe,{ size:.75, yaw }); const back = V.norm(V.sub(foe,at)), b = V.add(foe,back,9); cast('Lightning Strike',[b[0],World.height(b[0],b[2])+3,b[2]],{ size:1.1 }); flash(true); hitAt('Hit',.55); }
 }
 /* the beat of the music, and the notes that go with the fight */ DEMO.tempo = () => run.game ? Score.tempo() : null; DEMO.cue = (...a) => { if (run.game) Score.cue(...a); }; DEMO.flash = near => { if (run.game) flash(near); }; DEMO.swell = T => { if (run.game) Score.swell(T); };
+DEMO.sky = k => { skyNow = skyWas = k; run.from = run.to = MOODS[k]; run.k = 1; setMood(MOODS[k],true); };
 DEMO.blast = p => { cast('Powder',[p[0],p[1]+1,p[2]],{ size:.5 }); cast('Blast',[p[0],p[1]+1.5,p[2]],{ size:1.35 }); for (const k of [0,1]) later(.09+k*.08,() => cast('Blast',[p[0]+(Math.random()-.5)*9,p[1]+3+k*2,p[2]+(Math.random()-.5)*9],{ size:.75 })); later(.01,() => { say('Explosion',1,.9); say('Wood Smash',.7,.9); }); }; DEMO.fling = Leaves.fling; DEMO.plume = Leaves.plume; /* a voice, from where the man stands */ DEMO.cry = (k,v,pitch,x,z,wait2) => { if (run.game) hear2(k,v,pitch,x,z,wait2); };
 Fight.heard = (k,v,pitch) => { if (run.game) blow(k,v,Fight.info(),Fight.stage === 'captain' && Fight.E.hp <= 0,pitch); };
 
