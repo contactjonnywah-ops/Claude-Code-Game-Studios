@@ -13,4 +13,4 @@ function crawls(dt) {
   }
 }
 /* ---------- What he does stays on him: every man he cuts down close by. Rain washes it out slowly, the river at once ---------- */
-function bloodied(dt) { for (const f of [E,...GANG]) if (f.loss && !f.loss.onHim) { f.loss.onHim = true; if (!f.loss.blast && f.p[1] > -9 && flat(sub(f.p,P.p)) < 2.3) P.gore = max(P.gore || 0,min(.8,(P.gore || 0)+(f.loss.great ? .13 : .06))); } if (DEMO.wet > .4 && P.gore > 0) P.gore = max(0,P.gore-dt*.012*DEMO.wet); }
+function bloodied(dt) { if (lastOne() && !cam.film.drum) { cam.film.drum = true; sound('don',1.5); buzz([60]); } for (const f of [E,...GANG]) if (f.loss && !f.loss.onHim) { f.loss.onHim = true; if (!f.loss.blast && f.p[1] > -9 && flat(sub(f.p,P.p)) < 2.3) P.gore = max(P.gore || 0,min(.8,(P.gore || 0)+(f.loss.great ? .13 : .06))); } if (DEMO.wet > .4 && P.gore > 0) P.gore = max(0,P.gore-dt*.012*DEMO.wet); }
