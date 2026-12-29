@@ -44,7 +44,7 @@ void main(){ vec2 q=t; vec4 s=texture(tex,q); float l=1., z;
   l*=mix(1.,A.r,.86); l=l*A.b+A.g${HALF ? '' : '*4.'};
   float c=ink(s,A), b9=clamp(s.a-1.,0.,1.); if(keep>0.){ vec4 e=texture(tex,t+vec2(px.x,0)),f9=texture(tex,t-vec2(px.x,0)),g=texture(tex,t+vec2(0,px.y)),h9=texture(tex,t-vec2(0,px.y)); float a1=ink(e,A),a2=ink(f9,A),a3=ink(g,A),a4=ink(h9,A),lo=min(c,min(min(a1,a2),min(a3,a4))),hi=max(c,max(max(a1,a2),max(a3,a4))),m=(c+a1+a2+a3+a4)*.2; lo=mix(lo,m,.12); hi=mix(hi,m,.12);
    vec4 w=inv*vec4(t*2.-1.,1.,1.); vec3 r=w.xyz/w.w-eye; r*=d/dot(r,front); vec4 p=vp0*vec4(r+eye,1.); vec2 y=p.xy/p.w*.5+.5; if(p.w>0.&&all(lessThan(abs(y-.5),vec2(.5)))){ vec4 was=texture(past,y); float slip=length((y-t)/px), k=keep*(1.-.35*smoothstep(4.,40.,slip)); c=mix(c,clamp(was.r,lo,hi),k); b9=max(b9*(1.-k),mix(b9,was.g,k)*step(.004,max(b9,max(max(e.a,f9.a),max(g.a,h9.a))-1.))); } }
-  o=vec4(c,b9,0,1); }`);
+  o=vec4(c,b9,d,1); /* how far: the water looks for what stands on its banks */ }`);
 const printProg = program('film print',`out vec2 t; flat out float ev; uniform sampler2D meter; void main(){ t=vec2(gl_VertexID%2,gl_VertexID/2)*2.; ev=texelFetch(meter,ivec2(0),0).r*14.-10.; gl_Position=vec4(t*2.-1.,0,1); }`,`in vec2 t; flat in float ev; uniform vec2 clip; uniform sampler2D tex,depth,g1,g2,g3,grain,past; uniform float wiped; uniform vec2 size,px,shift,lens; uniform float key,iris,gamma,red,bars,vig,rough,cut,flick,mark,burn,flash,contrast,lift,paper,lines,time; uniform vec4 dust[3]; uniform vec2 scratch; out vec4 o; ${LUMA}
 float h1(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float no(vec2 p){ vec2 i=floor(p),f=fract(p); f*=f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y); }
 float raw(vec2 q){ float x=min(texture(tex,q).r,.996); return .2*x/(1.-x); }
@@ -92,4 +92,4 @@ function render(p, see, clock) {
   /* now and then the picture is kept, small, for the next wipe */ if (!p.wiped && !p.clean && kept++%6 === 0) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,t.past.fb); gl.blitFramebuffer(0,0,w,h,0,0,t.past.w,t.past.h,gl.COLOR_BUFFER_BIT,gl.LINEAR); into(null); }
 } /* where the camera stands within one point, picture by picture */ const HALTON = [[0,0],[-.25,.17],[.25,-.39],[-.375,-.06],[.125,.28],[-.125,-.28],[.375,.06],[-.44,.39]]; const shake9 = (vp,w,h) => { if (!T) return vp; const [x,y] = HALTON[roll9%8], o = new Float32Array(vp); for (let c = 0; c < 16; c += 4) { o[c] += 2*x/w*vp[c+3]; o[c+1] += 2*y/h*vp[c+3]; } return o; };
 let kept = 0, lastVp = null, roll9 = 0;
-return { targets, shake9, render, survey, get T() { return T; } };
+return { targets, shake9, last:() => T && lastVp ? { t:T.join.t, vp:lastVp } : null, render, survey, get T() { return T; } };

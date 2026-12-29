@@ -26,7 +26,7 @@ function sortWater(T, n) { const many2 = new Uint32Array(PLOTS*PLOTS+1), out = n
 function surface() { gl.bindVertexArray(waterShape.vao); let a = -1, b = -1; const go = () => a >= 0 && gl.drawElements(gl.TRIANGLES,b-a,gl.UNSIGNED_INT,a*4); for (const p of plots) { if (!DEMO.sees(p.x,p.y,p.z,p.r)) continue; if (p.from !== b) { go(); a = p.from; } b = p.from+p.n; } go(); }
 /* The water tool's own order of drawing, without its land and plants */
 function draw(lvp) {
-  base.lvp = lvp; const go = p => { uni(p,base); plug(p); }; gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); go(manyProg); many.rock.draw(); gl.bindVertexArray(dropVao); go(skyProg); gl.drawArrays(gl.TRIANGLES,0,3);
+  base.lvp = lvp; const go = p => { uni(p,base); plug(p); }; gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); const was9 = DEMO.lastFilm?.(); base.has9 = was9 ? DEMO.low ? 9 : 15 : 0; if (was9) { base.vp9 = was9.vp; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D,was9.t); gl.useProgram(waterProg.p); gl.uniform1i(waterProg.u.past9,15); gl.activeTexture(gl.TEXTURE0); } go(manyProg); many.rock.draw(); gl.bindVertexArray(dropVao); go(skyProg); gl.drawArrays(gl.TRIANGLES,0,3);
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA); go(waterProg); surface();
   gl.depthMask(false); if (fallShape.n) { go(fallProg); gl.bindVertexArray(fallShape.vao); for (const q of [0,1]) { gl.uniform1f(fallProg.u.layer,q); gl.drawArrays(gl.TRIANGLES,0,fallShape.n); } }
   gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); go(floatProg); drift.draw(); go(puffProg); puffs.draw();
