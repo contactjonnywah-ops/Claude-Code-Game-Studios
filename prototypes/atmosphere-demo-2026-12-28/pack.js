@@ -17,7 +17,7 @@ function packed(dt) {
   if ((pack.feint -= dt) <= 0) { pack.feint = 1.8+rng()*2.2; const f = on.filter(q => q !== pack.next && able(q) && far2(q) < 5.6)[0]; if (f) { f.twitch = .30; f.guard = 0; const d = sub(P.p,f.p), l = flat(d) || 1; f.v = [d[0]/l*3.4,0,d[2]/l*3.4]; sound('step',1.8); if (rng() < .5) cry('grunt',f,.35); } }
 }
 /* How far off he stands: the one whose turn it is close, the next at a sword's length and a step, the rest behind them */
-const ringOf = f => { const own = f.kind === 'spear' ? 4.6 : 3.5+f.k%3*.28; if (GANG.filter(inIt).length < 2) return own; return f === pack.next ? own-.6 : own+.7+min(2,pack.rank.get(f) ?? 1)*1.05; };
+const ringOf = f => { const own = f.kind === 'spear' ? 4.2 : 3.5+f.k%3*.28; if (GANG.filter(inIt).length < 2) return own; return f === pack.next ? own-.6 : own+.7+min(2,pack.rank.get(f) ?? 1)*1.05; };
 /* Standing where he should, he does not stand still. From behind the hero's back he comes round to where he can be seen */
 const prowl = (f, to) => { if (GANG.filter(inIt).length < 2 || f === pack.next) return [to,1.5]; const o = wrap(atan2(f.p[0]-P.p[0],f.p[2]-P.p[2])-cam.yaw); return abs(o) > (tall() ? .55 : .9) ? [o > 0 ? -1 : 1,2.7] : to ? [to,1.5] : [pack.side,sin(clock*.7+f.k*2.1) > -.1 ? .75 : 0]; };
 /* A friend is dead. They give ground, and the last one left of many may run at you for it */
