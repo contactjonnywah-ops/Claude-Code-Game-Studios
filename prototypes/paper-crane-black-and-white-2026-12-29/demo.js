@@ -80,9 +80,10 @@ const DUSTY = ['camp','post','night','road','wall','yard','lost']; let lastEye =
 DEMO.film = !/[?&](colour|looks)/.test(location.search); try { if (localStorage.getItem('film-cut-colour') === '1') DEMO.film = false; } catch {}
 /* What the place itself sounds like: its walls or its trees, stems that knock together in the wind, the projector, and the film as it burns */
 const WALLED = ['yard','lost','fire'], WOODED = ['stray','tracks','bridge','wood','gate']; let knockAt = 0, melting = false;
-let stWas = '', ripAt = 0; function surround(wind, at) {
+let stWas = '', ripAt = 0, flapAt = 0; function surround(wind, at) {
   const id = run.game && Fight.WAY[Fight.part]?.id, k = WALLED.includes(id) ? 'yard' : WOODED.includes(id) ? 'wood' : 'open'; if (Steel.here !== k) Steel.place(k); Steel.projector(DEMO.film && !demo.titled ? .030 : 0);
   Steel.gravel = !!run.game && k === 'yard' && Fight.landOf(Fight.part) === 1 && max(abs(at[0]+140),abs(at[2]+78)) < 53 && abs(at[0]+140) > 5 && at[2] > -98; if (!run.game) return; { const s = Fight.P.st; if (s !== stWas && ['dodge','air'].includes(s) && (s === 'dodge' || Fight.P.v[1] > 2)) Steel.play('flap',s === 'dodge' ? .42 : .3,0,.9+Math.random()*.25); stWas = s; } const b = Fight.burnt > 0 && !DEMO.calm && DEMO.film; if (b && !melting) Steel.play("melt",.8); melting = b;
+  if (clock > flapAt || flapAt > clock+20) { flapAt = clock+.35+Math.random()*2/(.3+wind); const v = Fight.curtains.find(v => hypot(v.cx-at[0],v.cz-at[2]) < 45); if (v) hear2('flap',.10+.35*wind*Math.random(),.55+Math.random()*.4,v.cx,v.cz); }
   if (clock < knockAt || knockAt > clock+20) { if (knockAt > clock+20) knockAt = 0; return; } knockAt = clock+.5+Math.random()*4/(.3+wind); const near = Cuts.standing.filter(q => q.kind === 'bamboo' && hypot(q.x-at[0],q.z-at[2]) < 60); if (near.length < 4) return; const q = near[Math.random()*near.length|0]; hear2('knock',.10+.22*min(1,wind),.7+Math.random()*.5,q.x,q.z); if (Math.random() < .6) hear2('leaves',.10+.25*min(1,wind),.8+Math.random()*.4,q.x,q.z);
 }
 let at9 = 0, posed9 = false; /* the step of the picture's quality; and pictures for the tests carry no dust */

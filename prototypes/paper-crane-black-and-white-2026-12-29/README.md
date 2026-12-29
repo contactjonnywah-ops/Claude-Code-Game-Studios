@@ -2,6 +2,44 @@
 
 PROTOTYPE - NOT FOR PRODUCTION
 
-A copy of `prototypes/storm-directors-cut-2026-12-29` (which stays as it is), taken further on graphics, play, sound and speed.
+A copy of `prototypes/storm-directors-cut-2026-12-29` (which stays as it is), taken further on graphics, play, sound and speed. What is new: `CHANGELOG.md`. Everything the older README says about the story and the fight still holds.
 
 **Question:** what is this game if it is made like a samurai film from around 1960?
+
+**Status:** built and checked in headless Chromium; waiting for the person's verdict. Not yet run on a phone.
+
+**Findings:** see "What I learned" below.
+
+## How to run
+
+Open `index.html` in a browser. It is one file and needs no network. Pause has "Picture: black and white / colour" for the older picture.
+
+```
+node build.mjs                 # puts index.html together
+node test.mjs cuts veil sneak  # one or more parts of the check; without a name, all of them
+CASE=yard node test.mjs light  # points and milliseconds per frame, one place at a time
+```
+
+`?colour` starts in colour, `?manual=1&seed=1` starts without the title and stands still until a script moves it on.
+
+## Where the new things are
+
+| File | What |
+|---|---|
+| `film.js` | The black-and-white print: mist, blown dust, glow, light meter, grain, wear, wipes, burning film |
+| `cuts.js` | Solids a blade parts anywhere, and how the pieces fall; sparks; thin cloth strips |
+| `grove.js` | Bamboo, straw rolls, paper lanterns; the blades of both sides; oil that burns |
+| `veil.js` | Camp curtains: cloth of points and threads, tears, shadows, who can see through |
+| `sound.js` | Rooms (open, wood, yard), sounds made in code, the projector |
+
+## What I learned
+
+- Grain hides resolution: the world is drawn at .8 of the page's width and height, which is 36% fewer pixels, and side by side the two pictures are hard to tell apart.
+- A blade that can stick in bamboo turns a grove into cover, without any new button or text.
+- One light behind a cloth and nine capsules for a man are enough for a readable shadow.
+
+## Known limits
+
+- Speed on a real phone is not measured. In this container the processor's share is 4 to 6 ms a frame; the graphics chip's share is unknown.
+- Curtains block sight but not bodies. Men walk through them and lift them.
+- A tear is as wide as the weave, about 30 cm.
