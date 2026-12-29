@@ -21,7 +21,7 @@ function place2(q) {
 }
 function cutting2(foes, real) {
   let q = cam.film; if (!q && duel?.ready && tune.cam_cut) q = cam.film = { f:duel.f, t:0, wait:0, T:99, duel:true };
-  if (!q) return null; if (q.fixed) { q.t += real; q.at = add(q.at,sub(q.mid,q.at),1-exp(-real*4)); return q.t > q.T || P.hp <= 0 && !q.dead || P.hp > 0 && q.dead ? leave(q) : q; } if (q.wait > 0 && (q.wait -= real) > 0) return null; if (q.duel && !duel && !(P.st === 'attack' && P.m === 'draw' && !P.hitn) || q.t > q.T || P.hp <= 0 || q.done) return leave(q);
+  if (!q) return null; if (q.fixed) { q.t += real; if (q.rides) { if (!flying.includes(q.rides)) return leave(q); Object.assign(q,behindIt(q.rides)); q.mid = q.at; } q.at = add(q.at,sub(q.mid,q.at),1-exp(-real*4)); return q.t > q.T || P.hp <= 0 && !q.dead || P.hp > 0 && q.dead ? leave(q) : q; } if (cam.quick > clock) q.wait = 0; if (q.wait > 0 && (q.wait -= real) > 0) return null; if (q.duel && !duel && !(P.st === 'attack' && P.m === 'draw' && !P.hitn) || q.t > q.T || P.hp <= 0 || q.done) return leave(q);
   if (!q.plan) { const set = q.duel ? [[['low',1]]] : q.f.loss?.way === 'wall' ? [[['low',1]],[['over',.4],['low',.6]]] : PLANS[q.f === E ? 'boss' : q.f.loss?.big ? 'last' : 'one']; q.plan = set[cam.nth++%set.length]; q.k = 0; q.until = q.plan[0][1]*q.T; }
   if (!q.eye && !place2(q)) return leave(q); /* no clear place to stand: no cut */ if (q.t > q.until && q.k < q.plan.length-1) { q.k++; q.until += q.plan[q.k][1]*q.T; q.side *= -1; const was = q.turn; if (!place2(q)) q.turn = was; }
   if (q.water) return overWater(q,real);
