@@ -15,5 +15,5 @@ let todo = null, ready4 = ''; function prime(eye, ms) { const key = version+[0,2
 const SOWN = new Uint8Array(65536), cellAt2 = (x,z) => clamp((z+256)/2|0,0,255)*256+clamp((x+256)/2|0,0,255), sow = (it,list) => { if (it.t.group === 'grass') for (const q of list) SOWN[cellAt2(q[0],q[2])]++; };
 function sown(x, z) { const i = tileOf(x,z); for (const it of items) if (!BIG[it.t.group] && !it.tiles[i]) fillTile(it,i); if (DEMO.deck && DEMO.deck(x,z) > topAt(x,z)-$LIFT+.2) return { grass:0, deck:true }; let n = SOWN[cellAt2(x,z)]*2; for (const [a,b] of [[1.4,0],[-1.4,0],[0,1.4],[0,-1.4]]) n += SOWN[cellAt2(x+a,z+b)]; return { grass:n < 2 ? 0 : Math.min(1,n/5), deck:false }; }
 ui.mode = 'film';
-makeStuff(DEMO.stuff || (DEMO.low ? 512 : 1024));
+makeStuff(+new URLSearchParams(location.search).get('stuff') || (DEMO.low ? 512 : 1024));
 return { get stuff() { return { ...stuffInfo, A:0, C:0 }; }, prime, sown, begin, carve, lifted, get lvp() { return farSun && DEMO.lvp; }, height:height2, draw, press, walker, ui, COMMON, SHADOW, program, mean:c => c, get stats() { return stats; }, get items() { return items; }, LODS, mesh() { updateLand(); return settled(); }, get left() { return dirty.size+later.size; }, PLANTINGS, farShadow, nearShadow, noiseTex, get R() { return HALF; } };

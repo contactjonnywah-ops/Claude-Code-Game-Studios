@@ -77,6 +77,7 @@ function stuck(dt) {
     if (rng() < dt*26) spill(rng() < .5 ? add(h,d,-S.r) : P.tip,[0,-.6,0],1,.25,.9); }
   if (q.lift) { if (q.t > .55) pull(); return; } const f = q.fs[0], B = f.b, S = sizeOf(f), T = trunk(B.p).T;
   if (!q.knees && !f.free && !f.loss.edge && q.t > .15) { const n = f.loss.n; f.v = mulv(n,1.5); f.heft = 14; topple(f,n,1.15,'back',15); f.st = 'stuck'; }
+  if (f.free) for (const v of B.v) { const k9 = exp(-dt*2.5); v[0] *= k9; v[2] *= k9; } /* the steel and the man who holds it brake him */
   const down = B.p[CHE][1] < S.floor+S.r+.10; q.rest = (q.rest || 0)+(down ? dt : 0); if (q.out === undefined && (q.rest > .20 || q.t > (f.loss.edge ? .75 : q.knees ? 1.25 : 1.9))) { q.out = 0; sound('pull'); q.pulled = true; }
   if (q.out !== undefined) { q.out += dt; q.s = lerp(q.to,hold().len+.06,smooth(0,.20,q.out)); for (const i of [CHE,SHL,SHR]) B.v[i] = add(B.v[i],q.d,-dt*(f.free ? 14 : 5)); } else q.s = lerp(q.s,q.to,1-exp(-dt*22));
   /* the way it points is the way it went in, as far as a man standing there can hold it */

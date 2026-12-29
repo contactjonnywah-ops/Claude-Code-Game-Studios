@@ -6,7 +6,7 @@ const HEFT = [14,17,6,5,5,2.4,2.4,1.3,1.3,8,8,5,5,2.2,2.2,1], KIN = [[CHE,SHL],[
 /* a and b apart along n by l: each gives way by the weight of the other */
 const part9 = (p, a, b, n, l) => { const u = HEFT[b]/(HEFT[a]+HEFT[b]); p[a] = add(p[a],n,-l*u); p[b] = add(p[b],n,l*(1-u)); };
 /* flesh is not string: what hangs on a joint is braked by it. More while there is life in the muscles */
-function sinew(v, k) { for (const [a,b] of KIN) { const u = HEFT[b]/(HEFT[a]+HEFT[b]); for (let i = 0; i < 3; i++) { const d = (v[b][i]-v[a][i])*k; v[a][i] += d*u; v[b][i] -= d*(1-u); } } }
+function sinew(v, k) { for (const [a,b] of KIN) { const u = HEFT[b]/(HEFT[a]+HEFT[b]); for (let i = 0; i < 3; i++) { const d = (v[b][i]-v[a][i])*k; v[a][i] += d*u; v[b][i] -= d*(1-u); } } for (const q of v) { const d = sub(q,v[CHE]), l = len(d); if (l > 13) for (let i = 0; i < 3; i++) q[i] = v[CHE][i]+d[i]*13/l; } /* and no arm goes round faster than an arm can */ }
 function joints(p, S, T, L) {
   const k = .35; for (const [h,n,e] of [[HIL,KNL,1],[HIR,KNR,-1]]) { const d = sub(p[n],p[h]), l = len(d) || 1, z = dot(d,L.z)/l, x = dot(d,L.x)/l*e; if (z < -.34) part9(p,h,n,L.z,(-.34-z)*l*k); if (x < -.30) part9(p,h,n,L.x,(-.30-x)*l*k*e); if (x > .72) part9(p,h,n,L.x,(.72-x)*l*k*e); }
   for (const [s,m,h,e] of [[SHL,ELL,HAL,1],[SHR,ELR,HAR,-1]]) { const d = sub(p[m],p[s]), l = len(d) || 1, z = dot(d,T.z)/l; if (z < -.72) part9(p,s,m,T.z,(-.72-z)*l*k); /* nor through his own chest */ for (const i of [m,h]) { const q = sub(p[i],p[PEL]), y = clamp(dot(q,T.y),-.05,S.sh[1]), o = sub(q,mulv(T.y,y)), r = len(o), w = i === m ? S.r*1.25 : S.r*1.15; if (r < w) part9(p,CHE,i,r > .01 ? mulv(o,1/r) : mulv(T.x,e),(w-r)*k); } }
@@ -24,7 +24,7 @@ function hand9(f, ax) { const l = [SHL,HAL,'armL'], r = [SHR,HAR,'armR'], [s,h,c
 function leansOn(f, S, p, v, dt) {
   const q = f.prop, A = S.arm[0]+S.arm[1], { s, h } = q; q.t += dt; if (q.t > 2 || f.over || p.cut) return f.prop = null;
   if (!q.on) { const w = 15, t = [p[s][0]+q.z[0]*.22,S.floor+.05,p[s][2]+q.z[2]*.22]; for (const k of [0,1,2]) v[h][k] += ((t[k]-p[h][k])*w*w-(v[h][k]-v[CHE][k])*w*1.2)*dt; if (p[h][1] < S.floor+.12 && p[s][1] < S.floor+A*1.06) { q.on = true; q.t = 0; q.at = [...p[h]]; sound('thud',.35); } return; }
-  const give = smooth(.22,.70,q.t), d = sub(p[s],p[h]), l = len(d) || 1, least = A*.93*(1-give); p[h] = mix3(p[h],q.at,.8*(1-give)); if (l < least) { const up = mulv(d,(least-l)/l*.6); p[s] = add(p[s],up); p[CHE] = add(p[CHE],up,.6); } if (q.t > .8) f.prop = null;
+  if (len(sub(p[h],q.at)) > .10) return f.prop = null; /* it slips */ const give = smooth(.22,.70,q.t), d = sub(p[s],p[h]), l = len(d) || 1, least = A*.93*(1-give); p[h] = mix3(p[h],q.at,.8*(1-give)); if (l < least) { const up = mulv(d,(least-l)/l*.6); p[s] = add(p[s],up); p[CHE] = add(p[CHE],up,.6); } if (q.t > .8) f.prop = null;
 }
 /* Cut, but on his feet: his free hand goes to the wound and stays there a while, and he stands crooked over it */
 const sore9 = new WeakMap(); function hurts(f, i) { if (i !== undefined) sore9.set(f,{ i, at:clock }); }
