@@ -27,8 +27,13 @@ function drape(v, dt, who) {
 }
 let veilDt = 0; function drapes(dt) {
   if (!tale || !curtains.length || dt <= 0) return; veilDt = min(veilDt+dt,1/20); while (veilDt >= 1/60) { veilDt -= 1/60; const [px,pz] = flatTo(P.p[0],P.p[2]);
-    for (const v of curtains) { if (Math.hypot(v.cx-px,v.cz-pz) > 75) continue; const who = []; for (const f of [P,E,...GANG,...fallen]) { if (f.p[1] < -9 || f.p[1] > 4 || f !== P && f.st === 'gone') continue; const q = set(f.p); if (Math.hypot(q[0]-v.cx,q[2]-v.cz) < v.L/2+4) who.push([q[0],q[2],q[1]-.5,q[1]+(f !== P && f.hp <= 0 ? 1.2 : 5.5)]); }
+    for (const v of curtains) { if (Math.hypot(v.cx-px,v.cz-pz) > 75) continue; const who = []; for (const f of [P,E,...GANG,...fallen]) { if (f.p[1] < -9 || f.p[1] > 4 || f !== P && f.st === 'gone') continue; const q = set(f.p); if (Math.hypot(q[0]-v.cx,q[2]-v.cz) < v.L/2+4) clings(v,f,q), who.push([q[0],q[2],q[1]-.5,q[1]+(f !== P && f.hp <= 0 ? 1.2 : 5.5)]); }
       v.poles.forEach((q,e) => { /* a pole cut through lets go of its half */ if (q.b[1] < q.whole.b[1]-.7) for (let k = 0; k < v.n; k++) { const i = k%v.nx; if (e ? i >= v.nx/2 : i < v.nx/2) v.pin[k] = null; } }); drape(v,1/60,who); } } }
+/* Whole cloth holds back whoever goes through it: he comes on at a little over half his pace. Once it is cut open it lets him pass */
+const last9 = new WeakMap(); function clings(v, f, q) {
+  if (f !== P && f.hp <= 0 || f.free || f.st === 'glide') return; const was = last9.get(f), dx = v.x1-v.x0, dz = v.z1-v.z0, t = ((q[0]-v.x0)*dx+(q[2]-v.z0)*dz)/(v.L*v.L), side = abs((q[0]-v.x0)*dz-(q[2]-v.z0)*dx)/v.L; if (t < 0 || t > 1 || side > 1.5) { if (was?.v === v) last9.delete(f); return; }
+  const now = [f.p[0],f.p[2]]; if (was?.v === v && clock-was.at < .1) { const i = min(v.nx-2,t*(v.nx-1)|0); let whole = 0; for (let j = 0; j < v.ny-1; j++) whole += v.quad[j*(v.nx-1)+i]; if (whole > (v.ny-1)*.6 && v.pin[i]) { const mx = now[0]-was.p[0], mz = now[1]-was.p[1]; if (Math.hypot(mx,mz) < .4) { const k = .45*(1-side/1.5*.5); f.p[0] -= mx*k; f.p[2] -= mz*k; now[0] = f.p[0]; now[1] = f.p[2]; } } } last9.set(f,{ v, p:now, at:clock });
+}
 /* the blade was a0 b0 and is a1 b1 */
 function tears(v, a0, b0, a1, b1) { const lo = Math.min(a1[0],b1[0],b0[0]), hi = Math.max(a1[0],b1[0],b0[0]); if (hi < Math.min(v.x0,v.x1)-4 || lo > Math.max(v.x0,v.x1)+4) return 0; let n = 0; const at9 = k => [v.P[k*3],v.P[k*3+1],v.P[k*3+2]], gone = (i,j) => { if (i >= 0 && j >= 0 && i < v.nx-1 && j < v.ny-1) v.quad[j*(v.nx-1)+i] = 0; };
   for (const q of v.links) { if (!q.on) continue; const a = at9(q.a); if (Math.abs(a[0]-b1[0])+Math.abs(a[2]-b1[2]) > 12) continue; if (Cuts.crosses({ a, b:at9(q.b) },a0,b0,a1,b1) < 0) continue; q.on = false; n++; const i = q.a%v.nx, j = q.a/v.nx|0; if (q.b === q.a+1) { gone(i,j-1); gone(i,j); } else { gone(i-1,j); gone(i,j); } } return n; }

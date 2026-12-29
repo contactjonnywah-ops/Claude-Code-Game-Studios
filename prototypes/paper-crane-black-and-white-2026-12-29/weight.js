@@ -26,3 +26,9 @@ function leansOn(f, S, p, v, dt) {
   if (!q.on) { const w = 15, t = [p[s][0]+q.z[0]*.22,S.floor+.05,p[s][2]+q.z[2]*.22]; for (const k of [0,1,2]) v[h][k] += ((t[k]-p[h][k])*w*w-(v[h][k]-v[CHE][k])*w*1.2)*dt; if (p[h][1] < S.floor+.12 && p[s][1] < S.floor+A*1.06) { q.on = true; q.t = 0; q.at = [...p[h]]; sound('thud',.35); } return; }
   const give = smooth(.22,.70,q.t), d = sub(p[s],p[h]), l = len(d) || 1, least = A*.93*(1-give); p[h] = mix3(p[h],q.at,.8*(1-give)); if (l < least) { const up = mulv(d,(least-l)/l*.6); p[s] = add(p[s],up); p[CHE] = add(p[CHE],up,.6); } if (q.t > .8) f.prop = null;
 }
+/* Cut, but on his feet: his free hand goes to the wound and stays there a while, and he stands crooked over it */
+const sore9 = new WeakMap(); function hurts(f, i) { if (i !== undefined) sore9.set(f,{ i, at:clock }); }
+function nurses(f, g, one) {
+  const q = sore9.get(f); if (!q || !f.b || f.hp <= 0 || !['stalk','reel'].includes(f.st) || f.horse || f.fear || f.arm === 'spear' || f.arm === 'bow' || shielded(f)) return one; const age = clock-q.at, u = smooth(.12,.42,age)*(1-smooth(2.0,3.0,age)); if (u < .01) return one; if (age > 3) { sore9.delete(f); return one; }
+  const F = frame(f.p,[sin(f.yaw),0,cos(f.yaw)]), left = [SHL,ELL,HAL].includes(q.i), o = local(F,left ? mix3(f.b.p[CHE],f.b.p[PEL],.55) : f.b.p[q.i === HAR || q.i === TIP ? ELR : q.i]); o[1] = max(o[1],.62); const l = Math.hypot(o[0],o[2]) || 1; g.hL = mix3(g.hL,[o[0]+(left ? .02 : o[0]/l*.05),o[1],o[2]+.13],u); g.lean += .17*u; g.twist = (g.twist || 0)+clamp(-o[0]*1.1,-.22,.22)*u; if (g.hip) g.hip = [g.hip[0]+clamp(o[0],-.12,.12)*.3*u,g.hip[1]-.045*u,g.hip[2]]; return one || u > .3;
+}
