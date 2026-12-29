@@ -10,6 +10,8 @@ Compared with `prototypes/storm-directors-cut-2026-12-29`, which is untouched. T
 - **One scene pushes the last one off the screen** where the story jumps, and the film burns through when he dies (`film.js`, `demo.js`).
 - **Raked gravel** in the lord's yard, with rings round the lanterns (`build.mjs`).
 - **Real sparks** where steel meets steel: they fly, fall, bounce, go out and light the men. The drawn stars are gone (`cuts.js`).
+- **Faces.** They used to be black under the hair. Now there are eyes, lids and brows, his hair is parted, and in the stand-off the camera sinks until his opponent's eyes come out from under the hat (`figures.js`, `sculpt.mjs`, `eyes.js`). The boy and Kana lose their stuck-on doll faces (`village.js`).
+- **Story pictures checked one by one.** Bamboo no longer stands in front of what a picture is about, Raizo's second line is said to the camera, and Ume can be seen while she speaks (`cuts.js`, `raid.js`, `journey.js`).
 - His headband is cloth (`grove.js`). The camera stays out of houses, and what stands between it and him thins out (`glory.js`, `cuts.js`).
 
 ## Play
@@ -29,4 +31,5 @@ Compared with `prototypes/storm-directors-cut-2026-12-29`, which is untouched. T
 ## Speed
 
 - The world is drawn at .8 size under the grain, and nothing is drawn under the black bars (`demo.js`).
+- One whole picture, 802 by 556 points, drawn by the processor alone: 14 to 20% faster than the version it came from, measured in four places (tall grass, camp, yard, wood).
 - The page is 8.7 MB, .2 MB less than the copy it came from.

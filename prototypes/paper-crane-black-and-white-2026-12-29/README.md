@@ -30,6 +30,7 @@ CASE=yard node test.mjs light  # points and milliseconds per frame, one place at
 | `cuts.js` | Solids a blade parts anywhere, and how the pieces fall; sparks; thin cloth strips |
 | `grove.js` | Bamboo, straw rolls, paper lanterns; the blades of both sides; oil that burns |
 | `veil.js` | Camp curtains: cloth of points and threads, tears, shadows, who can see through |
+| `figures.js`, `sculpt.mjs` | Faces |
 | `sound.js` | Rooms (open, wood, yard), sounds made in code, the projector |
 
 ## What I learned
