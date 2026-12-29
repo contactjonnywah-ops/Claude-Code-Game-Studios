@@ -18,7 +18,7 @@ Five kinds of men: swordsmen, a duelist who only answers, an ambush, a hammer th
 him off; then their leader Raizo. Three hidden Jizo each give one more life. Progress is kept in the browser at every part.
 The test player, who never gets lost and never dies, needs 4 minutes; how long a person needs is not measured.
 
-**Only fight** is the sword fight alone: three men, each on his own spot so that every fight is one on one, then their Captain, then more men. Open `index.html` in a browser; it is one file and needs no network.
+**Practice fight** is the sword fight alone: three men, each on his own spot so that every fight is one on one, then their Captain, then more men. Open `index.html` in a browser; it is one file and needs no network.
 
 | Part | Comes from |
 |---|---|
