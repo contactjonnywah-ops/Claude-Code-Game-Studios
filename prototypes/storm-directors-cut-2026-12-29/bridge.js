@@ -21,13 +21,13 @@ function lightsIt() { run5 = { t:-1.5, k:0, front:-9 }; }
 function bridged(dt) {
   if (!tale || at2 !== 9) { run5 = null; return; } if (!run5) return; const L5 = SPAN.b[0]-SPAN.a[0], u = alongSpan(P.p), z5 = SPAN.a[1];
   if (run5.t < 0) { if (scene || P.st !== 'ground' || (run5.t += dt) < 0) return; run5.t = 0; /* he stands on it when it is lit, wherever Tetsu fell */ P.p = toFlat(SPAN.a[0]+L5*.30,z5); P.v = [0,0,0]; east5(); word = null; queue = []; sound('warn',1.1); sound('spray',.6);
-    show2([{ eye:[SPAN.a[0]-7,3.0,z5+4.5], eye2:[SPAN.a[0]-5,2.2,z5+4], at:[SPAN.a[0]+L5*.30,3,z5], d:1.9, say:'Ronin: Light it! Drop him in the river!', fov:.6 }],() => { if (!run5) return; run5.front = -.10; east5(); say('Run!',1.2); }); run5.spark = -.12; return; }
+    show2([{ eye:[SPAN.a[0]-7,3.0,z5+4.5], eye2:[SPAN.a[0]-5,2.2,z5+4], at:[SPAN.a[0]+L5*.30,3,z5], d:1.9, say:'Ronin: Light it! Drop him in the river!', fov:.6 }],() => { if (!run5) return; run5.front = -.10; east5(); }); run5.spark = -.12; return; }
   if (scene && !scene.dash) { run5.spark += dt*.13; sparks5(run5.spark,L5,z5); return; }
   run5.front += dt*5.3*SIZE/L5; sparks5(run5.front+.10,L5,z5);
   while (run5 && run5.k < PIECES && run5.front >= (run5.k+.5)/PIECES) pieceGoes(run5.k++);
-  if (P.hp > 0 && u >= 0 && u < (SPAN.cut || 0) && P.p[1] < 4) { P.safe = toFlat(0,z5); hurt(1,mapDir(1,0),true); drown(); if (P.hp > 0) say('He falls in with the bridge.',1.8); run5.wet = true; }
-  if (!run5.wet && !run5.shot && u > .93 && P.hp > 0 && run5.k < PIECES) { run5.shot = true; east5(); run5.front = max(run5.front,.52); show2([{ eye:[SPAN.b[0]+19,1.6,z5+3.4], eye2:[SPAN.b[0]+21,1.8,z5+3.8], at:[SPAN.b[0]-3,4,z5], d:1.5, say:'', fov:.62 }],() => { east5(); say('The bridge is gone.',1.8); }); scene.dash = true; }
+  if (P.hp > 0 && u >= 0 && u < (SPAN.cut || 0) && P.p[1] < 4) { P.safe = toFlat(0,z5); hurt(1,mapDir(1,0),true); drown(); run5.wet = true; }
+  if (!run5.wet && !run5.shot && u > .93 && P.hp > 0 && run5.k < PIECES) { run5.shot = true; east5(); run5.front = max(run5.front,.52); show2([{ eye:[SPAN.b[0]+19,1.6,z5+3.4], eye2:[SPAN.b[0]+21,1.8,z5+3.8], at:[SPAN.b[0]-3,4,z5], d:1.5, say:'', fov:.62 }],() => { east5(); }); scene.dash = true; }
   if (scene?.dash) slow = max(slow,.10);
-  if (run5.k >= PIECES && !scene) { if (P.hp > 0 && !run5.shot) say('The bridge is gone.',1.8); run5 = null; }
+  if (run5.k >= PIECES && !scene) { run5 = null; }
 }
 function sparks5(u, L5, z5) { const x = SPAN.a[0]+L5*clamp(u,0,1); if (deckAt(x,z5) > -1e8) for (let i = 0; i < 2; i++) bit(add(toFlat(x,z5),UP,.15),[some(2)[0],2+rng()*3,some(2)[2]],.4,.03+rng()*.03,[1,.7,.25],1); }

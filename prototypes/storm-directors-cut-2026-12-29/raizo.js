@@ -27,7 +27,7 @@ function bouts(dt) {
     if (q.u >= 1 || q.u <= -1) { if (o === E) turned2(q.u > 0); else parted(q,q.u > 0); }
   } else {
     if (q.t > .25) gore = .3; /* black and white, until one of them bleeds */ P.p = mix3(P.p,q.a,near4*.5); E.p = mix3(E.p,q.b,near4*.5); if (q.fake && q.t > q.fake) { q.fake = 0; sound('step',.6); for (let k = 0; k < 6; k++) bit(add(q.mid,UP,1.6),[some(1)[0],.4,some(1)[2]],1.4,.05,[.6,.2,.1]); }
-    if (!q.lit && q.t > q.go) { q.lit = true; DEMO.flash?.(true); sound('warn'); buzz(40); } const hit3 = q.t > 1.3 && (took('attack',.15) || took('heavy',.15)); if (hit3) { if (q.lit) oneCut(); else misses2('Too soon'); } else if (q.lit && q.t > q.go+.66) misses2('Too late');
+    if (!q.lit && q.t > q.go) { q.lit = true; DEMO.flash?.(true); sound('warn'); buzz(40); } const hit3 = q.t > 1.3 && (took('attack',.15) || took('heavy',.15)); if (hit3) { if (q.lit) oneCut(); else misses2(); } else if (q.lit && q.t > q.go+.66) misses2();
   }
 }
 /* The lock is over: into the next part, whoever won it */
@@ -49,7 +49,7 @@ function stillness(q, dt) {
   const was = q.t3; q.t3 += dt; const u = smooth(0,.13,q.t3); P.p = mix3(q.from,q.to,u); E.p = [...q.stay]; if (was < .07 && q.t3 >= .07) { sound('cut',1.2); sparks(add(E.p,UP,1.45),[1,1,.95],16,9); shake = .3; } if (was < .75 && q.t3 >= .75) sound('spray',.3); if (q.t3 > .8 && rng() < dt*9) spill(add(E.p,UP,1.5),[0,-.4,0],1,.3,.8);
   if (was < .16 && q.t3 >= .16) { q.mid = mix3(q.stay,q.to,.5); q.mid[1] = 0; q.t = .5; q.eye = aside(q,clamp(2.5/(Math.tan(.36)*max(1,innerWidth/innerHeight)),3.4,5.6),.8); } /* from nearer by, both of them in it */ if (q.t3 < 1.85) return; bout = null; final1 = true; go('ground'); const n = q.n; E.guard = 0; E.hp = .1; foe('stalk'); cam.film = null; slay(E,n,norm(add(cross(UP,n),UP,.35)),hold().mv.fin,'fin',true); sound('click'); E.loss.cut = 'head'; E.fuse = .05; warm(1); P.idle = 0;
 }
-function misses2(why) { const q = bout, n = mulv(q.n,-1); bout = null; say(why,1.4); sound('swing2'); E.p = add(q.a,q.n,-1.6); P.p = add(q.mid,q.n,-.4); E.yaw = atan2(n[0],n[2]); go('ground'); foe('stalk'); E.think = 3; const h = P.hp; hurt(1,n); cry('kiai',E,1); if (h > 1) later3 = 1.6; }
+function misses2() { const q = bout, n = mulv(q.n,-1); bout = null; sound('swing2'); E.p = add(q.a,q.n,-1.6); P.p = add(q.mid,q.n,-.4); E.yaw = atan2(n[0],n[2]); go('ground'); foe('stalk'); E.think = 3; const h = P.hp; hurt(1,n); cry('kiai',E,1); if (h > 1) later3 = 1.6; }
 let later3 = 0; function again3(dt) { if (later3 > 0 && (later3 -= dt) <= 0 && P.hp > 0 && at2 === 11 && !bout) last3(); }
 
 /* ---------- The burning sword and the fire that runs along the ground ---------- */

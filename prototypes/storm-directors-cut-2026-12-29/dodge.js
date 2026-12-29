@@ -11,7 +11,7 @@ function dodge(again) {
   spend(K.cost); go('dodge'); owe('dodge'); sound('dodge'); { const p = set(P.p), w = turnTo([u[0],0,u[1]]); if (P.on) DEMO.fling?.(p[0],p[2],roll ? 16 : 7,[w[0]*5,w[2]*5],roll ? 3 : 1.8,.5); } P.dir = u; P.rolls = roll;
   going = { ...K, L, n, side, by, f:past?.f, e, q:0, v0:max((P.v[0]*u[0]+P.v[2]*u[1])*K.T,L*1.3), v1:wish.l > .2 ? min(L*.95,(P.run ? tune.sprint_speed : tune.run_speed)*wish.l*K.T) : L*.12 };
   if (roll || !foes.length) { P.yaw = atan2(u[0],u[1]); P.turned = wrap(was-P.yaw); }
-  if ([E,...GANG].some(f => f.st === 'attack' && f.due > -.05 && f.due < .30 && len(sub(f.p,P.p)) < 4)) { slow = .8; P.edge = 1.2; inTime(); say('Strike',.9); sound('slow'); }
+  if ([E,...GANG].some(f => f.st === 'attack' && f.due > -.05 && f.due < .30 && len(sub(f.p,P.p)) < 4)) { slow = .8; P.edge = 1.2; inTime(); sound('slow'); }
 }
 const safeFor = () => going.safe || tune.dodge_safe;
 function slips(dt) {

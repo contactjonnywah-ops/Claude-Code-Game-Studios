@@ -37,6 +37,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | The spearman | made here (`spear.js`): his point is his guard, he gives ground, stabs in and out, sweeps, charges, and shoves with the shaft when you are inside it; at the bridge above the falls and at the camp. Test part `spear`. Look: `evidence/spearman.jpg` |
 | Step and roll | made here (`dodge.js`): light push a step, full push a roll, past whoever is in the way; on keys a second tap or a sprint rolls. Test part `dodge`. Look: `evidence/landscape-battou-roll.jpg` |
 | Glory kills undisturbed | made here (`pack.js`, `giveWay`): cuts on their way are broken off, all step back, for .9 s after it too. Test part `truce` |
+| Skip, trying again, the sea's horizon | `passOver` in `journey.js`, `swept` in `play.js`, `openSea` in `build.mjs`. Test parts `kept`, `retry` |
 | Full screen, sideways | `page.html`: asked for at the first tap; where refused, an upright phone gets the page turned by CSS. Test part `wide` (`CASE=0` to `4` runs one size) |
 | Finishers that use the place | made here (`edge.js`): over a rail or a river bank into the water, or against a tree, the cart, a stake fence or the standing stone, within 2.6 m behind him; never the Captain. Test part `edge`. Look: `evidence/kill-surroundings.jpg` |
 | The warhammer | made here (`crush.js`): folded, skull gone, face first, thrown up, or two blows with the second on the climax. Look: `evidence/kill-hammer.jpg` |

@@ -21,7 +21,7 @@ function chained(f, dt) {
 }
 function catches(f, c, n, l) {
   const q = { d:n, p:c.p }, front = abs(wrap(atan2(-n[0],-n[2])-P.yaw)) < 1.5, miss = t => { c.m = 'back'; c.t = 0; f.st = 'open'; f.t = 0; f.open = t; f.ft = null; };
-  if (P.hp <= 0 || truce > 0 || flat(sub(P.p,[c.p[0],0,c.p[2]])) > 1.5 || P.horse) return miss(.7); if (P.st === 'dodge' && P.t < safeFor()+.12 || P.st === 'mantle') { sound('swing'); say('Close.',.7); inTime(); ground([c.p[0],0,c.p[2]],.3); return miss(1.0); }
+  if (P.hp <= 0 || truce > 0 || flat(sub(P.p,[c.p[0],0,c.p[2]])) > 1.5 || P.horse) return miss(.7); if (P.st === 'dodge' && P.t < safeFor()+.12 || P.st === 'mantle') { sound('swing'); inTime(); ground([c.p[0],0,c.p[2]],.3); return miss(1.0); }
   if (splits(q)) { c.cut = true; sparks(c.p,[1,.9,.55],34,10); flare = .9; sound('break'); sound('clank'); tag('Through the chain',c.p,1); inTime(2); buzz(30); slow = max(slow,.35); cry('hurt',f,1); f.st = 'open'; f.t = 0; f.open = 1.2; const h = f.b ? f.b.p[HAL] : f.p; for (let k = 0; k < 7; k++) { const a = mix3(h,c.p,(k+.5)/7.5); props.push({ a:[...a], b:add(a,n,.3), va:add(some(3),UP,2), vb:add(some(4),UP,2), L:.3, k:1, arm:'link', t:0 }); } return; }
   if (P.block && front) { const good = P.guard < tune.parry_time*1.5; sparks(c.p,[1,.9,.55],good ? 26 : 12,8); flare = .8; sound('parry'); sound('clank'); owe('block'); buzz(25); c.t = good ? 0 : .35; c.m = 'taut'; f.st = 'pull'; f.t = 0; P.st = 'taut'; P.t = 0; P.chain = 0; P.run = false; delete inp.hit.attack; delete inp.hit.heavy; if (good) inTime(); if (chainTold++ < 2) say('It has the sword. Strike: pull him in',1.6); return; }
   if (P.calm < .9 || P.st === 'attack' && ['crit','fin','draw','crush'].includes(P.m)) return miss(.6);

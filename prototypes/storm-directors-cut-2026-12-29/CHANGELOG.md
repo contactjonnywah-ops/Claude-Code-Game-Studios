@@ -72,12 +72,16 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - The game no longer explains that blows follow the music. The help and hints name only the white, red and gold rings.
 - **Full screen** has its own button between loading and the menu, with a message where the app or browser refuses it. The tagline is gone from the menu; the warning about blood and lightning is on the full-screen page.
 - **Sound balance.** Music, swords and blows, voices, and rain, wind and river each have a slider on the pause page, and a fight is heard while you set them. The drums and strings that warn of a blow never go silent (`app.js`, `score.js`, `sound.js`).
+- **Skip.** Tapping or striking no longer skips a cutscene, a chapter card or a name. A Skip button stands top right where Pause is otherwise; Enter on keys, Start on a pad (`app.js`, `page.html`).
+- **No comments on the fight.** The remarks in the middle of the screen are gone ("Close.", "Two at once.", "Wrath", "Once more.", floating words at a man, one-liners after a fight). What is left: what people say, what to do next, and warnings the player cannot see for himself.
+- **Trying again is trying all of it.** After a death everybody in that part is alive again and nobody lies on the ground. The big camp fight begins again with all its men. Only Raizo keeps the stage he had reached (`play.js`, `journey.js`).
 - Pause page: all new moves explained, and a switch that turns off lightning, the red frame and hard flashes.
 
 ## Repaired on the way
 
 - After a death outside the camp the next men sometimes never came.
 - A fight in the camp that drifted up the rocks could get stuck, with nobody able to reach anybody. Now they go back to the camp and the arrow shows the way.
+- From the top of the cliff the picture looked skewed: the sea stopped at the edge of the map, and that edge ran across the view as a horizon that leaned. The sea now goes on to a level horizon (`build.mjs`). Very wide screens also get a longer lens, so the sides are less stretched.
 - The stand-off button hint, an icon on the help page, the hero hanging in the air next to a rock, a second camera shot of an empty meadow after a far kill, One breath carrying him straight through the stones of a fire.
 
 ## Known limits

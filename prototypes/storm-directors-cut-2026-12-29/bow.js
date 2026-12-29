@@ -25,7 +25,7 @@ function sticks(q, f) { if (f?.b) { const T = trunk(f.b.p).T, s = sizeOf(f).stan
 const splits = q => P.st === 'attack' && !P.weak && P.t > contact()-.11 && P.t < contact()+.13 && abs(wrap(atan2(-q.d[0],-q.d[2])-P.yaw)) < 1.3;
 /* Gives back false when the arrow is no more */
 function meets(q) {
-  const from = mulv(q.d,-1), front = abs(wrap(atan2(from[0],from[2])-P.yaw)) < 1.5; if (truce > 0 || P.hp <= 0 || P.st === 'dodge' && P.t < safeFor()+.10 || ['mantle','dead'].includes(P.st)) { if (P.st === 'dodge' && !q.past) { q.past = 1; inTime(); sound('swing'); say('Close.',.7); } return true; }
+  const from = mulv(q.d,-1), front = abs(wrap(atan2(from[0],from[2])-P.yaw)) < 1.5; if (truce > 0 || P.hp <= 0 || P.st === 'dodge' && P.t < safeFor()+.10 || ['mantle','dead'].includes(P.st)) { if (P.st === 'dodge' && !q.past) { q.past = 1; inTime(); sound('swing'); } return true; }
   const n = [q.d[0],0,q.d[2]], spin2 = () => { props.push({ a:[...q.p], b:add(q.p,q.d,.8), va:add(mulv(from,2),UP,4+rng()*2), vb:add(add(mulv(from,3),UP,2),some(3)), L:.8, k:1, arm:'arrow', t:0 }); };
   if (P.block && front) { if (P.guard < tune.parry_time*1.25) { const fine = P.guard < .14; sparks(q.p,[1,.9,.55],20,8); flare = .8; sound('parry'); owe('block'); inTime(fine ? 2 : 1); buzz(25); if (q.own?.hp > 0 && fine) { tag('Perfect',q.p,1); slow = max(slow,.5); q.back = q.own; q.d = norm(sub(chestOf(q.own),q.p)); q.v = 30; q.t = 0; rideOn(q,q.own); chainUp('Sent back'); return true; } spin2(); chainUp('Deflect'); } else { sparks(q.p,[1,.75,.4],8,5); sound('block'); owe('block',.6); spend(16); P.v = mulv(n,2.4); spin2(); } return false; }
   if (splits(q)) { sparks(q.p,[1,.9,.6],16,7); sound('clank'); sound('swing2',.8); tag('Perfect',q.p,1); inTime(2); chainUp('Split'); buzz(20); for (const e of [-1,1]) props.push({ a:add(q.p,q.d,.1), b:add(q.p,q.d,.45), va:[q.d[2]*e*4+q.d[0]*5,2.5,-q.d[0]*e*4+q.d[2]*5], vb:[q.d[2]*e*5+q.d[0]*5,2,-q.d[0]*e*5+q.d[2]*5], L:.4, k:.5, arm:'arrow', t:0 }); return false; }
@@ -42,9 +42,9 @@ function arrows(dt) {
 }
 /* What an arrow, or the spear, does to the man it finds. True when it stays in him */
 function pierced(q, f) {
-  if (covered(f,q.d)) { sound('block'); sound('stab',.5); if (q.kind === 'spear') { f.wall = 0; splits3(f,norm([q.d[0],0,q.d[2]])); landed2(q); } else { f.v = add(f.v,q.d,.8); f.flash = .3; if (rng() < .3) say('Stuck in the wood.',.8); props.push({ a:[...q.p], b:add(q.p,q.d,-.8), va:[0,2,0], vb:add(mulv(q.d,-2),some(3)), L:.8, k:1, arm:'arrow', t:0 }); } return true; }
+  if (covered(f,q.d)) { sound('block'); sound('stab',.5); if (q.kind === 'spear') { f.wall = 0; splits3(f,norm([q.d[0],0,q.d[2]])); landed2(q); } else { f.v = add(f.v,q.d,.8); f.flash = .3; props.push({ a:[...q.p], b:add(q.p,q.d,-.8), va:[0,2,0], vb:add(mulv(q.d,-2),some(3)), L:.8, k:1, arm:'arrow', t:0 }); } return true; }
   if (q.kind === 'blade') return bladed(q,f); offIt(q); if (q.kind === 'spear') return impaled(q,f); const friend = !q.back; if (f === E) { if (E.st === 'attack' || E.guard) { sparks(q.p,[1,.9,.6],10,6); sound('clank'); return true; } E.hp = max(.5,E.hp-.5); sticks(q,f); return true; }
-  sticks(q,f); epic = max(epic,friend ? .35 : .5); if (friend) say('Hit by his own side’s arrow.',1.2); if (!friend || (f.hp -= 1) <= 0) { if (f.grit > 0 && f.kind !== 'archer') { f.grit--; f.hp = tune.husk_health; Object.assign(f,{ st:'reel', t:0, guard:0, ft:null, v:mulv(q.d,3) }); } else shotDead(f,q.d); } else if (!f.free) Object.assign(f,{ st:'reel', t:0, guard:0, ft:null, v:mulv(q.d,2.4) }); return true;
+  sticks(q,f); epic = max(epic,friend ? .35 : .5); if (!friend || (f.hp -= 1) <= 0) { if (f.grit > 0 && f.kind !== 'archer') { f.grit--; f.hp = tune.husk_health; Object.assign(f,{ st:'reel', t:0, guard:0, ft:null, v:mulv(q.d,3) }); } else shotDead(f,q.d); } else if (!f.free) Object.assign(f,{ st:'reel', t:0, guard:0, ft:null, v:mulv(q.d,2.4) }); return true;
 }
 
 /* ---------- The spear, thrown: Heavy with the spear at a man who is out of its reach. It nails him, then it has to be fetched ---------- */
@@ -63,7 +63,7 @@ function landed2(q) { far3 = { p:[...q.p] }; ground(q.p,.4); }
 /* Walk up to it and it is his again */
 function fetch() { if (!far3) return; const f = far3.f, home = f ? [f,...fallen].find(g => g.b && g.pins?.some(p => p.kind === 'spear')) : null, p = far3.p || home?.b && home.b.p[CHE] || (f ? f.p : null); far3.at = p; if (!p || P.st !== 'ground' && P.st !== 'attack' || home && home.hp > 0) return; if (flat(sub(p,P.p)) < 1.5) { regain(home); sound('pull'); wieldBack(); } }
 function regain(home) { for (const g of [far3?.f,home]) if (g?.pins) g.pins = g.pins.filter(p => p.kind !== 'spear'); const i = litter.findIndex(q => q.kind === 'spear'); if (i >= 0) litter.splice(i,1); for (let k = flying.length; k--;) if (flying[k].kind === 'spear') flying.splice(k,1); far3 = null; if (tale) owned.add('spear'); }
-const wieldBack = () => { if (arm !== 'spear') { arm = 'spear'; P.chain = 0; P.sheathed = false; P.putting = 0; P.grip = P.tip = undefined; } say('He has the spear back.',1.4); };
+const wieldBack = () => { if (arm !== 'spear') { arm = 'spear'; P.chain = 0; P.sheathed = false; P.putting = 0; P.grip = P.tip = undefined; } };
 const clearShots = () => { if (far3) regain(); flying.length = litter.length = 0; volley = 0; };
 
 /* ---------- How it looks ---------- */

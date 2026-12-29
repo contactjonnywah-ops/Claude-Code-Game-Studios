@@ -8,7 +8,7 @@ function nerve() {
 function flees(f, dt) {
   if (f.st !== 'stalk') return false; f.flees += dt; const d = sub(f.p,P.p), l = flat(d); if (f.flees < .55) { f.v = mulv(f.v,.9); return true; } const off = atan2(d[0],d[2]); let best = -9, y2 = off; for (const a of [0,.4,-.4,.9,-.9,1.5,-1.5]) { const y = off+a, r = min(roomAt(f.p,y,4),1.2)-abs(a)*.35-abs(wrap(y-f.yaw))*.10; if (r > best) { best = r; y2 = y; } }
   f.yaw += clamp(wrap(y2-f.yaw),-7*dt,7*dt); const trips = f.flees%3.4 > 1.6 && f.flees%3.4 < 2.2, v = trips ? 1.6 : 5+.4*sin(f.flees*1.7), k = 1-exp(-dt*5); f.v = [lerp(f.v[0],sin(f.yaw)*v,k),0,lerp(f.v[2],cos(f.yaw)*v,k)]; f.guard = 0; f.think = 9;
-  if (l > 24 && !inView(f) || l > 38 || f.flees > 25) { f.flees = 0; away(f); battle.killed++; goals.gang = 1; sound('win'); talk('He lets him run.'); } return true;
+  if (l > 24 && !inView(f) || l > 38 || f.flees > 25) { f.flees = 0; away(f); battle.killed++; goals.gang = 1; sound('win'); } return true;
 }
 /* A fence or a rock between him and the hero: he goes round it. A flood runs out from the hero over the squares of two studs round about, twice a second, and a man goes downhill in it */
 const FLOOD = 56, flood = { x:0, z:0, t:-9, d:new Int16Array(FLOOD*FLOOD), q:new Int16Array(FLOOD*FLOOD) }, cellAt3 = p => { const [x,z] = flatTo(p[0],p[2]); return [Math.floor(x/2)-flood.x,Math.floor(z/2)-flood.z]; }, midOf = (i,j) => toFlat((flood.x+i)*2+1,(flood.z+j)*2+1);

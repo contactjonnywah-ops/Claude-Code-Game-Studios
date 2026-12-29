@@ -58,4 +58,3 @@ function pose2() {
 /* The last man of a fight, for as long as time stands still: black shapes on red. A hard cut in and a hard cut out */
 const lastOne = () => { const q = cam.film; return tune.cam_cut && q?.last && q.eye && !q.k && !q.f.loss?.edge && q.t > HOLD.from-.04 && q.t < min(HOLD.to+.08,q.until) ? 1 : 0; };
 const skip2 = () => { const q = card || reveal; if (q) q.done = true; return !!q; };
-hud.addEventListener('pointerdown',() => skip2());

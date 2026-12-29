@@ -3,7 +3,7 @@
    The board goes in front of the archer and steps out of the line while he draws: that is when there is a way in. It also goes in front of whoever has just been thrown down.
    One of three or more walks round to the hero's back, calls, and cuts. Look at him before he gets there and he loses heart. Still one blade at a time: pack.js hands out the turns */
 const bearing = p => atan2(p[0]-P.p[0],p[2]-P.p[2]), round9 = f => wrap(bearing(f.p)-cam.yaw), plainMan = f => !f.kind || f.kind === 'ronin' || f.kind === 1;
-const flank = { f:null, t:0, wait:5, side:1, past:false, told:0 };
+const flank = { f:null, t:0, wait:5, side:1, past:false };
 /* whom each board covers: a friend on the ground first, else the nearest archer. One board to an archer */
 function covers(on) {
   for (const f of on) f.board = null; for (const f of on.filter(shielded)) { const by = q => len(sub(q.p,f.p)); f.ward = GANG.filter(q => q !== f && q.hp > 0 && floored(q) && by(q) < 4.5 && len(sub(q.p,P.p)) < 5).sort((a,b) => by(a)-by(b))[0] || on.filter(q => bowman(q) && !q.board && by(q) < 18).sort((a,b) => by(a)-by(b))[0] || null; if (f.ward && bowman(f.ward)) f.ward.board = f; }
@@ -23,6 +23,6 @@ function shifts(f) { const b = bearing(f.p), round = [cos(b),0,-sin(b)], w = f.b
 function flanks(on, dt) {
   const f = flank.f; if (!f) { if ((flank.wait -= dt) > 0 || on.length < 3 || mode === 'story' || P.calm < 1.5 || truce > 0) return; const q = on.filter(q => plainMan(q) && q !== pack.next && able(q) && len(sub(q.p,P.p)) < 6.5).sort((a,b) => abs(round9(b))-abs(round9(a)))[0]; if (q) Object.assign(flank,{ f:q, t:0, side:round9(q) >= 0 ? 1 : -1, past:false }); return; }
   const over = (t = 7+rng()*5) => { flank.f = null; flank.wait = t; if (pack.next === f && f.st !== 'attack') pack.next = null; }; flank.t += dt; if (f.st === 'attack') { flank.went = true; return; } if (flank.went || !inIt(f) || f.st !== 'stalk' || f.fear || truce > 0 || flank.t > 9) { flank.went = false; return over(); }
-  const o = abs(round9(f)); if (o > 1.5) flank.past = true; if (flank.past && o < .8) { f.fear = .8; f.guard = 0; f.lax = 2.5; cry('dread',f,.8); say('Seen.',.8); return over(); }
-  if (o > 2.2 && pack.next !== f && pack.gap <= 0) { if (pack.next) pack.next.think = max(pack.next.think,.4); pack.next = f; pack.rank.delete(f); f.think = .6; f.guard = 0; f.lax = 2; cry('kiai',f,1); if (flank.told++ < 3) say('Behind you.',1.1); }
+  const o = abs(round9(f)); if (o > 1.5) flank.past = true; if (flank.past && o < .8) { f.fear = .8; f.guard = 0; f.lax = 2.5; cry('dread',f,.8); return over(); }
+  if (o > 2.2 && pack.next !== f && pack.gap <= 0) { if (pack.next) pack.next.think = max(pack.next.think,.4); pack.next = f; pack.rank.delete(f); f.think = .6; f.guard = 0; f.lax = 2; cry('kiai',f,1); }
 }

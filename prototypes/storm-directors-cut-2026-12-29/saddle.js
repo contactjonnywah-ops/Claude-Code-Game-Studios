@@ -2,9 +2,9 @@
 /* ================= Director's cut: he takes the horse =================
    A horse without its rider stands still after a while. Jump next to it and he is in the saddle: the stick steers, whoever stands in front goes under, Strike cuts on the side where somebody is.
    Jump again and he leaps off, blade first if he likes. A cut that lands throws him. */
-const TIRED3 = 26; let ridden = 0;
+const TIRED3 = 26;
 const horseNear = (r = 2.7) => P.horse || duel || scene || P.hp <= 0 || !['ground','air','attack'].includes(P.st) ? null : loose3.filter(h => h.t > .7 && len(sub([h.p[0],0,h.p[2]],[P.p[0],0,P.p[2]])) < r).sort((a,b) => len(sub(a.p,P.p))-len(sub(b.p,P.p)))[0] || null;
-function saddles() { const h = horseNear(); if (!h) return false; loose3.splice(loose3.indexOf(h),1); P.horse = { at:[h.p[0],0,h.p[2]], from:[...P.p], sp:max(3,h.sp), ph:h.ph, t:0, lean:0, cut:9, side:1, hit:[], e:1 }; P.yaw = h.yaw; P.sheathed = false; P.block = false; P.chain = 0; lock = false; go('ride'); sound('jump'); sound('draw'); cry2('kiai'); if (!ridden++) say('Ride them down',1.8); chainUp('In the saddle'); return true; }
+function saddles() { const h = horseNear(); if (!h) return false; loose3.splice(loose3.indexOf(h),1); P.horse = { at:[h.p[0],0,h.p[2]], from:[...P.p], sp:max(3,h.sp), ph:h.ph, t:0, lean:0, cut:9, side:1, hit:[], e:1 }; P.yaw = h.yaw; P.sheathed = false; P.block = false; P.chain = 0; lock = false; go('ride'); sound('jump'); sound('draw'); cry2('kiai'); chainUp('In the saddle'); return true; }
 function offHorse(v, away6 = true) { const h = P.horse; if (!h) return; P.horse = null; loose3.push({ p:[...h.at], yaw:h.yaw ?? P.yaw, sp:h.sp, ph:h.ph, t:away6 ? 0 : .8, lean:0, done:h.t > TIRED3 }); if (v) P.v = v; }
 function riding(dt) {
   const h = P.horse; if (!h) return; const dir0 = [sin(P.yaw),0,cos(P.yaw)]; if (P.hp <= 0 || P.st === 'hurt' || P.st === 'dead') { offHorse(add(mulv(dir0,2),[dir0[2]*3.5,2.6,-dir0[0]*3.5])); hatOff(P,dir0); return; }
