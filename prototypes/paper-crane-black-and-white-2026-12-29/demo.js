@@ -19,10 +19,11 @@ const LANDS9 = [
 ];
 
 /* ---------- Picture targets ---------- */
-const smooth_ = { n:4 }; let ms = null; function screen(w, h) {
-  if (ms && ms.w === w && ms.h === h && ms.asked === smooth_.n && ms.film === DEMO.film) return; if (ms) { gl.deleteFramebuffer(ms.fb); gl.deleteRenderbuffer(ms.c); gl.deleteRenderbuffer(ms.z); gl.deleteFramebuffer(ms.colour); ms.mask?.free(); } canvas.width = w; canvas.height = h; const tg = DEMO.film ? Film.targets(w,h) : Post.targets(w,h), F = Post.HALF ? gl.RGBA16F : gl.RGBA8, most = gl.getInternalformatParameter(gl.RENDERBUFFER,F,gl.SAMPLES), n = min(smooth_.n,most.length ? max(...most) : 0);
+const smooth_ = { n:4 }; let ms = null; /* Silver grain hides fine detail: the world is drawn a little smaller than the print it is copied onto, and never below .62 of the page */
+function screen(cw, ch) {
+  if (ms && ms.cw === cw && ms.ch === ch && ms.asked === smooth_.n && ms.film === DEMO.film) return; if (ms) { gl.deleteFramebuffer(ms.fb); gl.deleteRenderbuffer(ms.c); gl.deleteRenderbuffer(ms.z); gl.deleteFramebuffer(ms.colour); ms.mask?.free(); } canvas.width = cw; canvas.height = ch; const part2 = DEMO.film ? min(1,max(.8,.62/quality)) : 1, w = Math.round(cw*part2), h = Math.round(ch*part2), tg = DEMO.film ? Film.targets(w,h) : Post.targets(w,h), F = Post.HALF ? gl.RGBA16F : gl.RGBA8, most = gl.getInternalformatParameter(gl.RENDERBUFFER,F,gl.SAMPLES), n = min(smooth_.n,most.length ? max(...most) : 0);
   const fb = gl.createFramebuffer(), c = gl.createRenderbuffer(), z = gl.createRenderbuffer(), colour = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,fb); gl.bindRenderbuffer(gl.RENDERBUFFER,c); gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,F,w,h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,c); gl.bindRenderbuffer(gl.RENDERBUFFER,z); gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,gl.DEPTH_COMPONENT24,w,h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,z);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,colour); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tg.hdr.t,0); ms = { film:DEMO.film, mask:DEMO.film ? null : Post.target(w,h,{}), fb, c, z, colour, w, h, tg, n, asked:smooth_.n };
+  gl.bindFramebuffer(gl.FRAMEBUFFER,colour); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tg.hdr.t,0); ms = { film:DEMO.film, mask:DEMO.film ? null : Post.target(w,h,{}), fb, c, z, colour, cw, ch, w, h, tg, n, asked:smooth_.n };
 }
 DEMO.target = () => { gl.bindFramebuffer(gl.FRAMEBUFFER,ms.fb); gl.viewport(0,0,ms.w,ms.h); gl.depthMask(true); gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); const b = Math.floor(ms.h*(barNow-.012)); if (DEMO.film && b > 4) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0,b,ms.w,ms.h-2*b); } /* nothing is painted where the black bars lie */ };
 let barNow = 0; DEMO.back = () => { gl.bindFramebuffer(gl.FRAMEBUFFER,ms.fb); gl.viewport(0,0,ms.w,ms.h); };
@@ -79,9 +80,9 @@ let lastEye = null, lastScene = false, lastBurn = 0, wipeAt = -9; let cutKey = '
 DEMO.film = !/[?&](colour|looks)/.test(location.search); try { if (localStorage.getItem('film-cut-colour') === '1') DEMO.film = false; } catch {}
 /* What the place itself sounds like: its walls or its trees, stems that knock together in the wind, the projector, and the film as it burns */
 const WALLED = ['yard','lost','fire'], WOODED = ['stray','tracks','bridge','wood','gate']; let knockAt = 0, melting = false;
-function surround(wind, at) {
+let stWas = ''; function surround(wind, at) {
   const id = run.game && Fight.WAY[Fight.part]?.id, k = WALLED.includes(id) ? 'yard' : WOODED.includes(id) ? 'wood' : 'open'; if (Steel.here !== k) Steel.place(k); Steel.projector(DEMO.film && !demo.titled ? .030 : 0);
-  if (!run.game) return; const b = Fight.burnt > 0 && !DEMO.calm && DEMO.film; if (b && !melting) Steel.play("melt",.8); melting = b;
+  Steel.gravel = !!run.game && k === 'yard' && Fight.landOf(Fight.part) === 1 && max(abs(at[0]+140),abs(at[2]+78)) < 53 && abs(at[0]+140) > 5 && at[2] > -98; if (!run.game) return; { const s = Fight.P.st; if (s !== stWas && ['dodge','air'].includes(s) && (s === 'dodge' || Fight.P.v[1] > 2)) Steel.play('flap',s === 'dodge' ? .42 : .3,0,.9+Math.random()*.25); stWas = s; } const b = Fight.burnt > 0 && !DEMO.calm && DEMO.film; if (b && !melting) Steel.play("melt",.8); melting = b;
   if (clock < knockAt || knockAt > clock+20) { if (knockAt > clock+20) knockAt = 0; return; } knockAt = clock+.5+Math.random()*4/(.3+wind); const near = Cuts.standing.filter(q => q.kind === 'bamboo' && hypot(q.x-at[0],q.z-at[2]) < 60); if (near.length < 4) return; const q = near[Math.random()*near.length|0]; hear2('knock',.10+.22*min(1,wind),.7+Math.random()*.5,q.x,q.z); if (Math.random() < .6) hear2('leaves',.10+.25*min(1,wind),.8+Math.random()*.4,q.x,q.z);
 }
 let at9 = 0, posed9 = false; /* the step of the picture's quality; and pictures for the tests carry no dust */
