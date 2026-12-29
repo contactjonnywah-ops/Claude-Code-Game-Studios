@@ -21,6 +21,9 @@ $('walk').onclick = () => { if (!run.game) return; run.game = false; run.play = 
 $('weather').onclick = () => { run.from = blendMood(run.from,run.to,run.k); weather = names[(names.indexOf(weather)+1)%names.length]; run.to = MOODS[weather]; run.k = 0; look = looks[{ Evening:'Evening', Clouds:'Clean', Storm:'Storm', After:'After', Day:'Clean', Mist:'Clean', Night:'Moonlit' }[weather]]; label(); };
 $('looks').onclick = () => { look = looks[lookNames[(lookNames.indexOf(look.name)+1)%lookNames.length]]; label(); };
 $('strike').onclick = () => { strikeName = STRIKES[(STRIKES.indexOf(strikeName)+1)%STRIKES.length]; label(); };
+/* for whoever cannot take flashing pictures: no lightning, no red frame, softer blows */
+try { DEMO.calm = localStorage.getItem('storm-cut-calm') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches && localStorage.getItem('storm-cut-calm') !== '0'; } catch {}
+const flashes = () => { $('calm').textContent = DEMO.calm ? 'Flashes off' : 'Flashes on'; $('calm').setAttribute('aria-pressed',!!DEMO.calm); }; flashes(); $('calm').onclick = () => { DEMO.calm = !DEMO.calm; try { localStorage.setItem('storm-cut-calm',DEMO.calm ? '1' : '0'); } catch {} flashes(); };
 $('sound').onclick = async () => { if (Fx.ui.mute) { Steel.mute = false; await sounds(); } else { Fx.ui.mute = Steel.mute = true; Fx.hush(); } label(); };
 
 /* One finger or the mouse turns the camera, two fingers or the wheel move it closer, a tap strikes the ground */
