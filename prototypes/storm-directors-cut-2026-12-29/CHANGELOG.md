@@ -1,4 +1,4 @@
-# Storm at the falls, the director's cut: everything that changed
+# Paper Crane: everything that changed
 
 Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The file in brackets is where it lives.
 
