@@ -1,7 +1,7 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 /* ================= Added for the director's cut: the drop, and men who have not seen him =================
    Whoever dies or is kicked close to a cliff goes over it, and rolls down as far as the slope carries him.
-   From below, hanging on the rock, he can be pulled over it. And a man with his back turned hears nothing if one walks. */
+   From below, hanging on the rock, he can be pulled over it. */
 /* Down there: the ground under him is his floor, and on a slope it pulls him on */
 function plunged(f, o, B, dt) {
   const c = middle(B.p), [X,Z] = flatTo(c[0],c[2]), y = (World.height(X,Z)-o.h)/SIZE, [gx,gz] = slopeAt2(c[0],c[2]), g = Math.hypot(gx,gz); o.S.floor = y; const low = min(B.p[CHE][1],B.p[PEL][1],B.p[HEA][1])-y, v = middle(B.v), sp = len(v);
@@ -11,12 +11,7 @@ function plunged(f, o, B, dt) {
 /* A man standing at the edge above him, near enough to take by the ankle */
 function overMe() { if (P.st !== 'climb') return null; const l0 = Math.hypot(P.n[0],P.n[2]) || 1, go2 = [P.n[0]/l0,0,P.n[2]/l0]; return GANG.find(f => { if (f.hp <= 0 || f.free || f.st === 'gone' || f.p[1] < -9 || flat(sub(f.p,P.p)) > 2.9) return false; const h = (H(f.p[0],f.p[2])-H(P.p[0],P.p[2]))/SIZE; return h > .2 && h < 4 && behind(f,go2)?.kind === 'drop'; }) || null; }
 function drags() { const f = overMe(); if (!f || !took('attack',.2)) return false; const l0 = Math.hypot(P.n[0],P.n[2]) || 1, go2 = [P.n[0]/l0,0,P.n[2]/l0], was = arm, mate = GANG.find(q => q !== f && unaware(q)); if (duel?.f === f) endDuel(); sound('grab'); sound('swing2',.8); cry('die',f,1.4); f.guard = 0; f.grit = 0; arm = 'club'; slay(f,go2,norm(add(go2,UP,.3)),{ shape:'side' },'l1',false); arm = was; if (f.loss) f.loss.cast = true; say('',0); if (tune.cam_cut && f.loss?.edge) { cam.cutAt = clock; cam.film = { f, t:0, wait:0, T:3.4 }; truce = QUIET; } tag('Over the edge',add(f.p,UP,1.4),true); buzz([20,30,60]); if (mate) later2 = [2.6,'Ronin: ...Hello?']; return true; }
-let later2 = null;
-/* He looks the other way, and nobody is running */
-const unaware = f => tale && f.st === 'wait' && !f.hide && f.hp > 0 && (P.st === 'climb' || P.speed < 4.4 && P.st !== 'attack' && P.st !== 'air' && abs(wrap(atan2(P.p[0]-f.p[0],P.p[2]-f.p[2])-f.yaw)) > 1.6);
-const quietly = () => { let b = null, s = 2.1; for (const f of GANG) if (unaware(f)) { const d = sub(f.p,P.p), l = flat(d); if (l < s) { s = l; b = f; } } return b; };
-function creeps(early) { if (P.st !== 'ground' || P.sheathed && arm !== 'sword') return false; const f = quietly(); if (!f || !took('attack',early)) return false; const d = sub(f.p,P.p); if (duel) endDuel(); P.yaw = atan2(d[0],d[2]); f.st = 'open'; f.t = 0; f.open = 1.2; f.guard = 0; f.grit = 0; f.hp = min(f.hp,1); must = f; strike(hold().mv.crit ? 'crit' : 'l3'); must = null; P.sheathed = false; P.weak = false; P.sharp = P.perfect = true; say('',0); tag('Unseen',add(f.p,UP,1.9),true); return true; }
-let told7 = 0; function cliffs(dt) { if (later2 && (later2[0] -= dt) < 0) { say(later2[1],2.2); later2 = null; } if (told7 === 0 && !scene && P.hp > 0) { if (overMe()) { told7 = 1; } else if (P.st === 'ground' && GANG.some(f => unaware(f) && len(sub(f.p,P.p)) < 7)) { told7 = 1; say('He hasn’t heard you. Walk up, then Strike',2.6); } } }
+let told7 = 0; function cliffs(dt) { watched(dt); executes(dt); if (told7 === 0 && !scene && P.hp > 0) { if (overMe()) told7 = 1; else if (P.st === 'ground' && GANG.some(f => f.away && unaware(f) && len(sub(f.p,P.p)) < 13)) { told7 = 1; say('He hasn’t seen you. Sneak up behind him, then Strike',3.4); } } }
 /* ---------- How it is seen: from the air beside the rock. It sees him come off the edge, and looks after him all the way down ---------- */
 const asSeen = h => (h-base)/SIZE;
 function fromAir(q) {

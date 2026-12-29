@@ -105,7 +105,8 @@ Learned in chapter 2. He can change between them in the middle of a fight.
 - Only Kana leaves them, and each one is a line of the song.
 - When he finds one, he hears the line before it and then the new one. The song grows as he collects.
 - Near a hidden crane its first note can be heard. The game does not say so.
-- Chapter 1 has seven so far.
+- The cranes are spread over the whole game. Chapter 1 has three: in the yard, in the tall grass, and at the end of the road.
+- Each opens into a sheet of her father's music: koto notes, the words in kanji, and a drawing by Kana.
 
 ### Red Dead's parts, in this world
 
@@ -153,7 +154,7 @@ The browser game covers most of chapter 1 and more of the fighting than chapter 
 
 **Step 1. Finish chapter 1 in the browser.** Each piece can be played when it is done.
 
-1. **Built:** the cranes and their song, his drum, the kite in the tree, the sword as his only weapon, Raizo hearing Kana sing.
+1. **Built:** the cranes and their song, his drum, the kite in the tree, the sword as his only weapon, Raizo hearing Kana sing. The sheet of music in each crane, sneaking and executions, the detailed house, the night.
 2. Two ransacked villages, with clues to find and the silence.
 3. The noble house: getting in, the fights in its rooms, Kana.
 4. The lost fight with Raizo.

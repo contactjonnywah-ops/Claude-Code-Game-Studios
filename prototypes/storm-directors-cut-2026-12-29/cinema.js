@@ -44,6 +44,7 @@ function revealOver(W, H2) {
 /* ---------- While one of them is up, nothing else moves. Gives back true as long as it does ---------- */
 function shown(dt) {
   if (card) { const q = card; q.t += dt; const n = SIGNS[q.k].length; while (q.struck < n && q.t > .25+q.struck*.13) { q.struck++; sound(q.struck === n ? 'don' : 'ka',q.struck === n ? 1.4 : .5); } if (q.t >= q.d || q.done && q.t > .5) { card = null; blink = 1; q.then?.(); } return true; }
+  if (leaf) { leaf.t += dt; if (leaf.t >= leaf.d || leaf.done && leaf.t > .5) { leaf = null; inp.hit = {}; } return true; }
   if (reveal) { reveal.t += dt; if (reveal.t >= reveal.d || reveal.done && reveal.t > .5) { reveal = null; inp.hit = {}; blink = .25; } return true; } return false;
 }
 /* ---------- Behind the title: the last night, the farmer in front of the camp, and those who wait for him there. It goes round until somebody presses Begin ---------- */
@@ -56,5 +57,5 @@ function pose2() {
   scene = { round:true, k:0, t:0, shots:[{ eye:see(P.p,-4.3,1.7,1.7), eye2:see(P.p,-3.7,1.3,2.2), at:see(E.p,.5,1.1,5.4), d:11, fov:.62, say:'' },{ eye:see(E.p,2.9,1.5,3.0), eye2:see(E.p,2.5,1.1,2.8), at:see(P.p,0,-1.6,5.0), d:11, fov:.58, say:'' }] };
 }
 /* The last man of a fight, for as long as time stands still: black shapes on red. A hard cut in and a hard cut out */
-const lastOne = () => { const q = cam.film; return tune.cam_cut && q?.last && q.eye && !q.k && !q.f.loss?.edge && q.t > HOLD.from-.04 && q.t < min(HOLD.to+.08,q.until) ? 1 : 0; };
-const skip2 = () => { const q = card || reveal; if (q) q.done = true; return !!q; };
+const lastOne = () => { const q = cam.film; return P.exec?.red && q?.eye ? 1 : tune.cam_cut && q?.last && q.eye && !q.k && !q.f.loss?.edge && q.t > HOLD.from-.04 && q.t < min(HOLD.to+.08,q.until) ? 1 : 0; };
+const skip2 = () => { const q = card || leaf || reveal; if (q) q.done = true; return !!q; };
