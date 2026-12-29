@@ -42,6 +42,7 @@ function dyingPose(f, g) {
   else if (q.way === 'arch') { const v = smooth(0,.16,t), h = sin(t*41)*.012; g.hip = [h,.80+.06*v,.10*v]; g.lean = -.46*v+h*2; g.tip = .10*e*smooth(.5,1,u); g.twist = .1*e; g.hL = [.40+.16*v,.92+.12*v+h,-.12*v]; g.hR = [-.40-.16*v,.90+.10*v-h,-.12*v]; g.sw = [-.3,-.7,.3]; g.fL = [.14,.05+.05*v,.02]; g.fR = [-.13,.05+.05*v,-.10]; }
   else if (q.way === 'spin') { g.hip = [0,.82,0]; g.lean = -.16; g.tip = .14*e; const o = smooth(0,.15,t); g.hL = [.30+.36*o,.95+.30*o,0]; g.hR = [-.30-.36*o,.90+.35*o,.02]; g.sw = [-.8,.3,.2]; g.fL = [.15,.06,.10]; g.fR = [-.12,.06+.06*abs(sin(t*12)),-.12]; }
   else if (q.way === 'lunge') { g.lean += .30; hurt(); g.hR = [-.24,1.28+.12*sin(t*7),.42]; g.sw = [.1,.55-.9*u,.8]; g.tip += .10*sin(t*8); }
+  else if (f.torch) { const k = clock*9; g.hip = [0,.84+abs(sin(k*.7))*.03,0]; g.lean = .16+.14*sin(k*.5); g.twist = .3*sin(k*.6); g.hR = [-.42+.12*sin(k*1.3),1.55+.22*sin(k),.16+.2*cos(k*.9)]; g.hL = [.42+.12*cos(k*1.1),1.50+.22*cos(k*1.2),.16+.2*sin(k)]; g.sw = [-.5,.7,.3]; g.fL = [.14,.07+.12*max(0,sin(k)),.30*cos(k)]; g.fR = [-.14,.07+.12*max(0,-sin(k)),-.30*cos(k)]; }
   else if (f.slam) slump(f,g,hurt);
   else { g.lean -= .20; if (e > 0) hurt(); g.tip += .16*sin(t*9+e); g.twist += .28*sin(t*6.5); }
   return true;

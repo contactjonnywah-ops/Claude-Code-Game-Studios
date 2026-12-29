@@ -109,7 +109,7 @@ function playing(dt) {
   fade = max(Fight.blink(),fade-dt*1.2,0); burn(); Stain.step(real,Fight.clock); Leaves.step(Fight.clock); tickWorld(max(real,dt*.25)); c = Fight.view(); const y = max(World.height(c.eye[0],c.eye[2]),0)+.9; if (c.eye[1] < y) c.eye[1] = y; run.focus = [c.at[0],c.at[2]];
 }
 /* Fires that burn as long as he is near them */
-const burning = new Map(); function burn() { for (const [e] of burning) if (!live.includes(e)) burning.delete(e); for (const f of Fight.fires) { const [name,x,z,size] = f; if (hypot(x-c.at[0],z-c.at[2]) > 150) continue; let n = 0; for (const [e,q] of burning) if (q === f && e.t < 2.2) n++; if (!n) burning.set(cast(name,[x,World.height(x,z)+3*size,z],{ size }),f); } }
+const burning = new Map(); function burn() { for (const [e,q] of burning) if (!live.includes(e)) burning.delete(e); else if (q.pos) { e.at = q.pos; e.size = q[3]*min(1,e.t*4+.3); } for (const f of Fight.fires) { const [name,x,z,size] = f; if (hypot(x-c.at[0],z-c.at[2]) > 150) continue; let n = 0; for (const [e,q] of burning) if (q === f && e.t < 2.2) n++; if (!n) burning.set(cast(name,f.pos || [x,World.height(x,z)+3*size,z],{ size }),f); } }
 function begin(part = -1, kept = null) { run.game = true; live.length = 0; hit = null; Stain.wipe(); Leaves.clear(); skyNow = skyWas = 'Evening'; heat = 0; run.from = run.to = MOODS.Evening; run.k = 1; setMood(MOODS.Evening,true); fade = 1; if (part < 0) Fight.anew(); else { Fight.setOut(part,kept); skyNow = skyWas = Fight.sky; run.from = run.to = MOODS[skyNow]; setMood(run.to,true); } c = Fight.view(); Fight.use(true); }
 let c = null; function frame(dt) {
   if (run.game) return void (run.play && playing(dt));

@@ -25,8 +25,8 @@ function cutting2(foes, real) {
   if (!q.plan) { const set = q.duel ? [[['low',1]]] : q.f.loss?.way === 'wall' ? [[['low',1]],[['over',.4],['low',.6]]] : PLANS[q.f === E ? 'boss' : q.f.loss?.big ? 'last' : 'one']; q.plan = set[cam.nth++%set.length]; q.k = 0; q.until = q.plan[0][1]*q.T; }
   if (!q.eye && !place2(q)) return leave(q); /* no clear place to stand: no cut */ if (q.t > q.until && q.k < q.plan.length-1) { q.k++; q.until += q.plan[q.k][1]*q.T; q.side *= -1; const was = q.turn; if (!place2(q)) q.turn = was; }
   if (q.water) return overWater(q,real);
-  const f = q.f, b = f.b ? f.b.p[PEL] : f.p, m = q.one ? b : mulv(add(P.p,b),.5), e = 1-exp(-real*5), lift = q.look+(f.over ? -.6 : 0)+(f.b ? clamp(f.b.p[PEL][1]-P.p[1]-.9,-.35,.9)*.6 : 0); q.t += real;
-  if (f.loss?.way === 'over') tillWet(q); const was = q.at; q.at = [lerp(q.at[0],m[0],e),lerp(q.at[1],P.p[1]+lift,e),lerp(q.at[2],m[2],e)]; let v = sub(add(q.eye,sub(q.at,was),.7),q.at); const a = q.turn*real*(bullet() < .1 ? 2.6 : 1), c = cos(a), s = sin(a); v = mulv([v[0]*c+v[2]*s,v[1],v[2]*c-v[0]*s],1-q.near2*real/len(v)*2); const next = add(q.at,v); if (near(next,.5).d > .26 && !inWay(f,next,q.at)) q.eye = next; else q.turn *= -.5; /* back again, slower */ return q;
+  const f = q.f, b = f.b ? f.b.p[PEL] : f.p, m = q.one || f.torch ? b : mulv(add(P.p,b),.5), e = 1-exp(-real*(f.torch ? 9 : 5)), lift = q.look+(f.over ? -.6 : 0)+(f.b ? clamp(f.b.p[PEL][1]-P.p[1]-.9,-.35,.9)*.6 : 0); q.t += real;
+  if (f.loss?.way === 'over') tillWet(q); const was = q.at; q.at = [lerp(q.at[0],m[0],e),lerp(q.at[1],P.p[1]+lift,e),lerp(q.at[2],m[2],e)]; let v = sub(add(q.eye,sub(q.at,was),f.torch ? .9 : .7),q.at); const a = q.turn*real*(bullet() < .1 ? 2.6 : 1), c = cos(a), s = sin(a); v = mulv([v[0]*c+v[2]*s,v[1],v[2]*c-v[0]*s],1-q.near2*real/len(v)*2); const next = add(q.at,v); if (near(next,.5).d > .26 && !inWay(f,next,q.at)) q.eye = next; else q.turn *= -.5; if (f.torch && veiled(q.eye,q.at)) place2(q); /* back again, slower */ return q;
 }
 /* ---------- What is on the blade goes ---------- */
 const FLICK = .62; function clearing(g) {

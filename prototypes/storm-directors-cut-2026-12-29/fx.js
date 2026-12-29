@@ -1,6 +1,6 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 /* ================= Added for the demo: the combat effects tool without its panel ================= */
-function toast(t) { console.warn(t); } const ui = { mute:true, speed:1, playing:true }, lib = presets(), project = lib, now = new Map(); // name and style -> effect
+function toast(t) { console.warn(t); } const ui = { mute:true, speed:1, playing:true }, lib = presets(), project = lib, torch2 = lib.effects.push((q => ({ ...q, name:'Torch', layers:q.layers.filter(l => !['Stones','Fire'].includes(l.name)).map(l => ({ ...l, offset:l.offset && l.offset.map(v => v*.35) })) }))(lib.effects.find(q => q.name === 'Bonfire'))), now = new Map(); // name and style -> effect
 function simTex(def) { return sims.get(simKey(def)) || sims.get(SHIPPED.dust); }
 function effect(name, style) { const key = name+'|'+(style || ''); let e = now.get(key); if (!e) { const f = lib.effects.find(q => q.name === name); if (!f) throw new Error('No effect called '+name); now.set(key,e = style ? restyle(project,f,style) : f); } return e; }
 /* M: where the effect stands, a 4 x 4 with its size in it. eye: seen from the effect's own space. */

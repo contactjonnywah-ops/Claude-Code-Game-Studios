@@ -13,7 +13,7 @@ const face2 = (gap) => { const d = sub(E.p,P.p), n = norm([d[0],0,d[2]+1e-4]); l
 function aside(q, r, high) { const s = [q.n[2],0,-q.n[0]]; let best = null; for (const k of [r,r*.8,r*.62]) for (const e of [1,-1]) { const eye2 = add(add(q.mid,s,k*e),UP,high); eye2[1] += max(0,.35-sight(eye2).d); if (!best && !veiled(eye2,add(q.mid,UP,1.2)) && sight(mix3(eye2,add(q.mid,UP,1.2),.5)).d > .2) best = eye2; } return best || add(add(q.mid,s,r*.6),UP,high+.6); }
 function both2(kind, gap) { const q = face2(gap); bout = { kind, t:0, ...q, u:0, beat:Math.floor(beat.now), cry:0 }; bout.eye = kind === 'lock' ? aside(q,tall() ? 3.7 : 2.5,1.35) : aside(q,tall() ? 7.2 : 5.6,.75); go('lock'); foe('lock'); P.v = [0,0,0]; E.v = [0,0,0]; P.block = false; P.sheathed = false; P.dive = false; P.on3 = null; cam.film = null; inp.hit = {}; delete P.stuck; truce = 0; }
 function locked() { both2('lock',1.72); sound('clank',1.2); sound('slam'); shake = .5; say('Blades locked. Strike on the drum!',2.4); cry('roar',E,1); }
-function last3() { both2('last',4.3); bout.go = 2.6+rng()*2.4; bout.fake = bout.go*.5; sound('gong'); say('One cut each. Strike with the lightning.',3); }
+function last3() { if (arm !== 'sword') { arm = 'sword'; P.grip = P.tip = undefined; P.chain = 0; } /* it ends with the sword, whatever he fought with */ both2('last',4.3); bout.go = 2.6+rng()*2.4; bout.fake = bout.go*.5; sound('gong'); say('One cut each. Strike with the lightning.',3); }
 function bouts(dt) {
   if (tale && at2 === 11) runs(dt); if (!bout) return; if (P.hp <= 0 || at2 !== 11) { bout = null; return; } const q = bout; q.t += dt; P.st = 'lock'; E.st = 'lock'; P.yaw = atan2(q.n[0],q.n[2]); E.yaw = P.yaw+PI; const near4 = 1-exp(-dt*12);
   if (q.kind === 'lock') {
@@ -42,10 +42,10 @@ function misses2(why) { const q = bout, n = mulv(q.n,-1); bout = null; say(why,1
 let later3 = 0; function again3(dt) { if (later3 > 0 && (later3 -= dt) <= 0 && P.hp > 0 && at2 === 11 && !bout) last3(); }
 
 /* ---------- The burning sword and the fire that runs along the ground ---------- */
-function burnsOn(c) { runners.push({ p:[c[0],0,c[2]], d:[sin(E.yaw),0,cos(E.yaw)], t:0, did:false }); sound('spray'); sound('slam'); }
-function runs(dt) {
-  if (phase3 === 1 && E.b && E.hp > 0 && E.st !== 'lock') { const a = E.b.p[HAR], b = E.b.p[TIP]; for (let k = 0; k < 2; k++) if (rng() < dt*46) bit(mix3(a,b,.25+rng()*.75),[some(.3)[0],1.1+rng()*1.3,some(.3)[2]],.42,.07+rng()*.06,rng() < .4 ? [.85,.42,.06] : [.75,.14,.015],1,-1); }
-  for (let i = runners.length; i--;) { const r = runners[i]; r.t += dt; r.p = add(r.p,r.d,12.5*dt); for (let k = 0; k < 3; k++) bit(add(r.p,[some(.35)[0],.05,some(.35)[2]]),[r.d[0]*2,1.8+rng()*2.4,r.d[2]*2],.5,.12+rng()*.10,rng() < .4 ? [.85,.42,.06] : [.75,.14,.015],1,-1); if (!r.did && P.hp > 0) { const d = sub(P.p,r.p); if (flat(d) < .85 && P.p[1] < .7 && !(P.st === 'dodge' && P.t < safeFor()) && P.calm > .9) { r.did = true; hurt(1,r.d); } } if (r.t > 1 || wallAt(r.p[0],r.p[2]) < .2) runners.splice(i,1); }
+function burnsOn(c) { runners.push({ p:[c[0],0,c[2]], d:[sin(E.yaw),0,cos(E.yaw)], t:0, did:false }); { const r = runners.at(-1); torch(.5,() => runners.includes(r) ? add(r.p,UP,.35) : null); } sound('spray'); sound('slam'); }
+let blazing = false; function runs(dt) {
+  if (phase3 === 1 && E.b && E.hp > 0 && E.st !== 'lock') { const a = E.b.p[HAR], b = E.b.p[TIP]; if (rng() < dt*30) bit(mix3(a,b,.25+rng()*.75),[some(.3)[0],1.1+rng()*1.3,some(.3)[2]],.6,.016+rng()*.02,[.85,.42,.06],1,-1); if (!blazing) { blazing = true; torch(.20,() => blazing && phase3 === 1 && at2 === 11 && E.b && E.hp > 0 ? mix3(E.b.p[HAR],E.b.p[TIP],.68) : (blazing = false,null)); } }
+  for (let i = runners.length; i--;) { const r = runners[i]; r.t += dt; r.p = add(r.p,r.d,12.5*dt); for (let k = 0; k < 2; k++) bit(add(r.p,[some(.35)[0],.05,some(.35)[2]]),[r.d[0]*2,1.8+rng()*2.4,r.d[2]*2],.5,.03+rng()*.03,[.85,.42,.06],1,-1); if (!r.did && P.hp > 0) { const d = sub(P.p,r.p); if (flat(d) < .85 && P.p[1] < .7 && !(P.st === 'dodge' && P.t < safeFor()) && P.calm > .9) { r.did = true; hurt(1,r.d); } } if (r.t > 1 || wallAt(r.p[0],r.p[2]) < .2) runners.splice(i,1); }
   turns2(dt); again3(dt);
 }
 /* from the start of this part of the story, or where he fell */

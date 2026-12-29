@@ -19,7 +19,7 @@ function paint(X, q, s, u, seed) {
 function sign(X, k, x, y, s, t, c) { X.save(); X.translate(x-s/2,y-s/2); X.fillStyle = c; SIGNS[k].forEach((q,i) => { const u = clamp((t-i*.13)/.16,0,1); if (u > 0) paint(X,q,s/100,u,i+2); }); X.restore(); }
 
 /* ---------- Chapters ---------- */
-let card = null; const chapter = (n,k,title,then) => { card = { n, k, title, t:0, d:2.9+SIGNS[k].length*.13, struck:0, then }; letGo(); queue = []; word = null; };
+let card = null, plain = false; /* plain: the tests, which have no time for titles */ const chapter = (n,k,title,then) => { if (plain) return then?.(); card = { n, k, title, t:0, d:2.9+SIGNS[k].length*.13, struck:0, then }; letGo(); queue = []; word = null; };
 const CHAPTERS = { 0:['One','father','Father'], 2:['Two','river','The river'], 6:['Three','mountain','The cliff'], 10:['Four','fire','Thirty fires'], 11:['Five','rain','The man in the rain'], 13:['Six','child','Child'] };
 function cardOver(W, H2) {
   const q = card, s = SIGNS[q.k].length, a = smooth(0,.14,q.t)*(1-smooth(q.d-.5,q.d,q.t)), size = min(H2*.50,W*.42), x = W*.5, y = H2*.42; X.globalAlpha = q.t > q.d-.5 ? a : 1; X.fillStyle = '#0b0908'; X.fillRect(0,0,W,H2); X.globalAlpha = a; sign(X,q.k,x,y,size*(1+q.t*.012),q.t-.25,Ink.SHU);
@@ -30,7 +30,7 @@ function cardOver(W, H2) {
 let reveal = null; const known = new Set();
 /* A place in front of him, low, to one side, from which he can be seen */
 function announce(f, name, epithet) {
-  if (known.has(name)) return; known.add(name); const big = f === E, h = big ? 1.55 : 1.34, to = add(f.b ? [f.b.p[PEL][0],0,f.b.p[PEL][2]] : [f.p[0],0,f.p[2]],UP,h+(H(f.p[0],f.p[2])-base)/SIZE); let best = null;
+  if (plain || known.has(name)) return; known.add(name); const big = f === E, h = big ? 1.55 : 1.34, to = add(f.b ? [f.b.p[PEL][0],0,f.b.p[PEL][2]] : [f.p[0],0,f.p[2]],UP,h+(H(f.p[0],f.p[2])-base)/SIZE); let best = null;
   for (const r of [2.3,2.0,2.8]) for (const a of [.42,-.42,.75,-.75,.1,1.2,-1.2]) { const e = add(to,[sin(f.yaw+a)*r,-.42,cos(f.yaw+a)*r]); e[1] += max(0,.34-sight(e).d); if (!best && e[1] < to[1]+1.2 && sight(mix3(e,to,.5)).d > .12 && !veiled(e,to) && len(sub(e,P.p)) > .9) best = { e, side:a > 0 ? 1 : -1 }; } if (!best) return;
   reveal = { f, name, epithet, t:0, d:2.7, eye:best.e, at:to, side:best.side, base }; letGo(); sound('gong'); cry('kiai',f,.9,.12);
 }

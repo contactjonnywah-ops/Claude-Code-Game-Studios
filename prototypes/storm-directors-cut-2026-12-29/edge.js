@@ -6,6 +6,7 @@ const BEHIND = 2.6, trialEdge = { on:true }; let edges = 0;
 /* What is behind him, looking along n and to both sides of it: what it is, which way, and how far */
 function behind(f, n) {
   if (!trialEdge.on || f === E || !Water.world) return null; const a0 = atan2(n[0],n[2]), [X0,Z0] = flatTo(f.p[0],f.p[2]), h0 = World.height(X0,Z0), deck = deckAt(X0,Z0,0) > -1e8, wet = (X,Z) => { const t = Water.world.top(X,Z); return t !== null && t-Water.world.at(Water.world.bed,X,Z) > 1.2 && t < h0+.5; }; let best = null; const take = (kind, go, d, off, n2 = mulv(go,-1)) => { const s = d+abs(off)*.9; if (d > .1 && (!best || s < best.s)) best = { kind, go, d, s, n:n2 }; };
+  if (tale) for (const [,x,z,size,when] of FIRES) if (when(at2)) { const d = sub(toFlat(x,z),f.p), l = flat(d), off = wrap(atan2(d[0],d[2])-a0); if (l < BEHIND+.9 && l > .5 && abs(off) < 1.1) { take('fire',[d[0]/l,0,d[2]/l],max(.12,l-.45-size*.4),off*.3); } }
   if (!deck) for (const [x,z,,high] of DEMO.trees) if (high > 5) { const t = toFlat(x,z), d = sub(t,f.p), l = flat(d), off = wrap(atan2(d[0],d[2])-a0), r = high*.027/SIZE; if (l < BEHIND+r && l > r+.35 && abs(off) < 1) take('tree',[d[0]/l,0,d[2]/l],l-r-.17,off); }
   for (let k = 0; k < 13; k++) { const off = (k+1>>1)*(k%2 ? 1 : -1)*.22, u = [sin(a0+off),0,cos(a0+off)], at2 = t => flatTo(f.p[0]+u[0]*t,f.p[2]+u[2]*t);
     if (!deck && abs(off) < 1) for (const w of WALLS) { const e = faced(w,f.p,u); if (e && e.t < BEHIND) { take('wall',u,e.t,off,e.n); if (best?.go === u) best.h = w[5]; } }
@@ -19,7 +20,7 @@ function faced([x, z, turn, l, w, h], p, u) {
   if (t0 > t1 || t0 < 0) return null; const n = [0,0]; n[side] = -Math.sign(d[side]); if (h < 1.5 && side) return null; /* the cart: only its sides are high enough */ return { t:t0, n:[n[0]*c+n[1]*s,0,n[1]*c-n[0]*s] };
 }
 /* Known before the blood comes, like every other end. Whoever has lost his legs goes nowhere */
-function edged(f, n) { const q = f.loss; if (trial.way || q.cut === 'waist' || q.cut?.startsWith('leg')) return; const e = behind(f,n); if (!e) return; q.edge = e; q.way = ['rail','river'].includes(e.kind) ? 'over' : 'wall'; if (q.way === 'wall') f.stone = { h:e.kind === 'wall' ? e.h-.12 : 9, c:add(add([f.p[0],0,f.p[2]],e.go,e.d),e.n,-.15), n:e.n }; q.go = e.go; q.pulp = false; edges++; }
+function edged(f, n) { const q = f.loss; if (trial.way || q.cut === 'waist' || q.cut?.startsWith('leg')) return; const e = behind(f,n); if (!e) return; q.edge = e; q.way = e.kind === 'fire' ? 'fire' : ['rail','river'].includes(e.kind) ? 'over' : 'wall'; if (q.way === 'wall') f.stone = { h:e.kind === 'wall' ? e.h-.12 : 9, c:add(add([f.p[0],0,f.p[2]],e.go,e.d),e.n,-.15), n:e.n }; q.go = e.go; q.pulp = false; edges++; }
 /* ---------- Into the river ---------- */
 /* Off his feet and over. d: how far it still is; hard: thrown by a club or a hammer */
 function overboard(f, go, d, hard) {
@@ -30,8 +31,16 @@ const deep = (f, p) => ({ d:p[1]-f.over.S.floor, n:UP, c:p });
 const against = (f, p, r) => { const { c, n } = f.stone, d = dot(sub(p,c),n); return d < r && d < p[1] ? { d, n, c:p } : { d:p[1], n:UP, c:p }; };
 const flatWay = (x, z) => { const c = cos(place.turn), s = sin(place.turn); return [(x*c-z*s)/SIZE,(x*s+z*c)/SIZE]; };
 const hinted = new Set(); let look3 = 0; /* once each: that the place can be used at all */
+/* ---------- Into the fire ---------- */
+/* Fires that move: whoever burns, and later a sword. where() says where it is now, or nothing when it is out */
+const torches = []; const torch = (size, where) => { const q = ['Torch',0,0,size]; q.where = where; if (torches.length < 4) torches.push(q); return q; };
+function alight(f) { f.torch = 1e-3; f.loss.great = false; { const mine2 = f.loss, of2 = () => [...GANG,...fallen].find(q => q.loss === mine2 && q.b); torch(.40,() => { const q = of2(); return q?.torch && q.torch < 8 ? add(mix3(q.b.p[PEL],q.b.p[CHE],.5),UP,.12) : null; }); } if (!cam.film && clock-(cam.cutAt ?? -9) > 4 && tune.cam_cut) { cam.cutAt = clock; cam.film = { f, t:0, wait:.05, T:2.6 }; } sound('spray',1.2); cry('die',f,1.2); for (let k = 0; k < 26; k++) bit(add(f.p,some(.5)),[some(1.6)[0],1.5+rng()*3.4,some(1.6)[2]],.9,.02+rng()*.03,[.85,.42,.06],1,-1); if (cam.film?.f === f) cam.film.T = max(cam.film.T,cam.film.t+2.6); }
+/* he runs, and it runs with him */
+function ablaze(f, q, dt) { const t = f.torch, a = atan2(-q.go[0],-q.go[2])+sin(t*2.6+(q.e || 1))*1.3, s = 3.6*(1-.45*smooth(1.2,2.6,t)), e = 1-exp(-dt*6); if (t > .8 && !q.cried) { q.cried = 1; cry('die',f,1); } f.v[0] += (sin(a)*s-f.v[0])*e; f.v[2] += (cos(a)*s-f.v[2])*e; f.yaw += wrap(a-f.yaw)*(1-exp(-dt*8)); f.tone = [.95,.8,.75]; f.ft = null; if (t > 2.6) { fall(f,add(f.v,UP,1),[f.v[2]*.9,0,-f.v[0]*.9]); brace(f,'front',5); } return .85; }
+function aflame(dt) { for (const f of [...GANG,...fallen]) if (f.torch && f.b) { f.torch += dt; const n = 14*(1-smooth(5,10,f.torch))*dt, B = f.b.p; f.soak = 1; for (let k = 0; k < Math.floor(n+rng()); k++) { const i = rng()*B.length|0; bit(add(B[i],some(.10)),[(f.v?.[0] || 0)*.3+some(.3)[0],1.3+rng()*2.0,(f.v?.[2] || 0)*.3+some(.3)[2]],.8,.018+rng()*.025,[.85,.42,.06],1,-1); } if (f.torch > 10) f.torch = 0; } }
 function adrift(dt) {
-  if (tale && !scene && (look3 -= dt) < 0) { look3 = .4; const f = hinted.size < 2 && P.hp > 0 && GANG.find(f => f.hp > 0 && ['stalk','open'].includes(f.st) && len(sub(f.p,P.p)) < 4), e = f && behind(f,norm(sub(f.p,P.p))), k = e && (['rail','river'].includes(e.kind) ? 'River behind him. Finish him there' : 'His back is to the wall. Finish him there'); if (k && !hinted.has(k)) { hinted.add(k); say(k,2.4); look3 = 6; } }
+  aflame(dt);
+  if (tale && !scene && (look3 -= dt) < 0) { look3 = .4; const f = hinted.size < 2 && P.hp > 0 && GANG.find(f => f.hp > 0 && ['stalk','open'].includes(f.st) && len(sub(f.p,P.p)) < 4), e = f && behind(f,norm(sub(f.p,P.p))), k = e && (e.kind === 'fire' ? 'The fire is behind him. Finish him there' : ['rail','river'].includes(e.kind) ? 'River behind him. Finish him there' : 'His back is to the wall. Finish him there'); if (k && !hinted.has(k)) { hinted.add(k); say(k,2.4); look3 = 6; } }
   for (const f of [...GANG,...fallen]) { const o = f.over, B = f.b; if (f.flung && B && B.wall > 2) { f.flung = 0; slammed(f,B.wall); } if (f.slam && f.free) f.slam += dt; if (!o || !B) continue; o.t += dt; const c = middle(B.p), [X,Z] = flatTo(c[0],c[2]), W = Water.world, top = W.top(X,Z); if (top !== null) o.level = (top-o.h)/SIZE;
     if (!o.wet) { if (min(B.p[CHE][1],B.p[PEL][1],B.p[HEA][1]) > o.level || o.t < .15) continue; o.wet = dt; B.hold = null; sound('splash'); shake = max(shake,.22); Leaves.splash(X,o.h+o.level*SIZE,Z,1); for (const v of B.v) for (const k of [0,2]) v[k] *= .35; }
     /* under, up again, and then slowly away */ o.wet += dt; const t = o.wet, low = lerp(1.0,.14,smooth(.25,1.1,t))+1.3*smooth(4.5,8,t); o.S.floor = o.level-low; const [cx,cz] = flatWay(W.at(W.u,X,Z),W.at(W.v,X,Z)), m = middle(B.v), e = 1-exp(-dt*2), l = Math.hypot(cx,cz), k = l > 1.6 ? 1.6/l : 1; if (top !== null) for (const v of B.v) { v[0] += (cx*k-m[0])*e; v[2] += (cz*k-m[2])*e; if (t < 1.4) v[1] *= exp(-dt*3); }
@@ -43,12 +52,13 @@ function drawn(f) { const o = f.over; if (!o || !f.b) return drawMan(f); const a
 /* ---------- On the way there ---------- */
 /* On his own feet: driven back by the blow, faster than he can step */
 function toEdge(f, q, S, dt) {
-  const go = q.go; q.e ??= rng() < .5 ? 1 : -1; f.ft = null; const s = 3.0*(1+.25*sin(f.t*10)), e = 1-exp(-dt*7); f.v[0] += (go[0]*s-f.v[0])*e; f.v[2] += (go[2]*s-f.v[2])*e; q.edge.d -= max(0,dot(f.v,go))*dt; f.yaw += wrap(atan2(-go[0],-go[2])-f.yaw)*(1-exp(-dt*5)); f.tone = [.95,.85,.7];
+  if (f.torch) return ablaze(f,q,dt); const go = q.go; q.e ??= rng() < .5 ? 1 : -1; f.ft = null; const s = 3.0*(1+.25*sin(f.t*10)), e = 1-exp(-dt*7); f.v[0] += (go[0]*s-f.v[0])*e; f.v[2] += (go[2]*s-f.v[2])*e; q.edge.d -= max(0,dot(f.v,go))*dt; f.yaw += wrap(atan2(-go[0],-go[2])-f.yaw)*(1-exp(-dt*5)); f.tone = [.95,.85,.7];
   if (q.way === 'wall') { if (f.slam) { f.slam += dt; f.v = [0,0,0]; f.tone = [.8,.75,.5]; if (f.slam > 1.1 && !f.pooled) { f.pooled = true; stain([f.p[0],.004,f.p[2]],UP,.46+rng()*.2,null,3.5); } if (f.slam > 2.4) { f.st = 'dead'; f.t = 0; } /* there he stays, sitting */ } else if (q.edge.d < .05 || f.t > f.last) slammed(f,3); return .85; }
+  if (q.way === 'fire') { if (q.edge.d < .1 || f.t > f.last) alight(f); return .85; }
   if (q.edge.d < .8 || f.t > f.last) overboard(f,go,q.edge.d,false); return .85;
 }
 /* Off his feet at once */
-function hurled(f, q) { if (q.way === 'wall') { fall(f,add(mulv(q.go,clamp(q.edge.d/.18,5.5,9)),UP,2.6),mulv(cross(UP,q.go),1.2)); brace(f,'back',9); f.flung = 1; } else overboard(f,q.go,q.edge.d,true); push(f,f.b.p[CHE],mulv(q.go,3)); if (hold().blunt) sound('break',.8); }
+function hurled(f, q) { if (q.way === 'fire') { fall(f,add(mulv(q.go,clamp(q.edge.d/.32,2.5,6)),UP,3.2),mulv(cross(UP,q.go),2.4)); brace(f,'back',7); alight(f); } else if (q.way === 'wall') { fall(f,add(mulv(q.go,clamp(q.edge.d/.18,5.5,9)),UP,2.6),mulv(cross(UP,q.go),1.2)); brace(f,'back',9); f.flung = 1; } else overboard(f,q.go,q.edge.d,true); push(f,f.b.p[CHE],mulv(q.go,3)); if (hold().blunt) sound('break',.8); }
 /* ---------- Against a trunk or a rock ---------- */
 /* His back meets it. v: how fast */
 function slammed(f, v) {
@@ -64,6 +74,7 @@ function slump(f, g, hurt) { const t = f.slam, v = smooth(.12,.95,t), hit2 = 1-s
 /* ---------- How it is seen ---------- */
 /* Over the water he comes backwards over the rail towards the camera, and it goes down with him. At a wall it stands beside him and sees both him and what he meets */
 function fromWater(q) {
+  if (q.f.loss.way === 'fire') return null;
   const f = q.f, e = f.loss.edge, over3 = f.loss.way === 'over', go = over3 ? e.go : f.stone.n, a = f.b ? f.b.p[PEL] : f.p, rim = add([a[0],0,a[2]],e.go,max(0,e.d)), [X0,Z0] = flatTo(rim[0]+go[0]*.8,rim[2]+go[2]*.8), top = over3 ? Water.world.top(X0,Z0) : null, sea = top === null ? -1 : (top-base)/SIZE, first = q.side ?? (P.p[0]*go[2]-P.p[2]*go[0] > a[0]*go[2]-a[2]*go[0] ? -1 : 1), mid2 = over3 ? rim : add(rim,go,.45), y0 = over3 ? 0 : (H(mid2[0],mid2[2])-base)/SIZE, sees2 = add(mid2,UP,over3 ? 0 : y0+.7);
   for (const far2 of over3 ? [4.6,3.8,5.4,3.1] : [3.9,3.3]) for (const w of over3 ? [.55,.85,.25,1.1] : [1.15,.8,1.35,.45]) for (const s of [first,-first]) { const eye2 = add(add(mid2,go,far2*cos(w)),[go[2],0,-go[0]],s*far2*sin(w)); const above = ((Water.world.top(...flatTo(eye2[0],eye2[2])) ?? -99)-base)/SIZE; eye2[1] = over3 ? max(sea+.75,min(.55,sea+1.5),above+.6) : max(y0+.75,(H(eye2[0],eye2[2])-base)/SIZE+.6); const open = [0,.25,.5,.75].every(k => { const p = mix3(eye2,sees2,k), [X,Z] = flatTo(p[0],p[2]); return (k > .6 && over3 || sight(p).d > .3 && (!over3 || deckAt(X,Z,3) < -1e8)) && !DEMO.trees.some(t => t[3] > 5 && Math.hypot(t[0]-X,t[1]-Z) < 2.4); }) && !veiled(eye2,sees2) && !inWay(f,eye2,sees2); if (open) return Object.assign(q,{ eye:eye2, at:add(mid2,UP,over3 ? 1 : y0+.95), water:true, rim:add(mid2,UP,y0), look:1, roll:.05*s, wide:tall() ? .98 : .74, turn:0, near2:0, one:true, fresh:true, k:0, plan:[[over3 ? 'river' : 'wall',1]], until:1e9 }); }
   return null;
