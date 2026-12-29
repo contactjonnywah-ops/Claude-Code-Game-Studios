@@ -2,6 +2,16 @@
 
 Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The file in brackets is where it lives.
 
+## Paper Crane, chapter 1, third piece
+
+- **A second valley** over the pass, as large as the first. Only one is loaded at a time, so a frame costs about what it did before (`journey.js`, `valley2.js`, `demo.js`).
+- **Woods and long grass** in both valleys, and mountains on the horizon (`demo.js`, `build.mjs`).
+- **Two villages** with houses, wells, boats and lanterns, and things to look at (`village.js`, `valley2.js`). People without swords: Ume and her granddaughter, the boy, the steward.
+- **The noble house**: wall, gate, yard and hall. Sneak in, then fight twenty-two men.
+- **A fight nobody wins.** What Raizo says at the end depends on how long the farmer stood. Then the house burns, he crawls, and somebody drags him out.
+- **The camp** is smaller now (14 men), and the Raizo who can be beaten is on the main menu.
+- **Fixed:** the riders at the river no longer attack the moment the part starts again.
+
 ## Paper Crane, chapter 1, second piece
 
 - **A crane opens into a sheet of music**: koto notes in kanji numbers, the words in kanji, and the line in English below (`sheet.js`). The first one lies in the yard, and he cannot leave without it. The brush font is Yuji Syuku, open licence in `bake/hand-LICENSE.txt`.

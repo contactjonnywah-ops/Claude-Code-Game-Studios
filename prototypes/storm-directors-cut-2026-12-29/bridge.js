@@ -19,7 +19,7 @@ function pieceGoes(k) {
 const east5 = () => { P.yaw = cam.yaw = atan2(...(d => [d[0],d[2]])(mapDir(1,0))); cam.pitch = tall() ? .11 : .15; cam.vy = 0; };
 function lightsIt() { run5 = { t:-1.5, k:0, front:-9 }; }
 function bridged(dt) {
-  if (!tale || at2 !== 9) { run5 = null; return; } if (!run5) return; const L5 = SPAN.b[0]-SPAN.a[0], u = alongSpan(P.p), z5 = SPAN.a[1];
+  if (!tale || at2 !== PART.edge) { run5 = null; return; } if (!run5) return; const L5 = SPAN.b[0]-SPAN.a[0], u = alongSpan(P.p), z5 = SPAN.a[1];
   if (run5.t < 0) { if (scene || P.st !== 'ground' || (run5.t += dt) < 0) return; run5.t = 0; /* he stands on it when it is lit, wherever Tetsu fell */ P.p = toFlat(SPAN.a[0]+L5*.30,z5); P.v = [0,0,0]; east5(); word = null; queue = []; sound('warn',1.1); sound('spray',.6);
     show2([{ eye:[SPAN.a[0]-7,3.0,z5+4.5], eye2:[SPAN.a[0]-5,2.2,z5+4], at:[SPAN.a[0]+L5*.30,3,z5], d:1.9, say:'Ronin: Light it! Drop him in the river!', fov:.6 }],() => { if (!run5) return; run5.front = -.10; east5(); }); run5.spark = -.12; return; }
   if (scene && !scene.dash) { run5.spark += dt*.13; sparks5(run5.spark,L5,z5); return; }

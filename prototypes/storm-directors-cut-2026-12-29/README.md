@@ -4,7 +4,7 @@ PROTOTYPE - NOT FOR PRODUCTION
 
 A copy of `prototypes/atmosphere-demo-2026-12-28`, taken further with a free hand. What is new: `CHANGELOG.md`. Below is the
 description of the demo it started from; everything in it still holds, except that the camp is now a battle of thirty, the
-leader is fought in three parts, and the journey has one chapter more.
+journey is chapter 1 of Paper Crane: two villages, a noble house and a fight that cannot be won.
 
 **Question:** do the world, water, effects and post-processing tools work together as one picture, outside Roblox?
 
@@ -13,10 +13,10 @@ leader is fought in three parts, and the journey has one chapter more.
 **Findings:** the code of all four runs on one page once light is kept linear until the last step, and camera, sun, weather and ground are shared. Open: how it runs and sounds on a real phone.
 
 **The journey** (Begin): Isaku, a farmer, follows the ronin who burnt his farm, killed his wife and son and took his
-daughter Kana. Thirteen short parts across the whole valley: farm, road, bridge, tall grass, cliff, falls, glide, camp.
+daughter Kana. Two valleys with a pass between them and 28 parts, listed in `design/act-one-map.png`.
 Five kinds of men: swordsmen, a duelist who only answers, an ambush, a hammer that cannot be blocked, a spear that keeps
-him off; then their leader Raizo. Three hidden Jizo each give one more life. Progress is kept in the browser at every part.
-The test player, who never gets lost and never dies, needs 4 minutes; how long a person needs is not measured.
+him off; then their leader Raizo. Hidden Jizo each give one more life. Progress is kept in the browser at every part.
+The test player, who knows the way, needs about 21 minutes. 30 to 40 for a person is an estimate, nobody has timed it.
 
 **Practice fight** is the sword fight alone: three men, each on his own spot so that every fight is one on one, then their Captain, then more men. Open `index.html` in a browser; it is one file and needs no network.
 
@@ -36,6 +36,8 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | Leaves, petals and dust | made here (`leaves.js` draws, `kick.js` decides when): only out of tufts that `World.sown` finds planted there; dust where the warhammer meets the ground. Look: `evidence/plume-hammer.jpg`, `evidence/leaves-sword.jpg` |
 | The spearman | made here (`spear.js`): his point is his guard, he gives ground, stabs in and out, sweeps, charges, and shoves with the shaft when you are inside it; at the bridge above the falls and at the camp. Test part `spear`. Look: `evidence/spearman.jpg` |
 | Cranes, her song, his drum, the kite's tree | made here (`cranes.js`): three cranes in chapter 1, each gives one line of the song (`SONG`) and opens as a sheet (`sheet.js`, font `bake/hand.woff2`: Yuji Syuku, SIL OFL 1.1), the first note is heard when one is near. Test part `cranes`. Look: `evidence/crane.jpg`, `evidence/landscape-farm.jpg` |
+| The first village, people, things to find | `village.js`. Test parts `road`, `story`. Look: `evidence/village-one.jpg` |
+| The second valley, the lord's house, the lost fight | `valley2.js`, land data in `demo.js` (`LANDS9`), its water in `bake/water2.gz` (`node bake.mjs water2` after changing its ground). Test parts `wood`, `house`, `chapter`, `story`, `light`. Look: `evidence/second-valley.jpg` |
 | Sneaking, the executions, the farmhouse | made here (`sneak.js`, `house.js`). Test parts `sneak`, `upright`. Look: `evidence/night-sneak.jpg`, `evidence/night-farm.jpg`, `evidence/sheet.jpg` |
 | Stand-off | made here (`standoff.js`): three strokes on the drum in silence, the cut is the fourth. Test part `standoff`. Look: `evidence/landscape-standoff.jpg` |
 | Step and roll | made here (`dodge.js`): light push a step, full push a roll, past whoever is in the way; on keys a second tap or a sprint rolls. Test part `dodge`. Look: `evidence/landscape-battou-roll.jpg` |

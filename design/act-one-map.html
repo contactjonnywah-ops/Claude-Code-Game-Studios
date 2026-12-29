@@ -24,12 +24,11 @@ li p{font-size:15.5px;margin-top:2px}
 .open{margin-top:22px}.open h2{font-size:19px}.open ul{padding-left:20px;margin-top:6px}.open li{padding:3px 0;min-height:0}
 </style>
 <h1>Paper Crane: act one</h1>
-<div class="key"><span><i class="dot"></i>in the game now</span><span><i class="dot new"></i>still to build</span><span><svg class="fold" viewBox="0 0 20 14"><path d="M0 2 9 8 13 0 14 8 20 6 12 14 7 13Z" fill="#a8301c"/></svg>paper crane</span></div>
+<div class="key"><span><i class="dot"></i>in the game now</span><span><svg class="fold" viewBox="0 0 20 14"><path d="M0 2 9 8 13 0 14 8 20 6 12 14 7 13Z" fill="#a8301c"/></svg>paper crane</span></div>
 <main id="map"></main>
-<section class="open"><h2>Not settled yet</h2><ul>
-<li>Where the two villages go. 5 and 10 are my suggestion.</li>
-<li>Crane 3 now hangs behind the ronin camp. When the camp becomes the noble house, it needs a new place.</li>
-<li>Today the game ends with a fight you can win against Raizo. That fight moves to act three, and 14 takes its place.</li></ul></section>
+<section class="open"><h2>Yours to change</h2><ul>
+<li>These are my additions: the ring with one place left open, Ume, the boy, the graves, and the steward who heard Kana sing.</li>
+<li>The fight you can win against Raizo is on the main menu until act three needs it.</li></ul></section>
 <script>
 const SKY = { Night:['#1f2a44','#efe6d0'], Dawn:['#c98a66','#1d1815'], Day:['#b9c9b4','#1d1815'], Evening:['#9a4a2c','#fff3de'], 'Night, fire':['#4a1610','#ffe3c4'] };
 const ACT = [
@@ -37,22 +36,34 @@ const ACT = [
   ['The raid','Raizo hears Kana sing and takes her. Oyuki and Sota die. He leaves you a sword as a joke.'],
   ['The farm','Bury your family by the burning house. Take the sword, your drum and Sota’s kite.','Crane 1: in the yard'],
   ['The roadside fire','Two ronin who don’t expect you. Sneak and execute them, or fight.'],
-  ['The cart','Kana’s trail leads along the road. Two ronin block it, one after the other.'],
-  ['The first village','Ransacked. The dead lie in a pattern and no bird sings.',,1]]],
- ['Dawn',[['The river','A duel with Kenzo, who waits for you to strike first.']]],
+  ['The cart','Kana’s trail leads along the road. Two ronin block it, one after the other.']]],
+ ['Dawn',[
+  ['The first village','Ransacked. Seven dead lie in a ring with one place left open. Then the looters come back.']]],
  ['Day',[
+  ['The river','Two riders, and a duel with Kenzo, who waits for you to strike first.'],
+  ['The reeds','Ume and her granddaughter hid here all night. Keep the ronin off them and she tells you what she heard.'],
   ['The tall grass','An ambush. Archers join from the edges.','Crane 2: in the grass'],
   ['The cliff','Climb it. Pull a lookout over the edge.'],
-  ['The tracks','Saru and his sickle on a chain. Then Goro, who broke down your door.'],
-  ['The second village','Everyone is dead except a boy who won’t speak.',,1]]],
+  ['The tracks','Saru and his sickle on a chain. Then Goro, who broke down your door.']]],
  ['Evening',[
   ['The bridge','Tetsu the spearman was paid to stop you. He is sorry about it.'],
   ['The edge','Jump from the falls and glide down on Sota’s kite.']]],
+ ['Night',[
+  ['The camp','Fourteen men under the falls. Kana was tied here, and is gone.','Crane 3: on the post']]],
+ ['Day',[
+  ['Over the pass','Snow, then a new valley and a wood full of ronin.'],
+  ['The second village','The same ring. One boy is alive, and he won’t speak.','Crane 4: the boy gives it to you']]],
+ ['Night',[['The tenth place','They come back for the boy. Hold them off.']]],
+ ['Day',[
+  ['The graves','Bury the dead of the village. The boy carries stones.'],
+  ['The far road','Shields, archers and a sickle on the way to the lord’s house.'],
+  ['The hill','Take the lookouts and see what waits for you.'],
+  ['The gate','Daigo and his hammer.']]],
  ['Night, fire',[
-  ['The noble house','Raizo’s men have taken it. Fight through its rooms. Today this is a camp with thirty men.',,1],
-  ['Kana and Raizo','You find her. You fight him, the music dies, and he cuts you down. You can’t win.',,1],
-  ['The fire','The house burns with you inside. A hooded figure drags you out. It is Sayo.',,1],
-  ['The last crane','Your hand closes on a crushed crane with blood on it.','The bloodied crane',1]]]];
+  ['The noble house','Sneak through the yard and find out where she is. Then twenty-two men, and Jubei.'],
+  ['Kana and Raizo','You find her. You fight him, the music dies, and he cuts you down. You can’t win.'],
+  ['The fire','The house burns. You crawl. A hooded figure drags you out. It is Sayo.'],
+  ['The last crane','Your hand has closed on a crane with blood on it.','The bloodied crane']]]];
 let n = 0; const fold = document.querySelector('.fold').outerHTML;
 document.getElementById('map').innerHTML = ACT.map(([t,list]) => `<section class="time"><div class="sky" style="background:${SKY[t][0]};color:${SKY[t][1]}">${t}</div><ol>${list.map(([h,p,c,isNew]) => `<li class="${isNew ? 'new' : ''}"><b class="n">${++n}</b><h2>${h}</h2><p>${p}</p>${c ? `<div class="crane">${fold}${c}</div>` : ''}</li>`).join('')}</ol></section>`).join('')+'<p class="next">Act two: you wake in the mountain village.</p>';
 </script></html>
