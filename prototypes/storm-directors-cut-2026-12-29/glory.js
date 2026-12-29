@@ -9,7 +9,7 @@ const HOLD = { from:.24, to:.72, dt:.055 }; /* seconds of the picture in which t
 const bullet = () => { const q = cam.film, e = q?.eye && !q.duel && q.f.loss?.edge; if (e) return edgeTime(q); return q?.eye && !q.duel && q.t > HOLD.from && q.t < HOLD.to ? HOLD.dt : .24; };
 /* Somebody alive between the camera and them, or right in front of it */
 const inWay = (him, e0, to) => { const n = len(sub(e0,to)); return [E,...GANG].some(f => { if (f === him || f.hp <= 0 || f.p[1] < -9) return false; const v = mulv(sub(e0,to),-1/n), p = sub(add(f.p,UP),e0), u = dot(p,v), w = len(sub(p,mulv(v,u))); return u > .1 && (u < n*.62 ? w < .35+.6*u : u < n-.2 && w < .5); }); };
-const veiled = (a,b) => { const p = flatTo(a[0],a[2]), q = flatTo(b[0],b[2]), side = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]); return veils.some(([u,v]) => side(p,q,u)*side(p,q,v) < 0 && side(u,v,p)*side(u,v,q) < 0); };
+const veiled = (a,b) => { const p = flatTo(a[0],a[2]), q = flatTo(b[0],b[2]), side = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]); return veils.some(r => { if (felled.has(r.w)) return false; const [u,v] = r; return side(p,q,u)*side(p,q,v) < 0 && side(u,v,p)*side(u,v,q) < 0; }); };
 /* A place for this shot, from either side, or else for one of the others */
 function place2(q) {
   if (q.f.loss?.edge && fromWater(q)) return q;
