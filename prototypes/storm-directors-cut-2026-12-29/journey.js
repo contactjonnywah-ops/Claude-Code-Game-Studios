@@ -26,7 +26,7 @@ function soar(h0, dt) {
   if (k === ROCK) { const s = slopeAt2(P.p[0],P.p[2]), g = Math.hypot(...s) || 1; if (!P.tired && !P.off && P.hp > 0 && P.st !== 'attack') { P.n = norm([-s[0],1,-s[1]]); P.v = [0,0,0]; go('climb'); P.dash = 0; lock = false; sound('grab'); return {}; } if (P.st === 'glide') go('air'); P.v = [-s[0]/g*6,-1,-s[1]/g*6]; P.high = min(P.high,1); P.sta = min(tune.stamina,P.sta+dt*30); if (P.sta > 40) P.tired = false; return {}; } /* no strength left: he slides */
   P.p = inside(P.p); const c = collide(dt); if (P.p[1] < .02) { P.p[1] = max(P.p[1],0); c.ground = c.ground || UP; } return c; /* wedged between a rock and the floor is still on the floor */
 }
-function drown() { P.p = [...P.safe]; P.v = [0,0,0]; P.high = 0; go('ground'); blink = 1; cam.at = add(P.p,UP,1.45); base = H(P.p[0],P.p[2]); sound('splash'); say('The river throws him back on the bank.',2.4); } let blink = 0;
+function drown() { P.gore = 0; P.p = [...P.safe]; P.v = [0,0,0]; P.high = 0; go('ground'); blink = 1; cam.at = add(P.p,UP,1.45); base = H(P.p[0],P.p[2]); sound('splash'); say('The river throws him back on the bank.',2.4); } let blink = 0;
 const rises = n => { const x = P.p[0]-n[0]*1.1, z = P.p[2]-n[2]*1.1; return kindAt(x,z) === ROCK && H(x,z)-H(P.p[0],P.p[2]) > 1.8; };
 /* On the rock. Up is always up, whatever the camera does */
 function scale(dt) {
