@@ -55,7 +55,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 ## Ways to play
 
 - **The hundred:** a hundred men, more at a time as it goes on, with your best kept (`hundred.js`).
-- **Six duels:** the named men one by one, each on his own ground and under his own sky (the sea, the road, the cliff, the river, the camp fires, the ruins of the farm), against the clock (`hundred.js`).
+- **Six duels:** the named men one by one, each on his own ground and under his own sky (the sea, the road, the cliff, the river, the camp fires, the ruins of the farm in the snow), against the clock (`hundred.js`).
 - **Three ways:** story (6 lives), samurai (3), one cut (1).
 - **Stills from your own film:** the last card shows pictures of your kills. Tap one to enlarge it (`stills.js`).
 
@@ -63,6 +63,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 
 - The title page is a live film shot in the rain.
 - **One life left:** the colour drains, the edges close in, and he hears his heart (`fall.js`, `looks.js`).
+- **Snow.** The last chapter, the last twenty of The hundred and the last duel happen in the first snow. It covers everything that looks up; only blood and the maples keep their red (`demo.js`, `build.mjs`).
 - Night fights look like night. The leader's fight has cleaner camera angles.
 - Water, falling rock and splash sounds come from the effects tool.
 - Pause page: all new moves explained, and a switch that turns off lightning, the red frame and hard flashes.

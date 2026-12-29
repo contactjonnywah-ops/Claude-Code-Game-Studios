@@ -48,7 +48,9 @@ const lamps = `uniform sampler2D bloodT; uniform vec3 bloodAt; vec2 bloodOn(vec2
 uniform vec4 lamp[4]; uniform vec3 lampc[4]; vec3 lamps(vec3 w,vec3 n){ vec3 s=vec3(0); if(dot(lampc[0],vec3(1))<=0.) return s; for(int i=0;i<4;i++){ vec3 d=lamp[i].xyz-w; float l=length(d), f=max(0.,1.-l/max(lamp[i].w,.01)); s+=lampc[i]*f*f*(.3+.7*max(0.,dot(n,d/max(l,.01)))); } return s; }\n`;
 const common = waterCommon.replaceAll('${HALF-60}','196').replaceAll('${HALF-3}','253').replaceAll('${SIZE}','512').replace('(22.-p.y)',`(22.-p.y+${LIFT}.)`);
 if (common.includes('${')) throw new Error('The water shaders hold a number this build does not know');
-world = swapCut(world,'const COMMON = `','/* Two shadow maps:','const COMMON = `uniform float plain;\n'+common+blow+lamps+'`;\n');
+// snow lies on everything that looks up. What is red keeps its colour: blood, and the maples
+const snowy = swap(common,['vec3 paint(vec3 c,','uniform float snowed; vec3 paint(vec3 c,'],['float nl=dot(n,sun),k=nl+(dab-.5)*.35,','if(snowed>0.) c=mix(c,vec3(.50,.55,.66),snowed*smoothstep(.22,.62,n.y+(dab-.5)*.3)*(1.-smoothstep(1.8,3.,c.r/max(c.g,.004)))*(leaf>.1?.82:.97)); float nl=dot(n,sun),k=nl+(dab-.5)*.35,']);
+world = swapCut(world,'const COMMON = `','/* Two shadow maps:','const COMMON = `uniform float plain;\n'+snowy+blow+lamps+'`;\n');
 world = swap(world,["const waterProg = program('water'","const waterProg = 0 && program('water'"],["const skyProg = program('sky'","const skyProg = 0 && program('sky'"],
   // pure turf needs none of the rock's thirty lookups
   ['vec4 big=tri(c4,k,.011),mid=tri(c4,k,.045),fine=tri(c4,k,.19);','float turf=smoothstep(.49,.51,mb.w); vec4 gb=texture(noise,w.xz*.0041),gm=texture(noise,w.xz*.021+w.y*.013),gf=texture(noise,w.xz*.09),big=texture(noise,c4.xz*.011),mid=texture(noise,c4.xz*.045),fine=texture(noise,c4.xz*.19),col=vec4(.5); float thin=.5,face=.5; vec3 rock=pal[2],brushed=vec3(1); if(turf<.999){ big=big*k.y+two(c4,k,.011); mid=mid*k.y+two(c4,k,.045); fine=fine*k.y+two(c4,k,.19);'],
