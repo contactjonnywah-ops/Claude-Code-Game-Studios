@@ -49,7 +49,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - **His end:** they pass each other, silence, the click of the sword, then he falls.
 - **A new last chapter:** the way up to the pass, and Hana (`hundred.js`).
 - **A first kill on the road:** one of them stayed behind to drink, with his back to you (`journey.js`).
-- **The stand-off** is cut like a western: the hand on the hilt, the hat, his own face, then both of them (`eyes.js`).
+- **The stand-off** runs on the drum. Hold Strike and the music falls silent; three strokes, and the hero's cut is the fourth. Too early or too late and the fight goes on without it. The opponent's feint falls between the strokes (`standoff.js`). It is cut like a western, a picture to a stroke: the hand on the hilt, the hat, the hero from below, then both of them (`eyes.js`).
 - **Over the field.** When the camp has fallen the camera rises over everybody who is lying there (`war.js`).
 - **The hero's own death** is filmed too (`fall.js`).
 
