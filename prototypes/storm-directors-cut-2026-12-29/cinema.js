@@ -46,5 +46,14 @@ function shown(dt) {
   if (card) { const q = card; q.t += dt; const n = SIGNS[q.k].length; while (q.struck < n && q.t > .25+q.struck*.13) { q.struck++; sound(q.struck === n ? 'don' : 'ka',q.struck === n ? 1.4 : .5); } if (q.t >= q.d || q.done && q.t > .5) { card = null; blink = 1; q.then?.(); } return true; }
   if (reveal) { reveal.t += dt; if (reveal.t >= reveal.d || reveal.done && reveal.t > .5) { reveal = null; inp.hit = {}; blink = .25; } return true; } return false;
 }
+/* ---------- Behind the title: the last night, the farmer in front of the camp, and those who wait for him there. It goes round until somebody presses Begin ---------- */
+let posed = false, hold2 = []; const holds = () => { for (const [f,p] of hold2) { f.p = [...p]; f.v = [0,0,0]; if (f !== P) { f.think = 9; if (f.hp > 0 && !['stalk','wait'].includes(f.st)) f.st = f === E ? 'stalk' : 'wait'; } } P.hp = 3; };
+function pose2() {
+  posed = plain = true; setOut(11); plain = false; const a = toFlat(33,13), n = norm([.5,0,-.86]), s = [n[2],0,-n[0]]; P.p = inside(add(a,n,-3.4)); E.p = inside(add(a,n,3.6)); P.yaw = atan2(n[0],n[2]); E.yaw = P.yaw+PI; P.sheathed = false; P.st = 'ground'; P.on = true;
+  GANG.slice(0,4).forEach((f,i) => { f.p = inside(add(add(a,n,4.6+i%2*1.1),s,[-3.4,-1.6,1.9,3.8][i])); Object.assign(f,{ hp:2, st:'wait', yaw:P.yaw+PI, b:null, kind:null, arm:i === 1 ? 'spear' : null, hide:0 }); }); base = H(P.p[0],P.p[2]);
+  const see = (q,f,l,h) => { const p = add(add(q,n,f),s,l), w = set(p); return [w[0],h,w[2]]; }, m = mix3(P.p,E.p,.5);
+  hold2 = [E,...GANG.slice(0,4)].map(f => [f,[...f.p]]); const p0 = [...P.p]; hold2.push([P,p0]);
+  scene = { round:true, k:0, t:0, shots:[{ eye:see(P.p,-2.6,1.5,1.5), eye2:see(P.p,-2.2,1.1,1.9), at:see(E.p,.5,-1.2,4.0), d:11, fov:.62, say:'' },{ eye:see(E.p,2.9,1.5,3.0), eye2:see(E.p,2.5,1.1,2.8), at:see(P.p,0,-1.6,5.0), d:11, fov:.58, say:'' }] };
+}
 const skip2 = () => { const q = card || reveal; if (q) q.done = true; return !!q; };
 hud.addEventListener('pointerdown',() => skip2());
