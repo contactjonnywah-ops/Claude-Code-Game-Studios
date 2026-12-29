@@ -37,3 +37,5 @@ const FLICK = .62; function clearing(g) {
   return true;
 }
 const clearSoon = () => { P.flick = 1; P.flicked = clock+.62; }; /* the clock hardly moves while time stands still */
+/* a camera is not to stand inside a house, or behind one: houses are the wide places nobody can walk through */
+const within = p => p[1] < 3.6 && wallAt(p[0],p[2]) < -.45 && kindAt(p[0],p[2]) === THING, indoors = (a,dir,l) => !within(a) && [.35,.55,.75,.9,1].some(u => within(add(a,dir,l*u)));
