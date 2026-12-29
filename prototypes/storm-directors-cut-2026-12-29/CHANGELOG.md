@@ -71,11 +71,10 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 ## Repaired on the way
 
 - A fight in the camp that drifted up the rocks could get stuck, with nobody able to reach anybody. Now they go back to the camp and the arrow shows the way.
-- The stand-off button hint, an icon on the help page, the hero hanging in the air next to a rock, a second camera shot of an empty meadow after a far kill.
+- The stand-off button hint, an icon on the help page, the hero hanging in the air next to a rock, a second camera shot of an empty meadow after a far kill, One breath carrying him straight through the stones of a fire.
 
 ## Known limits
 
 - Never played on a real phone, and nobody has listened to it. Time per picture was measured on a computer without a graphics chip.
 - The difficulty was set with a test player that knows every signal. It dies 0 to 3 times between the tall grass and the bridge.
-- For a single picture, a strike can carry him about 27 cm into the stones of the camp fire; he is pushed out at once.
 - At most three patches of grass burn at once, two men crawl at once, and 24 stills are kept.
