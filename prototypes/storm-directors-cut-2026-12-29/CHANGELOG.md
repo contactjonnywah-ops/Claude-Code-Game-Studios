@@ -45,6 +45,8 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - **Raizo in three parts:** the fight, the burning sword with fire that runs along the ground, and a stand-off with one last cut on the lightning. In between, a blade lock on the drum (`raizo.js`).
 - **His end:** they pass each other, silence, the click of the sword, then he falls.
 - **A new last chapter:** the way up to the pass, and Hana (`hundred.js`).
+- **A first kill on the road:** one of them stayed behind to drink, with his back to you (`journey.js`).
+- **The stand-off** is cut like a western: the hand on the hilt, the hat, his own face, then both of them (`eyes.js`).
 - **The hero's own death** is filmed too (`fall.js`).
 
 ## Ways to play
