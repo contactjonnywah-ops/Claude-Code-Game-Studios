@@ -66,6 +66,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 
 ## Repaired on the way
 
+- A fight in the camp that drifted up the rocks could get stuck, with nobody able to reach anybody. Now they go back to the camp and the arrow shows the way.
 - The stand-off button hint, an icon on the help page, the hero hanging in the air next to a rock, a second camera shot of an empty meadow after a far kill.
 
 ## Known limits
