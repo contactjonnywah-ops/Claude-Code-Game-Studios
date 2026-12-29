@@ -1,0 +1,10 @@
+{
+  "fight": { "bpm":112, "bars":"G G Eb F G C Ab D", "tune":[
+    "G4 . Ab4 G4 . Eb4 D4 .", "G4 . Ab4 C5 . Ab4 G4 .", "Eb5 . D5 C5 . G4 C5 .", "C5 . Ab4 C5 . F4 Ab4 .",
+    "D5 . C5 D5 . Ab4 G4 .", "C5 . D5 Eb5 . D5 C5 .", "Ab4 . C5 Eb5 . C5 Ab4 .", "D5 . C5 Ab4 . G4 D4 ." ] },
+  "raizo": { "bpm":92, "bars":"G G Ab G C Eb Ab D", "tune":[
+    "G4 . . Ab4 G4 . D4 .", "G4 . . Ab4 C5 . Ab4 G4", "Ab4 . . C5 Eb5 . C5 Ab4", "G4 . Ab4 G4 D4 . . .",
+    "C5 . . D5 Eb5 . D5 C5", "Eb5 . D5 C5 G4 . C5 .", "Ab4 . C5 . Eb5 . D5 C5", "D5 . C5 Ab4 G4 Ab4 D4 ." ] },
+  "chords": { "G":"G D", "Eb":"Eb G", "F":"F C", "C":"C G", "Ab":"Ab Eb", "D":"D G" },
+  "home": { "koto":"D4", "taiko":"D4", "tom":"D4", "shami":"G4", "biwa":"G2", "flute":"D4", "kaya":"A2", "bell":"C5", "odaiko":"D4", "horagai":"G4", "conch":"G4" }
+}

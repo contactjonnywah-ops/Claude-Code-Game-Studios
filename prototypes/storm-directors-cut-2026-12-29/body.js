@@ -1,0 +1,46 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+/* ================= Bodies: the points of a man become the bones of a sculpted figure (sculpt.mjs) =================
+   Each bone is one entry in the list of its figure: how it is turned from the way it was sculpted, where its joint is, and in its colour a piece of the figure's look. */
+const BODY_REACH = '%%REACH%%', ARM0 = [.8,-.6,0], KNEE0 = norm([.028,-.429,.012]), SHIN0 = norm([.022,-.429,-.012]), GONE = { head:1, armL:2, armR:4, legL:8, legR:16, hat:64 }, ONLY = 128, TWO = 256;
+const mir = (v,e) => [v[0]*e,v[1],v[2]], spin = (v,k,c) => { const a = cross(k,v), b = cross(k,a), q = 1/max(.03,1+c); return add(add(v,a),b,q); };
+/* R turned the shortest way so that `was`, as it was sculpted, points to d */
+const swing2 = (R,was,d,o) => { const a = way(R,was), k = cross(a,d), c = dot(a,d); return { o, x:spin(R.x,k,c), y:spin(R.y,k,c), z:spin(R.z,k,c) }; };
+/* a hand: its fingers lie round `grip`, its wrist goes on into the arm */
+const fistAt = (o, arm2, grip, e) => { const z = norm(grip); let y = add(arm2,z,-dot(arm2,z)); if (len(y) < .12) y = add(UP,z,-UP[1]*z[1]); y = norm(y); const b = cross(y,z), Y0 = mir(ARM0,e), Z0 = [0,0,1], X0 = cross(Y0,Z0), ax = i => add(add(mulv(b,X0[i]),y,Y0[i]),z,Z0[i]); return { o, x:ax(0), y:ax(1), z:ax(2) }; };
+const swayed = new WeakMap(); /* cloth and hair come after him. who: whom this is remembered for */
+function tarry(who, o) { let s = swayed.get(who); if (!s || len(sub(s.o,o)) > 2) swayed.set(who,s = { o, p:[...o], v:[0,0,0], at:clock }); const dt = min(.05,clock-s.at); s.at = clock; s.o = o; for (let t = dt; t > 1e-5; t -= 1/120) { const h = min(t,1/120); s.v = add(mulv(s.v,exp(-h*7)),sub(o,s.p),h*95); s.p = add(s.p,s.v,h); } const d = sub(s.p,o), l = len(d); return l > .34 ? mulv(d,.34/l) : d; }
+/* q: { L hips, T chest, N head, sh, el, ha, hp, kn, ft: [left, right], grip: [which way each hand holds], feet: [frames] }, z how big, c: { robe, pants, trim, hair, scarf }, x: { gone, soak, seed, gore, broad } */
+function figure(kind, q, z, c, x, who) { if (!drawing) return;
+  const B = Array(18), R = [q.L,q.T], g = x.broad || 1, G = mulv(q.lag || tarry(who,q.T.o),1); [0,1].forEach(i => { const e = i ? -1 : 1, up2 = norm(sub(q.el[i],q.sh[i])), lo = norm(sub(q.ha[i],q.el[i])), A0 = mir(ARM0,e), U = swing2(q.T,A0,up2,q.sh[i]), L = swing2(U,A0,lo,q.el[i]); B[3+i] = U; B[5+i] = L;
+    /* the open part of the sleeve hangs down from the arm, whichever way that is turned */ { const b = way(L,[-.6*e,-.8,0]); let d = add(add([0,-1,0],G,2.2),lo,-dot(add([0,-1,0],G,2.2),lo)); const l = len(d); if (l > .15) { d = norm(d); const cs = clamp(dot(b,d),-1,1), an = Math.acos(cs)*min(1,l*1.4)*.85*Math.sign(dot(cross(b,d),lo) || 1), s = sin(an), k = cos(an), t = v => add(add(mulv(v,k),cross(lo,v),s),lo,dot(lo,v)*(1-k)); B[11+i] = { o:q.el[i], x:t(L.x), y:t(L.y), z:t(L.z) }; } else B[11+i] = L; }
+    B[13+i] = fistAt(q.ha[i],lo,q.grip[i],e); const th = norm(sub(q.kn[i],q.hp[i])), sn = norm(sub(q.ft[i],q.kn[i])), H2 = swing2(q.L,mir(KNEE0,e),th,q.hp[i]); B[7+i] = H2; B[9+i] = swing2(H2,mir(SHIN0,e),sn,q.kn[i]); B[15+i] = q.feet[i]; });
+  B[0] = q.L; B[1] = q.T; B[2] = q.N; const l = len(G); B[17] = frame(q.L.o,l > 1e-4 ? G : [0,0,1],abs(G[1]) > .9*l ? [1,0,0] : UP); const S2 = [x.gone || 0,x.soak || 0,x.seed || 0,x.gore || 0], C = [c.robe,c.pants,c.trim,c.hair,c.scarf || SCARF];
+  B.forEach((F,i) => { const w = i < 2 ? [z*g,z,z*g] : i > 2 && i < 7 ? [z*(1+(g-1)*.8),z*(1+(g-1)*.8),z*(1+(g-1)*.8)] : i === 17 ? [.01,.01,max(.001,l)] : [z,z,z]; put(kind,F,i === 1 && x.squash ? w.map((v,k) => v*x.squash[k]) : w,C[i] || INK,S2[i] || 0); });
+}
+/* one part of a figure alone, held by the frame F of the bone it hangs on */
+const alone = (kind, only, bone, F, z, c, x = {}) => { for (let i = 0; i < 18; i++) put(kind,bone(i) || F,i === 17 ? [.01,.01,.001] : [z,z,z],[c.robe,c.pants,c.trim,c.hair,c.scarf || SCARF][i] || INK,[ONLY+only,x.soak || 0,x.seed || 0,x.gore || 0][i] || 0); };
+
+/* ---------- Who wears what ---------- */
+const CLOTHES = [[[.40,.38,.36],[.22,.21,.23],[.15,.13,.13]],[[.55,.47,.36],[.27,.23,.20],[.36,.13,.10]],[[.27,.33,.38],[.19,.21,.25],[.55,.50,.40]],[[.44,.30,.26],[.21,.18,.18],[.13,.12,.14]],[[.33,.37,.30],[.25,.24,.20],[.42,.32,.18]]], LOCKS = [[.13,.11,.11],[.17,.13,.11],[.30,.29,.29],[.11,.10,.12],[.20,.15,.12]];
+const MANKIND = { duelist:[[.76,.74,.70],[.16,.15,.18],[.16,.15,.18]], brute:[[.36,.16,.14],[.20,.17,.16],[.62,.50,.30]], spear:[[.24,.36,.37],[.17,.19,.22],[.66,.60,.48]] };
+const looksOf = f => { const big = f === E || f.big, k = (f.k || 0)%5, m = MANKIND[f.kind] || CLOTHES[k]; return big ? { kind:'raizo', robe:[.30,.09,.08], pants:[.17,.15,.17], trim:[.60,.47,.25], hair:[.62,.59,.54], seed:7 } : { kind:'ronin', robe:m[0], pants:m[1], trim:m[2], hair:f.kind === 'duelist' ? [.50,.49,.48] : LOCKS[k], seed:f.kind === 'duelist' ? 0 : k, broad:f.kind === 'brute' ? 1.17 : 1 }; };
+const skinAt = (x, y, big, back = 1) => { const T = BODY_REACH[big ? 'plate' : 'reach'], u = clamp((x+.18)/.03,0,11.99), v = clamp((y-.08)/.045,0,7.99), i = u|0, j = v|0, a = u-i, b = v-j, q = (back < 0 ? 117 : 0)+j*13+i; return lerp(lerp(T[q],T[q+1],a),lerp(T[q+13],T[q+14],a),b); };
+function drawMan(f) {
+  if (!f.b) return; const big = sizeOf(f) === frameOf.big, z = big ? 1.14 : 1, sh = shiver(f), B = Object.assign(f.b.p.map(q => [q[0]+sh,q[1],q[2]]),{ cut:f.b.p.cut }), { T, L } = trunk(B), rest = f.free || ['rise','dead','dying','down'].includes(f.st), F0 = frame(f.p,[sin(f.yaw),0,cos(f.yaw)]), c = looksOf(f), pair = (a,b) => [B[a],B[b]];
+  const h = B[HAR], d = norm(sub(B[TIP],h)), up2 = norm(add(add(F0.y,B[ELR],-.6),h,.6)), K = frame(h,d,abs(dot(d,F0.y)) > .92 ? F0.z : F0.y), hy = norm(sub(B[HEA],B[CHE])), N = frame(B[HEA],add(T.z,hy,-dot(T.z,hy)),hy), held = !f.lost && (f.arm === 'spear' || f.arm === 'hammer' || len(sub(B[HAL],h)) < .30);
+  const feet = [[KNL,FTL],[KNR,FTR]].map(([n,t]) => { const y = norm(sub(B[n],B[t])); return rest ? frame(B[t],add(L.z,y,-dot(L.z,y)),y) : { ...F0, o:B[t] }; }), lo2 = norm(sub(B[HAL],B[ELL])), g2 = norm(add(T.z,lo2,-dot(T.z,lo2)*.9));
+  let gone = (f.cut && GONE[f.cut] || 0)|(f.hat ? 0 : GONE.hat)|(B.cut ? TWO : 0); figure(c.kind,{ L, T, N, sh:pair(SHL,SHR), el:pair(ELL,ELR), ha:pair(HAL,HAR), hp:pair(HIL,HIR), kn:pair(KNL,KNR), ft:pair(FTL,FTR), grip:[held ? d : g2,f.lost ? add(T.z,T.y,.2) : d], feet },z,c,{ gone, soak:f.soak || 0, seed:c.seed, gore:0, broad:c.broad, squash:f.squash },f);
+  for (const [k,a,b,r] of [['legL',KNL,HIL,.098],['legR',KNR,HIR,.098],['armL',ELL,SHL,.066],['armR',ELR,SHR,.066]]) if (f.cut === k) stump(B[a],sub(B[a],B[b]),r*z*1.05); if (B.cut) { stump(at(L,[0,.183*z,0]),L.y,.118*z); stump(at(T,[0,.187*z,0]),mulv(T.y,-1),.118*z); } if (f.cut === 'head') { const n = add(B[CHE],T.y,.075*z); seg(add(B[CHE],T.y,-.02),n,.056*z,SKIN,'pipe'); stump(n,T.y,.056*z); }
+  for (const m of f.marks) if (!B.cut || m.y > .26) gash(T,m,z,big);
+  if (!f.lost) { const m = f === E ? E.move : f.mv, hot = m_due(f); for (const a of ['x','y','z']) K[a] = mulv(K[a],z); drawArm(f.arm || 'sword',K,hot > 0 ? hot*(m?.ok ? .7 : .2) : 0); if (hot > 0 && m && !m.ok) on('ball',K,[0,.02,.55],[.035,.07,.95],[1,.12,.08],0,0,0,hot*1.4); if (f === E) E.tip = B[TIP]; }
+  { const o = at(L,mulv([.185,.075,.09],z)), d2 = norm(way(L,[.15,-.32,-.93])); if (f.free || f.st === 'dead') { d2[1] = min(.04,d2[1]); if (o[1] < sizeOf(f).floor+.05) o[1] = sizeOf(f).floor+.05; } seg(add(o,d2,-.05),add(o,d2,.74*z),.019*z,INK,'pipe'); if (f.lost || f.arm) seg(add(o,d2,-.07),add(o,d2,-.045),.030*z,GOLD,'pipe'); }
+}
+/* What has come off: a head, a limb, a hat */
+function drawPart(q) { const c = looksOf(q.f || { k:q.k ? 0 : 1, big:q.k }), z = q.z || (q.k ? 1.14 : 1);
+  if (q.hat) { const N = frame(q.a,abs(q.n[1]) > .95 ? [1,0,.3] : UP,q.n); return alone(q.k ? 'raizo' : 'ronin',GONE.hat,() => null,{ ...N, o:at(N,[0,-.10*z,0]) },z,looksOf({ k:0, big:q.k })); }
+  if (q.head) { const N = { ...q.F, o:q.a }; alone(c.kind,GONE.head,() => null,N,z,c,{ seed:c.seed }); return stump(at(N,[0,-.122*z,0]),mulv(N.y,-1),.054*z); }
+  const leg = q.limb === 'leg', d = norm(sub(q.b,q.a)), F = frame(q.a,[0,0,1]), was = leg ? SHIN0 : ARM0, R = swing2(F,was,d,q.a), up2 = { ...R, o:add(q.a,d,leg ? -.43*z : -.29*z) }, end = { ...R, o:q.b }; alone(c.kind,leg ? GONE.legL : GONE.armL,i => i === 3 || i === 7 ? up2 : i === 13 || i === 15 ? end : null,R,z,c,{ seed:c.seed, soak:.5 }); stump(q.a,mulv(d,-1),(leg ? .078 : .058)*z); }
+/* Isaku */
+const HEROIC = { robe:[.20,.25,.36], pants:[.27,.25,.24], trim:[.12,.12,.15], hair:[.17,.13,.12], scarf:[.62,.27,.13] };
+function suit(F, T, L, look, legs, arms, sh) { const away = P.st === 'glide', d = norm(sub(P.tip,P.grip)), inHand = !(away || P.st === 'climb' || P.st === 'mantle' || arm === 'sword' && P.sheathed), idle = a => norm(add(F.z,norm(sub(a.e,a.j)),-.9*dot(F.z,norm(sub(a.e,a.j))))), g = (a,k) => away ? F.x : inHand && (k || len(sub(a.e,arms[1].e)) < .34 || arm !== 'sword') ? d : idle(a);
+  figure('farmer',{ L, T, N:{ ...look, o:at(look,[0,.13,0]) }, sh:[sh(1),sh(-1)], el:arms.map(a => a.j), ha:arms.map(a => a.e), hp:legs.map(l => l.s), kn:legs.map(l => l.j), ft:legs.map(l => l.e), grip:[g(arms[0],0),g(arms[1],1)], feet:legs.map(l => l.f) },1,HEROIC,{ seed:9, gore:P.gore || 0 },P); }
