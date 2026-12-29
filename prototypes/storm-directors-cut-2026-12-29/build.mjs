@@ -258,7 +258,7 @@ fight = swap(fight,['function light(air) { P.cold = P.read = 0;',"function light
   ["{ P.flow = 0; P.chain = 0; return strike('fin'); }","{ if (manyInOne()) return; P.flow = 0; P.chain = 0; return strike('fin'); }"],
   ["t = clamp(t,.3,want); cam.far = film","t = clamp(t,.3,want); if (tale) for (const k of [1,.86,.72,.58,.44,.3]) if (k === .3 || !veiled(add(cam.at,back,t*k+.3),cam.at)) { t *= k; break; } /* on this side of the curtain */ cam.far = film"],
   ["free = cam.still > .5 && !wild","free = cam.still > .5 && !P.horse && !wild"],
-  ["if (P.st === 'climb' && cam.still > .6) cam.yaw","if (P.horse && cam.still > .5) { cam.yaw += wrap(P.yaw-cam.yaw)*(1-exp(-dt*2.4)); cam.pitch += (.17-cam.pitch)*(1-exp(-dt*2)); } if (P.st === 'climb' && under3()) cam.pitch += (-.20-cam.pitch)*(1-exp(-dt*2.2)); if (P.st === 'climb' && cam.still > .6) cam.yaw"],
+  ["if (P.st === 'climb' && cam.still > .6) cam.yaw","if (P.horse && cam.still > .5) { cam.yaw += wrap(P.yaw-cam.yaw)*(1-exp(-dt*2.4)); cam.pitch += (.17-cam.pitch)*(1-exp(-dt*2)); } { const c = castNow()?.f || GANG.find(f => f.ch?.m === 'taut'); if (c && cam.still > .5) cam.pitch += (clamp(.12-(H(c.p[0],c.p[2])-H(P.p[0],P.p[2]))/SIZE/flat(sub(c.p,P.p)),-.12,.2)-cam.pitch)*(1-exp(-dt*7)); } if (P.st === 'climb' && under3()) cam.pitch += (-.20-cam.pitch)*(1-exp(-dt*2.2)); if (P.st === 'climb' && cam.still > .6) cam.yaw"],
   ["*(P.run ? 1.06 : 1),fit","*(P.run ? 1.06 : 1)+(P.horse ? 1.7 : P.st === 'climb' && under3() ? 2.6 : 0),fit"],
   ["go('dead'); lock = false; say('Down.',1.6); return;","go('dead'); lock = false; return;"],
   ['X.fillStyle = `rgba(20,24,32,${smooth(.6,1.9,P.t)})`;','X.fillStyle = `rgba(8,7,8,${smooth(2.2,3.1,P.t)})`;'],
