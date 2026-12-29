@@ -66,7 +66,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - **Snow.** The last chapter, the last twenty of The hundred and the last duel happen in the first snow. It covers everything that looks up; only blood and the maples keep their red, and cuts throw up powder (`demo.js`, `build.mjs`, `leaves.js`).
 - Night fights look like night. The leader's fight has cleaner camera angles.
 - Water, falling rock and splash sounds come from the effects tool.
-- **Menus.** Gone: looking around the empty valley, with its weather, look and tap buttons. New: chapter select, Main menu and This part again on the pause page, the camera's speed, and the switch for flashes on the title too. The title has its own music when you come back to it (`app.js`, `page.html`).
+- **Menus.** Gone: looking around the empty valley, with its weather, look and tap buttons, and Edit looks (still there under `index.html?looks`). New: chapter select, Main menu and This part again on the pause page, the camera's speed, and the switch for flashes on the title too. The title has its own music when you come back to it (`app.js`, `page.html`).
 - Pause page: all new moves explained, and a switch that turns off lightning, the red frame and hard flashes.
 
 ## Repaired on the way

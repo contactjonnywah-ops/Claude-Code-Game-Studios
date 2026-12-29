@@ -79,7 +79,7 @@ Limits: climbing and gliding only in the journey. He cannot swim: the river thro
 
 ## Looks: tuning and locking in
 
-In the fight, Pause, then Edit looks. There is one look each for exploring, combat and gory kills (perfect cuts,
+Open `index.html?looks`; in the fight, Pause, then Edit looks. Without `?looks` the button is hidden. There is one look each for exploring, combat and gory kills (perfect cuts,
 men run through, the Captain). Changes show on a still kept from that moment, stay in the browser, and go out under
 File as `storm-looks.json` or as text. To lock a file in, save it here as `looks.json` and run `node build.mjs`.
 Built in now: hand-painted greens and sky while exploring, a faded wide-screen samurai film in combat, and black and

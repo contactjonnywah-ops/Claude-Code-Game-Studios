@@ -9,7 +9,7 @@ function scoreState(dt) { const F = Fight, W = Water.W, e = c ? c.eye : [0,60,0]
 const hear = dt => Score.tick(scoreState(dt),dt); demo.heard = () => scoreState(0);
 
 Ink.dress(document.documentElement); for (const e of document.querySelectorAll('.seal')) Ink.seal(e.getContext('2d'),69,69,132);
-const bar = $('bar'); let started = false;
+const bar = $('bar'); let started = false; $('tunes').hidden = !query.has('looks'); /* for whoever makes the game: index.html?looks */
 function label() { const g = run.game && !demo.titled, held = g && !run.play; hudOn(g && run.play); $('menu').hidden = !g || held; $('how').hidden = !held || !!editing; document.body.classList.toggle('paused',held); if (held) $('how').firstElementChild.append(bar); bar.hidden = !held || !!editing; $('where').textContent = Fight.tale ? Fight.WAY[Fight.part].want : 'Practice fight'; $('again').textContent = Fight.tale && Fight.part < Fight.HUND ? 'This part again' : 'Start again'; $('sound').textContent = Fx.ui.mute ? 'Sound off' : 'Sound on'; $('sound').setAttribute('aria-pressed',!Fx.ui.mute); $('music-on').textContent = music ? 'Music on' : 'Music off'; $('music-on').setAttribute('aria-pressed',music); }
 $('music-on').onclick = () => { music = !music; try { localStorage.setItem('storm-cut-music',music ? 'on' : 'off'); } catch {} label(); };
 const hudOn = v => { if (Fight.on !== v) Fight.use(v); };
