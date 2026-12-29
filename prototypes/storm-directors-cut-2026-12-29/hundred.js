@@ -5,10 +5,10 @@ const MODES = { story:{ name:'Story', life:6, time:1.5, says:'Six lives and more
 let mode = 'samurai'; try { const m = localStorage.getItem('storm-cut-mode'); if (MODES[m]) mode = m; } catch {}
 const PARRY = tune.parry_time, EXACT = tune.perfect; function setMode(m) { mode = m; try { localStorage.setItem('storm-cut-mode',m); } catch {} } function applyMode() { tune.parry_time = PARRY*MODES[mode].time; tune.perfect = EXACT*MODES[mode].time; return MODES[mode].life; }
 
-const PASS = [108,-42], HANA = [114.5,-47], ROAD = WAY.length+1, HUND = ROAD, MANY = 100;
-WAY.push({ from:[84,-23,2.2], goal:PASS, r:3, sky:'Snow', want:'Go up to the pass', begin(fresh) { }, end() { P.kneel = P.bare = put3 = true; P.p = inside(toFlat(...PASS)); { const d = sub(toFlat(...HANA),P.p); P.yaw = cam.yaw = atan2(d[0],d[2]); } show2([
+const PASS = [108,-42], KANA = [114.5,-47], ROAD = WAY.length+1, HUND = ROAD, MANY = 100;
+WAY.push({ from:[84,-23,2.2], goal:PASS, r:3, sky:'Snow', want:'Go up to the pass', begin(fresh) { }, end() { P.kneel = P.bare = put3 = true; P.p = inside(toFlat(...PASS)); { const d = sub(toFlat(...KANA),P.p); P.yaw = cam.yaw = atan2(d[0],d[2]); } show2([
   { eye:[104,3.2,-36.5], eye2:[104.6,3.1,-37.2], at:[114.5,3.4,-47], d:6, say:'Somebody small was sitting by the last stone, holding a sword.', fov:.42 },
-  { eye:[110.8,3.0,-45.6], eye2:[110.5,3.0,-45.3], at:[107.5,3.0,-41.5], d:5, say:`${HERO}: Hana.`, fov:.5 },
+  { eye:[110.8,3.0,-45.6], eye2:[110.5,3.0,-45.3], at:[107.5,3.0,-41.5], d:5, say:`${HERO}: ${GIRL}.`, fov:.5 },
   { eye:[101,6,-53], eye2:[100,6.6,-54], at:[110.5,1.6,-44], d:6, say:'He put his own sword down first.', fov:.42 },
   { eye:[124,16,-60], eye2:[118,40,-96], at:[108,4,-40], at2:[60,-6,0], d:11, say:'They took the long road home.', fov:.75, R:160 }],finish); } });
 /* The hundred: who comes, and when */

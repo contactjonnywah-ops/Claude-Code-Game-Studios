@@ -13,7 +13,7 @@ leader is fought in three parts, and the journey has one chapter more.
 **Findings:** the code of all four runs on one page once light is kept linear until the last step, and camera, sun, weather and ground are shared. Open: how it runs and sounds on a real phone.
 
 **The journey** (Begin): Isaku, a farmer, follows the ronin who burnt his farm, killed his wife and son and took his
-daughter Hana. Thirteen short parts across the whole valley: farm, road, bridge, tall grass, cliff, falls, glide, camp.
+daughter Kana. Thirteen short parts across the whole valley: farm, road, bridge, tall grass, cliff, falls, glide, camp.
 Five kinds of men: swordsmen, a duelist who only answers, an ambush, a hammer that cannot be blocked, a spear that keeps
 him off; then their leader Raizo. Three hidden Jizo each give one more life. Progress is kept in the browser at every part.
 The test player, who never gets lost and never dies, needs 4 minutes; how long a person needs is not measured.
@@ -35,6 +35,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | The beat | made here (`beat.js`): every blow at the hero lands on a beat of what is heard (`aim`), strings (`KOTO`) or drums (`TAIKO`) announce it, the gold ring closes on the beat (`meet`). `heat` rises with cuts in time and kills, falls by more than half with a cut taken; `score.js` adds `fight`, then `blaze` or `fury`. Without music `drums.js` keeps the beat. One note for each cut, block and dodge, a trill for a kill, a climb to the beat of the film cut for a great kill (`note`, `crescendo`); `VOICES` says which instrument, by song and weapon |
 | Leaves, petals and dust | made here (`leaves.js` draws, `kick.js` decides when): only out of tufts that `World.sown` finds planted there; dust where the warhammer meets the ground. Look: `evidence/plume-hammer.jpg`, `evidence/leaves-sword.jpg` |
 | The spearman | made here (`spear.js`): his point is his guard, he gives ground, stabs in and out, sweeps, charges, and shoves with the shaft when you are inside it; at the bridge above the falls and at the camp. Test part `spear`. Look: `evidence/spearman.jpg` |
+| Cranes, her song, his drum, the kite's tree | made here (`cranes.js`): seven cranes, each gives one line of the song (`SONG`), the first note is heard when one is near. Test part `cranes`. Look: `evidence/crane.jpg`, `evidence/landscape-farm.jpg` |
 | Stand-off | made here (`standoff.js`): three strokes on the drum in silence, the cut is the fourth. Test part `standoff`. Look: `evidence/landscape-standoff.jpg` |
 | Step and roll | made here (`dodge.js`): light push a step, full push a roll, past whoever is in the way; on keys a second tap or a sprint rolls. Test part `dodge`. Look: `evidence/landscape-battou-roll.jpg` |
 | Glory kills undisturbed | made here (`pack.js`, `giveWay`): cuts on their way are broken off, all step back, for .9 s after it too. Test part `truce` |
@@ -77,7 +78,7 @@ Names, lines and the order of parts are at the top of `journey.js` and in its `W
 
 What the camera and the shadows cannot see is not drawn (`DEMO.sees` in `page.html`, water in squares, men in `play.js`). Plants near the eye are prepared ahead, nearest first (`prime` in `world.js`). At most 14 sword sounds play at once.
 
-Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Hana, his wife and his son are never shown. The sounds and the music were judged by measuring pitch, loudness and seams, not by ear. Music plays in the journey only; Pause has a switch for it. The page is 7.8 MB, three quarters of it sound. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down to fewer pixels and fewer, wider blades of grass, and comes back up (`STEPS` and `keepPace` in `app.js`; cuts and single slow pictures do not count).
+Limits: climbing and gliding only in the journey. He cannot swim: the river throws him back on the bank. Tree tops do not stop the kite. Blood shows on the 256 studs around the latest fight, so older stains go. Kana, his wife and his son are never shown. The sounds and the music were judged by measuring pitch, loudness and seams, not by ear. Music plays in the journey only; Pause has a switch for it. The page is 7.8 MB, three quarters of it sound. The camera can pass through trees in Look around. Speed on a real phone is not measured; a slow one steps down to fewer pixels and fewer, wider blades of grass, and comes back up (`STEPS` and `keepPace` in `app.js`; cuts and single slow pictures do not count).
 
 ## Looks: tuning and locking in
 

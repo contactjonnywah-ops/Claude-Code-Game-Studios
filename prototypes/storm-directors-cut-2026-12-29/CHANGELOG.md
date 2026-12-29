@@ -2,6 +2,13 @@
 
 Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The file in brackets is where it lives.
 
+## Paper Crane, chapter 1, first piece
+
+- **Seven paper cranes** in place of the ribbons. Each gives a line of Kana's song; near one, its first note is heard (`cranes.js`).
+- **Kana** is the daughter's name now, and Raizo takes her because he heard her sing (`raid.js`).
+- **He carries his drum** on his back, and the sword is the only weapon in the journey. The others are still in Practice fight, The hundred and Six duels.
+- **His son's kite** is stuck in the persimmon tree at the farm.
+
 ## Killing
 
 - **The last man dies in two colours.** When a fight ends the picture cuts to black shapes on blood red for as long as time stands still, on one drum (`demo.js`, `cinema.js`).
@@ -47,7 +54,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - **The camp** is a battle against thirty men in waves (`war.js`).
 - **Raizo in three parts:** the fight, the burning sword under a black sky, with fire that runs along the ground and burning grass around them, and a stand-off in front of burning grass, with one last cut on the lightning. In between, a blade lock on the drum (`raizo.js`).
 - **His end:** they pass each other, silence, the click of the sword, then he falls.
-- **A new last chapter:** the way up to the pass, and Hana (`hundred.js`).
+- **A new last chapter:** the way up to the pass, and Kana (`hundred.js`).
 - **A first kill on the road:** one of them stayed behind to drink, with his back to you (`journey.js`).
 - **The stand-off** runs on the drum. Hold Strike and the music falls silent; three strokes, and the hero's cut is the fourth. Too early or too late and the fight goes on without it. The opponent's feint falls between the strokes (`standoff.js`). It is cut like a western, a picture to a stroke: the hand on the hilt, the hat, the hero from below, then both of them (`eyes.js`).
 - **Over the field.** When the camp has fallen the camera rises over everybody who is lying there (`war.js`).
