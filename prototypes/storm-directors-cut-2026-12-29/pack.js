@@ -4,7 +4,7 @@
    The others keep further off, go round, make as if to come, and give ground when a friend dies. */
 const pack = { next:null, gap:1.2, rank:new Map(), sort:0, feint:2, side:1, cried:-9 }, inIt = f => f.hp > 0 && !f.hide && !['wait','home','face','gone'].includes(f.st);
 /* Every way to an attack goes through here: his turn, an answer to a bad blow, and what follows a step aside. A man's own string goes on */
-const mayCut = f => !bowman(f) && (f.st === 'attack' || duel?.f === f || ![E,...GANG].some(q => q !== f && q.hp > 0 && q.st === 'attack')), breath = () => (tale ? 1.25-.03*at2 : 1.25-.06*min(round,6))+rng()*.55;
+const mayCut = f => !bowman(f) && !holdsOff(f) && (f.st === 'attack' || duel?.f === f || ![E,...GANG].some(q => q !== f && q.hp > 0 && q.st === 'attack')), breath = () => (tale ? 1.25-.03*at2 : 1.25-.06*min(round,6))+rng()*.55;
 /* Never from behind the camera or while the hero is bound to a finishing blow */
 const able = f => f.st === 'stalk' && !f.fear && !(f.braced > clock) && f.kind !== 'duelist' && !unseen(f) && abs(wrap(atan2(f.p[0]-P.p[0],f.p[2]-P.p[2])-cam.yaw)) < 1.1 && len(sub(f.p,P.p)) < 8;
 /* A great kill belongs to him who does it. From the blow until the picture is his again, and a moment longer, a cut on its way is broken off, everybody steps back and nobody begins a new one */
