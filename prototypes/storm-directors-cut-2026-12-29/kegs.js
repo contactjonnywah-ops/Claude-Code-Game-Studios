@@ -2,7 +2,7 @@
 /* ================= Director's cut: powder =================
    Kegs stand where the ronin camp. The boot sends one rolling at the man he looks at; a blade, an arrow, a burning man or another keg lights it.
    What stands near when it goes off is thrown through the air, the hero as well. */
-const KEGS = { 3:[[64,104],[52,113]], 8:[[-32,-84]], 10:[[46,5],[27,1],[53,-11],[31,-15],[43,15],[62,2]], 11:[[27,2],[50,6],[45,-13]] }, kegs = [], BLAST = 3.5, FUSE = .95, SOOT = [.10,.09,.085], WOOD3 = [.40,.27,.17], WOOD4 = [.33,.21,.13]; KEGS[HUND] = [...KEGS[10]]; let kegTold = 0, blasts = 0;
+const KEGS = { [PART.cart]:[[64,104],[52,113]], [PART.bridge]:[[-32,-84]], [PART.camp]:[[46,5],[27,1],[53,-11],[31,-15],[43,15],[62,2]], [PART.duel]:[[27,2],[50,6],[45,-13]] }, kegs = [], BLAST = 3.5, FUSE = .95, SOOT = [.10,.09,.085], WOOD3 = [.40,.27,.17], WOOD4 = [.33,.21,.13]; KEGS[HUND] = [...KEGS[PART.camp]]; let kegTold = 0, blasts = 0;
 function setKegs(k) { kegs.length = 0; for (const [x,z] of KEGS[k] || []) { const p = inside(toFlat(x,z)); kegs.push({ p:[p[0],0,p[2]], v:[0,0,0], a:x*7, roll:0, t:0 }); } }
 const moreKegs = () => { for (const [x,z] of KEGS[HUND]) { const p = inside(toFlat(x,z)); if (kegs.length < 6 && !kegs.some(q => len(sub(q.p,p)) < 2) && len(sub(P.p,p)) > 4) kegs.push({ p:[p[0],0,p[2]], v:[0,0,0], a:x*7, roll:0, t:0 }); } };
 /* the one at his feet, if no man is nearer */

@@ -9,7 +9,7 @@ const bale = (F,p,yaw,c = THATCH[2]) => { const B = turned(F,at(F,p),0,yaw,PI/2)
 /* a sliding door of paper; torn: how much of the paper is gone */
 const shoji = (F,o,w,h,lean,yaw,torn,seed) => { const B = turned(F,at(F,o),lean,yaw,0), nx = 4, ny = 6; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (some2(seed+i*7+j*3) > torn) cube(B,[(i+.5-nx/2)*w/nx,(j+.5)*h/ny,0],[w/nx*.96,h/ny*.96,.008],j < 1 ? PLANK2 : WASHI,0,0,0,0); for (let i = 0; i <= nx; i++) cube(B,[(i-nx/2)*w/nx,h/2,.006],[i%nx ? .018 : .045,h,.025],PLANK2); for (let j = 0; j <= ny; j++) cube(B,[0,j*h/ny,.006],[w,j%ny ? .018 : .05,.025],PLANK2); };
 function farmhouse() {
-  const R = some2, sun = FARM, near4 = k => k < 5;
+  const R = some2, sun = FARM, near4 = k => k <= PART.river;
   /* ground: footing stones, the raised floor, mats, the earth floor behind the door */
   stand2(...FARM,0,F => {
     for (let k = 0; k < 30; k++) { const u = k/30*4, e = u|0, v = u-e, p = [[-4.15+8.3*v,2.62],[4.15,2.62-5.24*v],[4.15-8.3*v,-2.62],[-4.15,-2.62+5.24*v]][e]; rock(F,[p[0],.08,p[1]],[.36+.12*R(k),.34,.32],k%3 ? GREY : [.42,.41,.40],0,k); }

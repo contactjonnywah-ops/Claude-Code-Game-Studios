@@ -10,7 +10,7 @@ const warm = v => { beat.heat = clamp(beat.heat+v,0,1); if (v > 0) beat.deed = c
 /* When does his blow land? left: seconds until it would by itself. Gives back how much longer he holds it. Time runs slower now and then while the music does not, so he aims anew until it is nearly there; then the ring is closing and nothing moves any more */
 function aim(f, swing, left, held, lead, half) {
   const G = half ? .5 : 1; if (f.land !== null && left+held < .28) return held; const soonest = left-swing*SLOWEST, least = max(soonest,f.land === null ? lead : 0);
-  if (f.land === null) { f.land = Math.ceil((beat.now+least/beat.per)/G-.02)*G; f.rung = -1e9; } while ((f.land-beat.now)*beat.per < soonest-.01) f.land += G; while ((f.land-beat.now)*beat.per > max(soonest,lead)+beat.per*1.4) f.land -= 1;
+  if (f.land === null) { f.land = Math.ceil((beat.now+least/beat.per)/G-.02)*G+(unsung && f === E ? .2+rng()*.6 : 0); f.rung = -1e9; } while ((f.land-beat.now)*beat.per < soonest-.01) f.land += G; while ((f.land-beat.now)*beat.per > max(soonest,lead)+beat.per*1.4) f.land -= 1;
   return (f.land-beat.now)*beat.per-left;
 }
 /* ---------- The hero plays along. tunes.json holds the chords and the lead of both fights, music.py plays them, and every note here is looked up in them, so none can be wrong ---------- */

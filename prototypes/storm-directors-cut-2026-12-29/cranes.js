@@ -7,14 +7,14 @@ const SONG = [
   [[7,1],[8,.5],[7,.5],[5,1],[7,2]], [[5,1],[7,.5],[5,.5],[1,1],[0,2]], [[0,1],[1,.5],[5,.5],[7,1],[8,1],[7,2]], [[12,1],[8,.5],[7,.5],[5,1],[1,1],[0,2]],
   [[12,1],[13,.5],[12,.5],[8,1],[7,2]], [[8,1],[7,.5],[5,.5],[7,1],[1,2]], [[5,1],[1,.5],[0,.5],[-4,1],[0,3]]], SLOW = .62;
 /* where they lie, in studs, and how high above the ground, in metres */
-const CRANES = [[159.6,28.4,.06],[GRASS[0],GRASS[1],1.77],[54,-19,1.92]];
+const CRANES = [[159.6,28.4,.06],[GRASS[0],GRASS[1],1.77],[54,-19,1.92],[58,57,.5,1,true]];
 const cranes = new Set((() => { try { return JSON.parse(localStorage.getItem('storm-cut-cranes')) || []; } catch { return []; } })()); let singing = 0, calls = 0;
 /* plays line k from wait on and says how long it takes */
 function line(k, wait = 0, v = .8) { let t = wait; for (const [n,b] of SONG[k]) { DEMO.cue?.('koto',t,n,v); if (b > 1) DEMO.cue?.('koto',t,n-12,v*.45); t += b*SLOW; } return t-wait; }
 function keepCranes() { if (!posed) try { localStorage.setItem('storm-cut-cranes',JSON.stringify([...cranes])); } catch {} }
 function foundCrane(k) { if (cranes.has(k)) return; cranes.add(k); keepCranes(); singing = clock+6; opens(k); }
 function seeksCranes(fighting) {
-  if (at2 >= ROAD || fighting || scene) return; let best = null, d = 16; CRANES.forEach((q,k) => { if (cranes.has(k)) return; const l = near2(q); if (l < d) { d = l; best = k; } }); if (best === null) return;
+  if (at2 >= ROAD || fighting || scene) return; let best = null, d = 16; CRANES.forEach((q,k) => { if (cranes.has(k) || q[4] /* he is given that one */ || landOf(at2) !== (q[3] || 0)) return; const l = near2(q); if (l < d) { d = l; best = k; } }); if (best === null) return;
   if (d < 1.7 && P.st === 'ground' && !GANG.some(f => f.hide && f.hp > 0)) /* it was put there for him to find: first the men in the grass */ return foundCrane(best); if (clock < singing || (calls -= 1/60) > 0) return; calls = 3.4; const p = toFlat(...CRANES[best]), a = atan2(p[0]-P.p[0],p[2]-P.p[2])-cam.yaw; DEMO.cue?.('koto',0,SONG[best][0][0],.12+.4*(1-d/16),-.7*sin(a));
 }
 /* A folded crane: two wings that stir in the wind, neck and beak, tail; her father's writing across the wings */
@@ -22,7 +22,7 @@ function crane(F, u) { const paper = [.93,.90,.80], ink = [.10,.09,.10], s = 1.2
   c3([0,.075,z],[.10,.15,.20],paper,0,0,0); c3([0,.05,z],[.09,.09,.19],[.80,.76,.66],PI,0,0);
   for (const e of [-1,1]) { const a = -e*(1.15+flap); c3([e*.13,.14+flap*-.09,z],[.19,.27,.014],paper,0,0,a); for (const i of [-1,0,1]) on('cube',F,mulv([e*(.10+.012*abs(i)),.128,z+i*.032],s),mulv([.10,.004,.010],s),ink,0,0,-e*(flap-.42)); }
   const fold = (a,b,r,c = paper) => seg(at(F,mulv(a,s)),at(F,mulv(b,s)),r,c,'cone',.18); fold([0,.06,.02],[0,.27,.17],.036); fold([0,.235,.150],[0,.185,.245],.026); fold([0,.06,-.02],[0,.27,-.21],.036); }
-function drawCranes() { CRANES.forEach(([x,z,y],k) => { if (cranes.has(k) || at2 >= ROAD || k === 2 && at2 < 6) return; const p = toFlat(x,z); if (len(sub(p,P.p)) > 45 && !scene) return; const a = k*2.1+.12*sin(clock*1.3+k); crane(frame(add(p,UP,y),[sin(a),0,cos(a)]),k); }); }
+function drawCranes() { CRANES.forEach(([x,z,y,q4],k) => { if (cranes.has(k) || k === 3 || at2 >= ROAD || k === 2 && at2 < PART.cliff || landOf(at2) !== (q4 || 0)) return; const p = toFlat(x,z); if (len(sub(p,P.p)) > 45 && !scene) return; const a = k*2.1+.12*sin(clock*1.3+k); crane(frame(add(p,UP,y),[sin(a),0,cos(a)]),k); }); }
 
 /* The persimmon tree at the farm, with his son's kite in the fork */
 const TREE = [166.4,16.4]; function plantTree() { const BARK = [.24,.19,.15], tips = [[1.15,3.35,.25],[.55,3.75,-.35],[-.95,3.15,.15],[-.45,3.75,.40],[.10,3.95,.05]];

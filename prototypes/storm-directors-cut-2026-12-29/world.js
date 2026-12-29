@@ -1,7 +1,7 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 /* ================= Added for the demo: the world tool without its panel ================= */
 let project = null, busy = false, stroke = null; const drawPanel = () => {}, placePins = drawPanel;
-function begin(p) { project = conform(p); N = project.size; P = N+1; TC = N/CH; HALF = N*STUD/2; TILES = TC*PER; const made = terrain()({ size:N, landforms:project.landforms, global:project.global },() => {}); base = D = made.D; hint = made.hint; paint = new Uint8Array(D.length); top = new Float32Array(P*P); for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) top[z*P+x] = topOf(x,z); }
+function begin(p) { SOWN.fill(0); project = conform(p); N = project.size; P = N+1; TC = N/CH; HALF = N*STUD/2; TILES = TC*PER; const made = terrain()({ size:N, landforms:project.landforms, global:project.global },() => {}); base = D = made.D; hint = made.hint; paint = new Uint8Array(D.length); top = new Float32Array(P*P); for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) top[z*P+x] = topOf(x,z); }
 /* Takes over the ground that the water tool has dug out. Columns it left alone keep their ledges. */
 function carve(at) { const H = new Float32Array(P*P), Q = P*P; for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) H[z*P+x] = Math.max(.6,(at((x-N/2)*STUD,(z-N/2)*STUD)+$LIFT)/STUD); let n = 0;
   for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) { const i = z*P+x, h = H[i]; if (Math.abs(h-top[i]) < .22) continue; n++; const a = H[z*P+Math.max(0,x-1)]-H[z*P+Math.min(N,x+1)], b = H[Math.max(0,z-1)*P+x]-H[Math.min(N,z+1)*P+x], s = Math.sqrt(1+(a*a+b*b)/4), edge = Math.min(x,z,N-x,N-z)-.5; for (let y = 0; y <= NY; y++) D[y*Q+i] = Math.min((h-y)/s,edge,y-.5); } allDirty(); return n; }

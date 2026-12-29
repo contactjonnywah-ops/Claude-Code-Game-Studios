@@ -40,7 +40,7 @@ function drawHorses() { if (P.horse) drawHorse(P.p,P.yaw,P.horse); for (const f 
 /* the meadow after the bridge: two of them, before Kenzo */
 const MEADOW = [-2,90]; let rode = 0; /* 1: they are here, 2: they are done */
 function ambush() {
-  if (at2 !== 4) return; if (rode === 1 && GANG[1].hp <= 0 && GANG[2].hp <= 0 && !cam.film) { rode = 2; return; } if (rode || near2(MEADOW) > 5.2 || P.st !== 'ground') return; rode = 1;
+  if (at2 !== PART.river) return; if (rode === 1 && GANG[1].hp <= 0 && GANG[2].hp <= 0 && !cam.film) { rode = 2; return; } if (rode || near2(MEADOW) > 5.2 || P.st !== 'ground') return; rode = 1;
   const line = (list,sp) => list.forEach((q,k) => { const f = GANG[k+1]; if (f.kind !== 'rider' || !f.horse) fill(f,rider3({ hp:k ? 2 : 1 }),inside(toFlat(...q))); f.p = inside(toFlat(...q)); f.p[1] = SEAT; f.b = null; f.st = 'ride'; f.yaw = atan2(P.p[0]-f.p[0],P.p[2]-f.p[2]); Object.assign(f.horse,{ go:'charge', t:0, sp, e:k ? 1 : -1, wait:k*2.8 }); f.v = [sin(f.yaw)*sp,0,cos(f.yaw)*sp]; }); sound('gong');
   if (plain) line([[-74,80],[-70,100]],5); else { line([[-62,74],[-58,84]],7); show2([{ eye:[-28,1.5,91], eye2:[-27.5,1.6,91], at:[-56,5,78], at2:[-44,5,83], d:1.0, say:'Hooves.', fov:.36 },{ eye:[10,5,97], eye2:[8,4.7,95.5], at:[-26,4,84], d:1.3, say:'Rider: There’s the farmer. Ride him down!', fov:.42 }],() => { line([[-66,78],[-62,100]],6); cam.yaw = P.yaw = atan2(GANG[1].p[0]-P.p[0],GANG[1].p[2]-P.p[2]); }); }
 }

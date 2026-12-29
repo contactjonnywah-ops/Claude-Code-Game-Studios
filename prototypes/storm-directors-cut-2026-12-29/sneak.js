@@ -2,7 +2,7 @@
 /* ================= Paper Crane: going unseen =================
    A man who expects nobody looks one way, and hears what runs. Low and slow he can be reached from behind, and what follows is no fight.
    `away` on a man in WAY makes him one of these; `looks` makes him look round now and then, `sits` lets him sit, `face` is what he looks at. */
-const quietNow = () => tale && at2 < ROAD && P.st === 'ground' && P.hp > 0 && !P.bare && !P.horse && !duel && ![E,...GANG].some(f => f.hp > 0 && f.p[1] > -9 && !['wait','home','gone','held'].includes(f.st));
+const quietNow = () => tale && at2 < ROAD && P.st === 'ground' && P.hp > 0 && (!P.bare || step2().slow) && !P.horse && !duel && ![E,...GANG].some(f => f.hp > 0 && f.p[1] > -9 && !['wait','home','gone','held'].includes(f.st));
 const toHim = f => abs(wrap(atan2(P.p[0]-f.p[0],P.p[2]-f.p[2])-f.yaw));
 const unaware = f => tale && f.st === 'wait' && !f.hide && f.hp > 0 && (P.st === 'climb' || (f.away ? !(f.sus >= 1) : P.sneak && toHim(f) > 1.6));
 const quietly = () => { let b = null, s = 2.1; for (const f of GANG) if (unaware(f) && toHim(f) > 1.2) { const l = flat(sub(f.p,P.p)); if (l < s) { s = l; b = f; } } return b; };

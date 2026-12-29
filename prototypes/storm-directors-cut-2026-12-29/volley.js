@@ -1,7 +1,7 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 /* ================= Director's cut: fire from the sky =================
    Somebody shouts "Loose!" and a line of burning arrows goes up behind the hill. A red mark shows where each comes down. Keep moving, or put a ronin where the mark is. */
-const shafts = [], RAINS = { 10:[7,17], 11:[], [HUND]:[24,44,64,84] }; let rains = 0, rained = -1;
+const shafts = [], RAINS = { [PART.camp]:[5], [HUND]:[24,44,64,84] }; let rains = 0, rained = -1;
 function looses(n = 13) {
   const away3 = rng()*TAU, dir = [sin(away3),0,cos(away3)], v = mulv(P.v,.55); sound('roar',.8); sound('warn',1.1); say('Ronin: Loose!',1.4); if (P.hp > 0) buzz([20,40,20]); rains++;
   for (let i = 0; i < n; i++) { let p = null; for (let k = 0; k < 8 && !p; k++) { const a = rng()*TAU, r = i < 3 ? rng()*.7 : 1.5+rng()*6.5, q = add(add(P.p,v,i < 3 ? 1 : .5),[sin(a)*r,0,cos(a)*r]); q[1] = 0; if (wallAt(q[0],q[2]) > .35 && !shafts.some(s => len(sub(s.to,q)) < 1.1)) p = q; } if (!p) continue; const from = add(p,dir,-30); shafts.push({ to:p, from, t:-.25-i*.075, T:1.55, down:0 }); }
@@ -21,7 +21,7 @@ function strikes3(q) {
 function drawRain() { for (const q of shafts) { if (q.down) { drawArrow(add(q.to,UP,.42),norm([(q.to[0]-q.from[0])*.02,-1,(q.to[2]-q.from[2])*.02])); continue; } const u = q.t/q.T; if (u > -.2) { const e = smooth(-.2,.6,u), F = frame([q.to[0],0,q.to[2]],[0,0,1],UP); on('stone',F,[0,.05,0],[.95*e,.02,.95*e],[.75,.08,.04],0,0,0,.35+.5*u*u); on('stone',F,[0,.06,0],[.95*max(0,u),.03,.95*max(0,u)],[.85,.14,.04],0,0,0,.5); } if (u < 0) continue; const p = shaftAt(q,u), d = norm(sub(shaftAt(q,min(1,u+.02)),shaftAt(q,u-.02))); drawArrow(p,d); on('ball',frame(p,d,UP),[0,0,.1],[.16,.16,.34],[1,.55,.16],0,0,0,1); } }
 
 /* ---------- Once in a big battle the storm takes a side: a man who holds his steel up to the sky, and everybody next to him ---------- */
-const BOLTS = { 10:[15], [HUND]:[25,60] }; function storms(dt) {
+const BOLTS = { [HUND]:[25,60] }; function storms(dt) {
   if (!battle || P.hp <= 0 || scene) return; if (battle.killed !== battle.skies) { battle.skies = battle.killed; if ((BOLTS[at2] || []).includes(battle.killed)) battle.sky2 = 1; }
   if (battle.sky2 === 1) { if (cam.film || truce > 0) return; const near = q => alive().filter(o => len(sub(o.p,q.p)) < BLAST).length, f = alive().filter(q => { const l = len(sub(q.p,P.p)); return l > BLAST+1.5 && l < 17 && inView(q) && !q.horse && q.kind !== 'brute' && q.st !== 'attack' && !floored(q); }).sort((a,b) => near(b)-near(a))[0]; if (f) { battle.sky2 = { f, t:0 }; sound('warn'); say('Ronin: The sky! Look at the sky!',1.4); bySky(f); } return; }
   const q = battle.sky2; if (!q?.f) return; if (q.f.hp <= 0) { battle.sky2 = 1; return; } q.t += dt; if (!q.f.free) q.f.fear = max(q.f.fear || 0,.2); if (q.f.b && rng() < dt*60) sparks(add(q.f.b.p[TIP],some(.1)),[.75,.85,1],2,2); if (q.t < 1) return; battle.sky2 = 0; heaven(q.f.p); goesOff({ p:[...q.f.p], a:0 });
