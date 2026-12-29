@@ -17,7 +17,7 @@ function heralds() { if (!battle?.named) return; const [f,m] = battle.named; if 
 
 /* ---------- Every man who falls ---------- */
 let streak = 0, wrath = 0; const WRATH = 5, RAGE = 7;
-function fell(f) { if (battle) { battle.killed++; if (battle.killed%6 === 0 && P.hp < FULL) { P.hp++; sound('goal'); say('He finds his breath.',1.4); } } if (f === E) return; if (wrath > 0) wrath = min(RAGE+1,wrath+.9); else if (++streak >= WRATH && (alive().length || !noMore())) rouse(); }
+function fell(f) { if (battle) { battle.killed++; if (battle.killed%6 === 0 && P.hp < FULL) { P.hp++; sound('goal'); say('He finds his breath.',1.4); } } if (f === E) return; if (wrath > 0) wrath = min(RAGE+1,wrath+.9); else if (!battle?.six && ++streak >= WRATH && (alive().length || !noMore())) rouse(); }
 /* Wrath: five men without a scratch. For a few seconds everything he touches dies and nothing holds him up */
 function rouse() { streak = 0; wrath = RAGE; P.flow = FLOW; P.sta = tune.stamina; P.tired = false; beat.heat = 1; sound('gong'); sound('slam',.9); cry2('roar'); DEMO.cue?.('horagai',.05,0,.9); shake = max(shake,.35); say('Wrath',1.6); buzz([30,30,30,30,90]); ground(P.p,.6); for (const q of GANG) if (inIt(q) && len(sub(q.p,P.p)) < 7) q.fear = max(q.fear,1.1); }
 function raging(dt) { if (!(wrath > 0)) return; wrath = max(0,wrath-dt); beat.heat = 1; P.sta = tune.stamina; if (rng() < dt*34) bit(add(body(),some(.4)),[some(.5)[0],1+rng()*1.6,some(.5)[2]],.6,.014+rng()*.018,[1,.20,.06],1,-1); if (P.hp <= 0) wrath = 0; if (!wrath) say('',0); }

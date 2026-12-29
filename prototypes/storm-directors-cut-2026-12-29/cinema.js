@@ -53,7 +53,7 @@ function pose2() {
   GANG.slice(0,4).forEach((f,i) => { f.p = inside(add(add(a,n,4.6+i%2*1.1),s,[-3.4,-1.6,1.9,3.8][i])); Object.assign(f,{ hp:2, st:'wait', yaw:P.yaw+PI, b:null, kind:null, arm:i === 1 ? 'spear' : null, hide:0 }); }); base = H(P.p[0],P.p[2]);
   const see = (q,f,l,h) => { const p = add(add(q,n,f),s,l), w = set(p); return [w[0],h,w[2]]; }, m = mix3(P.p,E.p,.5);
   hold2 = [E,...GANG.slice(0,4)].map(f => [f,[...f.p]]); const p0 = [...P.p]; hold2.push([P,p0]);
-  scene = { round:true, k:0, t:0, shots:[{ eye:see(P.p,-2.6,1.5,1.5), eye2:see(P.p,-2.2,1.1,1.9), at:see(E.p,.5,-1.2,4.0), d:11, fov:.62, say:'' },{ eye:see(E.p,2.9,1.5,3.0), eye2:see(E.p,2.5,1.1,2.8), at:see(P.p,0,-1.6,5.0), d:11, fov:.58, say:'' }] };
+  scene = { round:true, k:0, t:0, shots:[{ eye:see(P.p,-4.3,1.7,1.7), eye2:see(P.p,-3.7,1.3,2.2), at:see(E.p,.5,1.1,5.4), d:11, fov:.62, say:'' },{ eye:see(E.p,2.9,1.5,3.0), eye2:see(E.p,2.5,1.1,2.8), at:see(P.p,0,-1.6,5.0), d:11, fov:.58, say:'' }] };
 }
 const skip2 = () => { const q = card || reveal; if (q) q.done = true; return !!q; };
 hud.addEventListener('pointerdown',() => skip2());

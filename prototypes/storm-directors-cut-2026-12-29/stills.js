@@ -6,7 +6,7 @@ const clockOf = s => `${s/60|0}:${String(s%60|0).padStart(2,'0')}`;
 function keepStill() {
   const q = Fight.cam.film; if (!run.game || !run.play || !q?.eye || q.kept || q.dead || q.duel || reelBusy || q.t < (q.wait || 0)+.45) return; q.kept = true; reelBusy = true;
   const k = Math.min(1,640/canvas.width), s = document.createElement('canvas'); s.width = Math.round(canvas.width*k); s.height = Math.round(canvas.height*k); s.getContext('2d').drawImage(canvas,0,0,s.width,s.height);
-  const at = Object.keys(Fight.CHAPTERS).map(Number).filter(n => n <= Fight.part).pop(), cap = `${Fight.part === Fight.HUND ? `Number ${Fight.battle?.killed || 1} of a hundred` : Fight.part < 0 ? 'The fight' : Fight.CHAPTERS[at]?.[2] || ''}, ${clockOf(Fight.clock)}`;
+  const at = Object.keys(Fight.CHAPTERS).map(Number).filter(n => n <= Fight.part).pop(), cap = `${Fight.part > Fight.HUND ? 'Six duels' : Fight.part === Fight.HUND ? `Number ${Fight.battle?.killed || 1} of a hundred` : Fight.part < 0 ? 'The fight' : Fight.CHAPTERS[at]?.[2] || ''}, ${clockOf(Fight.clock)}`;
   s.toBlob(b => { reelBusy = false; if (!b) return; reel.push({ url:URL.createObjectURL(b), cap }); if (reel.length > MOST) for (let i = 1; i < reel.length-6; i++) URL.revokeObjectURL(reel.splice(i,1)[0].url); /* thinned out evenly, the newest stay */ },'image/jpeg',.84);
 }
 const clearReel = () => { for (const q of reel.splice(0)) URL.revokeObjectURL(q.url); showReel(false); };
