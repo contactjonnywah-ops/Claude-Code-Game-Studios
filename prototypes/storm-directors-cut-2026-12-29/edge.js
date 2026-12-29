@@ -9,7 +9,7 @@ function behind(f, n, more = 0) {
   if (tale) for (const [,x,z,size,when] of FIRES) if (when(at2)) { const d = sub(toFlat(x,z),f.p), l = flat(d), off = wrap(atan2(d[0],d[2])-a0); if (l < BEHIND+.9+more && l > .5 && abs(off) < 1.1) { take('fire',[d[0]/l,0,d[2]/l],max(.12,l-.45-size*.4),off*.3); } }
   if (!deck) for (const [x,z,,high] of DEMO.trees) if (high > 5) { const t = toFlat(x,z), d = sub(t,f.p), l = flat(d), off = wrap(atan2(d[0],d[2])-a0), r = high*.027/SIZE; if (l < BEHIND+r && l > r+.35 && abs(off) < 1) take('tree',[d[0]/l,0,d[2]/l],l-r-.17,off); }
   for (let k = 0; k < 13; k++) { const off = (k+1>>1)*(k%2 ? 1 : -1)*.22, u = [sin(a0+off),0,cos(a0+off)], at2 = t => flatTo(f.p[0]+u[0]*t,f.p[2]+u[2]*t);
-    if (!deck && abs(off) < 1) for (const w of WALLS) { const e = faced(w,f.p,u); if (e && e.t < BEHIND) { take('wall',u,e.t,off,e.n); if (best?.go === u) best.h = w[5]; } }
+    if (!deck && abs(off) < 1) for (const w of WALLS) { if (felled.has(w)) continue; const e = faced(w,f.p,u); if (e && e.t < BEHIND) { take('wall',u,e.t,off,e.n); if (best?.go === u) best.h = w[5]; } }
     for (let t = .3; t < BEHIND+more; t += .1) { const [X,Z] = at2(t), [X2,Z2] = at2(t+.7); if (deck) { if (deckAt(X,Z,0) > -1e8) continue; if (wet(X2,Z2) && deckAt(X2,Z2,0) < -1e8) take('rail',u,t,off); break; } const c = kindAt(f.p[0]+u[0]*t,f.p[2]+u[2]*t); if (c === WET) { if (wet(X2,Z2)) take('river',u,t,off); break; } if (c === THING) break; if (World.height(X,Z)-h0 > 1) { if (abs(off) < .9 && World.height(X2,Z2)-h0 > 5) take('rock',u,max(.1,t-.12),off); break; } } }
   return best;
 }
@@ -62,7 +62,7 @@ function hurled(f, q) { if (q.way === 'fire') { fall(f,add(mulv(q.go,clamp(q.edg
 /* ---------- Against a trunk or a rock ---------- */
 /* His back meets it. v: how fast */
 function slammed(f, v) {
-  const go = f.loss.go, B = f.b, c = B.p[CHE], w = add(c,go,.35), [X,Z] = flatTo(w[0]+go[0]*.4,w[2]+go[2]*.4), tree = f.loss.edge.kind === 'tree', k = min(1,v/7); f.slam = 1e-3; f.v = [0,0,0]; sound('thud',1.3); sound('slam',.35+.5*k); if (k > .6) sound('break',.7); shake = max(shake,.22+.4*k); buzz(40);
+  { const w4 = v > 4.5 && f.loss.edge?.kind === 'wall' && stakeAt(add(f.b.p[CHE],f.loss.go,.4),.35); if (w4) breaks(w4,f.loss.go,min(1.3,v/7)); } const go = f.loss.go, B = f.b, c = B.p[CHE], w = add(c,go,.35), [X,Z] = flatTo(w[0]+go[0]*.4,w[2]+go[2]*.4), tree = f.loss.edge.kind === 'tree', k = min(1,v/7); f.slam = 1e-3; f.v = [0,0,0]; sound('thud',1.3); sound('slam',.35+.5*k); if (k > .6) sound('break',.7); shake = max(shake,.22+.4*k); buzz(40);
   spray(w,add(mulv(go,-1),UP,.8),260+500*k,4.5+3*k,1.1,sizeOf(f).floor); spill(w,add(mulv(go,-1.6),UP,1.6),16+20*k,2.2,1); for (let i = 0; i < 9; i++) stain(add(add(w,go,.05+i*.10),[go[2],0,-go[0]],(rng()-.5)*.5),UP,.10+rng()*.16*(1+k),mulv(go,-2)); /* on a rock face this runs up the stone */ smear(f,c);
   if (tree) Leaves.shower(X,World.height(X,Z),Z,Math.round(30+50*k)); else for (let i = 0; i < 14; i++) bit(w,add(mulv(go,-1.5-rng()*3),some(1.6)),.9,.03+rng()*.06,[.58,.56,.52]); if (f.free) for (const q of B.v) { q[0] = q[0]*.15-go[0]*.5; q[1] = min(q[1],.4); q[2] = q[2]*.15-go[2]*.5; }
 }

@@ -13,7 +13,7 @@ function rolls(q) { let to = null, s = 1e9; const yaw = wish.l > .3 ? atan2(wish
 function goesOff(q) {
   kegs.splice(kegs.indexOf(q),1); blasts++; const c = add(q.p,UP,.35), w = set(q.p); DEMO.blast?.(w); ground(q.p,1.3); shake = max(shake,1.1); cam.kick = 1; flare = 1; DEMO.flash?.(true); buzz([80,20,120]); hearth = 1; let n = 0, first = null;
   for (let k = 0; k < 46; k++) bit(c,[(rng()-.5)*13,2+rng()*9,(rng()-.5)*13],.7+rng()*.8,.03+rng()*.09,k%3 ? WOOD3 : [1,.55,.15],k%3 ? 0 : 1);
-  for (const o of kegs) if (len(sub(o.p,q.p)) < 4.6) ignites(o,.10+rng()*.16);
+  { const w4 = stakeAt(q.p,2.2); if (w4) { const e = toFlat(w4[0],w4[1]); breaks(w4,norm([e[0]-q.p[0],0,e[2]-q.p[2]]),1.5); } } for (const o of kegs) if (len(sub(o.p,q.p)) < 4.6) ignites(o,.10+rng()*.16);
   for (const f of [E,...GANG]) { if (f.hp <= 0 || f.p[1] < -9 || f.st === 'gone' || f.st === 'stuck') continue; const at4 = f.b && f.free ? f.b.p[PEL] : f.p, d = sub(at4,q.p), l = flat(d); if (l > BLAST+.6) continue; const u = l > .1 ? norm([d[0],0,d[2]]) : [sin(q.a),0,cos(q.a)], k = 1-.45*clamp(l/BLAST,0,1), go2 = add(mulv(u,8.5*k),UP,(f.kind === 'brute' ? 3.6 : 6.6)*k), spin3 = add(mulv([u[2],0,-u[0]],(rng() < .5 ? 5 : -5)*k),some(2));
     if (f === E) { E.next = []; E.hp = max(.5,E.hp-1); E.poise -= tune.enemy_stance*.5; E.soak = clamp(1-E.hp/E.full,0,1); E.calm = 0; cry('hurt',E,1.2); if (!floored(E) && !duel) { steady(); fling(E,mulv(go2,.55),mulv(spin3,.3)); } continue; }
     if (f.kind === 'brute' && f.hp > 2 || l > BLAST) { f.hp -= f.kind === 'brute' ? 2 : 1; if (f.hp > 0) { cry('hurt',f,1); hatOff(f,mulv(u,3)); fling(f,mulv(go2,.7),mulv(spin3,.4)); brace(f,'back',5); continue; } }
