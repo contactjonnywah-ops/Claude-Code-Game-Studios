@@ -56,7 +56,7 @@ function throwDown(f, q, p) {
   else if (q.way === 'thrown') { fall(f,add(mulv(q.n,5.4*hold().throws),UP,2.4),[q.n[2]*4,0,-q.n[0]*4]); push(f,p,mulv(q.n,6)); brace(f,'back',5); }
   else if (q.way === 'hurl') { fall(f,add(mulv(q.n,3.9),UP,3.1),[-q.n[2]*-2.6,rng()*4-2,q.n[0]*-2.6]); brace(f,'back',9); }
   else if (q.way === 'leg') { const l = q.cut === 'legL' ? 1 : -1; f.v = mulv(q.n,.8); topple(f,add([cos(f.yaw)*l,0,-sin(f.yaw)*l],q.n,.55),1.5,'flat',10); }
-  else if (q.way === 'waist') { fall(f,mulv(q.n,.5),[q.n[2]*.8,0,-q.n[0]*.8]); for (let i = 0; i < 16; i++) f.b.v[i] = UPPER[i] ? add(add(add(mulv(q.d,2.3),q.n,.9),UP,2.0),cross([q.n[2]*3.2,side0(q)*2,-q.n[0]*3.2],sub(f.b.p[i],f.b.p[CHE]))) : mulv(q.n,.35); /* the upper half goes with the blade, the legs still stand */ }
+  else if (q.way === 'waist') { fall(f,mulv(q.n,.5),[q.n[2]*.8,0,-q.n[0]*.8]); for (let i = 0; i < 16; i++) f.b.v[i] = UPPER[i] ? add(add(add(mulv(q.d,2.3),q.n,1.3),UP,2.0),cross([q.n[2]*3.2,side0(q)*2,-q.n[0]*3.2],sub(f.b.p[i],f.b.p[CHE]))) : mulv(q.n,.35); /* the upper half goes with the blade, the legs still stand */ }
 }
 
 /* ---------- Run through. The hole keeps its place in his chest and the blade keeps going through it. s: how far the hole is from the hand ---------- */
