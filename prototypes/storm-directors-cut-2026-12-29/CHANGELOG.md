@@ -63,7 +63,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 
 - The title page is a live film shot in the rain.
 - **One life left:** the colour drains, the edges close in, and he hears his heart (`fall.js`, `looks.js`).
-- **Snow.** The last chapter, the last twenty of The hundred and the last duel happen in the first snow. It covers everything that looks up; only blood and the maples keep their red (`demo.js`, `build.mjs`).
+- **Snow.** The last chapter, the last twenty of The hundred and the last duel happen in the first snow. It covers everything that looks up; only blood and the maples keep their red, and cuts throw up powder (`demo.js`, `build.mjs`, `leaves.js`).
 - Night fights look like night. The leader's fight has cleaner camera angles.
 - Water, falling rock and splash sounds come from the effects tool.
 - Pause page: all new moves explained, and a switch that turns off lightning, the red frame and hard flashes.
@@ -77,4 +77,5 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 
 - Never played on a real phone, and nobody has listened to it. Time per picture was measured on a computer without a graphics chip.
 - The difficulty was set with a test player that knows every signal. It dies 0 to 3 times between the tall grass and the bridge.
+- For a single picture, a strike can carry him about 27 cm into the stones of the camp fire; he is pushed out at once.
 - At most three patches of grass burn at once, two men crawl at once, and 24 stills are kept.
