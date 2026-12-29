@@ -2,6 +2,11 @@
 
 Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The file in brackets is where it lives.
 
+## Paper Crane, chapter 1, one night
+
+- **All of chapter 1 is at night.** Mist, wind, snow and rain still come and go. Fights get a little more light, two fires burn in the yard where Raizo waits, and crickets take the place of the birds (`demo.js`, `looks.js`, `score.js`).
+- **No more "Part two" cards in the middle of the walk.** One card opens the chapter; the menu lists places by name (`cinema.js`).
+
 ## Paper Crane, chapter 1, third piece
 
 - **A second valley** over the pass, as large as the first. Only one is loaded at a time, so a frame costs about what it did before (`journey.js`, `valley2.js`, `demo.js`).

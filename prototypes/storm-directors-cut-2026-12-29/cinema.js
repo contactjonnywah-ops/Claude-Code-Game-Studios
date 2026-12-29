@@ -4,15 +4,7 @@
 /* Signs in a square of 100. Each stroke: points it passes, then how wide. They are drawn, so no phone needs a font for them */
 const SIGNS = {
   father:[[[36,8],[30,20],[14,34],9],[[62,9],[72,18],[86,32],10],[[74,34],[56,66],[12,94],11],[[24,38],[48,70],[92,94],13]],
-  river:[[[24,12],[25,52],[10,90],11],[[51,18],[52,46],[51,76],10],[[80,8],[81,50],[80,94],12]],
-  mountain:[[[50,8],[51,48],[50,82],13],[[16,42],[17,64],[17,84],[84,82],10],[[84,38],[85,62],[84,92],11]],
-  fire:[[[20,34],[25,44],[23,56],10],[[82,28],[78,42],[68,52],9],[[51,8],[50,54],[10,94],12],[[51,46],[66,76],[94,92],13]],
   rain:[[[12,13],[50,11],[90,12],9],[[17,32],[17,62],[15,92],9],[[17,32],[52,30],[84,31],[84,70],[80,92],[70,86],10],[[50,12],[51,50],[50,90],10],[[29,46],[35,51],[38,57],8],[[29,66],[35,71],[38,78],8],[[62,46],[68,51],[72,57],8],[[62,66],[68,71],[72,78],8]],
-  tree:[[[10,32],[50,31],[92,30],11],[[50,6],[51,50],[50,94],13],[[48,34],[34,58],[8,78],10],[[52,34],[68,58],[94,78],13]],
-  gate:[[[14,10],[15,50],[13,94],10],[[14,12],[30,11],[42,11],[42,42],9],[[15,27],[28,27],[41,27],7],[[15,42],[28,42],[41,42],7],[[58,11],[58,28],[58,42],9],[[58,12],[74,11],[87,11],[87,60],[86,92],[74,84],11],[[59,27],[72,27],[86,27],7],[[59,42],[72,42],[86,42],7]],
-  sword:[[[18,22],[50,20],[80,19],[76,60],[68,88],[54,78],13],[[48,22],[42,56],[12,92],12]],
-  night:[[[50,4],[54,10],[56,16],9],[[8,22],[50,21],[92,20],10],[[34,26],[24,48],[8,66],9],[[24,46],[25,70],[24,94],10],[[62,28],[56,44],[42,60],9],[[56,38],[80,37],[72,62],[38,94],10],[[54,54],[60,60],[64,66],7],[[52,60],[68,78],[92,94],12]],
-  child:[[[22,14],[52,13],[76,14],[62,30],[50,38],10],[[50,38],[60,64],[52,92],[36,84],12],[[8,52],[50,49],[94,51],10]],
 };
 /* One stroke of the brush through its points, u of it painted so far: it lands heavy, thins, and lifts off */
 function paint(X, q, s, u, seed) {
@@ -24,10 +16,12 @@ function sign(X, k, x, y, s, t, c) { X.save(); X.translate(x-s/2,y-s/2); X.fillS
 
 /* ---------- Chapters ---------- */
 let card = null, plain = false; /* plain: the tests, which have no time for titles */ const chapter = (n,k,title,then) => { if (plain) return then?.(); card = { n, k, title, t:0, d:2.9+SIGNS[k].length*.13, struck:0, then }; letGo(); queue = []; word = null; };
-const CHAPTERS = { [PART.farm]:['One','father','Father'], [PART.hamlet]:['Two','child','The open place'], [PART.river]:['Three','river','The river'], [PART.cliff]:['Four','mountain','The cliff'], [PART.camp]:['Five','fire','Under the falls'], [PART.wood]:['Six','tree','Over the pass'], [PART.night]:['Seven','night','The tenth place'], [PART.gate]:['Eight','gate','The lord’s house'], [PART.lost]:['Nine','sword',BOSS], [PART.duel]:['','rain','The man in the rain'] };
+/* one card for the whole chapter: he walks from place to place, and nothing cuts the walk in pieces */ const DUEL9 = ['','rain','The man in the rain'];
+/* where a player can start from the menu */
+const CHAPTERS = { [PART.farm]:'The farm', [PART.hamlet]:'The first village', [PART.river]:'The river', [PART.cliff]:'The cliff', [PART.camp]:'The camp', [PART.wood]:'Over the pass', [PART.night]:'The second village', [PART.gate]:'The lord’s house', [PART.lost]:BOSS };
 function cardOver(W, H2) {
   const q = card, s = SIGNS[q.k].length, a = smooth(0,.14,q.t)*(1-smooth(q.d-.5,q.d,q.t)), size = min(H2*.50,W*.42), x = W*.5, y = H2*.42; X.globalAlpha = q.t > q.d-.5 ? a : 1; X.fillStyle = '#0b0908'; X.fillRect(0,0,W,H2); X.globalAlpha = a; sign(X,q.k,x,y,size*(1+q.t*.012),q.t-.25,Ink.SHU);
-  const b = smooth(.35+s*.13,.8+s*.13,q.t)*a; X.globalAlpha = b; X.textAlign = 'center'; X.fillStyle = Ink.BONE; X.font = `500 ${clamp(H2*.060,18,30)}px ${Ink.FONT}`; X.fillText(q.title,x,y+size*.5+H2*.115); X.fillStyle = '#a89c8a'; X.font = `500 ${clamp(H2*.036,14,19)}px ${Ink.FONT}`; if (q.n) X.fillText(`Part ${q.n.toLowerCase()}`,x,y+size*.5+H2*.185); X.globalAlpha = 1;
+  const b = smooth(.35+s*.13,.8+s*.13,q.t)*a; X.globalAlpha = b; X.textAlign = 'center'; X.fillStyle = Ink.BONE; X.font = `500 ${clamp(H2*.060,18,30)}px ${Ink.FONT}`; X.fillText(q.title,x,y+size*.5+H2*.115); X.fillStyle = '#a89c8a'; X.font = `500 ${clamp(H2*.036,14,19)}px ${Ink.FONT}`; if (q.n) X.fillText(q.n,x,y+size*.5+H2*.185); X.globalAlpha = 1;
 }
 
 /* ---------- Names ---------- */
