@@ -87,7 +87,6 @@ function blow(k, v, I, last, pitch = 1) {
   if (k === 'cut' || k === 'stab') { cast('Light Hit',foe,{ size:.5, yaw }); hitAt('Hit',.2); }
   if (k === 'clean') cast('Crescent Wave',at,{ size:.55, yaw });
   if (k === 'spray' && !last) { flash(true); hitAt('Hit',.4); }
-  if (k === 'dodge') cast('Dash',at,{ size:.6, yaw });
   if (k === 'ouch') hitAt('Hit',.6);
   if (last && k === 'spray') { cast('Finishing Blow',foe,{ size:.75, yaw }); const back = V.norm(V.sub(foe,at)), b = V.add(foe,back,9); cast('Lightning Strike',[b[0],World.height(b[0],b[2])+3,b[2]],{ size:1.1 }); flash(true); hitAt('Hit',.55); }
 }

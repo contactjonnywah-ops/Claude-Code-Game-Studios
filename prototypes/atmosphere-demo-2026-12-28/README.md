@@ -31,6 +31,9 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 | The beat | made here (`beat.js`): every blow at the hero lands on a beat of what is heard (`aim`), strings (`KOTO`) or drums (`TAIKO`) announce it, the gold ring closes on the beat (`meet`). `heat` rises with cuts in time and kills, falls by more than half with a cut taken; `score.js` adds `fight`, then `blaze` or `fury`. Without music `drums.js` keeps the beat. One note for each cut, block and dodge, a trill for a kill, a climb to the beat of the film cut for a great kill (`note`, `crescendo`); `VOICES` says which instrument, by song and weapon |
 | Leaves, petals and dust | made here (`leaves.js` draws, `kick.js` decides when): only out of tufts that `World.sown` finds planted there; dust where the warhammer meets the ground. Look: `evidence/plume-hammer.jpg`, `evidence/leaves-sword.jpg` |
 | The spearman | made here (`spear.js`): his point is his guard, he gives ground, stabs in and out, sweeps, charges, and shoves with the shaft when you are inside it; at the bridge above the falls and at the camp. Test part `spear`. Look: `evidence/spearman.jpg` |
+| Step and roll | made here (`dodge.js`): light push a step, full push a roll, past whoever is in the way; on keys a second tap or a sprint rolls. Test part `dodge`. Look: `evidence/landscape-battou-roll.jpg` |
+| Glory kills undisturbed | made here (`pack.js`, `giveWay`): cuts on their way are broken off, all step back, for .9 s after it too. Test part `truce` |
+| Full screen, sideways | `page.html`: asked for at the first tap; where refused, an upright phone gets the page turned by CSS. Test part `wide` (`CASE=0` to `4` runs one size) |
 | Finishers that use the place | made here (`edge.js`): over a rail or a river bank into the water, or against a tree, the cart, a stake fence or the standing stone, within 2.6 m behind him; never the Captain. Test part `edge`. Look: `evidence/kill-surroundings.jpg` |
 | The warhammer | made here (`crush.js`): folded, skull gone, face first, thrown up, or two blows with the second on the climax. Look: `evidence/kill-hammer.jpg` |
 | Everything over the picture | made here (`ink.js`: brush, seal, icons, torn paper; `hud.js`: life, rings, buttons; `page.html`: title, pause). Look: `evidence/ui.jpg` |
@@ -56,7 +59,7 @@ The test player, who never gets lost and never dies, needs 4 minutes; how long a
 ```
 node build.mjs            writes index.html
 node bake.mjs water       lets the river run until it rests (after a change to the land), then build again
-node test.mjs             all checks; add beat, notes, hammer, leaves, pace, lens, floor, pack, glory, around, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
+node test.mjs             all checks; add wide, dodge, truce, spear, edge, beat, notes, hammer, leaves, pace, lens, floor, pack, glory, around, road, cliff, camp, kept, score, fallen, sight, gait, hands, touch, dying, looks, parts, steel, win, mash or light to run one
 python3 -I sounds.py DIR  cuts the sword sounds again from the unpacked downloads in DIR, then build again
 node sculpt.mjs           shapes the figures again, then build
 python3 -I music.py DIR   writes the tunes and places again from DIR/ID.mp3, then build again
