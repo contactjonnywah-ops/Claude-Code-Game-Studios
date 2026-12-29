@@ -6,9 +6,9 @@ const incline = (x,z) => { const s = slopeAt2(x,z), g = Math.hypot(...s) || 1; r
 function sends3(side = 0) {
   let [x,,z] = P.p; const way3 = [[x,z]]; { const [a,b] = incline(x,z); x += b*side; z -= a*side; way3[0] = [x,z]; }
   for (let k = 0, over4 = 0; k < 40 && over4 < 3; k++) { const [a,b,g] = incline(x,z), d = .55/Math.hypot(1,g); x += a*d; z += b*d; if (kindAt(x,z) >= WET) break; way3.unshift([x,z]); if (kindAt(x,z) !== ROCK) over4++; }
-  if (way3.length < 9) return false; sent++; boulders3.push({ way:way3, u:0, v:2.5, p:[...way3[0]], y:0, vy:0, r:.42+rng()*.16, spin:0, d:[0,0,1], look:rng(), t:0, side }); sound('slam',.5); buzz([15,30,15]); return true;
+  if (way3.length < 9) return false; sent++; boulders3.push({ way:way3, u:0, v:2.5, p:[...way3[0]], y:0, vy:0, r:.42+rng()*.16, spin:0, d:[0,0,1], look:rng(), t:0, side }); sound('slam',.5); sound('tumble',.6); buzz([15,30,15]); return true;
 }
-function shatters(q) { const c = [q.p[0],.3,q.p[1]]; sound('break',.8); sound('thud',1.2); ground(c,.8); for (let k = 0; k < 16; k++) bit(add(c,some(.5)),[some(5)[0]+q.d[0]*3,1.5+rng()*4,some(5)[2]+q.d[2]*3],.7+rng()*.6,.05+rng()*.09,rng() < .5 ? GREY : [.38,.37,.35]); }
+function shatters(q) { const c = [q.p[0],.3,q.p[1]]; sound('tumble',1); sound('thud',1.2); ground(c,.8); for (let k = 0; k < 16; k++) bit(add(c,some(.5)),[some(5)[0]+q.d[0]*3,1.5+rng()*4,some(5)[2]+q.d[2]*3],.7+rng()*.6,.05+rng()*.09,rng() < .5 ? GREY : [.38,.37,.35]); }
 const under3 = () => tale && at2 === CLIFF && !scene && GANG.some(f => f.hp > 0);
 function tumbles(dt) {
   if (tale && at2 === CLIFF && P.st !== 'ground' && P.st !== 'attack') for (const f of GANG) if (f.hp > 0 && f.st === 'stalk') f.st = 'wait'; /* nobody fights over the edge */

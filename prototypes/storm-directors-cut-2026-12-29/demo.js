@@ -81,8 +81,10 @@ function flash(near = false) { Water.strike(); later(near ? .12 : .5+Math.random
 function hear2(k, v, pitch, x, z, wait2 = 0) { let pan = 0; if (c) { const f = V.norm(V.sub(c.at,c.eye)), d = V.norm([x-c.eye[0],0,z-c.eye[2]]); pan = (d[2]*f[0]-d[0]*f[2])*.7; } Steel.play(k,v,pan,pitch,wait2); }
 const hitAt = (name,k = 1) => { if (!hit || hit.t > .15 || k > hit.k) hit = { name, t:0, k }; };
 /* k: what the fight calls it; I: where everybody is; last: the blow that ends it */
+const MADE3 = { splash:['Splash',.9,.9], tumble:['Rock Fall',.8,.8] }; /* not steel, so not on the tape */
 function blow(k, v, I, last, pitch = 1) {
   const tip = Actors.world(I.tx,I.ty,I.tz), hand = Actors.world(I.gx,I.gy,I.gz), at = Actors.world(I.px,I.py+1.15,I.pz), foe = Actors.world(I.nx,1.2,I.nz), yaw = I.yaw+TURN; hear2(k,v,pitch,foe[0],foe[2]);
+  if (MADE3[k]) say(MADE3[k][0],MADE3[k][1]*min(1,v),MADE3[k][2]);
   if (k === 'parry') { cast('Heavy Hit',mix(tip,hand,.4),{ size:.42, yaw }); hitAt('Hit',.14); }
   if (k === 'cut' || k === 'stab') { cast('Light Hit',foe,{ size:.5, yaw }); hitAt('Hit',.2); }
   if (k === 'clean') cast('Crescent Wave',at,{ size:.55, yaw });
