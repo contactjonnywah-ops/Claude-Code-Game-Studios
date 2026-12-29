@@ -10,7 +10,7 @@ const quietly = () => { let b = null, s = 2.1; for (const f of GANG) if (unaware
 const SEES = { sneak:5.5, walk:12, cone:1.05 }, HEARS = { walk:4.2, run:9 }; let later2 = null, toldSneak = 0;
 function watched(dt) {
   if (took('sneak',.3)) P.sneak = !P.sneak && quietNow(); if (P.sneak && !quietNow()) P.sneak = false; if (later2 && (later2[0] -= dt) < 0) { say(later2[1],2.2); later2 = null; }
-  if (!tale || scene) return; const shown9 = litUp(P.p); for (const f of GANG) { if (!f.away || f.st !== 'wait' || f.hp <= 0) continue; f.y0 ??= f.yaw; f.sus ??= 0; const dim = lerp(.72,1.2,shown9), l = flat(sub(f.p,P.p)), high = abs(H(f.p[0],f.p[2])-H(P.p[0],P.p[2]))/SIZE;
+  if (!tale || scene) return; const shown9 = litUp(P.p); for (const f of GANG) { if (!f.away || f.st !== 'wait' || f.hp <= 0) continue; f.y0 ??= f.yaw; f.sus ??= 0; const dim = lerp(.72,1.2,shown9)*(1-.35*(DEMO.dust || 0)) /* blown dust hides him too */, l = flat(sub(f.p,P.p)), high = abs(H(f.p[0],f.p[2])-H(P.p[0],P.p[2]))/SIZE;
     const look2 = f.stirred > 0 || f.looks && (clock+f.k*2.3)%7.5 > 5.4; f.stirred = max(0,(f.stirred || 0)-dt); f.yaw += clamp(wrap(f.y0+(look2 ? 2.3 : 0)-f.yaw),-2.6*dt,2.6*dt);
     const seen2 = P.st !== 'climb' && high < 3 && toHim(f) < SEES.cone && l < (P.sneak ? SEES.sneak : SEES.walk)*dim, heard = P.st !== 'climb' && !P.sneak && P.speed > .8 && l < (P.speed > 5.4 ? HEARS.run : HEARS.walk); const was = f.sus;
     f.sus = clamp(f.sus+dt*(seen2 ? (P.sneak ? .75 : 1.5)*(1+max(0,1-l/4)*2) : heard ? P.speed > 5.4 ? 1.5 : .55 : -.4),0,1); if (was < .35 && f.sus >= .35) sound('tick',.7);
