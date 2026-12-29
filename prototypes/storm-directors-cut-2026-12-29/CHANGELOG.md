@@ -8,6 +8,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - **The last thing he sees.** Now and then a kill is seen through the dying man's eyes. If his head goes, the picture goes with it (`eyes.js`).
 - **Kick.** Block, then Strike: he flies, into a fire, the river, a wall, other men or over a cliff (`boot.js`).
 - **Blade into the ground.** Strike again while he is down (`boot.js`).
+- **Blade lock.** Cut into the guard of a duelist and the blades can lock, once each. Strike on the drum: whoever loses is open (`raizo.js`).
 - **One breath.** With the ring full, Heavy goes through every man near you, one after another; they fall when the sword clicks home (`breath.js`).
 - **Wrath.** Five kills without a scratch: seven seconds in black, white and red in which every cut kills (`war.js`).
 - **From above.** Strike while falling or gliding: he comes down on the man below (`war.js`).
