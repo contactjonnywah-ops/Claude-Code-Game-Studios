@@ -43,7 +43,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - **The night raid** as a cold open: how the farm fell. No death of wife or son is shown (`raid.js`).
 - **Chapter cards** with one brushed sign each (`cinema.js`).
 - **The camp** is a battle against thirty men in waves (`war.js`).
-- **Raizo in three parts:** the fight, the burning sword with fire that runs along the ground, and a stand-off in front of burning grass, with one last cut on the lightning. In between, a blade lock on the drum (`raizo.js`).
+- **Raizo in three parts:** the fight, the burning sword under a black sky, with fire that runs along the ground and burning grass around them, and a stand-off in front of burning grass, with one last cut on the lightning. In between, a blade lock on the drum (`raizo.js`).
 - **His end:** they pass each other, silence, the click of the sword, then he falls.
 - **A new last chapter:** the way up to the pass, and Hana (`hundred.js`).
 - **A first kill on the road:** one of them stayed behind to drink, with his back to you (`journey.js`).
@@ -53,7 +53,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 ## Ways to play
 
 - **The hundred:** a hundred men, more at a time as it goes on, with your best kept (`hundred.js`).
-- **Six duels:** the named men one by one, each under another sky, against the clock (`hundred.js`).
+- **Six duels:** the named men one by one, each on his own ground and under his own sky (the sea, the road, the cliff, the river, the camp fires, the ruins of the farm), against the clock (`hundred.js`).
 - **Three ways:** story (6 lives), samurai (3), one cut (1).
 - **Stills from your own film:** the last card shows pictures of your kills. Tap one to enlarge it (`stills.js`).
 
