@@ -1,7 +1,7 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 /* ================= Director's cut: how he falls =================
    His own death is a picture too: black and white, from in front and low down, the man who did it behind him. */
-const LAST_WORDS = [`${GIRL} is still out there.`,'Get up, farmer.','Not here. Not yet.','She is waiting.','The rice does not cut itself.']; let fallen5 = false, turned5 = 0;
+const LAST_WORDS = [`${GIRL} is still out there.`,'Get up.','Not yet.']; let fallen5 = false, turned5 = 0;
 function hisFall(dt) {
   if (P.st !== 'dead' || P.hp > 0) { fallen5 = false; return; } if (fallen5) { P.yaw += wrap(turned5-P.yaw)*(1-exp(-dt*5)); /* he staggers round, away from the blade */ if (P.t > 1.35 && P.t-dt <= 1.35) sound('thud',1.3); for (const f of [E,...GANG]) if (f.hp > 0 && f.st === 'stalk') { f.think = max(f.think,1.5); if (len(sub(f.p,P.p)) < 2.4) { const d = norm(sub(f.p,P.p)); f.v = add(mulv([d[0],0,d[2]],1.1),UP,0); } } const q = cam.film; if (q?.dead) q.mid[1] = lerp(1.05,.42,smooth(.9,2.1,P.t)); return; }
   fallen5 = true; gore = 0; bout = null; slow = max(slow,.55); const by = [E,...GANG].filter(f => f.hp > 0 && f.p[1] > -9 && f.st !== 'gone').sort((a,b) => len(sub(a.p,P.p))-len(sub(b.p,P.p)))[0], from5 = by ? norm(add(sub(by.p,P.p),[1e-4,0,0])) : mulv(facing(P),-1); from5[1] = 0;

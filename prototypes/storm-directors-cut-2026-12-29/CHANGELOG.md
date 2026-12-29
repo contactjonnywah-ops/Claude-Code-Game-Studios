@@ -68,6 +68,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - Night fights look like night. The leader's fight has cleaner camera angles.
 - Water, falling rock and splash sounds come from the effects tool.
 - **Menus.** Gone: looking around the empty valley, with its weather, look and tap buttons, and Edit looks (still there under `index.html?looks`). New: chapter select, Main menu and This part again on the pause page, the camera's speed, and the switch for flashes on the title too. The title has its own music when you come back to it (`app.js`, `page.html`).
+- **All text rewritten** in plainer words: story, names, hints, menus and the moves list. Kenzo, Saru, Goro and Jubei now have the same line in Six duels as in the story.
 - **Sound balance.** Music, swords and blows, voices, and rain, wind and river each have a slider on the pause page, and a fight is heard while you set them. The drums and strings that warn of a blow never go silent (`app.js`, `score.js`, `sound.js`).
 - Pause page: all new moves explained, and a switch that turns off lightning, the red frame and hard flashes.
 

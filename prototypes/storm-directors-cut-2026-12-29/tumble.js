@@ -13,7 +13,7 @@ const under3 = () => tale && at2 === CLIFF && !scene && GANG.some(f => f.hp > 0)
 function tumbles(dt) {
   if (tale && at2 === CLIFF && P.st !== 'ground' && P.st !== 'attack') for (const f of GANG) if (f.hp > 0 && f.st === 'stalk') f.st = 'wait'; /* nobody fights over the edge */
   const up4 = P.st === 'climb' && P.hp > 0 && under3() && GANG[0].hp > 0 && GANG[1].hp > 0 && !GANG.some(f => f.hp > 0 && flat(sub(f.p,P.p)) < 4.4);
-  if (up4) { if ((send3 -= dt) <= 0) { const n = sent%3; if (sends3(n === 1 ? 0 : (rng() < .5 ? 1 : -1)*(n ? .4 : 1.9))) { if (sent === 1) say('Ronin: Something is down there. Roll one down.',2); send3 = 1.9+rng()*.7; } else send3 = .5; } } else send3 = max(send3,.8);
+  if (up4) { if ((send3 -= dt) <= 0) { const n = sent%3; if (sends3(n === 1 ? 0 : (rng() < .5 ? 1 : -1)*(n ? .4 : 1.9))) { if (sent === 1) say('Ronin: Something’s down there. Roll a rock on it.',2); send3 = 1.9+rng()*.7; } else send3 = .5; } } else send3 = max(send3,.8);
   for (let i = boulders3.length; i--;) {
     const q = boulders3[i]; q.t += dt; const was = q.p, [,,g] = incline(...q.p), fast = 1/Math.hypot(1,g); q.v = min(11,q.v+dt*(g > .3 ? 9 : -14)); let go4 = q.v*dt;
     if (q.u < q.way.length-1.01) { const k = q.u|0, a = q.way[k], b = q.way[k+1], l = Math.hypot(a[0]-b[0],a[1]-b[1])/fast; q.u += go4/max(.05,l); const n = min(q.way.length-1,q.u), j = min(q.way.length-2,n|0); q.p = [lerp(q.way[j][0],q.way[j+1][0],n-j),lerp(q.way[j][1],q.way[j+1][1],n-j)]; }

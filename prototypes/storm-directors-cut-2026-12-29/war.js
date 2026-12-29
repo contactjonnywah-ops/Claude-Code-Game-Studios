@@ -11,7 +11,7 @@ const AT_ONCE = { rider:2, shield:2, brute:1, duelist:1, archer:2, spear:2 }, nt
 function doorFor() { const all = battle.doors.map(([x,z]) => inside(toFlat(x,z))).filter(p => { const l = len(sub(p,P.p)); return l > 8 && l < 34; }), hid = all.filter(p => abs(wrap(atan2(p[0]-cam.eye[0],p[2]-cam.eye[2])-cam.yaw)) > .85 || veiled(add(p,UP,1),cam.eye) || len(sub(p,P.p)) > 17), set2 = hid.length ? hid : all; return set2.sort((a,b) => len(sub(a,P.p))-len(sub(b,P.p)))[rng()*min(2,set2.length)|0] || null; }
 /* The camp is fought in the camp. When he leaves it, up the rocks or down to the sea, they go back to it, and the arrow shows him the way */
 function leash(b) {
-  if (!b.open) b.out = false; /* he died out there, and it begins anew */ if (![10,HUND].includes(at2) || !b.open || P.st === 'glide') return; const c = toFlat(...CAMP), l = flat(sub(P.p,c)); if (!b.out && l > 18) { b.out = true; say('They will not leave the camp.',2.4); } else if (b.out && l < 15) { b.out = false; cry('roar',alive()[0] || E,.8); } if (!b.out) return;
+  if (!b.open) b.out = false; /* he died out there, and it begins anew */ if (![10,HUND].includes(at2) || !b.open || P.st === 'glide') return; const c = toFlat(...CAMP), l = flat(sub(P.p,c)); if (!b.out && l > 18) { b.out = true; say('They won’t leave the camp.',2.4); } else if (b.out && l < 15) { b.out = false; cry('roar',alive()[0] || E,.8); } if (!b.out) return;
   for (const f of GANG) if (f.came && f.hp > 0 && f.p[1] > -9 && !f.horse) { const [x,z] = b.doors[f.k%b.doors.length], to = inside(mix3(c,toFlat(x,z),.6)); POSTS[f.post].at = [...to]; if (f.st === 'stalk') { f.st = 'home'; f.t = 0; } if (f.st === 'home' && !inView(f) && flat(sub(f.p,P.p)) > 9) { f.p = to; f.v = [0,0,0]; f.b = null; } }
 }
 function warring(dt) { nerve();
@@ -22,7 +22,7 @@ function heralds() { if (!battle?.named) return; const [f,m] = battle.named; if 
 
 /* ---------- Every man who falls ---------- */
 let streak = 0, wrath = 0; const WRATH = 5, RAGE = 7;
-function fell(f) { if (battle) { battle.killed++; if (battle.killed%6 === 0 && P.hp < FULL) { P.hp++; sound('goal'); say('He finds his breath.',1.4); } } if (f === E) return; if (wrath > 0) wrath = min(RAGE+1,wrath+.9); else if (!battle?.six && ++streak >= WRATH && (alive().length || !noMore())) rouse(); }
+function fell(f) { if (battle) { battle.killed++; if (battle.killed%6 === 0 && P.hp < FULL) { P.hp++; sound('goal'); say('He gets a life back.',1.4); } } if (f === E) return; if (wrath > 0) wrath = min(RAGE+1,wrath+.9); else if (!battle?.six && ++streak >= WRATH && (alive().length || !noMore())) rouse(); }
 /* Wrath: five men without a scratch. For a few seconds everything he touches dies and nothing holds him up */
 function rouse() { streak = 0; wrath = RAGE; P.flow = FLOW; P.sta = tune.stamina; P.tired = false; beat.heat = 1; sound('gong'); sound('slam',.9); cry2('roar'); DEMO.cue?.('horagai',.05,0,.9); shake = max(shake,.35); say('Wrath',1.6); buzz([30,30,30,30,90]); ground(P.p,.6); for (const q of GANG) if (inIt(q) && len(sub(q.p,P.p)) < 7) q.fear = max(q.fear,1.1); }
 function raging(dt) { if (!(wrath > 0)) return; wrath = max(0,wrath-dt); beat.heat = 1; P.sta = tune.stamina; if (rng() < dt*34) bit(add(body(),some(.4)),[some(.5)[0],1+rng()*1.6,some(.5)[2]],.6,.014+rng()*.018,[1,.20,.06],1,-1); if (P.hp <= 0) wrath = 0; if (!wrath) say('',0); }
