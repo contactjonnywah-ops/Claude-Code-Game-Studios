@@ -1,6 +1,10 @@
-# Storm at the falls
+# Storm at the falls, the director's cut
 
 PROTOTYPE - NOT FOR PRODUCTION
+
+A copy of `prototypes/atmosphere-demo-2026-12-28`, taken further with a free hand. What is new: `CHANGELOG.md`. Below is the
+description of the demo it started from; everything in it still holds, except that the camp is now a battle of thirty, the
+leader is fought in three parts, and the journey has one chapter more.
 
 **Question:** do the world, water, effects and post-processing tools work together as one picture, outside Roblox?
 
