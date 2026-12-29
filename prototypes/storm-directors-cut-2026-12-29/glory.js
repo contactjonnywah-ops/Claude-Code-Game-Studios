@@ -6,7 +6,7 @@ const SHOT = { low:[84,.55,1.15,.06,1,.16,.10], over:[156,1.62,1.12,.05,.86,-.10
 /* what follows what, and for what share of the time: the Captain's end, the last of them, and any other */
 const PLANS = { boss:[[['close',.24],['over',.34],['wide',.42]],[['back',.24],['close',.32],['low',.44]]], last:[[['close',.40],['low',.60]],[['low',.45],['over',.55]],[['back',.40],['wide',.60]],[['over',.42],['high',.58]]], one:[[['low',1]],[['over',1]],[['close',1]],[['back',1]],[['high',1]]] };
 const HOLD = { from:.24, to:.72, dt:.055 }; /* seconds of the picture in which time all but stops */
-const bullet = () => { const q = cam.film, e = q?.eye && !q.duel && q.f.loss?.edge; if (e) return edgeTime(q); return q?.eye && !q.duel && q.t > HOLD.from && q.t < HOLD.to ? HOLD.dt : .24; };
+const bullet = () => { if (cam.film?.own) return ownTime(cam.film); const q = cam.film, e = q?.eye && !q.duel && q.f.loss?.edge; if (e) return edgeTime(q); return q?.eye && !q.duel && q.t > HOLD.from && q.t < HOLD.to ? HOLD.dt : .24; };
 /* Somebody alive between the camera and them, or right in front of it */
 const inWay = (him, e0, to) => { const n = len(sub(e0,to)); return [E,...GANG].some(f => { if (f === him || f.hp <= 0 || f.p[1] < -9) return false; const v = mulv(sub(e0,to),-1/n), p = sub(add(f.p,UP),e0), u = dot(p,v), w = len(sub(p,mulv(v,u))); return u > .1 && (u < n*.62 ? w < .35+.6*u : u < n-.2 && w < .5); }); };
 const veiled = (a,b) => { const p = flatTo(a[0],a[2]), q = flatTo(b[0],b[2]), side = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]); return veils.some(r => { if (felled.has(r.w)) return false; const [u,v] = r; return side(p,q,u)*side(p,q,v) < 0 && side(u,v,p)*side(u,v,q) < 0; }); };
@@ -22,6 +22,7 @@ function place2(q) {
 function cutting2(foes, real) {
   let q = cam.film; if (!q && duel?.ready && tune.cam_cut) q = cam.film = { f:duel.f, t:0, wait:0, T:99, duel:true };
   if (!q) return null; if (q.fixed) { q.t += real; if (q.rides) { if (!flying.includes(q.rides)) return leave(q); Object.assign(q,behindIt(q.rides)); q.mid = q.at; } q.at = add(q.at,sub(q.mid,q.at),1-exp(-real*4)); return q.t > q.T || P.hp <= 0 && !q.dead || P.hp > 0 && q.dead ? leave(q) : q; } if (cam.quick > clock) q.wait = 0; if (q.wait > 0 && (q.wait -= real) > 0) return null; if (q.duel && !duel && !(P.st === 'attack' && P.m === 'draw' && !P.hitn) || q.t > q.T || P.hp <= 0 || q.done) return leave(q);
+  if (ownEyes(q)) return lastSight(q,real);
   if (!q.plan) { const set = q.duel ? [[['low',1]]] : q.f.loss?.way === 'wall' ? [[['low',1]],[['over',.4],['low',.6]]] : PLANS[q.f === E ? 'boss' : q.f.loss?.big ? 'last' : 'one']; q.plan = set[cam.nth++%set.length]; q.k = 0; q.until = q.plan[0][1]*q.T; }
   if (!q.eye && !place2(q)) return leave(q); /* no clear place to stand: no cut */ if (q.t > q.until && q.k < q.plan.length-1) { q.k++; q.until += q.plan[q.k][1]*q.T; q.side *= -1; const was = q.turn; if (!place2(q)) q.turn = was; }
   if (q.water) return overWater(q,real);
