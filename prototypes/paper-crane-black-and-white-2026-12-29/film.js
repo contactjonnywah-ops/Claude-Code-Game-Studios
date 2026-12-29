@@ -49,11 +49,12 @@ const printProg = program('film print',`out vec2 t; flat out float ev; uniform s
 float h1(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } float no(vec2 p){ vec2 i=floor(p),f=fract(p); f*=f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y); }
 float raw(vec2 q){ float x=min(texture(tex,q).r,.996); return .2*x/(1.-x); }
 float ink(float l,float k){ l*=k; return l/(l+.2); }
+float soft9(float d){ return smoothstep(.10,.75,abs(d-lens.x)/max(lens.x,2.))*lens.y; }
 void main(){ vec2 e=vec2(t.x,1.-t.y); if(e.y<bars||e.y>1.-bars){ o=vec4(0,0,0,1); return; }
   vec2 q=t; vec4 s=texture(tex,q); float l=raw(q);
   /* smoother edges, judged by how bright they will be in the print */ { float K=exp2(iris-ev*.72); float a=ink(raw(t+px*vec2(-1,-1)),K),b=ink(raw(t+px*vec2(1,-1)),K),c=ink(raw(t+px*vec2(-1,1)),K),d=ink(raw(t+px*vec2(1,1)),K),m=ink(l,K),lo=min(m,min(min(a,b),min(c,d))),hi=max(m,max(max(a,b),max(c,d))); if(hi-lo<.30){ m=clamp(m+.45*(m-.25*(a+b+c+d)),0.,.996); l=.2*m/(1.-m)/K; } if(hi-lo>.09){ vec2 g=vec2((c+d)-(a+b),(a+c)-(b+d)); g*=1./(min(abs(g.x),abs(g.y))+.01); g=clamp(g,-5.,5.)*px; float u=.5*(ink(raw(t-g/6.),K)+ink(raw(t+g/6.),K)),w=u*.5+.25*(ink(raw(t-g*.5),K)+ink(raw(t+g*.5),K)); w=w<lo||w>hi?u:w; l=.2*w/max(1.-w,.004)/K; } } float blood=clamp(s.g,0.,1.);
   float z=texture(depth,q).r, d=2.*clip.x*clip.y/(clip.y+clip.x-(z*2.-1.)*(clip.y-clip.x)), glowL=texture(g1,q).r;
-  /* focus */ if(lens.y>0.){ float c=smoothstep(.10,.75,abs(d-lens.x)/max(lens.x,2.))*lens.y; l=mix(l,mix(glowL,texture(g2,q).r,smoothstep(.45,1.,c)),smoothstep(0.,.45,c)); }
+  /* focus */ if(lens.y>0.){ d=s.b; float c=soft9(d); if(c>.02){ /* points of light open to discs; what is sharp and nearer keeps to itself */ float R=c*.026, a=6.2832*fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))), sum=l, all=1.; const float M=${DEMO.low ? '12.' : '24.'}; for(float i=0.;i<M;i++){ float u=sqrt((i+.5)/M); a+=2.39996; vec4 m=texture(tex,q+R*u*vec2(cos(a)*size.y/size.x,sin(a))); float x=min(m.r,.996), b=.2*x/(1.-x), w=m.b>d*.93?1.:smoothstep(u-.25,u,soft9(m.b)/max(c,.05)); w*=1.+min(b*1.5,3.); sum+=b*w; all+=w; } l=sum/all; } }
   /* the light spreads in the film: very bright things wear a ring */
   vec2 p3=1./vec2(textureSize(g3,0)); float wide=(texture(g3,q+p3*vec2(.7,.7)).g+texture(g3,q+p3*vec2(-.7,.7)).g+texture(g3,q+p3*vec2(.7,-.7)).g+texture(g3,q-p3*.7).g)*.25; l+=texture(g1,q).g*.05+texture(g2,q).g*.09+wide*.16;
   /* a little lifted where the neighbourhood is dark, as they did it in the lab */
