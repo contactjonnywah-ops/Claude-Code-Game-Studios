@@ -1,0 +1,28 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+/* ================= How a body gives way =================
+   Every part of him weighs what it weighs: a trunk pulls an arm along, an arm hardly moves a trunk. His joints stop where joints stop.
+   And whoever falls on somebody lies on him. */
+const HEFT = [14,17,6,5,5,2.4,2.4,1.3,1.3,8,8,5,5,2.2,2.2,1], KIN = [[CHE,SHL],[CHE,SHR],[SHL,ELL],[SHR,ELR],[ELL,HAL],[ELR,HAR],[CHE,HEA],[PEL,HIL],[PEL,HIR],[HIL,KNL],[HIR,KNR],[KNL,FTL],[KNR,FTR]];
+/* a and b apart along n by l: each gives way by the weight of the other */
+const part9 = (p, a, b, n, l) => { const u = HEFT[b]/(HEFT[a]+HEFT[b]); p[a] = add(p[a],n,-l*u); p[b] = add(p[b],n,l*(1-u)); };
+/* flesh is not string: what hangs on a joint is braked by it. More while there is life in the muscles */
+function sinew(v, k) { for (const [a,b] of KIN) { const u = HEFT[b]/(HEFT[a]+HEFT[b]); for (let i = 0; i < 3; i++) { const d = (v[b][i]-v[a][i])*k; v[a][i] += d*u; v[b][i] -= d*(1-u); } } }
+function joints(p, S, T, L) {
+  const k = .35; for (const [h,n,e] of [[HIL,KNL,1],[HIR,KNR,-1]]) { const d = sub(p[n],p[h]), l = len(d) || 1, z = dot(d,L.z)/l, x = dot(d,L.x)/l*e; if (z < -.34) part9(p,h,n,L.z,(-.34-z)*l*k); if (x < -.30) part9(p,h,n,L.x,(-.30-x)*l*k*e); if (x > .72) part9(p,h,n,L.x,(.72-x)*l*k*e); }
+  for (const [s,m,h,e] of [[SHL,ELL,HAL,1],[SHR,ELR,HAR,-1]]) { const d = sub(p[m],p[s]), l = len(d) || 1, z = dot(d,T.z)/l; if (z < -.72) part9(p,s,m,T.z,(-.72-z)*l*k); /* nor through his own chest */ for (const i of [m,h]) { const q = sub(p[i],p[PEL]), y = clamp(dot(q,T.y),-.05,S.sh[1]), o = sub(q,mulv(T.y,y)), r = len(o), w = i === m ? S.r*1.25 : S.r*1.15; if (r < w) part9(p,CHE,i,r > .01 ? mulv(o,1/r) : mulv(T.x,e),(w-r)*k); } }
+  if (p.cut) return; /* chest against hips: half a right angle and no more */ const c = dot(T.x,L.x); if (c < .66) { const s = dot(cross(L.x,T.x),T.y) > 0 ? -1 : 1, a = (Math.acos(clamp(c,-1,1))-.85)*k*s; for (const [i,j,g] of [[SHL,SHR,a*.7],[HIL,HIR,-a*.3]]) { const m = mix3(p[i],p[j],.5); for (const q of [i,j]) { const d = sub(p[q],m); p[q] = add(p[q],cross(T.y,d),g); } } }
+}
+/* Two bodies in one place. The one who is still falling makes room; what has come to rest stays */
+const PILE = [[PEL,CHE,.15],[CHE,HEA,.09],[HIL,KNL,.085],[HIR,KNR,.085],[KNL,FTL,.06],[KNR,FTR,.06]];
+function piles(f, S, p) {
+  if (f.over || f.b.rest > .3) return 0; let n = 0; for (const list of [GANG,fallen]) for (const o of list) { const q = o.b?.p; if (!q || o === f || o.hp > 0 || !(o.free || o.st === 'dead') || abs(q[PEL][0]-p[PEL][0])+abs(q[PEL][2]-p[PEL][2]) > 2.6 || abs(q[PEL][1]-p[PEL][1]) > 1.2 || o.b.p.cut) continue;
+    for (const [a,b,r] of PILE) { const u = sub(q[b],q[a]), l2 = dot(u,u) || 1; for (let i = 0; i < 15; i++) { const w = r+(i < 2 ? S.r*.85 : i === HEA ? .11 : .05), d = sub(p[i],q[a]); if (abs(d[1]) > 1) continue; const g = sub(d,mulv(u,clamp(dot(d,u)/l2,0,1))), e = len(g); if (e >= w) continue; const m = norm(add(e > .01 ? mulv(g,1/e) : UP,UP,.6)); p[i] = add(p[i],m,min(.035,(w-e)*.6)); n++; } } }
+  return min(n,3);
+}
+/* Going down on his face he puts out a hand, as anybody would. For a moment it holds him; then the arm gives */
+function hand9(f, ax) { const l = [SHL,HAL,'armL'], r = [SHR,HAR,'armR'], [s,h,cut] = f.cut === 'armR' || f.cut !== 'armL' && rng() < .5 ? l : r; return { s, h, on:false, t:0, at:null, z:norm(cross(ax,UP)) }; }
+function leansOn(f, S, p, v, dt) {
+  const q = f.prop, A = S.arm[0]+S.arm[1], { s, h } = q; q.t += dt; if (q.t > 2 || f.over || p.cut) return f.prop = null;
+  if (!q.on) { const w = 15, t = [p[s][0]+q.z[0]*.22,S.floor+.05,p[s][2]+q.z[2]*.22]; for (const k of [0,1,2]) v[h][k] += ((t[k]-p[h][k])*w*w-(v[h][k]-v[CHE][k])*w*1.2)*dt; if (p[h][1] < S.floor+.12 && p[s][1] < S.floor+A*1.06) { q.on = true; q.t = 0; q.at = [...p[h]]; sound('thud',.35); } return; }
+  const give = smooth(.22,.70,q.t), d = sub(p[s],p[h]), l = len(d) || 1, least = A*.93*(1-give); p[h] = mix3(p[h],q.at,.8*(1-give)); if (l < least) { const up = mulv(d,(least-l)/l*.6); p[s] = add(p[s],up); p[CHE] = add(p[CHE],up,.6); } if (q.t > .8) f.prop = null;
+}
