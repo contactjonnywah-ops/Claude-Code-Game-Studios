@@ -61,6 +61,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 ## Look and pages
 
 - The title page is a live film shot in the rain.
+- **One life left:** the colour drains, the edges close in, and he hears his heart (`fall.js`, `looks.js`).
 - Night fights look like night. The leader's fight has cleaner camera angles.
 - Water, falling rock and splash sounds come from the effects tool.
 - Pause page: all new moves explained, and a switch that turns off lightning, the red frame and hard flashes.

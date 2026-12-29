@@ -8,3 +8,7 @@ function hisFall(dt) {
   spray(add(P.p,UP,1.25),add(mulv(from5,-.8),UP,.7),900,7,.8); sound('gong'); if (died < 1 || !tale) say('Down.',1.4); else say(LAST_WORDS[(died-1)%LAST_WORDS.length],2.2); turned5 = atan2(-from5[0],-from5[2]); if (!tune.cam_cut) return;
   const a0 = turned5, to = add(P.p,UP,1.05); for (const [r,h] of [[2.7,.42],[2.1,.5],[2.9,1.5]]) for (const a of [.35,-.35,.8,-.8,1.4,-1.4,2.4]) { const y = a0+a, e = add(P.p,[sin(y)*r,h,cos(y)*r]); if (sight(e).d < .22 || sight(mix3(e,to,.4)).d < .15 || veiled(e,to)) continue; cam.cutAt = clock; cam.film = { f:by || E, t:0, wait:0, T:3.3, fixed:true, dead:true, eye:e, at:to, mid:[...to], look:1, roll:a > 0 ? .06 : -.06, wide:tall() ? .95 : .74, turn:0, near2:0, fresh:true }; return; }
 }
+
+/* ---------- One life left: he hears his heart ---------- */
+let heart = 0, beats9 = 0, lub = 0; const lastLife = () => P.hp === 1 && FULL > 1 && !scene && !bout && (alive().some(f => !['wait','home'].includes(f.st) && len(sub(f.p,P.p)) < 16) || E.hp > 0 && !['wait','gone','dead'].includes(E.st) && at2 === 11);
+function hearts(dt) { lub = max(0,lub-dt*3.2); if (!lastLife()) { heart = 0; beats9 = max(0,beats9-dt); return; } const was = heart; heart += dt; const v = beats9 < 9 ? .55 : .28; /* quieter once he knows */ for (const [t,k] of [[.3,1],[.58,.6]]) if (was < t && heart >= t) { sound('don',v*k); lub = max(lub,k); if (k === 1) buzz(18); } if (heart > 1.12) { heart = 0; beats9++; } }
