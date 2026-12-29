@@ -34,6 +34,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - **Powder kegs** roll, burn, blow up, set each other off and leave the grass burning (`kegs.js`).
 - **Horses without a rider** can be ridden: trample, cut to the side, leap off onto somebody (`saddle.js`).
 - **Burning arrows** fall from the sky in the big battles (`volley.js`).
+- **The storm takes a side.** In the camp and in The hundred lightning gathers on a man's raised blade and takes him and everybody next to him, in its own shot (`volley.js`).
 - **Boulders** are rolled down the cliff at him (`tumble.js`).
 - **The bridge** is blown up behind him (`bridge.js`).
 
@@ -42,7 +43,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - **The night raid** as a cold open: how the farm fell. No death of wife or son is shown (`raid.js`).
 - **Chapter cards** with one brushed sign each (`cinema.js`).
 - **The camp** is a battle against thirty men in waves (`war.js`).
-- **Raizo in three parts:** the fight, the burning sword with fire that runs along the ground, and a stand-off with one last cut on the lightning. In between, a blade lock on the drum (`raizo.js`).
+- **Raizo in three parts:** the fight, the burning sword with fire that runs along the ground, and a stand-off in front of burning grass, with one last cut on the lightning. In between, a blade lock on the drum (`raizo.js`).
 - **His end:** they pass each other, silence, the click of the sword, then he falls.
 - **A new last chapter:** the way up to the pass, and Hana (`hundred.js`).
 - **A first kill on the road:** one of them stayed behind to drink, with his back to you (`journey.js`).

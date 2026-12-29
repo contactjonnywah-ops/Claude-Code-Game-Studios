@@ -13,7 +13,9 @@ const face2 = (gap) => { const d = sub(E.p,P.p), n = norm([d[0],0,d[2]+1e-4]); l
 function aside(q, r, high) { const s = [q.n[2],0,-q.n[0]]; let best = null; const things = kegs.map(k => k.p); for (const k of [r,r*.8,r*.62]) for (const e of [1,-1]) { const eye2 = add(add(q.mid,s,k*e),UP,high); eye2[1] += max(0,.35-sight(eye2).d); if (!best && !things.some(p => { const d = sub(p,q.mid), a = dot(d,mulv(s,e)); return a > .6 && a < k+1 && abs(dot(d,q.n)) < 1.1+a*.45; }) && !veiled(eye2,add(q.mid,UP,1.2)) && sight(mix3(eye2,add(q.mid,UP,1.2),.5)).d > .2) best = eye2; } return best || add(add(q.mid,s,r*.6),UP,high+.6); }
 function both2(kind, gap) { const q = face2(gap); bout = { kind, t:0, ...q, u:0, beat:Math.floor(beat.now), cry:0 }; bout.eye = kind === 'lock' ? aside(q,tall() ? 3.9 : 3.0,1.35) : aside(q,clamp(3.2/(Math.tan(.31)*max(1,innerWidth/innerHeight)),4.6,7.4),.62); go('lock'); foe('lock'); P.v = [0,0,0]; E.v = [0,0,0]; P.block = false; P.sheathed = false; P.dive = false; P.on3 = null; cam.film = null; inp.hit = {}; delete P.stuck; truce = 0; }
 function locked() { both2('lock',1.72); sound('clank',1.2); sound('slam'); shake = .5; say('Blades locked. Strike on the drum!',2.4); cry('roar',E,1); }
-function last3() { if (arm !== 'sword') { arm = 'sword'; P.grip = P.tip = undefined; P.chain = 0; } /* it ends with the sword, whatever he fought with */ both2('last',4.3); bout.go = 2.6+rng()*2.4; bout.fake = bout.go*.5; sound('gong'); say('One cut each. Strike with the lightning.',3); }
+function last3() { if (arm !== 'sword') { arm = 'sword'; P.grip = P.tip = undefined; P.chain = 0; } /* it ends with the sword, whatever he fought with */ both2('last',4.3); bout.go = 2.6+rng()*2.4; bout.fake = bout.go*.5; sound('gong'); { const s = [bout.n[2],0,-bout.n[0]], far4 = dot(sub(bout.eye,bout.mid),s) > 0 ? -1 : 1; for (const [a,b,t] of [[0,4.6,-5],[2.1,5.4,-4],[-2.4,5.2,-4.5]]) smoulder(add(add(bout.mid,s,b*far4),bout.n,a),t); heaven(add(bout.mid,s,4.6*far4)); } say('One cut each. Wait for the next lightning.',3); }
+/* Lightning goes into the ground here */
+function heaven(p) { const q = [p[0],0,p[2]]; DEMO.bolt?.(set(q)); DEMO.flash?.(true); ground(q,1); sound('slam',1.2); sound('break'); shake = max(shake,.9); buzz([60,20,90]); for (let k = 0; k < 24; k++) bit(add(q,UP,.2),[some(6)[0],3+rng()*6,some(6)[2]],.9,.03+rng()*.06,k%3 ? WOOD3 : [1,.55,.15],k%3 ? 0 : 1); }
 function bouts(dt) {
   if (tale && at2 === 11) runs(dt); if (!bout) return; if (P.hp <= 0 || at2 !== 11) { bout = null; return; } const q = bout; q.t += dt; P.st = 'lock'; E.st = 'lock'; P.yaw = atan2(q.n[0],q.n[2]); E.yaw = P.yaw+PI; if (q.kind === 'still') { gore = .3; return stillness(q,dt); } const near4 = 1-exp(-dt*12);
   if (q.kind === 'lock') {
@@ -22,7 +24,7 @@ function bouts(dt) {
     if (q.u >= 1 || q.u <= -1) turned2(q.u > 0);
   } else {
     if (q.t > .25) gore = .3; /* black and white, until one of them bleeds */ P.p = mix3(P.p,q.a,near4*.5); E.p = mix3(E.p,q.b,near4*.5); if (q.fake && q.t > q.fake) { q.fake = 0; sound('step',.6); for (let k = 0; k < 6; k++) bit(add(q.mid,UP,1.6),[some(1)[0],.4,some(1)[2]],1.4,.05,[.6,.2,.1]); }
-    if (!q.lit && q.t > q.go) { q.lit = true; DEMO.flash?.(true); sound('warn'); buzz(40); } const hit3 = q.t > .7 && (took('attack',.15) || took('heavy',.15)); if (hit3) { if (q.lit) oneCut(); else misses2('Too soon'); } else if (q.lit && q.t > q.go+.66) misses2('Too late');
+    if (!q.lit && q.t > q.go) { q.lit = true; DEMO.flash?.(true); sound('warn'); buzz(40); } const hit3 = q.t > 1.3 && (took('attack',.15) || took('heavy',.15)); if (hit3) { if (q.lit) oneCut(); else misses2('Too soon'); } else if (q.lit && q.t > q.go+.66) misses2('Too late');
   }
 }
 /* The lock is over: into the next part, whoever won it */
