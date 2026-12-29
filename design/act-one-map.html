@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paper Crane: act one</title>
+<style>
+:root{--ink:#1d1815;--paper:#efe6d0;--soft:#6a5c4c;--red:#a8301c}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.35 Georgia,'Liberation Serif',serif;max-width:640px;margin:auto;padding:20px 14px 28px}
+h1{font-size:27px;line-height:1.15}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 20px;font-size:15px}
+.key span{display:flex;align-items:center;gap:7px}
+.dot{width:20px;height:20px;border-radius:50%;background:var(--ink);flex:none}
+.dot.new{background:var(--paper);border:2px dashed var(--red)}
+.fold{width:20px;height:14px;flex:none}
+.time{display:grid;grid-template-columns:34px 1fr;gap:0 10px}
+.sky{writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:15px;letter-spacing:.04em;padding:6px 0;display:flex;align-items:center;justify-content:center}
+ol{list-style:none;padding:0;position:relative}
+ol::before{content:'';position:absolute;left:16px;top:0;bottom:0;width:2px;background:var(--ink)}
+li{position:relative;padding:9px 0 9px 46px;min-height:52px}
+li>b.n{position:absolute;left:0;top:8px;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-size:16px}
+li.new>b.n{background:var(--paper);color:var(--red);border:2px dashed var(--red)}
+li h2{font-size:18px;line-height:1.2}
+li.new h2{color:var(--red)}
+li p{font-size:15.5px;margin-top:2px}
+.crane{display:flex;gap:7px;align-items:center;font-size:15px;margin-top:4px;color:var(--red)}
+.next{border-top:2px solid var(--ink);margin-top:4px;padding-top:12px;font-size:17px}
+.open{margin-top:22px}.open h2{font-size:19px}.open ul{padding-left:20px;margin-top:6px}.open li{padding:3px 0;min-height:0}
+</style>
+<h1>Paper Crane: act one</h1>
+<div class="key"><span><i class="dot"></i>in the game now</span><span><i class="dot new"></i>still to build</span><span><svg class="fold" viewBox="0 0 20 14"><path d="M0 2 9 8 13 0 14 8 20 6 12 14 7 13Z" fill="#a8301c"/></svg>paper crane</span></div>
+<main id="map"></main>
+<section class="open"><h2>Not settled yet</h2><ul>
+<li>Where the two villages go. 5 and 10 are my suggestion.</li>
+<li>Crane 3 now hangs behind the ronin camp. When the camp becomes the noble house, it needs a new place.</li>
+<li>Today the game ends with a fight you can win against Raizo. That fight moves to act three, and 14 takes its place.</li></ul></section>
+<script>
+const SKY = { Night:['#1f2a44','#efe6d0'], Dawn:['#c98a66','#1d1815'], Day:['#b9c9b4','#1d1815'], Evening:['#9a4a2c','#fff3de'], 'Night, fire':['#4a1610','#ffe3c4'] };
+const ACT = [
+ ['Night',[
+  ['The raid','Raizo hears Kana sing and takes her. Oyuki and Sota die. He leaves you a sword as a joke.'],
+  ['The farm','Bury your family by the burning house. Take the sword, your drum and Sota’s kite.','Crane 1: in the yard'],
+  ['The roadside fire','Two ronin who don’t expect you. Sneak and execute them, or fight.'],
+  ['The cart','Kana’s trail leads along the road. Two ronin block it, one after the other.'],
+  ['The first village','Ransacked. The dead lie in a pattern and no bird sings.',,1]]],
+ ['Dawn',[['The river','A duel with Kenzo, who waits for you to strike first.']]],
+ ['Day',[
+  ['The tall grass','An ambush. Archers join from the edges.','Crane 2: in the grass'],
+  ['The cliff','Climb it. Pull a lookout over the edge.'],
+  ['The tracks','Saru and his sickle on a chain. Then Goro, who broke down your door.'],
+  ['The second village','Everyone is dead except a boy who won’t speak.',,1]]],
+ ['Evening',[
+  ['The bridge','Tetsu the spearman was paid to stop you. He is sorry about it.'],
+  ['The edge','Jump from the falls and glide down on Sota’s kite.']]],
+ ['Night, fire',[
+  ['The noble house','Raizo’s men have taken it. Fight through its rooms. Today this is a camp with thirty men.',,1],
+  ['Kana and Raizo','You find her. You fight him, the music dies, and he cuts you down. You can’t win.',,1],
+  ['The fire','The house burns with you inside. A hooded figure drags you out. It is Sayo.',,1],
+  ['The last crane','Your hand closes on a crushed crane with blood on it.','The bloodied crane',1]]]];
+let n = 0; const fold = document.querySelector('.fold').outerHTML;
+document.getElementById('map').innerHTML = ACT.map(([t,list]) => `<section class="time"><div class="sky" style="background:${SKY[t][0]};color:${SKY[t][1]}">${t}</div><ol>${list.map(([h,p,c,isNew]) => `<li class="${isNew ? 'new' : ''}"><b class="n">${++n}</b><h2>${h}</h2><p>${p}</p>${c ? `<div class="crane">${fold}${c}</div>` : ''}</li>`).join('')}</ol></section>`).join('')+'<p class="next">Act two: you wake in the mountain village.</p>';
+</script></html>

@@ -34,6 +34,8 @@ One liberty: the oldest known book on folding paper cranes is from 1797. We plac
 
 ### Chapter 1: The trail
 
+Every scene with its number: `design/act-one-map.png`.
+
 1. Raizo's men raid the farm. Oyuki and Sota are dead, Kana is gone. The ronin leave a sword in the door for a joke.
 2. He takes the sword and his drum. He finds the first paper crane in the yard, and his son's kite stuck in a tree. Then he follows the ronin.
 3. He passes two ransacked villages, with the dead still lying in them. *(proposed)* Some have been laid out in a pattern. No birds sing there.
@@ -106,7 +108,7 @@ Learned in chapter 2. He can change between them in the middle of a fight.
 - When he finds one, he hears the line before it and then the new one. The song grows as he collects.
 - Near a hidden crane its first note can be heard. The game does not say so.
 - The cranes are spread over the whole game. Chapter 1 has three: in the yard, in the tall grass, and at the end of the road.
-- Each opens into a sheet of her father's music: koto notes, the words in kanji, and a drawing by Kana.
+- Each opens into a sheet of her father's music: koto notes and the words in kanji.
 
 ### Red Dead's parts, in this world
 

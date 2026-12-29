@@ -4,11 +4,11 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 
 ## Paper Crane, chapter 1, second piece
 
-- **A crane opens into a sheet of music**: koto notes in kanji numbers, the words in kanji, Kana's drawing, and the line in English below (`sheet.js`). The first one lies in the yard, and he cannot leave without it. The brush font is Yuji Syuku, open licence in `bake/hand-LICENSE.txt`.
+- **A crane opens into a sheet of music**: koto notes in kanji numbers, the words in kanji, and the line in English below (`sheet.js`). The first one lies in the yard, and he cannot leave without it. The brush font is Yuji Syuku, open licence in `bake/hand-LICENSE.txt`.
 - **The cranes are spread over the whole game.** Three of them are in chapter 1.
 - **Sneaking** (Sneak button, C, or press the left stick). The first two ronin do not expect him. Strike from behind starts one of three executions (`sneak.js`). Whoever is noticed has to fight.
 - **The house** is built anew: rooms, hearth, thatch, tools, laundry, well, vegetable bed, hen house, and its east half burnt down (`house.js`).
-- **Night** from the farm to the river, then dawn. Fires light a small warm ring, and fights and kills get more light than the rest of the night (`looks.js`, `demo.js`).
+- **Night** from the farm to the river, then dawn. Fires light a small warm ring, the ground and the grass stay dark, and fights and kills get more light than the rest of the night (`looks.js`, `demo.js`, `build.mjs`).
 - **The skewed view is gone.** Every body part took the height of the ground under itself, so on a slope a figure was pulled out of shape. Now he stands straight and only his feet follow the ground (`actors.js`). The camera was not the cause. Test part `upright`.
 
 ## Paper Crane, chapter 1, first piece
