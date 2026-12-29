@@ -20,13 +20,14 @@ function stiffen(f, S, dt) {
   const e = 1-exp(-dt*k*4), [X2,Y2,Z2] = h.R; for (const i of set) { const g = add(add(add(c,X2,q[i][0]),Y2,q[i][1]),Z2,q[i][2]); for (const j of [0,1,2]) p[i][j] += (g[j]-p[i][j])*e; }
 }
 /* The whole length of him comes down */
-function landed(f, v) { f.fell = true; if (v < 1.2) return; const B = f.b, k = min(1,v/6); sound('thud',.8+k*.8); if (len(sub(B.p[PEL],P.p)) < 5) shake = max(shake,.10*k); for (let i = 0; i < 12*k; i++) bit(B.p[[PEL,CHE,HEA][i%3]],[(rng()-.5)*3,.6+rng()*1.6,(rng()-.5)*3],.6,.08,[.74,.73,.70]); if (f.hp <= 0) spill(B.p[CHE],[0,1.6,0],14*k,1.6,.8); for (let i = 0; i < 15; i++) B.v[i] = add(B.v[i],UP,v*(i === HEA || i > 4 ? .26 : .16)); }
+function landed(f, v) { f.fell = true; if (f.over) return; if (v < 1.2) return; const B = f.b, k = min(1,v/6); sound('thud',.8+k*.8); if (len(sub(B.p[PEL],P.p)) < 5) shake = max(shake,.10*k); for (let i = 0; i < 12*k; i++) bit(B.p[[PEL,CHE,HEA][i%3]],[(rng()-.5)*3,.6+rng()*1.6,(rng()-.5)*3],.6,.08,[.74,.73,.70]); if (f.hp <= 0) spill(B.p[CHE],[0,1.6,0],14*k,1.6,.8); for (let i = 0; i < 15; i++) B.v[i] = add(B.v[i],UP,v*(i === HEA || i > 4 ? .26 : .16)); }
 /* Over he goes, about his feet or his knees */
 function topple(f, dir, w, go, k = 16) { const B = f.b, p = B.p, S = sizeOf(f), kneel = p[PEL][1] < S.floor+S.stand*.68, [a,b] = kneel ? [KNL,KNR] : [FTL,FTR], o = mix3(p[a],p[b],.5), ax = cross(UP,norm([dir[0],0,dir[2]])), on2 = f.v ? mulv(f.v,.5) : [0,0,0]; hatOff(f,mulv(dir,1.2)); dropArm(f); f.tone = null; f.ft = null; f.st = 'down'; f.t = 0; f.free = true; f.guard = 0; f.due = 9; f.fell = false; B.rest = 0; B.limp.fill(0); B.v = p.map((q,i) => add(add(mulv(B.v[i],.3),on2),cross(mulv(ax,w),sub(q,o)))); brace(f,kneel ? 'knees' : go,k); }
 
 /* On his feet, but already dead */
 function fade(f, S, dt) {
   const q = f.loss, u = min(1,f.t/f.last), first = !q.go; f.soak = min(1,f.soak+dt*.9); const z = facing(f), side = [z[2],0,-z[0]]; if (first) { q.e = rng() < .5 ? 1 : -1; f.ft = null; const past = add(mulv(q.n,-1),[q.n[2],0,-q.n[0]],q.e*.95); q.go = norm(q.way === 'lunge' ? past : q.way === 'spin' ? add(q.n,[q.d[0],0,q.d[2]],.8) : add(q.n,[q.n[2],0,-q.n[0]],q.e*.3)); if (['reel','lunge'].includes(q.way)) f.v = mulv(q.go,q.way === 'reel' ? 2.5 : 1.5); }
+  if (q.edge) return toEdge(f,q,S,dt);
   const done = (dir,w,go) => { if (f === E) f.p = add(f.p,f.v,dt); topple(f,dir,w,go); return .8; }; let m = .8;
   if (q.way === 'reel' || q.way === 'lunge') { /* he is driven back, or comes on past you, catching himself again and again, each time worse */
     const s = (q.way === 'reel' ? 2.1 : 1.9)*(1+.35*sin(f.t*9))*(1-.25*u), e = 1-exp(-dt*3.5); f.v[0] += (q.go[0]*s-f.v[0])*e; f.v[2] += (q.go[2]*s-f.v[2])*e; if (q.way === 'lunge') f.yaw += wrap(atan2(q.go[0],q.go[2])-f.yaw)*(1-exp(-dt*7)); f.tone = [1-u*.30,1-u*.25,.7]; if (!balance(f,dt,S,1-u*.45) && f.t > .25 || u >= 1) return done(flat(f.v) > .4 ? f.v : q.go,1.0+flat(f.v)*.45,q.way === 'reel' ? 'back' : 'front'); m = .82; }
@@ -41,12 +42,14 @@ function dyingPose(f, g) {
   else if (q.way === 'arch') { const v = smooth(0,.16,t), h = sin(t*41)*.012; g.hip = [h,.80+.06*v,.10*v]; g.lean = -.46*v+h*2; g.tip = .10*e*smooth(.5,1,u); g.twist = .1*e; g.hL = [.40+.16*v,.92+.12*v+h,-.12*v]; g.hR = [-.40-.16*v,.90+.10*v-h,-.12*v]; g.sw = [-.3,-.7,.3]; g.fL = [.14,.05+.05*v,.02]; g.fR = [-.13,.05+.05*v,-.10]; }
   else if (q.way === 'spin') { g.hip = [0,.82,0]; g.lean = -.16; g.tip = .14*e; const o = smooth(0,.15,t); g.hL = [.30+.36*o,.95+.30*o,0]; g.hR = [-.30-.36*o,.90+.35*o,.02]; g.sw = [-.8,.3,.2]; g.fL = [.15,.06,.10]; g.fR = [-.12,.06+.06*abs(sin(t*12)),-.12]; }
   else if (q.way === 'lunge') { g.lean += .30; hurt(); g.hR = [-.24,1.28+.12*sin(t*7),.42]; g.sw = [.1,.55-.9*u,.8]; g.tip += .10*sin(t*8); }
+  else if (f.slam) slump(f,g,hurt);
   else { g.lean -= .20; if (e > 0) hurt(); g.tip += .16*sin(t*9+e); g.twist += .28*sin(t*6.5); }
   return true;
 }
 /* From the moment the blood comes */
 function throwDown(f, q, p) {
-  f.last = { reel:.95, lunge:1.15, spin:.60, arch:.62, knees:1.15 }[q.way]*(q.big ? 1.25 : 1)*(.9+rng()*.25);
+  f.last = { reel:.95, lunge:1.15, spin:.60, arch:.62, knees:1.15, over:1.4, wall:1.4 }[q.way]*(q.big ? 1.25 : 1)*(.9+rng()*.25);
+  if (q.edge && (hold().blunt || q.cast)) return hurled(f,q); if (q.edge) return;
   if (q.way === 'lie') { f.st = 'down'; f.free = true; f.fell = true; for (const i of [CHE,HEA,SHL,SHR]) f.b.v[i] = add(f.b.v[i],UP,1.5); }
   else if (q.way === 'cast') { fall(f,add(q.cast,UP,2.6),[q.cast[2]*1.3,0,-q.cast[0]*1.3]); brace(f,null,5); }
   else if (q.way === 'thrown') { fall(f,add(mulv(q.n,5.4*hold().throws),UP,2.4),[q.n[2]*4,0,-q.n[0]*4]); push(f,p,mulv(q.n,6)); brace(f,'back',5); }
@@ -72,8 +75,8 @@ function stuck(dt) {
     if (q.lift) { const w = add(h,e), off = f.hw ? sub(mulv(sub(w,f.hw),1/dt),B.v[CHE]) : [0,0,0], l = len(off), m = l > 9 ? 9/l : 1; for (const v of B.v) for (const c of [0,1,2]) v[c] += off[c]*m; f.hw = w; } f.p = add(f.p,e); if (!q.lift) f.p[1] = S.floor; if (q.lift) { B.p.forEach(p => { p[1] = max(p[1],S.floor+.05); }); f.p[1] = max(S.floor,f.p[1]); }
     if (rng() < dt*26) spill(rng() < .5 ? add(h,d,-S.r) : P.tip,[0,-.6,0],1,.25,.9); }
   if (q.lift) { if (q.t > .55) pull(); return; } const f = q.fs[0], B = f.b, S = sizeOf(f), T = trunk(B.p).T;
-  if (!q.knees && !f.free && q.t > .15) { const n = f.loss.n; f.v = mulv(n,1.5); f.heft = 14; topple(f,n,1.15,'back',15); f.st = 'stuck'; }
-  const down = B.p[CHE][1] < S.floor+S.r+.10; q.rest = (q.rest || 0)+(down ? dt : 0); if (q.out === undefined && (q.rest > .20 || q.t > (q.knees ? 1.25 : 1.9))) { q.out = 0; sound('pull'); q.pulled = true; }
+  if (!q.knees && !f.free && !f.loss.edge && q.t > .15) { const n = f.loss.n; f.v = mulv(n,1.5); f.heft = 14; topple(f,n,1.15,'back',15); f.st = 'stuck'; }
+  const down = B.p[CHE][1] < S.floor+S.r+.10; q.rest = (q.rest || 0)+(down ? dt : 0); if (q.out === undefined && (q.rest > .20 || q.t > (f.loss.edge ? .75 : q.knees ? 1.25 : 1.9))) { q.out = 0; sound('pull'); q.pulled = true; }
   if (q.out !== undefined) { q.out += dt; q.s = lerp(q.to,hold().len+.06,smooth(0,.20,q.out)); for (const i of [CHE,SHL,SHR]) B.v[i] = add(B.v[i],q.d,-dt*(f.free ? 14 : 5)); } else q.s = lerp(q.s,q.to,1-exp(-dt*22));
   /* the way it points is the way it went in, as far as a man standing there can hold it */
   const t2 = way(T,q.dl), el = clamp(Math.asin(clamp(t2[1],-1,1)),arm === 'spear' ? -.95 : -1.30,.30), az = flat(t2) > .3 ? clamp(wrap(atan2(t2[0],t2[2])-P.yaw),-.5,.5) : 0, own = [sin(P.yaw+az)*cos(el),sin(el),cos(P.yaw+az)*cos(el)], ease = add(add(P.p,UP,lerp(1.16,.66,q.low)),[sin(P.yaw),0,cos(P.yaw)],.56), want = norm(add(norm(sub(holeOf(f,f.hole),ease)),own,.7)); if (q.out === undefined) q.d = norm(mix3(q.d,want,1-exp(-dt*24)));
@@ -81,13 +84,13 @@ function stuck(dt) {
 }
 /* He is off it */
 function pull() {
-  const q = P.stuck; if (!q) return; P.stuck = null; const d = [sin(P.yaw),0,cos(P.yaw)], e = rng() < .5 ? 1 : -1; for (const f of q.fs) if (f.st === 'stuck') { f.heft = undefined; if (q.lift) { f.loss.way = 'cast'; f.loss.cast = add(mulv([cos(P.yaw),0,-sin(P.yaw)],e*3.4),d,1.2); } else { f.loss.way = f.free ? 'lie' : 'knees'; f.p[1] = sizeOf(f).floor; } burst(f); if (f.loss.way === 'knees') f.t = .42; } if (P.on && P.st === 'attack' && P.mv === q.mv) { const [a,b,c] = times(); P.t = max(P.t,a+b+c*.82); } /* the thrust is over, he does not stab the air again */ if (!q.pulled) sound('pull'); shake = max(shake,.12); buzz(26); P.wet = 1; if (P.on && P.st === 'attack' && q.lift) { P.v[0] -= d[0]*2.4; P.v[2] -= d[2]*2.4; }
+  const q = P.stuck; if (!q) return; P.stuck = null; const d = [sin(P.yaw),0,cos(P.yaw)], e = rng() < .5 ? 1 : -1; for (const f of q.fs) if (f.st === 'stuck') { f.heft = undefined; if (f.loss.edge) f.loss.cast = q.lift; else if (q.lift) { f.loss.way = 'cast'; f.loss.cast = add(mulv([cos(P.yaw),0,-sin(P.yaw)],e*3.4),d,1.2); } else { f.loss.way = f.free ? 'lie' : 'knees'; f.p[1] = sizeOf(f).floor; } burst(f); if (f.loss.way === 'knees') f.t = .42; } if (P.on && P.st === 'attack' && P.mv === q.mv) { const [a,b,c] = times(); P.t = max(P.t,a+b+c*.82); } /* the thrust is over, he does not stab the air again */ if (!q.pulled) sound('pull'); shake = max(shake,.12); buzz(26); P.wet = 1; if (P.on && P.st === 'attack' && q.lift) { P.v[0] -= d[0]*2.4; P.v[2] -= d[2]*2.4; }
 }
 /* While it is in him: both hands on the steel, on his feet or going down */
 function stuckPose(f, g) { const F = frame(f.p,facing(f)), z = sizeOf(f).stand/.86, q = P.stuck, t = q?.t || 0, k = sin(clock*23+f.k)*.02, u = smooth(0,.14,t), v = q?.knees ? smooth(.16,.62,t) : 0; g.hip = [k*.5,lerp(.80,.41,v),-.06*u]; g.lean = .38*u*(1-v)+.06*v+.05*sin(t*7); g.tip = .06*sin(t*5)*v; g.twist = 0; g.fL = [.16,.06,lerp(.10,-.32,v)]; g.fR = [-.14,.06,lerp(-.22,-.36,v)]; if (q && f.hole) { const h = holeOf(f,f.hole), d = q.lift ? norm(sub(P.tip,P.grip)) : q.d; g.hL = mulv(local(F,add(h,d,-.19*z)),1/z); g.hR = mulv(local(F,add(h,d,-.27*z)),1/z); } }
 function cling(f, dt) { const q = P.stuck, { p, v } = f.b; if (!q || !f.hole) return; const h = holeOf(f,f.hole), d = q.lift ? norm(sub(P.tip,P.grip)) : q.d; for (const [i,l] of [[HAL,.18],[HAR,.26]]) { const t = add(h,d,-l); for (const k of [0,1,2]) { const a = (clamp(t[k]-p[i][k],-.3,.3)*260-(v[i][k]-v[CHE][k])*22)*dt; v[i][k] += a; for (const j of [CHE,PEL,SHL,SHR]) v[j][k] -= a/4; } } if (f.b.hold?.down || !f.b.hold) for (const [i,e] of [[FTL,0],[FTR,2.4]]) v[i] = add(v[i],[0,sin(f.t*11+e)*9,0],dt); }
 /* Who is left behind when the next men come: he keeps falling until he lies. Wherever he was on the way down, he goes over from there */
 function laid(f, big = false) { if (!f.b || f.hp > 0 || f.p[1] <= -9) return; const q = { ...f, big }; for (const s of spouts) if (s.f === f) s.f = q; if (P.stuck?.fs.includes(f)) P.stuck = null; fallen.push(q); f.b = null; }
-function sink(dt) { for (const f of fallen) { if (!f.b || f.st === 'dead') continue; const S = sizeOf(f); f.t += dt; f.heft = undefined; if (f.st !== 'down' || !f.free) topple(f,f.loss?.n || facing(f),1.6,'back'); resting(f,S); if (f.st !== 'dead') flesh(f,S,f.b.g || f.b.p,dt,1); } }
+function sink(dt) { for (const f of fallen) { if (!f.b || f.st === 'dead') continue; if (f.slam > .9 && !f.free) { f.st = 'dead'; continue; } /* he sits against the wall already */ const S = sizeOf(f); f.t += dt; f.heft = undefined; if (f.st !== 'down' || !f.free) topple(f,f.loss?.n || facing(f),1.6,'back'); resting(f,S); if (f.st !== 'dead') flesh(f,S,f.b.g || f.b.p,dt,1); } }
 /* Dead and at rest, but not lying down: whatever props him up gives way */
 const upright = (f, S) => f.b.p[CHE][1] > S.floor+S.stand*.55 && !f.b.p.cut;
