@@ -2,11 +2,12 @@
 /* ================= Added for the demo: an end that uses the place =================
    When a man dies with a rail, a river, a rock or a tree close behind him, that is where he goes: over the rail and into the water, or back against the stone, where he slides down.
    A body in the river keeps the height of the ground it left (over.h) as its zero, and its floor is the water: everything else about it stays as it was. */
-const BEHIND = 2.6, trialEdge = { on:true }; let edges = 0;
+/* grass that burns for a while where powder went off */ const burning = []; const BEHIND = 2.6, trialEdge = { on:true }; let edges = 0;
 /* What is behind him, looking along n and to both sides of it: what it is, which way, and how far */
 function behind(f, n, more = 0) {
   if (!trialEdge.on || f === E || !Water.world) return null; const a0 = atan2(n[0],n[2]), [X0,Z0] = flatTo(f.p[0],f.p[2]), h0 = World.height(X0,Z0), deck = deckAt(X0,Z0,0) > -1e8, wet = (X,Z) => { const t = Water.world.top(X,Z); return t !== null && t-Water.world.at(Water.world.bed,X,Z) > 1.2 && t < h0+.5; }; let best = null; const take = (kind, go, d, off, n2 = mulv(go,-1)) => { const s = d+abs(off)*.9; if (d > .1 && (!best || s < best.s)) best = { kind, go, d, s, n:n2 }; };
   if (tale) for (const [,x,z,size,when] of FIRES) if (when(at2)) { const d = sub(toFlat(x,z),f.p), l = flat(d), off = wrap(atan2(d[0],d[2])-a0); if (l < BEHIND+.9+more && l > .5 && abs(off) < 1.1) { take('fire',[d[0]/l,0,d[2]/l],max(.12,l-.45-size*.4),off*.3); } }
+  for (const q of burning) { const d = sub(q.p,f.p), l = flat(d), off = wrap(atan2(d[0],d[2])-a0); if (l < BEHIND+.9+more && l > .5 && abs(off) < 1.1) take('fire',[d[0]/l,0,d[2]/l],max(.12,l-.6),off*.3); }
   if (!deck) for (const [x,z,,high] of DEMO.trees) if (high > 5) { const t = toFlat(x,z), d = sub(t,f.p), l = flat(d), off = wrap(atan2(d[0],d[2])-a0), r = high*.027/SIZE; if (l < BEHIND+r && l > r+.35 && abs(off) < 1) take('tree',[d[0]/l,0,d[2]/l],l-r-.17,off); }
   for (let k = 0; k < 13; k++) { const off = (k+1>>1)*(k%2 ? 1 : -1)*.22, u = [sin(a0+off),0,cos(a0+off)], at2 = t => flatTo(f.p[0]+u[0]*t,f.p[2]+u[2]*t);
     if (!deck && abs(off) < 1) for (const w of WALLS) { if (felled.has(w)) continue; const e = faced(w,f.p,u); if (e && e.t < BEHIND) { take('wall',u,e.t,off,e.n); if (best?.go === u) best.h = w[5]; } }
