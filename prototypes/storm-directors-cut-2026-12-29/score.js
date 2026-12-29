@@ -3,7 +3,7 @@
    Every loop lies in its file with a little of its own end before it and of its beginning after it, so it goes round without a seam wherever a browser starts counting. */
 const FILES = JSON.parse(document.getElementById('music').textContent || '{}'), { min, max } = Math, PAD = .15;
 /* Which tune belongs to which part of the journey. In the tall grass, on the climb and at the edge the road is only just heard behind the wind */
-const TUNE = { 0:'grief', 1:'grief', 2:'road', 3:'road', 4:'road', 5:'road', 6:'road', 7:'road', 8:'road', 9:'road', 10:'road', 12:'grief' }, FAINT = { 5:.4, 6:.4, 9:.4, 10:.4 }, SONGS = ['grief','road','kite','stalk','fight','blaze','raizo','fury','home'], TUNES = %%TUNES%%, BPM = { stalk:TUNES.fight.bpm, raizo:TUNES.raizo.bpm }, LEAD = { fight:'stalk', blaze:'stalk', fury:'raizo' }; /* these go round together with another one, on the same beat */
+const TUNE = { 0:'grief', 1:'grief', 2:'road', 3:'road', 4:'road', 5:'road', 6:'road', 7:'road', 8:'road', 9:'road', 10:'road', 12:'grief', 13:'home', 14:'road' }, FAINT = { 5:.4, 6:.4, 9:.4, 10:.4 }, SONGS = ['grief','road','kite','stalk','fight','blaze','raizo','fury','home'], TUNES = %%TUNES%%, BPM = { stalk:TUNES.fight.bpm, raizo:TUNES.raizo.bpm }, LEAD = { fight:'stalk', blaze:'stalk', fury:'raizo' }; /* these go round together with another one, on the same beat */
 const ramp = (a,b,v) => { v = max(0,min(1,(v-a)/(b-a))); return v*v*(3-2*v); };
 const near = (d, r) => 1/(1+(d/r)**2);
 /* How loud everything should be now. s: what is going on, as app.js sees it. Knows nothing of the browser, so it can be tested */
