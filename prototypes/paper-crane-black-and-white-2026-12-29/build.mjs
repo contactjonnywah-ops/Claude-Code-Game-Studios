@@ -115,6 +115,17 @@ function draw(see) {
 `);
 world = swap(world,['const R = solo ? size*1.1 : map ? clamp(dist*.75,150,HALF*1.2) : 150, mid = solo || map ? at : [eye[0],height(eye[0],eye[2]),eye[2]],','const mid = still3(up(see.mid),see.R), R = see.R+STEP3,']);
 world = swapCut(world,'  u = use(skyProg);','\n}\n','  DEMO.people(use);');
+// what things are made of: surface.js makes the pictures, stuff.glsl reads them
+world = swap(world,['/* Two shadow maps: a sharp one',read('surface.js')+'/* Two shadow maps: a sharp one'],['float shade(vec3 w){ return 1.; }\n#endif\n','float shade(vec3 w){ return 1.; }\n#endif\n'+read('stuff.glsl')],['gl.uniform1i(u.noise,1);','gl.uniform1i(u.noise,1); stuffOn(u);'],
+  // the ground: earth between the grass and leaves under it, bedded rock on the cliffs, stones in the yard
+  ['n=normalize(n+(b-n*dot(b,n))*rough*.8); c*=c;',`n=normalize(n+(b-n*dot(b,n))*rough*.8); c*=c; float near9=1.-smoothstep(80.,170.,distance(eye,w)), shine9=0.; if(near9>0.){ vec3 m9=n; float hard=turf>.5?0.:1.-soft; vec2 s9=vec2(1.,0.); if(hard>.5){ s9=stuffTri(0.,w/vec3(15.,13.,15.),k,1.25,m9); if(near9>.72){ vec3 e9=m9; vec2 f9=stuffTri(0.,w.yzx/4.1,k.yzx,0.,e9); s9.x*=mix(1.,f9.x,smoothstep(.72,1.,near9)*.75); } } else { float wood9=turf>.5?smoothstep(.42,.60,gb.a*.6+gm.r*.4):0.; s9=wood9>.5?stuffUV(9.,w.xz/6.5,vec3(1,0,0),vec3(0,0,1),1.,m9):stuffUV(1.,w.xz/7.,vec3(1,0,0),vec3(0,0,1),1.2,m9); } c*=mix(1.,pow(max(s9.x,.02),1.7)*1.18,near9); shine9=s9.y*near9; n=normalize(mix(n,m9,near9)); }`],
+  ['if(bl.x>.02) q+=bl.x*(.3+bl.y)','q+=sunc*sh0*shine9*(.10+.9*K9)*pow(max(dot(n,normalize(v+sun)),0.),mix(18.,70.,K9)); if(bl.x>.02) q+=bl.x*(.3+bl.y)'],['vec2 bl=bloodOn(w.xz)*smoothstep(.35,.65,g.y);','float K9=clamp(mark(w.xz).b+rain,0.,1.); vec2 bl=bloodOn(w.xz)*smoothstep(.35,.65,g.y);'],
+  ['q=mix(q,vec3(dot(q,vec3(.33)))*(1.5+.62*l+(g2-.5)*1.3*W),in_);','vec3 y9=vec3(0,1,0); vec2 s9=stuffUV(2.,w.xz/4.6,vec3(1,0,0),vec3(0,0,1),1.3,y9); q=mix(q,vec3(dot(q,vec3(.33)))*(1.5+.62*l+(g2-.5)*.5*W)*mix(1.,pow(s9.x,1.5)*1.25*(1.+1.5*(dot(y9,normalize(sun+vec3(.0001)))-sun.y)),near9),in_);'],
+  // light falls off round a thing as it does in the world, not in two flat steps
+  ['lit=(smoothstep(-.06,.16,k)*.6+smoothstep(.32,.6,k)*.4)*shade;','lit=pow(clamp((nl+(dab-.5)*.12+.10)/1.10,0.,1.),1.15)*1.22*shade;'],
+  // boulders and trunks
+  ['if(turf){ vec2 bl=bloodOn(w.xz); float coat',`float shine9=0., near9=1.-smoothstep(60.,130.,far.x); if(near9>0.){ vec3 m9=n; vec2 s9=vec2(1.,0.); if(stone){ vec3 k9=pow(abs(n),vec3(4.)); k9/=k9.x+k9.y+k9.z; s9=stuffTri(0.,w/vec3(9.,8.,9.),k9,1.2,m9); } else if(kind>2.5&&kind<4.5&&leaf<.5){ vec3 t9=cross(vec3(0,1,0),n); if(dot(t9,t9)>.01){ t9=normalize(t9); s9=stuffUV(3.,vec2(t.x*4.,w.y/(7.*min(1.,.6+x.z))+x.z*7.),t9,cross(n,t9),1.5,m9); } } q*=mix(1.,pow(max(s9.x,.02),1.6)*1.15,near9); n=normalize(mix(n,m9,near9)); shine9=s9.y*near9; } if(turf){ vec2 bl=bloodOn(w.xz); float coat`],
+  ['if(turf&&plain<.5) q+=q*vec3(1.1,1.05,.6)*max(x.y','q+=sunc*s*shine9*(.10+.8*rain)*pow(max(dot(n,normalize(v+sun)),0.),24.); if(turf&&plain<.5) q+=q*vec3(1.1,1.05,.6)*max(x.y']);
 world = world.replace('uniform1f(u.haze','uniform1f(u.haze'); world += read('world.js').replaceAll('$LIFT',LIFT);
 
 /* ---------- Post-processing ---------- */
