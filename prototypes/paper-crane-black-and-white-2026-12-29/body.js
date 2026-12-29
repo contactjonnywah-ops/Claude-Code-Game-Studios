@@ -37,7 +37,7 @@ function drawMan(f) {
 }
 /* What has come off: a head, a limb, a hat */
 function drawPart(q) { const c = looksOf(q.f || { k:q.k ? 0 : 1, big:q.k }), z = q.z || (q.k ? 1.14 : 1);
-  if (q.hat) { const N = frame(q.a,abs(q.n[1]) > .95 ? [1,0,.3] : UP,q.n); return alone(q.k ? 'raizo' : 'ronin',GONE.hat,() => null,{ ...N, o:at(N,[0,-.10*z,0]) },z,looksOf({ k:0, big:q.k })); }
+  if (q.hat) { const e = abs(q.n[0]) < .9 ? [1,0,0] : [0,0,1], N = frame(q.a,norm(add(e,q.n,-dot(e,q.n))),q.n); return alone(q.k ? 'raizo' : 'ronin',GONE.hat,() => null,{ ...N, o:at(N,[0,-.10*z,0]) },z,looksOf({ k:0, big:q.k })); }
   if (q.head) { const N = { ...q.F, o:q.a }; alone(c.kind,GONE.head,() => null,N,z,c,{ seed:c.seed }); return stump(at(N,[0,-.122*z,0]),mulv(N.y,-1),.054*z); }
   const leg = q.limb === 'leg', d = norm(sub(q.b,q.a)), F = frame(q.a,[0,0,1]), was = leg ? SHIN0 : ARM0, R = swing2(F,was,d,q.a), up2 = { ...R, o:add(q.a,d,leg ? -.43*z : -.29*z) }, end = { ...R, o:q.b }; alone(c.kind,leg ? GONE.legL : GONE.armL,i => i === 3 || i === 7 ? up2 : i === 13 || i === 15 ? end : null,R,z,c,{ seed:c.seed, soak:.5 }); stump(q.a,mulv(d,-1),(leg ? .078 : .058)*z); }
 /* Isaku */

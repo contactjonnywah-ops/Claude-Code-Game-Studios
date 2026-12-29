@@ -1,10 +1,10 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 /* ================= Director's cut: the stand-off =================
-   Hold Strike and the music falls silent. A drum strikes three times, evenly, each time a little deeper; the fourth stroke is missing, and it is his: let go there and he cuts. His opponent may twitch in between, off the beat: that is a lie, the drum is not.
+   From the gong on there is no music, and the insects stop. Hold Strike: a drum strikes three times, evenly, each time a little deeper; the fourth stroke is missing, and it is his: let go there and he cuts. His opponent may twitch in between, off the beat: that is a lie, the drum is not.
    A ring closes on the same moment, for whoever plays without sound. No text says what the drum has to do with it. */
 const EARLY = .14, LATE = .17; let hushed = false; const drawnOn = f => f === eye && P.st === 'attack' && P.m === 'draw'; /* no warning of his blow: the hero's is under way */
 function standoff(dt) {
-  if (hushed !== !!duel?.ready) DEMO.hush?.(hushed = !hushed);
+  /* from the gong on there is only the wind */ if (hushed !== !!duel) DEMO.hush?.(hushed = !hushed);
   if (!duel) { if (P.hp <= 0 || P.p[1] >= 4) return; const f = GANG.filter(f => f.st === 'wait' && !unaware(f)).sort((a,b) => len(sub(a.p,P.p))-len(sub(b.p,P.p)))[0]; if (!f || len(sub(f.p,P.p)) > (POSTS[f.post].near || 7.5) || GANG.some(q => q.post !== f.post && q.hp > 0 && q.st !== 'wait' && len(sub(q.p,P.p)) < 6)) return;
     for (const q of mates(f)) if (q.st === 'wait') settle(q); if (!f.hide) cry('kiai',f,.7); say(POSTS[f.post].tells,2.6); if (arm !== 'sword' || tale && (f.kind || f.hide)) return; duel = { f, t:0, held:0, ready:false, on:false }; f.st = 'face'; f.t = 0; sound('gong'); return; }
   const q = duel, f = q.f, l = len(sub(f.p,P.p)), h = inp.held.attack ? clock-inp.held.attack : 0; q.t += dt; for (const o of mates(f)) if (o !== f) o.think = max(o.think,.8);
