@@ -30,6 +30,7 @@ const TURNS = { slow:.6, normal:1, fast:1.6 }, TURN1 = Fight.tune.look_speed; le
 const turnAt = t => { turns = t; Fight.tune.look_speed = TURN1*TURNS[t]; $('turn').textContent = 'Camera: '+t; }; turnAt(turns); $('turn').onclick = () => { const k = Object.keys(TURNS); turnAt(k[(k.indexOf(turns)+1)%k.length]); try { localStorage.setItem('film-cut-turn',turns); } catch {} };
 /* for whoever cannot take flashing pictures: no lightning, no red frame, softer blows */
 try { DEMO.calm = localStorage.getItem('film-cut-calm') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches && localStorage.getItem('film-cut-calm') !== '0'; } catch {}
+const stocked = () => { $('stock').textContent = 'Picture: '+(DEMO.film ? 'black and white' : 'colour'); }; stocked(); $('stock').onclick = () => { DEMO.film = !DEMO.film; stocked(); try { localStorage.setItem('film-cut-colour',DEMO.film ? '0' : '1'); } catch {} };
 const calms = document.querySelectorAll('.calm'), flashes = () => { for (const b of calms) b.textContent = DEMO.calm ? 'Flashes off' : 'Flashes on'; }; flashes(); for (const b of calms) b.onclick = () => { DEMO.calm = !DEMO.calm; try { localStorage.setItem('film-cut-calm',DEMO.calm ? '1' : '0'); } catch {} flashes(); };
 $('sound').onclick = async () => { if (Fx.ui.mute) { Steel.mute = false; await sounds(); } else { Fx.ui.mute = Steel.mute = true; Fx.hush(); } label(); };
 
