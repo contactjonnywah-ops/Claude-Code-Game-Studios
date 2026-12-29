@@ -11,3 +11,10 @@ function lastSight(q, real) {
   /* his eyes close */ if (q.t > q.T-.55) blink = max(blink,smooth(q.T-.55,q.T-.08,q.t)); return q;
 }
 const ownTime = q => q.t < .55 ? .16 : q.t < 1.6 ? .5 : .8;
+/* ---------- The stand-off, before anybody moves: his hand on the hilt, the other one under his hat, his own face; then both of them, and there it happens ---------- */
+const CLOSE = [.50,.98,1.42]; function closeUps(q) {
+  if (!q.duel || !duel?.ready || duel.on || tall()) { if (q.near4 !== undefined && q.near4 >= 0) { q.near4 = -1; q.eye = null; q.plan = null; } return false; }
+  const k = CLOSE.findIndex(t => duel.held < t); if (k < 0) { if (q.near4 >= 0) { q.near4 = -1; q.eye = null; q.plan = null; } return false; } if (q.near4 === -1) return false;
+  const f = q.f, d = norm([f.p[0]-P.p[0],0,f.p[2]-P.p[2]]), s = [d[2],0,-d[0]], u = duel.held-(CLOSE[k-1] || 0), slide = u*.10; let at, eye; if (k === 0) { at = add(P.grip,d,.06); eye = add(add(add(at,s,.62),d,.42-slide),UP,.14); } else if (k === 1) { const h = f.b ? f.b.p[HEA] : add(f.p,UP,1.6); at = add(h,UP,.02); eye = add(add(add(h,d,-.86+slide),s,.30),UP,-.03); } else { const h = add(add(P.p,UP,1.30),d,.22); at = h; eye = add(add(add(h,d,.74-slide),s,-.34),UP,-.34); }
+  q.fresh = q.near4 !== k; q.near4 = k; Object.assign(q,{ eye, at, look:1, roll:k === 1 ? -.05 : .04, wide:.62, turn:0, near2:0, one:true }); return true;
+}
