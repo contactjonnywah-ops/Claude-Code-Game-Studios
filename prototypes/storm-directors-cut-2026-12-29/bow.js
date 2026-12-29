@@ -11,11 +11,11 @@ function shoots(f, dt) {
   const d = sub(P.p,f.p), l = flat(d) || 1, face = atan2(d[0],d[2]), turn = q => f.yaw += clamp(wrap(face-f.yaw),-q*dt,q*dt); if (f.st === 'stalk') { f.st = 'aim'; f.t = 0; f.draw = 0; f.rest = .4+rng()*.6; } if (f.st !== 'aim') { f.draw = 0; return; }
   f.guard = 0; turn(7); f.hop = max(0,(f.hop || 0)-dt); let go2 = [0,0,0]; const away2 = [-d[0]/l,0,-d[2]/l], side = [away2[2],0,-away2[0]], ok = p => wallAt(p[0],p[2]) > .8 && kindAt(p[0],p[2]) < WET;
   if (l < 2.7 && f.hop <= 0 && !P.stuck) { f.hop = 2.6; f.draw = 0; springs(f,7.5); f.rest = .5; return; } // too near: he leaps back once, then he is yours
-  if (l < 6.5) { const back = add(f.p,away2,1.2); go2 = ok(back) ? mulv(away2,f.draw > .1 ? 1.1 : 2.7) : mulv(side,(f.k%2 ? 1 : -1)*2.2); } else if (l > 15 || !clearShot(f)) go2 = mulv(d,2.8/l); f.v = mix3(f.v,go2,1-exp(-dt*7));
+  if (l < (GANG.some(q => q !== f && inIt(q) && !bowman(q)) ? 8.5 : 6.5)) { const back = add(f.p,away2,1.2); go2 = ok(back) ? mulv(away2,f.draw > .1 ? 1.1 : 3.3) : mulv(side,(f.k%2 ? 1 : -1)*2.2); } else if (l > 15 || !clearShot(f)) go2 = mulv(d,2.8/l); if (!(f.draw > 0)) go2 = add(go2,shifts(f)); f.v = mix3(f.v,go2,1-exp(-dt*7));
   if (P.hp <= 0 || truce > 0) { f.draw = max(0,f.draw-dt*3); return; } if (f.fear) { f.draw = 0; return; }
-  if (!f.draw) { if ((f.rest -= dt) > 0 || volley > 0 || abs(wrap(face-f.yaw)) > .3 || l > 16 || !clearShot(f) || GANG.some(q => q !== f && bowman(q) && q.draw > 0) || pack.next && pack.next.st === 'attack') return; f.draw = .001; sound('warn'); if (rng() < .5) cry('grunt',f,.4); }
+  if (!f.draw) { if ((f.rest -= dt) > 0 || volley > 0 || abs(wrap(face-f.yaw)) > .3 || l > 16 || !clearShot(f) || GANG.some(q => q !== f && bowman(q) && q.draw > 0) || laneShut(f) || pack.next && pack.next.st === 'attack') return; f.draw = .001; sound('warn'); if (rng() < .5) cry('grunt',f,.4); }
   f.draw += dt/DRAWN; const hit2 = [E,...GANG].find(q => q !== f && q.st === 'attack' && !q.did), due = (1-f.draw)*DRAWN+l/SHAFT; if (hit2 && abs((hit2.due ?? 9)-due) < .42) f.draw = min(f.draw,.86); // he holds it until the other blade has come down
-  f.due = max(.01,due); if (f.draw >= 1) { f.draw = 0; f.rest = 1.5+rng()*1.3; volley = .75; loose(f); }
+  if (f.board && inLane(f,f.board)) f.draw = min(f.draw,.86); /* and until his board is out of the way */ f.due = max(.01,due); if (f.draw >= 1) { f.draw = 0; f.rest = 1.5+rng()*1.3; volley = .75; loose(f); }
 }
 function loose(f) { const F = frame(f.p,[sin(f.yaw),0,cos(f.yaw)]), p = at(F,[-.05,1.42,.62]), d = norm(sub(body(),p)); flying.push({ kind:'arrow', p, d, f, own:f, v:SHAFT, t:0, trail:1 }); f.jolted = .14; sound('swing2',.9); sound('ka',.55); cry('kiai',f,.45); }
 /* A dead man from afar: as if a sword had done it, whatever is in the hero's hand */

@@ -81,7 +81,7 @@ const LOOKS = {
 const looks = Object.fromEntries(Object.entries(LOOKS).map(([k,v]) => [k,Post.conform({ ...v, bars:0, dof:false, name:k })]));
 
 /* ---------- The fight: what is heard and seen at each blow ---------- */
-const say = (name,vol,pitch) => { if (!Fx.ui.mute) Fx.sound(name,vol,pitch).catch(() => {}); }, wait = []; const later = (s,f) => wait.push([s,f]);
+const say = (name,vol,pitch) => { if (!Fx.ui.mute) Fx.sound(name,vol*Steel.loud.fx,pitch).catch(() => {}); }, wait = []; const later = (s,f) => wait.push([s,f]);
 function flash(near = false) { if (!DEMO.calm) Water.strike(); later(near ? .12 : .5+Math.random()*.7,() => say('Thunder',near ? .7 : Fight.busy ? .18 : .45,near ? 1 : .8)); }
 /* Every sound of the fight: v how strong, from the side it is seen on */
 function hear2(k, v, pitch, x, z, wait2 = 0) { let pan = 0; if (c) { const f = V.norm(V.sub(c.at,c.eye)), d = V.norm([x-c.eye[0],0,z-c.eye[2]]); pan = (d[2]*f[0]-d[0]*f[2])*.7; } Steel.play(k,v,pan,pitch,wait2); }

@@ -28,6 +28,7 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - **The sickle and chain.** It can take your sword; then you pull him in, or he pulls you (`chain.js`).
 - **Named men** with a title card of their own: Kenzo, Saru, Goro, Tetsu, and in Six duels The Heron, Jubei and Old Kurata (`cinema.js`).
 - **The last man may run.** Let him, or cut him down (`nerve.js`).
+- **Everybody in a group has his job.** The shield man stands in front of the archer and steps aside only while he draws; he also covers a friend who has been thrown down. Archers keep further off, get behind the shield and hold their shot while a friend is in the way. In a group of three or more one man goes round to your back, calls and cuts: look at him in time and he loses heart. Not in the story way. Still never two cuts at once (`roles.js`).
 - Every man finds his way round fences and rocks.
 
 ## New things in the world
@@ -67,10 +68,12 @@ Compared with `prototypes/atmosphere-demo-2026-12-28`, which is untouched. The f
 - Night fights look like night. The leader's fight has cleaner camera angles.
 - Water, falling rock and splash sounds come from the effects tool.
 - **Menus.** Gone: looking around the empty valley, with its weather, look and tap buttons, and Edit looks (still there under `index.html?looks`). New: chapter select, Main menu and This part again on the pause page, the camera's speed, and the switch for flashes on the title too. The title has its own music when you come back to it (`app.js`, `page.html`).
+- **Sound balance.** Music, swords and blows, voices, and rain, wind and river each have a slider on the pause page, and a fight is heard while you set them. The drums and strings that warn of a blow never go silent (`app.js`, `score.js`, `sound.js`).
 - Pause page: all new moves explained, and a switch that turns off lightning, the red frame and hard flashes.
 
 ## Repaired on the way
 
+- After a death outside the camp the next men sometimes never came.
 - A fight in the camp that drifted up the rocks could get stuck, with nobody able to reach anybody. Now they go back to the camp and the arrow shows the way.
 - The stand-off button hint, an icon on the help page, the hero hanging in the air next to a rock, a second camera shot of an empty meadow after a far kill, One breath carrying him straight through the stones of a fire.
 
