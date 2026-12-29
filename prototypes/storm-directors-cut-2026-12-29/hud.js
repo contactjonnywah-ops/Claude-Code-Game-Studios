@@ -1,5 +1,6 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 /* ---------- What the player has to know, in ink: goes on inside over() of the grey room, after its speed lines, blood on the lens and black bars ---------- */
+  if (bout?.kind === 'still') return; /* nothing but the picture */
   const { brush, enso, seal, wash, icon, tally, BONE, SHU, GOLD } = Ink, touch = inp.by === 'touch', tip = 1-(beat.now-Math.floor(beat.now)), boss = !['wait','home'].includes(E.st) && E.hp > 0 && E.st !== 'gone';
   { /* his life: one stroke for each cut he can still take */ const x = l+24, y = t+18; wash(X,x-6,y+15,FULL*17+14,40,'left',.6); for (let k = 0; k < FULL; k++) { const on = k < P.hp, now = k === P.hp && P.flash > 0, beat2 = P.hp === 1 && on ? 1.5*tip**3 : 0; brush(X,x+3+k*17,y,x+k*17,y+27,9+beat2,k+2,now ? '#fff' : on ? SHU : 'rgba(246,236,216,.20)'); } }
   if (combo.kills > 1) { const x = touch || tall() ? W-r-76-(combo.kills > 5 ? 34 : 0) : W-r-150, y = t+20, a = min(1,(3-combo.t)*2); if (a > 0) { X.globalAlpha = a; wash(X,x+13,y+12,54+(combo.kills > 5 ? 34 : 0),38,'center',.5); tally(X,min(10,combo.kills),x,y,25+max(0,.15-combo.t)*30,BONE); X.globalAlpha = 1; } }

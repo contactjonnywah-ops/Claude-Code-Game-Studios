@@ -15,13 +15,13 @@ function both2(kind, gap) { const q = face2(gap); bout = { kind, t:0, ...q, u:0,
 function locked() { both2('lock',1.72); sound('clank',1.2); sound('slam'); shake = .5; say('Blades locked. Strike on the drum!',2.4); cry('roar',E,1); }
 function last3() { if (arm !== 'sword') { arm = 'sword'; P.grip = P.tip = undefined; P.chain = 0; } /* it ends with the sword, whatever he fought with */ both2('last',4.3); bout.go = 2.6+rng()*2.4; bout.fake = bout.go*.5; sound('gong'); say('One cut each. Strike with the lightning.',3); }
 function bouts(dt) {
-  if (tale && at2 === 11) runs(dt); if (!bout) return; if (P.hp <= 0 || at2 !== 11) { bout = null; return; } const q = bout; q.t += dt; P.st = 'lock'; E.st = 'lock'; P.yaw = atan2(q.n[0],q.n[2]); E.yaw = P.yaw+PI; const near4 = 1-exp(-dt*12);
+  if (tale && at2 === 11) runs(dt); if (!bout) return; if (P.hp <= 0 || at2 !== 11) { bout = null; return; } const q = bout; q.t += dt; P.st = 'lock'; E.st = 'lock'; P.yaw = atan2(q.n[0],q.n[2]); E.yaw = P.yaw+PI; if (q.kind === 'still') { gore = .3; return stillness(q,dt); } const near4 = 1-exp(-dt*12);
   if (q.kind === 'lock') {
     const b = Math.floor(beat.now); if (b !== q.beat) { q.beat = b; sound('ka',.8); DEMO.cue?.('taiko',0,-4,.9); } q.u -= dt*(.15+phase3*.05); const hit3 = took('attack',.2) || took('heavy',.2) || took('block',.2); if (hit3) { const off = abs(beat.now-Math.round(beat.now))*beat.per, on = off < .13; q.u += on ? .27 : .06; if (on) { sparks(q.mid2 || add(q.mid,UP,1.4),[1,.9,.55],26,8); sound('block'); buzz(30); shake = max(shake,.35); cry2('grunt'); tag('Push',add(q.mid,UP,1.9),true); } }
     const j = q.u*.42, w = sin(clock*37)*.012; P.p = mix3(P.p,add(q.a,q.n,j+w),near4); E.p = mix3(E.p,add(q.b,q.n,j-w),near4); shake = max(shake,.10); q.mid2 = add(add(q.mid,q.n,j),UP,1.42); if (rng() < dt*34) sparks(q.mid2,[1,.85,.5],2,4); if ((q.cry -= dt) < 0) { q.cry = 1.1; sound('clank',.35); cry('grunt',E,.6); }
     if (q.u >= 1 || q.u <= -1) turned2(q.u > 0);
   } else {
-    if (q.t > .25) gore = 0; /* black and white, until one of them bleeds */ P.p = mix3(P.p,q.a,near4*.5); E.p = mix3(E.p,q.b,near4*.5); if (q.fake && q.t > q.fake) { q.fake = 0; sound('step',.6); for (let k = 0; k < 6; k++) bit(add(q.mid,UP,1.6),[some(1)[0],.4,some(1)[2]],1.4,.05,[.6,.2,.1]); }
+    if (q.t > .25) gore = .3; /* black and white, until one of them bleeds */ P.p = mix3(P.p,q.a,near4*.5); E.p = mix3(E.p,q.b,near4*.5); if (q.fake && q.t > q.fake) { q.fake = 0; sound('step',.6); for (let k = 0; k < 6; k++) bit(add(q.mid,UP,1.6),[some(1)[0],.4,some(1)[2]],1.4,.05,[.6,.2,.1]); }
     if (!q.lit && q.t > q.go) { q.lit = true; DEMO.flash?.(true); sound('warn'); buzz(40); } const hit3 = q.t > .7 && (took('attack',.15) || took('heavy',.15)); if (hit3) { if (q.lit) oneCut(); else misses2('Too soon'); } else if (q.lit && q.t > q.go+.66) misses2('Too late');
   }
 }
@@ -38,7 +38,12 @@ let soon2 = null; function turns2(dt) {
   scene.hold = true; hold2 = [[E,[...E.p]],[P,[...P.p]]]; E.v = [0,0,0]; if (!E.free) E.st = 'stalk';
 }
 /* both run at once; only one blade arrives */
-function oneCut() { bout = null; final1 = true; tag('One cut',add(E.p,UP,1.9),true); go('ground'); foe('stalk'); E.guard = 0; E.hp = .2; E.think = 9; must = E; strike('draw'); must = null; P.aim = E; slow = max(slow,.35); cry2('kiai'); warm(1); }
+function oneCut() { const q = bout; q.kind = 'still'; q.t3 = 0; q.from = [...P.p]; q.to = add(add(E.p,q.n,2.3),[q.n[2],0,-q.n[0]],.75); q.stay = [...E.p]; sound('dodge'); sound('swing2',1.3); cry2('kiai'); buzz(40); DEMO.flash?.(true); word = null; }
+/* They have passed each other. Nothing moves but the rain. Then his sword clicks home */
+function stillness(q, dt) {
+  const was = q.t3; q.t3 += dt; const u = smooth(0,.13,q.t3); P.p = mix3(q.from,q.to,u); E.p = [...q.stay]; if (was < .07 && q.t3 >= .07) { sound('cut',1.2); sparks(add(E.p,UP,1.45),[1,1,.95],16,9); shake = .3; } if (was < .75 && q.t3 >= .75) sound('drip',.8); if (q.t3 > .8 && rng() < dt*9) spill(add(E.p,UP,1.5),[0,-.4,0],1,.3,.8);
+  if (was < .16 && q.t3 >= .16) { q.mid = mix3(q.stay,q.to,.5); q.mid[1] = 0; q.t = .5; q.eye = aside(q,clamp(2.5/(Math.tan(.36)*max(1,innerWidth/innerHeight)),3.4,5.6),.8); } /* from nearer by, both of them in it */ if (q.t3 < 1.85) return; bout = null; final1 = true; go('ground'); const n = q.n; E.guard = 0; E.hp = .1; foe('stalk'); cam.film = null; slay(E,n,norm(add(cross(UP,n),UP,.35)),hold().mv.fin,'fin',true); sound('click'); E.loss.cut = 'head'; E.fuse = .05; warm(1); P.idle = 0;
+}
 function misses2(why) { const q = bout, n = mulv(q.n,-1); bout = null; say(why,1.4); sound('swing2'); E.p = add(q.a,q.n,-1.6); P.p = add(q.mid,q.n,-.4); E.yaw = atan2(n[0],n[2]); go('ground'); foe('stalk'); E.think = 3; const h = P.hp; hurt(1,n); cry('kiai',E,1); if (h > 1) later3 = 1.6; }
 let later3 = 0; function again3(dt) { if (later3 > 0 && (later3 -= dt) <= 0 && P.hp > 0 && at2 === 11 && !bout) last3(); }
 
@@ -51,8 +56,8 @@ let blazing = false; function runs(dt) {
 }
 /* from the start of this part of the story, or where he fell */
 function rebout(fresh) { if (fresh) phase3 = 0; bout = null; final1 = false; soon2 = null; later3 = 0; runners.length = 0; E.full = RAIZO; E.hp = [RAIZO,HELD[0],HELD[1]][phase3]; E.rage = phase3 > 0; E.bag = null; if (phase3) { E.hat = false; known.add(BOSS); } }
-function boutView() { const q = bout, u = smooth(0,.5,q.t), to = q.kind === 'lock' ? add(q.mid,UP,1.28) : add(q.mid,UP,1.0), e = mix3(q.eye,to,q.kind === 'lock' ? -.10*(1-u)+min(.16,q.t*.03) : min(.14,q.t*.022)), s = shake*.05; return { eye:set(add(e,[sin(clock*61)*s,sin(clock*73)*s,0]),base), at:set(add(to,q.n,q.kind === 'lock' ? q.u*.35 : 0),base), fov:tall() ? .82 : .62, roll:q.kind === 'lock' ? q.u*.07 : 0, R:40, near:true, raw:true, cut:true }; }
+function boutView() { const q = bout, u = smooth(0,.5,q.t), to = q.kind === 'lock' ? add(q.mid,UP,1.28) : add(q.mid,UP,1.0), e = mix3(q.eye,to,q.kind === 'lock' ? -.10*(1-u)+min(.16,q.t*.03) : min(.14,q.t*.022)), s = shake*.05; return { eye:set(add(e,[sin(clock*61)*s,sin(clock*73)*s,0]),base), at:set(add(to,q.n,q.kind === 'lock' ? q.u*.35 : 0),base), fov:tall() ? .82 : .62+(q.kind === 'still' ? .10 : 0), roll:q.kind === 'lock' ? q.u*.07 : 0, R:40, near:true, raw:true, cut:true }; }
 function boutOver(W, H2) {
-  const q = bout; if (q.kind === 'last') { if (q.lit) { X.globalAlpha = max(0,.8-(q.t-q.go)*3); X.fillStyle = '#fff'; X.fillRect(0,0,W,H2); X.globalAlpha = 1; } return; } const p = seen(q.mid2 || add(q.mid,UP,1.4)); if (!p) return; const f = beat.now-Math.floor(beat.now), R = 30, r = R+58*(1-f); X.lineWidth = 5; X.strokeStyle = 'rgba(18,14,12,.6)'; X.beginPath(); X.arc(p[0],p[1],R+1,0,TAU); X.stroke(); Ink.enso(X,p[0],p[1],R,5,1,3,Ink.GOLD || '#e0b050',0); X.globalAlpha = f; X.lineWidth = 4; X.strokeStyle = Ink.BONE; X.beginPath(); X.arc(p[0],p[1],r,0,TAU); X.stroke(); X.globalAlpha = 1;
+  const q = bout; if (q.kind === 'still') return; if (q.kind === 'last') { if (q.lit) { X.globalAlpha = max(0,.8-(q.t-q.go)*3); X.fillStyle = '#fff'; X.fillRect(0,0,W,H2); X.globalAlpha = 1; } return; } const p = seen(q.mid2 || add(q.mid,UP,1.4)); if (!p) return; const f = beat.now-Math.floor(beat.now), R = 30, r = R+58*(1-f); X.lineWidth = 5; X.strokeStyle = 'rgba(18,14,12,.6)'; X.beginPath(); X.arc(p[0],p[1],R+1,0,TAU); X.stroke(); Ink.enso(X,p[0],p[1],R,5,1,3,Ink.GOLD || '#e0b050',0); X.globalAlpha = f; X.lineWidth = 4; X.strokeStyle = Ink.BONE; X.beginPath(); X.arc(p[0],p[1],r,0,TAU); X.stroke(); X.globalAlpha = 1;
   const w = min(330,W*.6), x = W/2-w/2, y = H2*.80, u = (q.u+1)/2; Ink.brush(X,x,y,x+w,y,17,5,'rgba(12,9,8,.75)'); Ink.brush(X,x,y,x+w*u,y,12,5,Ink.BONE); Ink.brush(X,x+w*u,y,x+w,y,12,6,Ink.SHU);
 }
