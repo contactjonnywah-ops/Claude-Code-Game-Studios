@@ -13,6 +13,10 @@ uniform vec3 pants = vec3(.24, .235, .24);
 uniform vec3 trim = vec3(.15, .14, .16);
 uniform vec3 hair = vec3(.17, .13, .12);
 uniform vec3 scarf = vec3(.47, .45, .42);
+uniform bool loose = false;    // he falls by his own weight: his parts come from `live` instead
+uniform vec4 live[96];
+uniform bool lost = false;     // his hat has come off and lies at `hat`
+uniform vec4 hat[3];
 uniform float seed = 9.;
 uniform float soak = 0.;       // blood from his own wound
 uniform float gore = 0.;       // blood of others, thrown over him
@@ -28,6 +32,10 @@ varying float deep;
 vec4 cell(int part, int k, float row) { return texelFetch(moves, ivec2(part * 3 + k, int(row + .5)), 0); }
 mat4 part_at(int q) {
 	mat4 m = mat4(1.);
+	if (loose) {
+		for (int k = 0; k < 3; k++) m[k] = live[q * 3 + k];
+		return m;
+	}
 	for (int k = 0; k < 3; k++) {
 		m[k] = mix(cell(q, k, now.x), cell(q, k, now.y), now.z);
 		if (fresh < 1.) m[k] = mix(mix(cell(q, k, was.x), cell(q, k, was.y), was.z), m[k], fresh);
@@ -47,6 +55,8 @@ void vertex() {
 		if (q < 18) for (int k = 0; k < 3; k++) m[k].w -= dot(m[k].xyz, J[q]);
 		M += m * s[i];
 	}
+	// straw, edge and cord; sandals are straw too
+	if (lost && int(CUSTOM0[0] * 255. + .5) == 2 && (abs(mat - 4.) < .5 || abs(mat - 11.) < .5)) for (int k = 0; k < 3; k++) { M[k] = hat[k]; M[k].w -= dot(hat[k].xyz, J[2]); }
 	if (int(CUSTOM0[0] * 255. + .5) == hidden || bare > .5 && abs(mat - 4.) < .5) M = mat4(vec4(0, 0, 0, 0), vec4(0, 0, 0, 1.), vec4(0), vec4(0));
 	vec4 at = vec4(VERTEX, 1.);
 	VERTEX = (at * M).xyz;

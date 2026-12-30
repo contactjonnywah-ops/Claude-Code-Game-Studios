@@ -21,6 +21,7 @@ var _was := Vector3.ZERO
 var _fresh := 1.0
 var _blend := .12
 static var _books := {}
+static var _sheets := {}           # the recorded movements once more, for the processor
 
 
 ## `who`: hero or ronin, after the files in assets/common
@@ -104,6 +105,39 @@ func blade() -> PackedVector3Array:
 
 func forward() -> Vector3:
 	return Vector3(sin(yaw), 0, cos(yaw))
+
+
+## Where every part of him is in the world, `back` seconds ago
+func pose(back := 0.0) -> Array[Transform3D]:
+	var tex: Texture2D = mat.get_shader_parameter("moves")
+	if not _sheets.has(tex):
+		var im := tex.get_image(); im.convert(Image.FORMAT_RGBAF); _sheets[tex] = [im.get_data().to_float32_array(), im.get_width()]
+	var a: PackedFloat32Array = _sheets[tex][0]; var wide: int = _sheets[tex][1] * 4
+	var keep := time; time = maxf(0.0, time - back * speed); var now := _row(); time = keep
+	var mix_ := smoothstep(0.0, 1.0, _fresh); var o: Array[Transform3D] = []; var m := PackedFloat32Array(); m.resize(12)
+	for q in wide / 12:
+		for k in 12:
+			var at := q * 12 + k
+			m[k] = lerpf(a[int(now.x) * wide + at], a[int(now.y) * wide + at], now.z)
+			if mix_ < 1.0: m[k] = lerpf(lerpf(a[int(_was.x) * wide + at], a[int(_was.y) * wide + at], _was.z), m[k], mix_)
+		o.append(global_transform * Transform3D(Basis(Vector3(m[0], m[4], m[8]), Vector3(m[1], m[5], m[9]), Vector3(m[2], m[6], m[10])), Vector3(m[3], m[7], m[11])))
+	return o
+
+
+## From now on his parts are where they are put, in the world, and no recording moves him
+func put(parts: Array[Transform3D]) -> void:
+	var home := global_transform.affine_inverse(); var a := PackedVector4Array(); a.resize(96)
+	for q in parts.size():
+		var m := home * parts[q]
+		for k in 3: a[q * 3 + k] = Vector4(m.basis.x[k], m.basis.y[k], m.basis.z[k], m.origin[k])
+	mat.set_shader_parameter("live", a); mat.set_shader_parameter("loose", true)
+
+
+## His hat is no longer on his head but there, in the world
+func put_hat(at: Transform3D) -> void:
+	var m := global_transform.affine_inverse() * at; var a := PackedVector4Array()
+	for k in 3: a.append(Vector4(m.basis.x[k], m.basis.y[k], m.basis.z[k], m.origin[k]))
+	mat.set_shader_parameter("hat", a); mat.set_shader_parameter("lost", true); mesh.custom_aabb = AABB(m.origin, Vector3.ZERO).merge(AABB(Vector3(-3, -.5, -3), Vector3(6, 4, 6))).grow(.4)
 
 
 func _frame() -> float:

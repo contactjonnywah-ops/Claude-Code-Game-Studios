@@ -49,6 +49,7 @@
 	"hears": {"walk": 4.2, "run": 9.0}, "drum_gap": 1.24, "early": 0.14, "late": 0.17, 
 	"raizo": {"quiet": 26, "end": 95}, 
 	"ride": {"slow": 6.5, "charge": 10.5, "away": 11.0, "beside": 0.95, "far": 16.0, "patience": 45.0, "dazed": 1.4}, 
+	"body": {"men": 1, "light": 2.4, "heavy": 4.2, "hurt": 1.6, "quiet": 0.6, "hold": 0.28, "grip": 1.1, "wake": 3.2, "sore": 2.4, "dying": 0.7, "kneel": [0.08, 0.36, 0.72, 1.25], "hat": [0.33, -0.04, 0.17]}, 
 	"film": {"seconds": 2.4, "slow": 1.7, "slow_by": 0.3, 
 	"shots": {
 	"side": [84, 1.65, 1.1, 0.05, 1.0, 0.16, 0.10, 0], 

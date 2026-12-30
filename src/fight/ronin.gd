@@ -33,6 +33,8 @@ var named := false         ## somebody the story knows
 var heard := 0.0           ## 1: he knows
 var shy := 0.0             ## seconds in which he gives ground
 var draw := 0.0            ## 1: the string is all the way back
+var body: LivingBody       ## his weight and muscles, after a blow; null: he is a recording
+var hat: WornHat           ## with the body; stays behind when it has come off
 
 var _think := 1.4
 var _lax := .5
@@ -50,6 +52,10 @@ var _face := 0.0
 var _boards := 0
 var _rest := 0.8
 var _size := 1.0
+var _gear: Array[Transform3D] = []     # what he carries, seen from the part it hangs on
+var _on: Array[int] = []
+var _ease := 0.0                       # 1: the recording has him back
+var _knees := 9.0                      # seconds since a blow that brings him to his knee
 
 
 func _init(what := "ronin") -> void:
@@ -114,7 +120,9 @@ func _begin(c: String) -> void:
 func fall_quietly(by: Hero) -> void:
 	health = 0.0; state = "dead"; t = 0.0; _push = Vector3.ZERO; yaw = by.yaw + PI; _soak = .6
 	fx.blood(position + Vector3(0, 1.3, 0), by.forward(), .7); fx.sound("stab", -8.0); fx.hold(.05, .35, .5)
-	play("e_die3", .08, 1.0, .35, true); fell.emit()
+	if _loose(): _drop(position + Vector3(0, 1.3, 0), by.forward() * rules.data.body.quiet, true)
+	else: play("e_die3", .08, 1.0, .35, true)
+	fell.emit()
 
 
 func struck(by: Hero, move: String) -> void:
@@ -147,7 +155,8 @@ func struck(by: Hero, move: String) -> void:
 	if health <= 0.0:
 		guard = false; t = 0.0; state = "dead"; _push = Vector3.ZERO; fx.sound("die", -5.0)
 		fx.hold(rules.data.hit_stop * 2.0, .5 if heavy else .3, .35)
-		play(m.dies, .06, 1.0, rules.contact(move) if has(m.dies) else 0.0, true)
+		if _loose(): _drop(by.blade()[0].lerp(by.blade()[1], .7), side.normalized() * rules.data.body["heavy" if heavy else "light"])
+		else: play(m.dies, .06, 1.0, rules.contact(move) if has(m.dies) else 0.0, true)
 		if pack: pack.mourn(self)
 		fell.emit()
 		return
@@ -156,9 +165,81 @@ func struck(by: Hero, move: String) -> void:
 	if known.get("firm", false) and not late and not heavy and state != "open": _push = n * .8; return
 	if kind == "raizo" and state != "open": _push = n * 1.2; return
 	_taken = _taken + 1 if state == "reel" else 1
+	if _loose(): _ache(by.blade()[0].lerp(by.blade()[1], .7), side.normalized() * rules.data.body["heavy" if heavy else "light"], heavy)
 	guard = false; t = 0.0; _push = n * (3.6 if heavy else 2.2)
 	state = "open" if heavy or late else "reel"; _open = .8
 	play("e_open" if state == "open" else "e_reel", .05, 1.0, 0.0, true)
+
+
+## shortcut: a trial for the first ordinary ronin of a fight; raise `men` in fight.json when it holds for more
+func _loose() -> bool:
+	var plain := pack.men.filter(func(f: Ronin) -> bool: return f.kind == "ronin") if pack else []
+	return self in plain.slice(0, int(rules.data.body.men))
+
+
+## From here on he has weight and muscles, and starts in the pose he is in
+func _embody() -> void:
+	if body: return
+	var now := pose(); var hand := now[LivingBody.Part.HAND_R]; var info: Dictionary = rules.data.body; _gear.clear(); _on.clear(); _ease = 0.0
+	body = LivingBody.new(now.slice(0, 18), pose(1.0 / FPS).slice(0, 18), blade()[1], { hold = info.hold, grip = info.grip, wake = info.wake, dying = info.dying }, world.height, world.wall)
+	if hat == null: hat = WornHat.new(now[LivingBody.Part.HEAD], info.hat[0], info.hat[1], info.hat[2], world.height, world.wall)
+	for q in range(18, now.size()):
+		# everything hangs on his sword hand or on his belt
+		_on.append(LivingBody.Part.HAND_R if now[q].origin.distance_to(hand.origin) < .12 else LivingBody.Part.PELVIS)
+		_gear.append(now[_on[-1]].affine_inverse() * now[q])
+
+
+## Hurt, but on his feet. `where` the blade met him, and how fast that part of him is thrown
+func _ache(where: Vector3, push: Vector3, heavy: bool) -> void:
+	_embody(); body.follow(pose().slice(0, 18), blade()[1], 0.0); body.hit(where, push * rules.data.body.hurt, rules.data.body.sore); _knees = 0.0 if heavy else 9.0; _ease = 0.0
+
+
+## His muscles let go
+func _drop(where: Vector3, push: Vector3, quiet := false) -> void:
+	_embody()
+	if not quiet: body.follow(pose().slice(0, 18), blade()[1], 0.0)
+	body.hit(where, push, 0.0 if quiet or push.length() > 3.0 else 2.0); body.die(push.length() > 3.0)
+
+
+## One picture of him while he has a body
+func _flesh(dt: float) -> void:
+	var dead := state == "dead"; var now: Array[Transform3D] = []
+	if body.resting and hat.resting: return
+	body.heap.clear()
+	if pack: for f in pack.men: if f != self and f.state == "dead" and f.position.distance_squared_to(position) < 9.0 and f.lies(): body.heap.append(f.outline())
+	if not dead:
+		now = pose(); body.follow(now.slice(0, 18), blade()[1], dt)
+		var k: Array = rules.data.body.kneel; _knees += dt; body.kneel = smoothstep(k[0], k[1], _knees) * (1.0 - smoothstep(k[2], k[3], _knees))
+	body.tick(dt)
+	var all := body.parts.duplicate(); all[LivingBody.Part.CLOTH] = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
+	for k in _gear.size(): all.append(all[_on[k]] * _gear[k])
+	if dead: var hips := body.parts[0].origin; position = Vector3(hips.x, world.height(hips.x, hips.z), hips.z)
+	else:
+		# before he strikes, and when the pain is over, the recording has him back
+		if state == "attack" or body.calm(): _ease += dt / .16
+		if _ease >= 1.0: body = null; mat.set_shader_parameter("loose", false); return
+		if _ease > 0.0: for q in all.size(): if q != LivingBody.Part.CLOTH: all[q] = _between(all[q], now[q], smoothstep(0.0, 1.0, _ease))
+	put(all)
+
+
+static func _between(a: Transform3D, b: Transform3D, k: float) -> Transform3D:
+	return Transform3D(Basis(a.basis.x.lerp(b.basis.x, k), a.basis.y.lerp(b.basis.y, k), a.basis.z.lerp(b.basis.z, k)), a.origin.lerp(b.origin, k))
+
+
+## On his head, or wherever it went
+func _hat(dt: float) -> void:
+	if body: hat.heap.assign([body.points] + body.heap)
+	if body or not hat.worn: hat.tick(dt, body.parts[LivingBody.Part.HEAD] if body else hat.at)
+	if not hat.worn and (state != "dead" or not body.resting or not hat.resting): put_hat(hat.at)
+
+
+func lies() -> bool:
+	return body.resting if body and state == "dead" else clip.begins_with("e_die") and done()
+
+
+## The points of him that somebody else can lie on
+func outline() -> PackedVector3Array:
+	return body.points if body else LivingBody.outline(pose().slice(0, 18), position)
 
 
 func _opened(seconds: float, n: Vector3) -> void:
@@ -185,16 +266,18 @@ func tick(dt: float) -> void:
 		"open":
 			if t > _open: _settle()
 		"dead":
-			go = carried(time, time + dt) / maxf(dt, .0001)
+			if not body: go = carried(time, time + dt) / maxf(dt, .0001)
 			# what runs out of him
 			if t > 1.2 and _pool < 1.0:
 				_pool += dt * .5
 				if fmod(_pool, .12) < dt * .5: fx.blot(position.x + randf_range(-.35, .35), position.z + randf_range(-.35, .35), .3 + _pool * .7)
 	_push *= exp(-dt * 6.0)
-	if state != "wait": position = world.slide(position, (go + _push + (pack.apart(self) if pack and alive() else Vector3.ZERO)) * dt, .3)
+	if state != "wait" and not (body and state == "dead"): position = world.slide(position, (go + _push + (pack.apart(self) if pack and alive() else Vector3.ZERO)) * dt, .3)
 	mat.set_shader_parameter("soak", _soak)
 	advance(dt)
 	if _size != 1.0: scale = Vector3.ONE * _size
+	if body: _flesh(dt)
+	if hat: _hat(dt)
 
 
 ## Sees in front of him, hears what runs, and is sure after a while
