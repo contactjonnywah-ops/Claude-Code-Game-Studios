@@ -1,0 +1,361 @@
+{
+  "version": 1,
+  "settings": {
+    "min_speed": 0.3,
+    "full_speed": 10,
+    "strength_curve": 0.8,
+    "graze_weight": 0.35,
+    "spark_min_hardness": 0.7,
+    "sparks_per_hit": 18,
+    "debris_per_hit": 26,
+    "dust_per_hit": 16,
+    "mark_threshold": 0.03,
+    "scrape_min_speed": 0.08,
+    "scrape_full_speed": 3,
+    "scrape_particles_per_second": 140,
+    "scrape_release_seconds": 0.1,
+    "repeat_seconds": 0.05,
+    "max_particles": 600,
+    "max_marks": 96,
+    "max_voices": 16,
+    "max_scrapes": 4
+  },
+  "materials": {
+    "metal": {
+      "hardness": 0.9,
+      "brittleness": 0.05,
+      "sparks": 0.8,
+      "sound": {
+        "pitch": 950,
+        "ring_seconds": 1.6,
+        "brightness": 0.85,
+        "noise": 0.15,
+        "scatter": 0,
+        "overtones": [1, 1.51, 2.32, 2.76, 3.47, 4.18, 5.4, 6.71]
+      },
+      "debris": {
+        "kind": "none",
+        "color": "#9aa3ab",
+        "size": 0.01,
+        "amount": 0,
+        "dust": 0
+      },
+      "mark": {
+        "kind": "scratch",
+        "color": "#e6ebef",
+        "size": 0.1
+      }
+    },
+    "concrete": {
+      "hardness": 0.65,
+      "brittleness": 0.6,
+      "sparks": 0,
+      "sound": {
+        "pitch": 210,
+        "ring_seconds": 0.08,
+        "brightness": 0.35,
+        "noise": 0.6,
+        "scatter": 0.45,
+        "overtones": [1, 1.7, 2.6]
+      },
+      "debris": {
+        "kind": "chip",
+        "color": "#a3a099",
+        "size": 0.02,
+        "amount": 0.8,
+        "dust": 0.9
+      },
+      "mark": {
+        "kind": "dent",
+        "color": "#5d5a55",
+        "size": 0.16
+      }
+    },
+    "stone": {
+      "hardness": 0.8,
+      "brittleness": 0.4,
+      "sparks": 0.1,
+      "sound": {
+        "pitch": 420,
+        "ring_seconds": 0.12,
+        "brightness": 0.5,
+        "noise": 0.5,
+        "scatter": 0.35,
+        "overtones": [1, 1.83, 2.9, 4.1]
+      },
+      "debris": {
+        "kind": "chip",
+        "color": "#7f7a74",
+        "size": 0.016,
+        "amount": 0.55,
+        "dust": 0.5
+      },
+      "mark": {
+        "kind": "dent",
+        "color": "#c9c3b8",
+        "size": 0.12
+      }
+    },
+    "wood": {
+      "hardness": 0.4,
+      "brittleness": 0.25,
+      "sparks": 0,
+      "sound": {
+        "pitch": 260,
+        "ring_seconds": 0.16,
+        "brightness": 0.4,
+        "noise": 0.3,
+        "scatter": 0.12,
+        "overtones": [1, 2.57, 4.3]
+      },
+      "debris": {
+        "kind": "splinter",
+        "color": "#b98a55",
+        "size": 0.03,
+        "amount": 0.5,
+        "dust": 0.12
+      },
+      "mark": {
+        "kind": "dent",
+        "color": "#5a3a1e",
+        "size": 0.12
+      }
+    },
+    "glass": {
+      "hardness": 0.7,
+      "brittleness": 1,
+      "sparks": 0,
+      "sound": {
+        "pitch": 1900,
+        "ring_seconds": 0.5,
+        "brightness": 1,
+        "noise": 0.4,
+        "scatter": 1,
+        "overtones": [1, 1.9, 2.75, 4.05, 5.6]
+      },
+      "debris": {
+        "kind": "shard",
+        "color": "#cfeef2",
+        "size": 0.028,
+        "amount": 1,
+        "dust": 0.05
+      },
+      "mark": {
+        "kind": "crack",
+        "color": "#ffffff",
+        "size": 0.4
+      }
+    },
+    "dirt": {
+      "hardness": 0.12,
+      "brittleness": 0.5,
+      "sparks": 0,
+      "sound": {
+        "pitch": 90,
+        "ring_seconds": 0.03,
+        "brightness": 0.12,
+        "noise": 0.7,
+        "scatter": 0.15,
+        "overtones": [1, 1.5]
+      },
+      "debris": {
+        "kind": "chip",
+        "color": "#5b432d",
+        "size": 0.018,
+        "amount": 0.8,
+        "dust": 1
+      },
+      "mark": {
+        "kind": "dent",
+        "color": "#2c1f14",
+        "size": 0.2
+      }
+    },
+    "flesh": {
+      "hardness": 0.1,
+      "brittleness": 0.05,
+      "sparks": 0,
+      "sound": {
+        "pitch": 110,
+        "ring_seconds": 0.04,
+        "brightness": 0.12,
+        "noise": 0.45,
+        "scatter": 0,
+        "overtones": [1, 1.4]
+      },
+      "debris": {
+        "kind": "droplet",
+        "color": "#8f1d1d",
+        "size": 0.009,
+        "amount": 0.35,
+        "dust": 0
+      },
+      "mark": {
+        "kind": "smear",
+        "color": "#7a1616",
+        "size": 0.12
+      }
+    },
+    "rubber": {
+      "hardness": 0.2,
+      "brittleness": 0,
+      "sparks": 0,
+      "sound": {
+        "pitch": 130,
+        "ring_seconds": 0.09,
+        "brightness": 0.12,
+        "noise": 0.12,
+        "scatter": 0,
+        "overtones": [1, 1.62, 2.2]
+      },
+      "debris": {
+        "kind": "none",
+        "color": "#2b2b2e",
+        "size": 0.01,
+        "amount": 0,
+        "dust": 0
+      },
+      "mark": {
+        "kind": "scratch",
+        "color": "#4a4a50",
+        "size": 0.08
+      }
+    }
+  },
+  "objects": {
+    "sword": {
+      "label": "Sword",
+      "material": "metal",
+      "size": 0.3,
+      "ring": 1,
+      "heft": 0.25,
+      "face": 0.02
+    },
+    "hammer": {
+      "label": "Hammer",
+      "material": "metal",
+      "size": 0.12,
+      "ring": 0.1,
+      "heft": 0.8,
+      "face": 0.05
+    },
+    "club": {
+      "label": "Wooden club",
+      "material": "wood",
+      "size": 0.3,
+      "ring": 0.9,
+      "heft": 0.45,
+      "face": 0.08
+    },
+    "rock": {
+      "label": "Rock",
+      "material": "stone",
+      "size": 0.2,
+      "ring": 0.6,
+      "heft": 0.5,
+      "face": 0.1
+    },
+    "bottle": {
+      "label": "Glass bottle",
+      "material": "glass",
+      "size": 0.25,
+      "ring": 0.9,
+      "heft": 0.2,
+      "face": 0.07
+    },
+    "mallet": {
+      "label": "Rubber mallet",
+      "material": "rubber",
+      "size": 0.2,
+      "ring": 0.6,
+      "heft": 0.4,
+      "face": 0.07
+    },
+    "fist": {
+      "label": "Fist",
+      "material": "flesh",
+      "size": 0.2,
+      "ring": 0.4,
+      "heft": 0.3,
+      "face": 0.07
+    },
+    "steel_plate": {
+      "label": "Steel plate",
+      "material": "metal",
+      "size": 0.6,
+      "ring": 0.6,
+      "heft": 0.6,
+      "face": 1
+    },
+    "concrete_slab": {
+      "label": "Concrete slab",
+      "material": "concrete",
+      "size": 0.8,
+      "ring": 0.4,
+      "heft": 1,
+      "face": 1
+    },
+    "stone_slab": {
+      "label": "Stone slab",
+      "material": "stone",
+      "size": 0.6,
+      "ring": 0.5,
+      "heft": 0.9,
+      "face": 1
+    },
+    "wood_plank": {
+      "label": "Wooden plank",
+      "material": "wood",
+      "size": 0.5,
+      "ring": 1,
+      "heft": 0.5,
+      "face": 1
+    },
+    "glass_pane": {
+      "label": "Glass pane",
+      "material": "glass",
+      "size": 0.4,
+      "ring": 0.9,
+      "heft": 0.3,
+      "face": 1
+    },
+    "dirt_ground": {
+      "label": "Dirt",
+      "material": "dirt",
+      "size": 0.8,
+      "ring": 0.5,
+      "heft": 0.9,
+      "face": 1
+    },
+    "meat_slab": {
+      "label": "Flesh",
+      "material": "flesh",
+      "size": 0.5,
+      "ring": 0.5,
+      "heft": 0.6,
+      "face": 1
+    },
+    "rubber_mat": {
+      "label": "Rubber mat",
+      "material": "rubber",
+      "size": 0.6,
+      "ring": 0.4,
+      "heft": 0.5,
+      "face": 1
+    }
+  },
+  "overrides": [
+    {
+      "pair": ["metal", "metal"],
+      "ring_seconds": 2,
+      "brightness": 0.95,
+      "noise": 0.12
+    },
+    {
+      "pair": ["metal", "glass"],
+      "ring_seconds": 0.45,
+      "noise": 0.8,
+      "scatter": 1
+    }
+  ]
+}

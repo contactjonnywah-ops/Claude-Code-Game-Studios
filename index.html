@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impact Lab</title>
+<meta name="claude:search" content="A 3D test bench and live editor for game impact effects. Pick a striker and a target, such as a sword, hammer, concrete slab or glass pane, then strike or scrape them to hear the synthesized sound and see sparks, debris and marks. Sliders tune each material, on a dark stage with yellow controls. Also: impact sound and particle emitter, material collision effects tool.">
+<link rel="stylesheet" href="./src/bench/bench.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="game" aria-label="Test bench. Click the target to strike it, drag across it to scrape."></canvas>
+  <p id="hint">Click the target to strike it. Drag across it to scrape.</p>
+  <section id="readout" aria-live="polite">
+    <h2 id="verdict">No contact yet</h2>
+    <canvas id="wave" aria-hidden="true"></canvas>
+    <dl id="facts"></dl>
+  </section>
+</main>
+<aside id="panel">
+  <h1>Impact Lab</h1>
+  <div class="pick">
+    <label>Striker <select id="striker"></select></label>
+    <label>Target <select id="target"></select></label>
+  </div>
+  <label class="slider"><span>Speed</span><output id="speed-out"></output><input id="speed" type="range"></label>
+  <div class="actions">
+    <button id="strike" class="main">Strike <kbd>Space</kbd></button>
+    <button id="scrape">Scrape <kbd>S</kbd></button>
+    <button id="clear">Clear <kbd>C</kbd></button>
+    <button id="mute" aria-pressed="false">Mute <kbd>M</kbd></button>
+  </div>
+  <h2>Tune</h2>
+  <label class="wide">Editing <select id="subject"></select></label>
+  <div id="fields"></div>
+  <div class="actions file">
+    <button id="save">Save file</button>
+    <button id="load">Load file</button>
+    <button id="reset">Undo all edits</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </div>
+  <p id="message" role="status"></p>
+</aside>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>
