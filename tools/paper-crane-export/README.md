@@ -14,6 +14,7 @@ Takes both valleys, their plants, all figures, their movements and the table of 
 `godot --headless --path . -s tools/paper-crane-export/meshy.gd -- assets/models/isaku.glb hero lying` puts a GLB with a Mixamo skeleton (fingers included, arms out to the sides) into the figures named after it, so that all recorded movements work on him. Hat, drum and sword stay those of the old figure.
 
 - The ronin came in the same way: `-- assets/models/ronin.glb ronin`. Cloth too dark for the night is lifted with `LIFT` in `src/fight/figure.gd`.
+- His recordings are then mended with `mend_moves.gd -- ronin 13`: the free hand reaches for the hilt instead of jumping there, the arms keep a steady roll, and on guard his feet stand still. It always starts from the recorded file: `git show 76da7e5:assets/common/ronin_moves.res > assets/common/ronin_moves.res`.
 - It starts from the old figure: before running it again, `git show 76da7e5:assets/common/hero.res > assets/common/hero.res`, and the same for the other files of that figure (`_shade`; `lying` for Isaku).
 - The three pictures (colour, normal, roughness) go into `assets/common/tex/<name>_color.png` and so on; the figure is entered under `MADE` in `src/fight/figure.gd`.
 - The hands get two shapes, closed round a hilt and empty; `figure.gdshader` changes between them by how near the hilt is (`grip`: the number of the carried part, `GRIP` in `src/fight/figure.gd`) and spreads the turn of the hand along the whole arm.

@@ -8,6 +8,8 @@ extends LoosePoints
 enum Part { PELVIS, CHEST, HEAD, ARM_L, ARM_R, FOREARM_L, FOREARM_R, THIGH_L, THIGH_R, SHIN_L, SHIN_R, SLEEVE_L, SLEEVE_R, HAND_L, HAND_R, FOOT_L, FOOT_R, CLOTH }
 enum { HIP_L, HIP_R, SHO_L, SHO_R, HEAD, ELB_L, ELB_R, HAN_L, HAN_R, KNE_L, KNE_R, ANK_L, ANK_R, TOE_L, TOE_R, TIP, COUNT }
 
+const ROLL := 1.2                       ## how far the thigh rolls in the hip once he has let go: the tangent of it
+const HELD := .17                       ## and as long as his muscles hold it
 const TOE := Vector3(0, -.06, .15)      ## of the foot, from the ankle
 const HEFT: Array[float] = [11, 11, 11, 11, 5, 2.4, 2.4, 1.3, 1.3, 5, 5, 2.2, 2.2, .8, .8, .9]
 const THICK: Array[float] = [.12, .12, .10, .10, .12, .05, .05, .045, .045, .07, .07, .06, .06, .035, .035, .012]
@@ -176,6 +178,8 @@ func _balance(dt: float) -> void:
 	var f := _torso(_aim, true); var ahead := Vector3(f.z.x, 0, f.z.z).normalized(); var reels := _shock() > .06
 	if kneel < .02: _knee = -1
 	elif _knee < 0: _knee = 0 if (_aim[ANK_L] - _aim[ANK_R]).dot(ahead) < 0.0 else 1
+	# once the blow is over and he walks, his feet walk with him
+	var pace := _aim_v[HIP_L] + _aim_v[HIP_R]; pace.y = 0.0; var walks := not reels and kneel < .02 and pace.length() > .8
 	var to: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]; var worst := -1; var most: float = _tune.stride
 	for e in 2:
 		var a := _aim[ANK_L + e]; var up: float = a.y - _ground.call(a.x, a.z)
@@ -183,6 +187,7 @@ func _balance(dt: float) -> void:
 		if e == _knee: w = (_aim[HIP_L + e] + away) - ahead * .40 * kneel; up = lerpf(up, .09, kneel)
 		w.y = _ground.call(w.x, w.z) + up; to[e] = w
 		var off := Vector2(w.x - _plant[e].x, w.z - _plant[e].z).length()
+		if walks: _swing[e] = 1.0; _plant[e] = _plant[e].move_toward(w, (_aim_v[ANK_L + e].length() + 2.0) * dt); continue
 		if _swing[e] >= 1.0 and off > most: most = off; worst = e
 		# when all is quiet his feet do what the pose does
 		if not reels and off < .09 and _swing[e] >= 1.0: _plant[e] = w
@@ -190,7 +195,7 @@ func _balance(dt: float) -> void:
 	for e in 2:
 		var lift := Vector3.ZERO
 		if _swing[e] < 1.0:
-			_swing[e] = minf(1.0, _swing[e] + dt / .17); _plant[e] = _from[e].lerp(to[e], smoothstep(0.0, 1.0, _swing[e])); lift.y = sin(_swing[e] * PI) * .09
+			_swing[e] = minf(1.0, _swing[e] + dt / .22); _plant[e] = _from[e].lerp(to[e], smoothstep(0.0, 1.0, _swing[e])); lift.y = sin(_swing[e] * PI) * .09
 		var toe := _aim[TOE_L + e] - _aim[ANK_L + e]; _aim[ANK_L + e] = _plant[e] + lift; _aim[TOE_L + e] = _aim[ANK_L + e] + toe
 		_will[KNE_L + e] *= .35 * (1.0 - kneel)
 		if e == _knee:
@@ -198,7 +203,7 @@ func _balance(dt: float) -> void:
 			_aim[KNE_L + e] = _aim[KNE_L + e].lerp(k - _shift(), kneel); _will[KNE_L + e] = maxf(_will[KNE_L + e], kneel * .5)
 			_aim[TOE_L + e] = _aim[TOE_L + e].lerp(_plant[e] + ahead * .10 + Vector3(0, -.05, 0), kneel)
 	if kneel > 0.0:
-		var low := minf(_plant[0].y, _plant[1].y) - .08 + .50
+		var low := maxf(minf(_plant[0].y, _plant[1].y), (_plant[0].y + _plant[1].y) * .5 - .06) - .08 + .50
 		for k: int in [HIP_L, HIP_R]:
 			var drop := maxf(0.0, _aim[k].y - low) * kneel
 			for q: int in ([k, SHO_L + k, ELB_L + k, HAN_L + k] + ([HEAD, TIP] if k == HIP_R else [])): _aim[q].y -= drop
@@ -233,8 +238,8 @@ func _step() -> void:
 
 
 ## Two points put right, never at a jump: a joint is a stop, not a spring
-static func _part(p: PackedVector3Array, a: int, b: int, by: Vector3) -> void:
-	var s := HEFT[b] / (HEFT[a] + HEFT[b]); by = by.limit_length(.006)
+static func _part(p: PackedVector3Array, a: int, b: int, by: Vector3, most := .006) -> void:
+	var s := HEFT[b] / (HEFT[a] + HEFT[b]); by = by.limit_length(most)
 	p[a] -= by * s; p[b] += by * (1.0 - s)
 
 
@@ -253,10 +258,13 @@ func _joints(p: PackedVector3Array) -> void:
 		# where the knee looks, once the thigh has swung from hanging down to where it is
 		var turn := (d - f.y) / maxf(1.0 - f.y.dot(d), .05)
 		var ahead := f.z - turn * f.z.dot(d); var out := f.x - turn * f.x.dot(d)
-		var s := p[ANK_L + e] - p[KNE_L + e]; var bend := s.dot(ahead); var wry := s.dot(out); by = Vector3.ZERO
-		if bend > .01: by -= ahead * (bend - .01)
-		if absf(wry) > .07: by -= out * (wry - signf(wry) * .07)
-		if by != Vector3.ZERO: _part(p, KNE_L + e, ANK_L + e, by * .5)
+		# the shin folds back, and to the side as far as the hip lets the thigh roll
+		var s := p[ANK_L + e] - p[KNE_L + e]; var bend := -s.dot(ahead); var wry := s.dot(out)
+		var roll := HELD if alive else lerpf(ROLL, HELD, _going)
+		if absf(wry) > maxf(bend, 0.0) * roll:
+			var edge := (out * signf(wry) * roll - ahead).normalized(); by = edge * maxf(0.0, s.dot(edge)) - out * wry + ahead * bend
+			var much := by.length()
+			if much > .02: _part(p, KNE_L + e, ANK_L + e, by * (1.0 - .02 / much) * .5, .02) # quicker than a leg swings, or it is past the stop
 		d = p[ELB_L + e] - p[SHO_L + e]; l = maxf(d.length(), 1e-4); z = d.dot(g.z) / l
 		if z < -.6: _part(p, SHO_L + e, ELB_L + e, g.z * (-.6 - z) * l * .3)
 	# a head goes back and to the side as far as a neck lets it

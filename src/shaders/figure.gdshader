@@ -19,6 +19,8 @@ uniform sampler2D skin_rough : filter_linear_mipmap;
 uniform float skin_light = 0.; // above 0: his dark cloth is lifted, by the shade of his robe, so that a cut can be seen coming
 uniform bool loose = false;    // he falls by his own weight: his parts come from `live` instead
 uniform vec4 live[288];
+uniform bool broken = false;    // the movement before was cut short: he comes from the pose in `live`
+uniform vec2 slope = vec2(0.); // how the ground rises to his left and ahead: his feet go with it
 uniform bool lost = false;     // his hat has come off and lies at `hat`
 uniform vec4 hat[3];
 uniform float seed = 9.;
@@ -44,7 +46,7 @@ mat4 part_at(int q) {
 	}
 	for (int k = 0; k < 3; k++) {
 		m[k] = mix(cell(q, k, now.x), cell(q, k, now.y), now.z);
-		if (fresh < 1.) m[k] = mix(mix(cell(q, k, was.x), cell(q, k, was.y), was.z), m[k], fresh);
+		if (fresh < 1.) m[k] = mix(broken ? live[q * 3 + k] : mix(cell(q, k, was.x), cell(q, k, was.y), was.z), m[k], fresh);
 	}
 	return m;
 }
@@ -62,7 +64,7 @@ void vertex() {
 		mat4 f = part_at(5 + e), h = part_at(hand); mat3 F = mat3(f[0].xyz, f[1].xyz, f[2].xyz), H = mat3(h[0].xyz, h[1].xyz, h[2].xyz);
 		vec3 to = normalize(F * (arm * H)), z = F * (vec3(0., 0., 1.) * H), c = cross(to, arm); z += cross(c, z) + cross(c, cross(c, z)) / (1.001 + dot(to, arm));
 		// which way round: so that hardly any movement jumps from one way to the other
-		float mid = e == 0 ? -1.83 : 1.83; roll = mid + mod(atan(dot(cross(vec3(0., 0., 1.), z), arm), z.z) - mid + PI, TAU) - PI;
+		float mid = e == 0 ? -1.05 : 2.09; roll = mid + mod(atan(dot(cross(vec3(0., 0., 1.), z), arm), z.z) - mid + PI, TAU) - PI;
 		float held = 0.;
 		if (grip >= 0) {
 			mat4 g = part_at(grip); vec3 d = vec3(h[0].w - g[0].w, h[1].w - g[1].w, h[2].w - g[2].w), y = normalize(vec3(g[0].y, g[1].y, g[2].y)); float up = dot(d, y);
@@ -86,6 +88,7 @@ void vertex() {
 	vec4 at = vec4(VERTEX, 1.);
 	VERTEX = (at * M).xyz;
 	NORMAL = normalize((vec4(NORMAL, 0.) * M).xyz);
+	if (!loose) { float low = 1. - smoothstep(.1, .95, VERTEX.y); VERTEX.y += dot(slope, VERTEX.xz) * low - .18 * length(slope) * (1. - low); }
 	if (mat > 99.) {
 		own = COLOR;
 		deep = 1.;

@@ -1,4 +1,4 @@
-{"swing_speed": 0.9, "foe_speed": 0.88, "parry_time": 0.25, "perfect_time": 0.09, "counter_time": 0.13, "dodge_safe": 0.26, "walk": 1.9, "run": 5.31, "sprint": 7.9, "guard_walk": 1.0, "foe_walk": 2.16, "stamina": 100, "stamina_back": 36, "stamina_wait": 0.55, "sprint_cost": 13, "dodge_cost": 14, "block_cost": 24, "block_push": 5.0, "cuts_from": 4.0, "horse": {"near": 2.7, "walk": 3.2, "reins": 5.5, "gallop": 9.6, "turn": 2.7, "tired": 26, "lingers": 20, "trample": 3, "throw": 6.0, "leap": 5.6}, "keg": {"blast": 3.5, "hurts": 2.6, "fuse": 0.95, "roll": 10.5, "rolled": 1.45, "near": 2.0, "damage": 4, "chain": 4.6, "fling": 8.5, "burns": 9}, "boulder": {"first": 0.6, "every": 1.9, "fastest": 11, "damage": 1}, "hero_health": 5, "foe_health": 4, "foe_guard": 0.3, "open_time": 1.25, "hold_for_heavy": 0.2, "hit_stop": 0.06, "next_foe": 6.0, 
+{"swing_speed": 0.9, "foe_speed": 0.88, "parry_time": 0.25, "perfect_time": 0.09, "counter_time": 0.13, "dodge_safe": 0.26, "walk": 1.9, "run": 5.31, "sprint": 7.9, "guard_walk": 1.0, "foe_walk": {"e_walk_f": 2.2, "e_walk_b": 1.84, "e_walk_l": 1.62, "e_walk_r": 1.62}, "stamina": 100, "stamina_back": 36, "stamina_wait": 0.55, "sprint_cost": 13, "dodge_cost": 14, "block_cost": 24, "block_push": 5.0, "cuts_from": 4.0, "horse": {"near": 2.7, "walk": 3.2, "reins": 5.5, "gallop": 9.6, "turn": 2.7, "tired": 26, "lingers": 20, "trample": 3, "throw": 6.0, "leap": 5.6}, "keg": {"blast": 3.5, "hurts": 2.6, "fuse": 0.95, "roll": 10.5, "rolled": 1.45, "near": 2.0, "damage": 4, "chain": 4.6, "fling": 8.5, "burns": 9}, "boulder": {"first": 0.6, "every": 1.9, "fastest": 11, "damage": 1}, "hero_health": 5, "foe_health": 4, "foe_guard": 0.3, "open_time": 1.25, "hold_for_heavy": 0.2, "hit_stop": 0.06, "next_foe": 6.0, 
 	"modes": {
 	"easy": {"time": 1.5, "ring": true, "think": 1.5}, 
 	"normal": {"time": 1.0, "ring": true, "think": 1.0}, 
@@ -49,7 +49,7 @@
 	"hears": {"walk": 4.2, "run": 9.0}, "drum_gap": 1.24, "early": 0.14, "late": 0.17, 
 	"raizo": {"quiet": 26, "end": 95}, 
 	"ride": {"slow": 6.5, "charge": 10.5, "away": 11.0, "beside": 0.95, "far": 16.0, "patience": 45.0, "dazed": 1.4}, 
-	"body": {"men": 1, "light": 2.4, "heavy": 4.2, "hurt": 1.6, "quiet": 0.6, "hold": 0.28, "grip": 1.1, "wake": 3.2, "sore": 2.4, "dying": 0.7, "kneel": [0.08, 0.36, 0.72, 1.25], "hat": [0.33, -0.04, 0.17]}, 
+	"body": {"jar": 1.8, "light": 2.4, "heavy": 4.2, "hurt": 1.6, "quiet": 0.6, "hold": 0.28, "grip": 1.1, "wake": 3.2, "sore": 2.4, "dying": 0.7, "kneel": [0.08, 0.36, 0.72, 1.25], "hat": [0.33, -0.04, 0.17]}, 
 	"film": {"bars": 0.1, "seconds": 2.4, "slow": 1.7, "slow_by": 0.3, 
 	"shots": {
 	"side": [84, 1.65, 1.1, 0.05, 1.0, 0.16, 0.10, 0], 

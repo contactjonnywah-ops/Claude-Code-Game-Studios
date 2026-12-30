@@ -131,6 +131,7 @@ func struck(by: Hero, move: String) -> void:
 			if _boards == 0: _opened(1.6, n)
 			return
 		fx.sparks(at, -n, 16); fx.sound("clank" if _boards == 0 else "thud", -3.0); fx.hold(rules.data.hit_stop * .8); Settings.rumble(.4, .1, .08)
+		if _loose(): _jar(at, n)
 		state = "clash"; t = 0.0; _push = n * 2.4; play("e_clash", .04, 1.0, 0.0, true)
 		return
 	# cut down in the last moment before his own blow: it counts double
@@ -146,7 +147,7 @@ func struck(by: Hero, move: String) -> void:
 	if health <= 0.0:
 		guard = false; t = 0.0; state = "dead"; _push = Vector3.ZERO; fx.sound("die", -5.0)
 		fx.hold(rules.data.hit_stop * 2.0, .5 if heavy else .3, .35)
-		if _loose(): _drop(by.blade()[0].lerp(by.blade()[1], .7), side.normalized() * rules.data.body["heavy" if heavy else "light"])
+		if _loose(): _drop(_cut_at(by), side.normalized() * rules.data.body["heavy" if heavy else "light"])
 		else: play(m.dies, .06, 1.0, rules.contact(move) if has(m.dies) else 0.0, true)
 		if pack: pack.mourn(self)
 		fell.emit()
@@ -156,10 +157,16 @@ func struck(by: Hero, move: String) -> void:
 	if known.get("firm", false) and not late and not heavy and state != "open": _push = n * .8; return
 	if kind == "raizo" and state != "open": _push = n * 1.2; return
 	_taken = _taken + 1 if state == "reel" else 1
-	if _loose(): _ache(by.blade()[0].lerp(by.blade()[1], .7), side.normalized() * rules.data.body["heavy" if heavy else "light"], heavy)
+	if _loose(): _ache(_cut_at(by), side.normalized() * rules.data.body["heavy" if heavy else "light"], heavy)
 	guard = false; t = 0.0; _push = n * (3.6 if heavy else 2.2)
 	state = "open" if heavy or late else "reel"; _open = .8
 	play("e_open" if state == "open" else "e_reel", .05, 1.0, 0.0, true)
+
+
+## Where on his trunk the blade goes through
+func _cut_at(by: Hero) -> Vector3:
+	var b := by.blade()
+	return Geometry3D.get_closest_points_between_segments(b[0], b[1], position + Vector3(0, .95, 0) * _size, position + Vector3(0, 1.45, 0) * _size)[1]
 
 
 ## Powder or a horse throws him: `push` in metres a second
@@ -169,19 +176,20 @@ func flung(push: Vector3, damage: float) -> void:
 	hidden = false; health -= damage; _soak = .8; guard = false; draw = 0.0; t = 0.0
 	if kind == "raizo": health = maxf(health, 1.0)
 	fx.blood(position + Vector3(0, 1, 0), push, .8)
-	if health > 0.0: fx.sound("hurt", -6.0); _opened(rules.data.open_time, Vector3.ZERO); _push = Vector3(push.x, 0, push.z) * .7; return
+	if health > 0.0:
+		var off := Vector3(push.x, 0, push.z)
+		if _loose(): _ache(position + Vector3(0, 1.2, 0), off.limit_length(rules.data.body.heavy), true)
+		fx.sound("hurt", -6.0); _opened(rules.data.open_time, Vector3.ZERO); _push = off * .7; return
 	state = "dead"; _push = Vector3.ZERO; fx.sound("die", -5.0)
-	# shortcut: four bodies in the air at once; raise it when a faster machine has been measured
-	if pack == null or pack.men.filter(func(f: Ronin) -> bool: return f.body != null and not f.body.resting).size() < 4: _embody(); body.die(true); body.fling(push)
-	else: play("e_die3", .06, 1.0, 0.0, true)
+	_embody(); body.die(true); body.fling(push)
 	if pack: pack.mourn(self)
 	fell.emit()
 
 
-## shortcut: a trial for the first ordinary ronin of a fight; raise `men` in fight.json when it holds for more
+## Every ronin, on foot or out of the saddle, has weight and muscles.
+## shortcut: the other manners of men still play their recordings; add them here with their own bodies
 func _loose() -> bool:
-	var plain := pack.men.filter(func(f: Ronin) -> bool: return f.kind == "ronin") if pack else []
-	return self in plain.slice(0, int(rules.data.body.men))
+	return _who == "ronin"
 
 
 func lies() -> bool:
@@ -194,6 +202,7 @@ func outline() -> PackedVector3Array:
 
 
 func _opened(seconds: float, n: Vector3) -> void:
+	if n and _loose(): _jar(blade()[0], n)
 	state = "open"; t = 0.0; _open = seconds; _push = n * 2.4; guard = false; play("e_open", .05, 1.0, 0.0, true)
 
 
@@ -225,10 +234,17 @@ func tick(dt: float) -> void:
 	_push *= exp(-dt * 6.0)
 	if state != "wait" and not (body and state == "dead"): position = world.slide(position, (go + _push + (pack.apart(self) if pack and alive() else Vector3.ZERO)) * dt, .3)
 	mat.set_shader_parameter("soak", _soak)
-	advance(dt)
+	_tread(dt); advance(dt)
 	if _size != 1.0: scale = Vector3.ONE * _size
 	if body: _flesh(dt, state == "dead", state == "attack", pack.men if pack else [])
 	if hat: _hat(dt, state == "dead")
+
+
+## His feet find the ground, uphill and down
+func _tread(dt: float) -> void:
+	var a := Basis(Vector3.UP, yaw) * Vector3(.3, 0, 0); var b := forward() * .3; var p := position
+	var to := Vector2(world.height(p.x + a.x, p.z + a.z) - world.height(p.x - a.x, p.z - a.z), world.height(p.x + b.x, p.z + b.z) - world.height(p.x - b.x, p.z - b.z)) / .6
+	slope = slope.lerp(to.limit_length(.5), 1.0 - exp(-dt * 14.0))
 
 
 ## Sees in front of him, hears what runs, and is sure after a while
@@ -281,7 +297,7 @@ func _stalk(dt: float, l: float) -> Vector3:
 	elif l < keep[0] + out: want = forward() * (-1.7 if shaft == 0.0 else -2.8) * s; clip_ = "e_walk_b"
 	elif _side != 0.0: want = Basis(Vector3.UP, yaw) * Vector3(_side * (1.1 if turn_ else 1.5), 0, 0); clip_ = "e_walk_l" if _side > 0 else "e_walk_r"
 	_vel = _vel.lerp(want, 1.0 - exp(-dt * 7.0))
-	play(clip_ if _vel.length() > .25 else "e_stance", .25, clampf(_vel.length() / R.foe_walk, .5, 1.9) if clip_ != "e_stance" else 1.0)
+	play(clip_ if _vel.length() > .25 else "e_stance", .25, clampf(_vel.length() / R.foe_walk[clip_], .4, 1.9) if clip_ != "e_stance" else 1.0)
 	if _think < 0.0 and turn_ and l < keep[1] + .8 and hero.state != "dead" and hero.high < 1.0 and absf(hero.position.y - position.y) < 1.8:
 		_begin("butt" if shaft > 0.0 and l < shaft else cuts[_count % cuts.size()]); _count += 1
 	return _vel
@@ -306,7 +322,7 @@ func _shoot(dt: float, l: float) -> Vector3:
 		elif l > known.keep[1] or not free: want = _way() * 2.8
 		elif _rest <= 0.0 and _may(): draw = .001; fx.sound("draw", -12.0, 1.3); play("e_aim", .2, 1.0, 0.0, true)
 		_vel = _vel.lerp(want, 1.0 - exp(-dt * 7.0))
-		if draw <= 0.0: play(clip_ if _vel.length() > .3 else "e_stance", .25, clampf(_vel.length() / R.foe_walk, .5, 1.7))
+		if draw <= 0.0: play(clip_ if _vel.length() > .3 else "e_stance", .25, clampf(_vel.length() / R.foe_walk[clip_], .4, 1.7))
 		return _vel
 	draw += dt / R.draw_time
 	if draw >= 1.0:

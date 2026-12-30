@@ -197,3 +197,19 @@ func test_a_wall_or_a_body_shoves_the_hat_off_too() -> String:
 	for k in 31:
 		if hat.worn: hat.tick(1.0 / 60, _head(lerpf(1.2, .5, k / 30.0), Basis.IDENTITY))
 	return "it stays on when it meets somebody" if hat.worn else ""
+
+
+## A rider's legs are spread: his knees must not end up the wrong way round either
+func test_a_man_with_spread_legs_falls_with_sound_knees() -> String:
+	for way in 8:
+		var q: Array[Transform3D] = []
+		for r in REST: q.append(Transform3D(Basis(), Vector3(0, 1.5, 0) + r))
+		for e in 2:
+			var side := 1.0 - 2.0 * e; var knee := q[B.Part.THIGH_L + e].origin + Vector3(.26 * side, -.17, .30); q[B.Part.SHIN_L + e].origin = knee; q[B.Part.FOOT_L + e].origin = knee + Vector3(.02 * side, -.42, -.06)
+		var o := B.new(q, q, q[B.Part.HAND_R] * Vector3(0, -.3, .85), {}, _flat, _open); o.die(); var bad := _fell(o, Vector3(3, 0, 0).rotated(Vector3.UP, way * PI * .25), 9.0)
+		if bad: return bad
+		var f := B._torso(o.points, true)
+		for e in 2:
+			var d := (o.points[B.KNE_L + e] - o.points[B.HIP_L + e]).normalized(); var turn := (d - f.y) / maxf(1.0 - f.y.dot(d), .05); var bend := (o.points[B.ANK_L + e] - o.points[B.KNE_L + e]).dot(f.z - turn * f.z.dot(d))
+			if bend > .08: return "pushed from side %d a knee ends %.2f m the wrong way" % [way, bend]
+	return ""

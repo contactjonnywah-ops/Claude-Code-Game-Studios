@@ -299,6 +299,7 @@ The game is now a Godot project, made for PC and console first and for phones se
 | Isaku in the saddle | yes | built, but off in chapter 1 (`riding` in `chapter1.json`): he first rides in chapter 2, when he leaves the mountain village. Until then a horse that has lost its rider runs off |
 | Kegs, boulders, burning roofs | yes | yes; an ordinary cut beside a keg kicks it, a heavy one lights it; on the cliff a leap to the side saves him |
 | Bodies made with Meshy | – | Isaku, and the ronin on foot and on horseback, brought in with `tools/paper-crane-export/meshy.gd`; they do all their recorded movements. The others are still the simple figures |
+| Ronin with weight and muscles | – | every ronin, on foot and out of the saddle: he staggers when his cut is blocked or turned aside, holds a wound, goes down on a knee, is thrown by powder and by a horse, and falls dead by his own weight. His feet follow the slope. Spearmen, archers, shields, brutes, chain men, duelists and Raizo still play recordings, except when powder kills them |
 | Isaku feels blows | – | yes, like the ronin: he stumbles, holds the wound, goes down on a knee after a heavy one, and falls dead by his own weight. A cut, a step or a block always comes before the pain, and his hat only comes off when he dies |
 | Volleys of burning arrows, lightning | yes | not yet |
 | Spear, bow, club and warhammer for the hero, One breath | yes | not yet |

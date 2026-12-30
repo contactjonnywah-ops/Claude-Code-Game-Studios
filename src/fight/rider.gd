@@ -100,6 +100,9 @@ func _unseat(seconds: float) -> void:
 	if alive(): _opened(seconds, Vector3.ZERO); fx.sound("thud", -3.0)
 	_push = forward() * horse.speed * .55 + Vector3(forward().z, 0, -forward().x) * -_pass * 2.0
 	_fresh = 0.0; _blend = .3
+	# he comes off with the pace of the horse
+	if not alive(): body.fling(_push, .15)
+	elif not body: _jar(position + Vector3(0, 1.4, 0), _push.normalized())
 
 
 func _lift(y: float) -> void:
