@@ -13,6 +13,13 @@ function joints(p, S, T, L) {
   { const d = sub(p[HEA],p[CHE]), l = len(d), y = dot(d,T.y)/(l || 1); if (l < .5 && y < .45) part9(p,CHE,HEA,T.y,(.45-y)*l*k); } /* a neck gives as far as the shoulder, no further */
   if (p.cut) return; /* chest against hips: half a right angle and no more */ const c = dot(T.x,L.x); if (c < .66) { const s = dot(cross(L.x,T.x),T.y) > 0 ? -1 : 1, a = (Math.acos(clamp(c,-1,1))-.85)*k*s; for (const [i,j,g] of [[SHL,SHR,a*.7],[HIL,HIR,-a*.3]]) { const m = mix3(p[i],p[j],.5); for (const q of [i,j]) { const d = sub(p[q],m); p[q] = add(p[q],cross(T.y,d),g); } } }
 }
+/* Nobody turns himself over in the air by his own joints: whatever turn or shove came out of putting them right is taken back. was: where everything stood before */
+function unspun(p, was) {
+  let W = 0; const c = [0,0,0], u = [0,0,0]; for (let i = 0; i < 15; i++) { const w = HEFT[i]; W += w; for (let k = 0; k < 3; k++) { c[k] += p[i][k]*w; u[k] += (p[i][k]-was[i][k])*w; } } for (let k = 0; k < 3; k++) { c[k] /= W; u[k] /= W; }
+  let a = 1e-4, b = 1e-4, d = 1e-4, e = 0, g = 0, h = 0; const l = [0,0,0]; for (let i = 0; i < 15; i++) { const w = HEFT[i], [x,y,z] = sub(p[i],c), q = cross([x,y,z],sub(p[i],was[i])); a += w*(y*y+z*z); b += w*(x*x+z*z); d += w*(x*x+y*y); e -= w*x*y; g -= w*x*z; h -= w*y*z; for (let k = 0; k < 3; k++) l[k] += w*q[k]; }
+  const A = b*d-h*h, B = g*h-e*d, C = e*h-g*b, det = a*A+e*B+g*C; if (!(det > 1e-9)) return; const o = [(A*l[0]+B*l[1]+C*l[2])/det,(B*l[0]+(a*d-g*g)*l[1]+(e*g-a*h)*l[2])/det,(C*l[0]+(e*g-a*h)*l[1]+(a*b-e*e)*l[2])/det];
+  for (let i = 0; i < 16; i++) { const t = cross(o,sub(p[i],c)); for (let k = 0; k < 3; k++) p[i][k] -= t[k]+u[k]; }
+}
 /* Two bodies in one place. The one who is still falling makes room; what has come to rest stays */
 const PILE = [[PEL,CHE,.15],[CHE,HEA,.09],[HIL,KNL,.085],[HIR,KNR,.085],[KNL,FTL,.06],[KNR,FTR,.06]];
 function piles(f, S, p) {
