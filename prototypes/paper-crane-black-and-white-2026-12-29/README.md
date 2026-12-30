@@ -33,6 +33,7 @@ CASE=yard node test.mjs light  # points and milliseconds per frame, one place at
 | `figures.js`, `sculpt.mjs` | Faces, hands, hair, cloth |
 | `surface.js`, `stuff.glsl` | The relief textures: painted and compressed on the graphics chip, and how a shader reads them |
 | `leafage.js` | Leaves, needles and bark |
+| `flame.js` | Flames |
 | `weight.js` | Weight and joint limits of limbs, bodies on bodies, hand on the wound, feet on what lies there |
 | `sound.js` | Rooms (open, wood, yard), sounds made in code, the projector |
 
@@ -41,9 +42,9 @@ CASE=yard node test.mjs light  # points and milliseconds per frame, one place at
 - Grain hides resolution: the world is drawn at .8 of the page's width and height, which is 36% fewer pixels, and side by side the two pictures are hard to tell apart.
 - A blade that can stick in bamboo turns a grove into cover, without any new button or text.
 - One light behind a cloth and nine capsules for a man are enough for a readable shadow.
-
 - Kill scenes have to be judged as film strips next to the last version. Mist, dust and firelight each looked right alone, and together they turned the men grey.
 - A light meant for blades found every grey thing in the world. What a light is for has to be asked of the material, never of the colour.
+- Physics that is only watched at full speed is not checked. Every kill is shown in slow motion, where steps are up to twenty times smaller, and a push that is fixed per step becomes twenty times stronger.
 
 ## Known limits
 

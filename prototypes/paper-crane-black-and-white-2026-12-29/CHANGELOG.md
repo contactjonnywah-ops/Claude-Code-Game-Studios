@@ -17,6 +17,7 @@ Compared with the first black-and-white version (commit `97c8896`).
 - **New leaves**: every leaf painted by itself with ribs, lean and moonlight shining through; needle boughs on the pines (`leafage.js`).
 - **Water** mirrors its banks and carries foam (`water.js`).
 - **People**: hair in strands, hands with fingers, bare chests with skin and collarbones, light in the faces, woven cloth. The boy has a child's proportions (`figures.js`, `sculpt.mjs`, `village.js`).
+- **Flames** with tongues, edges and a hot heart, over logs and a ring of stones (`flame.js`). They used to be white clouds.
 - Stone is no longer lit like steel. Wells, lanterns and footings used to be plain white (`actors.js`).
 - A tree between the camera and the hero opens (`build.mjs`).
 
@@ -27,6 +28,7 @@ Compared with the first black-and-white version (commit `97c8896`).
 - **The cut goes where the blade went**: it is worked out from the blade's own path through his body (`dying.js`).
 - **A wounded man holds his wound** (`weight.js`).
 - A man run through is braked by the steel and no longer drags the hero along (`dying.js`).
+- **Bodies come to rest in slow motion.** Joint limits used to kick a body on at every tiny step, so it thrashed and could climb a wall (`weight.js`, `build.mjs`).
 - Hair and headband slow down with the shot (`build.mjs`).
 - Whole curtains slow whoever goes through them (`veil.js`).
 
