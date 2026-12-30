@@ -1,11 +1,13 @@
 class_name Controls
 extends Control
-## Thumbs on glass, or keys and a mouse. Draws the little there is to see: his strength, the closing
-## ring round a blow, four marks to touch, and the frame rate.
+## A controller, keys and a mouse, or thumbs on glass: whatever was touched last. Draws the little there
+## is to see: his strength, the closing ring round a blow and, for thumbs, the marks to touch.
 
 signal cut
 signal heavy
 signal dodge
+signal jump
+signal pause
 
 var stick := Vector2.ZERO   ## right and forward
 var turn := Vector2.ZERO    ## how far to look round since last asked
@@ -24,6 +26,7 @@ var _held := {}             # finger -> button
 var _down := -1.0           # how long the sword has been held
 var _spent := false
 var _touch := false
+var _running := false        # the stick was pressed: he runs until he stops
 var _fps := 60.0
 var _worst := 0.0
 var _clock := 0.0
@@ -33,7 +36,7 @@ var _font: Font = ThemeDB.fallback_font
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	_touch = DisplayServer.is_touchscreen_available()
+	_touch = Settings.phone()
 
 
 ## Middle and size of each mark, from the lower right corner
@@ -53,18 +56,28 @@ func _input(e: InputEvent) -> void:
 			if d.length() > 1.6: _from = e.position - d.normalized() * 1.6 * size.y * .13
 			stick = Vector2(d.x, -d.y).limit_length(1.0); hurry = d.length() > 1.35
 		elif e.index == _look: turn += e.relative / size.y * 3.4
-	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: turn += e.relative * .0028
-	elif e is InputEventMouseButton and not _touch:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		elif e.button_index == MOUSE_BUTTON_LEFT: _sword(e.pressed)
-		elif e.button_index == MOUSE_BUTTON_RIGHT: blocking = e.pressed
-	elif e is InputEventKey and not e.echo:
-		match e.physical_keycode:
-			KEY_SPACE: if e.pressed: dodge.emit()
-			KEY_J: _sword(e.pressed)
-			KEY_K, KEY_Q: blocking = e.pressed
-			KEY_M: if e.pressed: _mode()
-			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif e is InputEventMouseMotion:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: turn += e.relative * .0028 * _speed()
+	elif e.is_action_type() and not e.is_echo():
+		if not e is InputEventJoypadMotion or absf(e.axis_value) > .5: _touch = false
+		if e is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Settings.phone(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; return
+		if e.is_action_pressed("pause"): pause.emit()
+		elif e.is_action_pressed("cut"): _sword(true)
+		elif e.is_action_released("cut"): _sword(false)
+		elif e.is_action_pressed("heavy"): heavy.emit()
+		elif e.is_action_pressed("dodge"): dodge.emit()
+		elif e.is_action_pressed("jump"): jump.emit()
+		elif e.is_action_pressed("run") and e is InputEventJoypadButton: _running = true
+		if e.is_action("block"): blocking = Input.is_action_pressed("block")
+
+
+## How fast looking round goes, up or down as he likes it
+func _speed() -> Vector2:
+	return Vector2(1, -1 if Settings.values.invert else 1) * Settings.values.look / 100.0
+
+
+func let_go() -> void:
+	stick = Vector2.ZERO; turn = Vector2.ZERO; blocking = false; hurry = false; _running = false; _down = -1.0; _move = -1; _look = -1; _held.clear()
 
 
 func _press(i: int, at: Vector2) -> void:
@@ -101,7 +114,7 @@ func _sword(on: bool) -> void:
 
 func _mode() -> void:
 	var all: Array = rules.data.modes.keys()
-	rules.mode = all[(all.find(rules.mode) + 1) % all.size()]
+	rules.mode = all[(all.find(rules.mode) + 1) % all.size()]; Settings.values.mode = rules.mode; Settings.write()
 
 
 func _process(dt: float) -> void:
@@ -110,8 +123,12 @@ func _process(dt: float) -> void:
 		_down += real
 		if _down > rules.data.hold_for_heavy and not _spent: _spent = true; heavy.emit()
 	if not _touch:
-		stick = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))).limit_length(1.0)
-		hurry = Input.is_physical_key_pressed(KEY_SHIFT)
+		stick = Input.get_vector("left", "right", "back", "forward")
+		if stick.length() < .3: _running = false
+		hurry = _running or Input.is_key_pressed(KEY_SHIFT)
+		# the last part of the way the stick turns quickly, the first finely
+		var r := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		turn += r * r.length() * 3.1 * real * _speed()
 	_worst = maxf(_worst, real); _clock += real
 	if _clock > .5: _fps = Engine.get_frames_per_second(); _clock = 0.0; _worst = real
 	queue_redraw()
@@ -121,13 +138,14 @@ func _draw() -> void:
 	if size.y < 50.0: return
 	var u := size.y / 720.0
 	var ink := Color(1, 1, 1, .85)
+	var side := maxf(40 * u, size.x * .045) # inside the part every television shows
 	# his strength: short strokes of a brush, and under them his breath
 	for k in int(rules.data.hero_health):
-		var on := k < ceili(hero.health); var x := (40 + k * 26) * u
-		draw_line(Vector2(x, 62 * u), Vector2(x + 9 * u, 34 * u), ink if on else Color(1, 1, 1, .18), 6 * u, true)
+		var on := k < ceili(hero.health); var x := side + k * 26 * u
+		draw_line(Vector2(x, 72 * u), Vector2(x + 9 * u, 44 * u), ink if on else Color(1, 1, 1, .18), 6 * u, true)
 	if hero.stamina < rules.data.stamina - 1.0:
-		draw_line(Vector2(38, 76) * u, Vector2(38 + 122, 76) * u, Color(1, 1, 1, .15), 2.5 * u)
-		draw_line(Vector2(38, 76) * u, Vector2(38 + 122 * maxf(0.0, hero.stamina / rules.data.stamina), 76) * u, Color(1, 1, 1, .7), 2.5 * u)
+		draw_line(Vector2(side, 86 * u), Vector2(side + 122 * u, 86 * u), Color(1, 1, 1, .15), 2.5 * u)
+		draw_line(Vector2(side, 86 * u), Vector2(side + 122 * u * maxf(0.0, hero.stamina / rules.data.stamina), 86 * u), Color(1, 1, 1, .7), 2.5 * u)
 	if foe and foe.alive() and foe.cutting() >= 0.0:
 		var r := rules.ring(foe.cut, foe.cutting()); var at := foe.position + Vector3(0, 1.25, 0)
 		if r >= 0.0 and not camera.is_position_behind(at):
@@ -149,6 +167,6 @@ func _draw() -> void:
 		if _move >= 0:
 			draw_arc(_from, size.y * .13, 0, TAU, 48, Color(1, 1, 1, .22), 2 * u, true)
 			draw_circle(_from + Vector2(stick.x, -stick.y) * size.y * .13, 22 * u, Color(1, 1, 1, .35))
-	draw_string(_font, m.mode[0] + Vector2(-90, 8) * u, rules.mode.capitalize(), HORIZONTAL_ALIGNMENT_RIGHT, 110 * u, int(20 * u), Color(1, 1, 1, .5))
-	draw_string(_font, Vector2(size.x * .5 - 60 * u, 30 * u), "%d fps  %d ms" % [_fps, _worst * 1000], HORIZONTAL_ALIGNMENT_CENTER, 120 * u, int(16 * u), Color(1, 1, 1, .5))
+	if _touch: draw_string(_font, m.mode[0] + Vector2(-90, 8) * u, rules.mode.capitalize(), HORIZONTAL_ALIGNMENT_RIGHT, 110 * u, int(20 * u), Color(1, 1, 1, .5))
+	if Settings.values.fps: draw_string(_font, Vector2(size.x * .5 - 60 * u, 30 * u), "%d fps  %d ms" % [_fps, _worst * 1000], HORIZONTAL_ALIGNMENT_CENTER, 120 * u, int(16 * u), Color(1, 1, 1, .5))
 	if dark > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, dark))

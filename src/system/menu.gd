@@ -1,0 +1,90 @@
+class_name Menu
+extends Control
+## The pause page and its settings. Everything is reached with a controller, a mouse or a thumb.
+
+signal resumed
+signal restarted
+signal changed
+
+const INK := Color(.93, .92, .88)
+const ROWS: Array[Array] = [
+	["Fight", "mode", ["easy", "normal", "hard"]], ["Picture", "quality", ["low", "medium", "high"]], ["Sharpness", "scale", [50, 67, 75, 85, 100]],
+	["Frame limit", "limit", [0, 30, 60, 120]], ["Vertical sync", "vsync", [false, true]], ["Full screen", "fullscreen", [false, true]], ["Frame rate shown", "fps", [false, true]],
+	["Look speed", "look", [40, 60, 80, 100, 130, 160, 200]], ["Look upside down", "invert", [false, true]], ["Vibration", "rumble", [false, true]],
+	["All sound", "sound", [0, 20, 40, 60, 80, 100]], ["Music", "music", [0, 20, 40, 60, 80, 100]],
+]
+
+var _first := VBoxContainer.new()
+var _second := VBoxContainer.new()
+
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var dark := ColorRect.new(); dark.color = Color(0, 0, 0, .78); dark.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(dark)
+	for box: VBoxContainer in [_first, _second]:
+		box.set_anchors_and_offsets_preset(PRESET_CENTER); box.grow_horizontal = GROW_DIRECTION_BOTH; box.grow_vertical = GROW_DIRECTION_BOTH
+		box.add_theme_constant_override("separation", 6); add_child(box)
+	_line(_first, "Resume", func() -> void: close())
+	_line(_first, "Settings", func() -> void: _show(_second))
+	_line(_first, "Start again from here", func() -> void: close(); restarted.emit())
+	if not Settings.phone(): _line(_first, "Quit", func() -> void: get_tree().quit())
+	for r in ROWS:
+		if Settings.phone() and r[1] in ["fullscreen", "vsync"]: continue
+		var b := _line(_second, "", Callable()); b.pressed.connect(func() -> void: _step(b, r, 1, true)); _name(b, r)
+		b.gui_input.connect(func(e: InputEvent) -> void:
+			if e.is_action_pressed("ui_left"): _step(b, r, -1, false); b.accept_event()
+			elif e.is_action_pressed("ui_right"): _step(b, r, 1, false); b.accept_event())
+	_line(_second, "Back", func() -> void: _show(_first))
+	hide()
+
+
+func _line(box: VBoxContainer, text: String, does: Callable) -> Button:
+	var b := Button.new(); b.text = text; b.flat = true; b.custom_minimum_size = Vector2(620, 50)
+	b.add_theme_font_size_override("font_size", 28)
+	b.add_theme_color_override("font_color", Color(INK, .5)); b.add_theme_color_override("font_focus_color", INK)
+	b.add_theme_color_override("font_hover_color", INK); b.add_theme_color_override("font_pressed_color", INK); b.add_theme_color_override("font_hover_pressed_color", INK)
+	var under := StyleBoxFlat.new(); under.bg_color = Color(0, 0, 0, 0); under.border_color = Color(INK, .8); under.border_width_bottom = 2
+	b.add_theme_stylebox_override("focus", under)
+	b.mouse_entered.connect(b.grab_focus)
+	if does.is_valid(): b.pressed.connect(does)
+	box.add_child(b)
+	return b
+
+
+func _name(b: Button, r: Array) -> void:
+	var v: Variant = Settings.values[r[1]]
+	var t := str(v).capitalize()
+	if v is bool: t = "On" if v else "Off"
+	elif r[1] == "limit": t = "None" if v == 0 else str(v)
+	elif v is int: t = "%d %%" % v
+	b.text = "%s   ‹ %s ›" % [r[0], t]
+
+
+func _step(b: Button, r: Array, by: int, round: bool) -> void:
+	var all: Array = r[2]; var k := all.find(Settings.values[r[1]]) + by
+	Settings.values[r[1]] = all[posmod(k, all.size()) if round else clampi(k, 0, all.size() - 1)]
+	_name(b, r); Settings.apply(get_viewport()); Settings.write(); changed.emit()
+
+
+func _show(box: VBoxContainer) -> void:
+	_first.visible = box == _first; _second.visible = box == _second
+	(box.get_child(0) as Button).grab_focus()
+
+
+func open() -> void:
+	if visible: return
+	show(); _show(_first); get_tree().paused = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close() -> void:
+	hide(); get_tree().paused = false; resumed.emit()
+
+
+func _input(e: InputEvent) -> void:
+	if not visible: return
+	if e.is_action_pressed("pause"): close(); get_viewport().set_input_as_handled()
+	elif e.is_action_pressed("ui_cancel"):
+		if _second.visible: _show(_first)
+		else: close()
+		get_viewport().set_input_as_handled()

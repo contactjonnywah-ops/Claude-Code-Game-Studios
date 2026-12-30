@@ -10,6 +10,7 @@ var fx := Effects.new(world)
 var hero := Hero.new()
 var foe: Ronin
 var controls := Controls.new()
+var menu := Menu.new()
 var camera := Camera3D.new()
 var film := ColorRect.new()
 var look := Vector2.ZERO    ## yaw and pitch
@@ -27,16 +28,37 @@ var _lost := 0.0
 
 
 func _ready() -> void:
+	Keys.lay(); Settings.read(); Settings.apply(get_viewport()); rules.mode = Settings.values.mode
+	process_mode = PROCESS_MODE_PAUSABLE
 	add_child(world); add_child(fx); add_child(hero); add_child(camera)
 	camera.fov = 52; camera.near = .08; camera.far = 260; camera.make_current()
 	var canvas := CanvasLayer.new(); add_child(canvas)
 	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); film.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := ShaderMaterial.new(); m.shader = load("res://src/shaders/film.gdshader"); film.material = m
-	canvas.add_child(film); canvas.add_child(controls)
+	canvas.add_child(film); canvas.add_child(controls); canvas.add_child(menu)
+	m.set_shader_parameter("linear", float(get_viewport().use_hdr_2d))
+	if get_viewport().use_hdr_2d: m.set_shader_parameter("key", .80)
+	controls.pause.connect(_halt); menu.restarted.connect(begin); menu.resumed.connect(_on)
+	menu.changed.connect(func() -> void: rules.mode = Settings.values.mode; world.quality(); world.look(camera.position, true))
+	Input.joy_connection_changed.connect(func(_d: int, there: bool) -> void: if not there: _halt())
+	_on()
 	controls.hero = hero; controls.rules = rules; controls.camera = camera
 	controls.cut.connect(hero.cut); controls.heavy.connect(hero.heavy); controls.dodge.connect(hero.dodge)
 	hero.died.connect(func() -> void: _over = 0.0)
 	begin()
+
+
+func _halt() -> void:
+	controls.let_go(); menu.open()
+
+
+func _on() -> void:
+	if not Settings.phone() and DisplayServer.get_name() != "headless": Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _notification(what: int) -> void:
+	# another window in front, or the console's own menu: the fight waits
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_inside_tree() and not manual: _halt()
 
 
 func begin() -> void:

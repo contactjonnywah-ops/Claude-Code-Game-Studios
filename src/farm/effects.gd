@@ -45,10 +45,12 @@ func _ready() -> void:
 			_sounds[k].append(load("res://assets/audio/" + f))
 	for k in 14:
 		var v := AudioStreamPlayer.new(); add_child(v); _voices.append(v)
+	if AudioServer.get_bus_index("Music") < 0: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, "Music")
 	for n: Array in [["insects", -17.0], ["wind", -19.0], ["fight", -60.0]]:
 		var s: AudioStreamOggVorbis = load("res://assets/audio/%s.ogg" % n[0]); s.loop = true
 		var v := AudioStreamPlayer.new(); v.stream = s; v.volume_db = n[1]; add_child(v); v.play()
 		_drums = v
+	_drums.bus = "Music"
 
 
 func _field(m: MultiMesh, shape: Mesh, paint: Material, n: int, own: bool) -> void:

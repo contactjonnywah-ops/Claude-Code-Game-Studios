@@ -8,13 +8,14 @@ uniform float grain = .05;
 uniform float edge = .55;
 uniform float hurt = 0.;
 uniform float flash = 0.;
+uniform float linear = 0.;   // 1: the picture comes and goes as light, not as screen values (desktops and consoles)
 
 void fragment() {
 	vec3 c = texture(seen, SCREEN_UV).rgb;
 	vec2 px = SCREEN_PIXEL_SIZE;
 	vec3 round = (texture(seen, SCREEN_UV + vec2(px.x, 0)).rgb + texture(seen, SCREEN_UV - vec2(px.x, 0)).rgb + texture(seen, SCREEN_UV + vec2(0, px.y)).rgb + texture(seen, SCREEN_UV - vec2(0, px.y)).rgb) * .25;
 	c = max(c + (c - round) * .35, vec3(0.)); // a crisp print
-	c = pow(c, vec3(2.2));
+	c = mix(pow(c, vec3(2.2)), c, linear);
 	float l = dot(c, STOCK), red = (1. - chroma) * smoothstep(.62, .85, 1. - max(c.g, c.b) / max(c.r, 1e-4)) * smoothstep(.004, .02, c.r);
 	float y = pow(l * key * (1. + flash), gamma);
 	y = y / (y + pow(.20, gamma));
@@ -25,5 +26,5 @@ void fragment() {
 	o *= 1. - edge * smoothstep(.16, .62, dot(v, v) * 1.55);
 	o = mix(o, vec3(.50, .022, .016) * (.30 + 1.1 * smoothstep(0., .6, c.r)), red);
 	o *= 1. - .85 * hurt * smoothstep(.05, .30, dot(v, v)); // pain: the edges of the world go dark
-	COLOR = vec4(o, 1.);
+	COLOR = vec4(mix(o, pow(max(o, vec3(0.)), vec3(2.2)), linear), 1.);
 }

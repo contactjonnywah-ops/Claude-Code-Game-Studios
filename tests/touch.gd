@@ -21,11 +21,11 @@ func _initialize() -> void:
 	await _wait(.6)
 	var H: Hero = g.hero; var c: Controls = g.controls; var m := c._marks(); var was := H.position
 	g.foe._think = 99
-	_touch(0, Vector2(200, 500), true)
-	var d := InputEventScreenDrag.new(); d.index = 0; d.position = Vector2(200, 400); d.relative = Vector2(0, -100); root.push_input(d, true)
+	_touch(0, Vector2(300, 750), true)
+	var d := InputEventScreenDrag.new(); d.index = 0; d.position = Vector2(300, 600); d.relative = Vector2(0, -150); root.push_input(d, true)
 	await _wait(.6); _check(H.position.distance_to(was) > .8, "the left thumb walks him"); _touch(0, Vector2.ZERO, false)
-	var yaw: float = g.look.x; _touch(1, Vector2(700, 200), true)
-	d = InputEventScreenDrag.new(); d.index = 1; d.position = Vector2(500, 200); d.relative = Vector2(-200, 0); root.push_input(d, true)
+	var yaw: float = g.look.x; _touch(1, Vector2(1300, 300), true)
+	d = InputEventScreenDrag.new(); d.index = 1; d.position = Vector2(1000, 300); d.relative = Vector2(-300, 0); root.push_input(d, true)
 	await _wait(.1); _check(absf(g.look.x - yaw) > .3, "the right thumb looks round"); _touch(1, Vector2.ZERO, false)
 	await _wait(.4); _touch(2, m.cut[0], true); await _wait(.05); _touch(2, m.cut[0], false)
 	await _wait(.05); _check(H.state == "attack" and H.move != "cleave", "a tap cuts")

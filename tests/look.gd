@@ -8,7 +8,7 @@ var only: PackedStringArray
 
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); out = a[0]; only = a[1].split(",") if a.size() > 1 else PackedStringArray()
-	seed(4)
+	seed(4); RenderingServer.render_loop_enabled = false
 	game = load("res://src/farm/farm_fight.tscn").instantiate(); game.manual = true; root.add_child(game)
 	run.call_deferred()
 
@@ -20,9 +20,10 @@ func on(n: float) -> void:
 func shot(n: String) -> void:
 	if only.size() and not n in only and not ("men" in only and "_" in n): return
 	game.world.look(game.camera.position, true); game.controls.dark = 0.0
-	for k in 3: await process_frame
+	RenderingServer.render_loop_enabled = true
+	for k in 4: await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%s.png" % [out, n]); print(n, " ", game.hero.state, " ", game.foe.state)
+	root.get_texture().get_image().save_png("%s/%s.png" % [out, n]); RenderingServer.render_loop_enabled = false; print(n, " ", game.hero.state, " ", game.foe.state)
 
 
 func run() -> void:

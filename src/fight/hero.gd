@@ -114,13 +114,13 @@ func struck(by: Ronin, cut_: String) -> FightRules.Answer:
 		FightRules.Answer.PARRIED, FightRules.Answer.PERFECT:
 			var fine := a == FightRules.Answer.PERFECT
 			fx.sparks(at, n, 34 if fine else 22); fx.sound("parry", -2.0); fx.hold(rules.data.hit_stop * (2.6 if fine else 1.8), .45 if fine else 0.0, .4)
-			Input.vibrate_handheld(25); yaw = way; _turned = 0.0; state = "ground"; play("riposte", .04, 1.0, 0.0, true); _vel = Vector3.ZERO
+			Settings.rumble(.6, .5, .12); yaw = way; _turned = 0.0; state = "ground"; play("riposte", .04, 1.0, 0.0, true); _vel = Vector3.ZERO
 		FightRules.Answer.BLOCKED:
 			stamina -= rules.data.block_cost; _rest = 0.0; _push = n * rules.data.block_push
-			fx.sparks(at, n, 10); fx.sound("block", -4.0); fx.hold(.03); Input.vibrate_handheld(15)
+			fx.sparks(at, n, 10); fx.sound("block", -4.0); fx.hold(.03); Settings.rumble(.4, .1, .08)
 		FightRules.Answer.HIT:
 			health -= 1; soak = minf(.7, soak + .3); guard = -1.0; _push = n * 5.5; _queue = ""
-			fx.blood(position + Vector3(0, 1.2, 0), n, .8); fx.sound("cut", -3.0); fx.sound("ouch", -5.0); fx.hold(.08, .25, .5); Input.vibrate_handheld(60)
+			fx.blood(position + Vector3(0, 1.2, 0), n, .8); fx.sound("cut", -3.0); fx.sound("ouch", -5.0); fx.hold(.08, .25, .5); Settings.rumble(.7, 1.0, .25)
 			t = 0.0; step = -1.0
 			if health <= 0.0: state = "dead"; play("dead", .08); died.emit()
 			else: state = "hurt"; play("hurt", .05, 1.0, 0.0, true)

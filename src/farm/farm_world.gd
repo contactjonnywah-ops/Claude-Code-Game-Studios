@@ -19,6 +19,11 @@ var _height: PackedFloat32Array
 var _wall: PackedFloat32Array
 var _cells: Array[Dictionary] = []
 var _next := 0
+var _detail := 1.0
+var _paints: Array[Array] = []
+var _moon := DirectionalLight3D.new()
+var _air := Environment.new()
+var _lamps: Array[OmniLight3D] = []
 
 
 func _ready() -> void:
@@ -30,6 +35,7 @@ func _ready() -> void:
 	_ground(info.light)
 	_plants()
 	_light(info.light)
+	quality()
 
 
 func _grid(a: PackedFloat32Array, x: float, z: float) -> float:
@@ -123,6 +129,7 @@ func _plants() -> void:
 		for k in it.parts.size():
 			var part: Dictionary = it.parts[k]
 			var m := _paint("plant", { tex = load(DIR + "tex/%s.png" % part.tex), noise = noise, height = it.height, low = float(low), reach = r[0], thin = r[1] * r[2], least = r[2], stone = float(part.stone), shade = .75 if low else 1.0 })
+			_paints.append([m, r])
 			for d: String in ["near", "far"]:
 				var shape: Mesh = load(DIR + "%s%d_%s.res" % [kind, k, d])
 				for key: Vector2i in cells:
@@ -145,14 +152,32 @@ func look(eye: Vector3, all := false) -> void:
 		_next = (_next + 1) % _cells.size()
 		var c: Dictionary = _cells[_next]
 		var d := maxf(0.0, e.distance_to(c.at) - CELL * .5)
-		var show: bool = d < c.reach and (d >= c.split if c.far else d < c.split)
+		var reach: float = c.reach * _detail; var split: float = c.split * _detail
+		var show: bool = d < reach and (d >= split if c.far else d < split)
 		c.node.visible = show
 		if show and c.grass:
-			c.node.multimesh.visible_instance_count = ceili(c.n * clampf((c.reach - d) / (c.reach * .6), .1, 1.0))
+			c.node.multimesh.visible_instance_count = ceili(c.n * clampf((reach - d) / (reach * .6), .1, 1.0))
+
+
+## Takes over what the settings say: how far plants show, shadows, shade in corners, mist in the light
+func quality() -> void:
+	var l := Settings.level()
+	_detail = l.detail
+	for p in _paints:
+		p[0].set_shader_parameter("reach", p[1][0] * _detail); p[0].set_shader_parameter("thin", p[1][1] * p[1][2] * _detail)
+	_moon.directional_shadow_mode = { 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS }[l.splits] if not Settings.phone() else DirectionalLight3D.SHADOW_ORTHOGONAL
+	_moon.directional_shadow_max_distance = l.far if not Settings.phone() else 28.0
+	_moon.directional_shadow_blend_splits = l.splits > 2
+	for o in _lamps: o.shadow_enabled = l.ao
+	_air.ssao_enabled = l.ao; _air.ssao_radius = .8; _air.ssao_intensity = 1.5; _air.ssao_light_affect = .25
+	_air.ssil_enabled = l.light; _air.ssil_intensity = .8
+	_air.volumetric_fog_enabled = l.mist
+	_air.volumetric_fog_density = .008; _air.volumetric_fog_length = 70.0; _air.volumetric_fog_ambient_inject = .1
+	_air.volumetric_fog_anisotropy = .55; _air.volumetric_fog_sky_affect = 0.0
 
 
 func _light(l: Dictionary) -> void:
-	var sun := DirectionalLight3D.new()
+	var sun := _moon
 	var from := _v(l.sun)
 	# a little lower than in the browser: long shadows across the yard
 	from = Vector3(from.x * 3.0, from.y * .85, from.z * 2.0).normalized()
@@ -160,8 +185,6 @@ func _light(l: Dictionary) -> void:
 	sun.light_energy = .62 * LIGHT
 	sun.light_color = Color(.86, .93, 1)
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 28.0
 	sun.shadow_bias = .05; sun.shadow_normal_bias = 1.4; sun.shadow_blur = 1.2
 	add_child(sun)
 	for k in l.lamp.size():
@@ -170,8 +193,8 @@ func _light(l: Dictionary) -> void:
 		o.position = Vector3(q[0], q[1] - 24.0, q[2]) / 3.0
 		o.omni_range = q[3] / 3.0 * 1.5; o.omni_attenuation = 1.4
 		o.light_energy = float(l.lampc[k][0]) * .9 * LIGHT; o.light_color = Color(1, .8, .6)
-		add_child(o)
-	var env := Environment.new()
+		add_child(o); _lamps.append(o)
+	var env := _air
 	var sky := Sky.new()
 	sky.sky_material = _paint("night", { noise = load(DIR + "tex/noise.png"), high = Vector3.ONE * .012 * LIGHT, horizon = Vector3(.12, .16, .24) * LIGHT })
 	sky.radiance_size = Sky.RADIANCE_SIZE_32; sky.process_mode = Sky.PROCESS_MODE_QUALITY

@@ -60,7 +60,7 @@ func struck(by: Hero, move: String) -> void:
 	var mine := state == "attack" and not _struck
 	if guard and state in ["stalk", "clash"] and not m.get("heavy", false):
 		var at := blade()[0].lerp(blade()[1], .5)
-		fx.sparks(at, n, 16); fx.sound("clank", -3.0); fx.hold(rules.data.hit_stop * .8); Input.vibrate_handheld(15)
+		fx.sparks(at, n, 16); fx.sound("clank", -3.0); fx.hold(rules.data.hit_stop * .8); Settings.rumble(.4, .1, .08)
 		state = "clash"; t = 0.0; _push = n * 2.4; play("e_clash", .04, 1.0, 0.0, true)
 		return
 	# cut down in the last moment before his own blow: it counts double
@@ -72,7 +72,7 @@ func struck(by: Hero, move: String) -> void:
 	fx.blood(position + Vector3(0, 1.25, 0), side, (1.6 if health <= 0 else 1.0) * (1.3 if heavy else 1.0))
 	fx.flick(by.blade(), side)
 	fx.sound("sever" if health <= 0 and heavy else "cut", -2.0); fx.sound("spray", -9.0)
-	by.gore = minf(.6, by.gore + .08 * m.damage); Input.vibrate_handheld(30)
+	by.gore = minf(.6, by.gore + .08 * m.damage); Settings.rumble(.3, .5, .10)
 	guard = false; t = 0.0; _push = n * (3.6 if heavy else 2.2)
 	if health <= 0.0:
 		state = "dead"; _push = Vector3.ZERO; fx.sound("die", -5.0)
