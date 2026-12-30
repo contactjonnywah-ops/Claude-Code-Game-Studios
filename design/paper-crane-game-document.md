@@ -283,7 +283,7 @@ One browser file of 8.9 MB that needs no network. It is kept under 9 MB so that 
 | The three ways as separate styles | Not built |
 | Chapters 2 to 4, the open land, strangers, being hunted for the sword | Not built |
 
-**Checked:** 47 automatic tests passed on 30 December, among them a walk through all of chapter 1. The game has not been measured on a real phone.
+**Checked:** 45 of the 47 automatic tests passed on 30 December, among them a walk through all of chapter 1. The speed test is over its limit in two of the three places measured: the farm takes 9.4 ms of processor time a picture and the yard 13.7 ms, against a limit of 9. The full screen test passed in four of its five cases, and the fifth ran out of time. The game has not been measured on a real phone.
 
 For whoever works on the code: `README.md` and `CHANGELOG.md` in the same folder say which file does what and what changed.
 
