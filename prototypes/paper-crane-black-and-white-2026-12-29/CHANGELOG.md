@@ -17,6 +17,8 @@ Compared with the first black-and-white version (commit `97c8896`).
 - **New leaves**: every leaf painted by itself with ribs, lean and moonlight shining through; needle boughs on the pines (`leafage.js`).
 - **Water** mirrors its banks and carries foam (`water.js`).
 - **People**: hair in strands, hands with fingers, bare chests with skin and collarbones, light in the faces, woven cloth. The boy has a child's proportions (`figures.js`, `sculpt.mjs`, `village.js`).
+- **Cliffs** show strata and cracks from afar too. Blown dust no longer clings to them, and the night dimming no longer cancels the relief (`build.mjs`, `film.js`).
+- **Ferns** have fronds with air between them, and level paths have no kerb (`leafage.js`, `build.mjs`).
 - **Flames** with tongues, edges and a hot heart, over logs and a ring of stones (`flame.js`). They used to be white clouds.
 - Stone is no longer lit like steel. Wells, lanterns and footings used to be plain white (`actors.js`).
 - A tree between the camera and the hero opens (`build.mjs`).
