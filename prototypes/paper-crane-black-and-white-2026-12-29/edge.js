@@ -31,7 +31,7 @@ const deep = (f, p) => ({ d:p[1]-f.over.S.floor, n:UP, c:p });
 /* What he lies against is a flat face, whatever it looks like. shortcut: a body that rolls far enough round a trunk leans on nothing, a round one is needed if that is ever seen */
 const against = (f, p, r) => { const { c, n } = f.stone, d = dot(sub(p,c),n); return d < r && d < p[1] ? { d, n, c:p } : { d:p[1], n:UP, c:p }; };
 const flatWay = (x, z) => { const c = cos(place.turn), s = sin(place.turn); return [(x*c-z*s)/SIZE,(x*s+z*c)/SIZE]; };
-const hinted = new Set(); let look3 = 0; /* once each: that the place can be used at all */
+
 /* ---------- Into the fire ---------- */
 /* Fires that move: whoever burns, and later a sword. where() says where it is now, or nothing when it is out */
 const torches = []; const torch = (size, where) => { const q = ['Torch',0,0,size]; q.where = where; if (torches.length < 4) torches.push(q); return q; };
@@ -41,7 +41,6 @@ function ablaze(f, q, dt) { const t = f.torch, a = atan2(-q.go[0],-q.go[2])+sin(
 function aflame(dt) { for (const f of [...GANG,...fallen]) if (f.torch && f.b) { f.torch += dt; const n = 14*(1-smooth(5,10,f.torch))*dt, B = f.b.p; f.soak = 1; for (let k = 0; k < Math.floor(n+rng()); k++) { const i = rng()*B.length|0; bit(add(B[i],some(.10)),[(f.v?.[0] || 0)*.3+some(.3)[0],1.3+rng()*2.0,(f.v?.[2] || 0)*.3+some(.3)[2]],.8,.018+rng()*.025,[.85,.42,.06],1,-1); } if (f.torch > 10) f.torch = 0; } }
 function adrift(dt) {
   aflame(dt);
-  if (tale && !scene && (look3 -= dt) < 0) { look3 = .4; const f = hinted.size < 2 && P.hp > 0 && GANG.find(f => f.hp > 0 && ['stalk','open'].includes(f.st) && len(sub(f.p,P.p)) < 4), e = f && behind(f,norm(sub(f.p,P.p))), k = e && (e.kind === 'drop' ? 'There is nothing behind him. Block and strike: kick him over' : e.kind === 'fire' ? 'The fire is behind him. Block and strike: kick him in' : ['rail','river'].includes(e.kind) ? 'The river is behind him. Block and strike: kick him in' : 'His back is to the wall'); if (k && !hinted.has(k)) { hinted.add(k); say(k,2.4); look3 = 6; } }
   for (const f of [...GANG,...fallen]) { const o = f.over, B = f.b; if (f.flung && !f.loss?.edge) f.flung = 0; if (f.flung && B && B.wall > 2) { f.flung = 0; slammed(f,B.wall); } if (f.slam && f.free) f.slam += dt; if (!o || !B) continue; o.t += dt; const c = middle(B.p), [X,Z] = flatTo(c[0],c[2]), W = Water.world, top = W.top(X,Z); if (top !== null) o.level = (top-o.h)/SIZE; if (o.drop && (top === null || top < World.height(X,Z)+1)) { if (!o.wet) { plunged(f,o,B,dt); continue; } }
     if (!o.wet) { if (min(B.p[CHE][1],B.p[PEL][1],B.p[HEA][1]) > o.level || o.t < .15) continue; o.wet = dt; B.hold = null; sound('splash'); shake = max(shake,.22); Leaves.splash(X,o.h+o.level*SIZE,Z,1); for (const v of B.v) for (const k of [0,2]) v[k] *= .35; }
     /* under, up again, and then slowly away */ o.wet += dt; const t = o.wet, low = lerp(1.0,.14,smooth(.25,1.1,t))+1.3*smooth(4.5,8,t); o.S.floor = o.level-low; const [cx,cz] = flatWay(W.at(W.u,X,Z),W.at(W.v,X,Z)), m = middle(B.v), e = 1-exp(-dt*2), l = Math.hypot(cx,cz), k = l > 1.6 ? 1.6/l : 1; if (top !== null) for (const v of B.v) { v[0] += (cx*k-m[0])*e; v[2] += (cz*k-m[2])*e; if (t < 1.4) v[1] *= exp(-dt*3); }

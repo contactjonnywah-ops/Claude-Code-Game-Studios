@@ -1,6 +1,6 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-/* ================= Director's cut: chapter cards and the names of the men worth naming =================
-   A chapter begins on black with one sign, painted stroke by stroke, a drum for each. Before a great fight the picture stops on the man and his name is thrown across it. */
+/* ================= Director's cut: chapter cards and nothing else that stops the game =================
+   A chapter begins on black with one sign, painted stroke by stroke, a drum for each. */
 /* Signs in a square of 100. Each stroke: points it passes, then how wide. They are drawn, so no phone needs a font for them */
 const SIGNS = {
   father:[[[36,8],[30,20],[14,34],9],[[62,9],[72,18],[86,32],10],[[74,34],[56,66],[12,94],11],[[24,38],[48,70],[92,94],13]],
@@ -15,35 +15,19 @@ function paint(X, q, s, u, seed) {
 function sign(X, k, x, y, s, t, c) { X.save(); X.translate(x-s/2,y-s/2); X.fillStyle = c; SIGNS[k].forEach((q,i) => { const u = clamp((t-i*.13)/.16,0,1); if (u > 0) paint(X,q,s/100,u,i+2); }); X.restore(); }
 
 /* ---------- Chapters ---------- */
-let card = null, plain = false; /* plain: the tests, which have no time for titles */ const chapter = (n,k,title,then) => { if (plain) return then?.(); card = { n, k, title, t:0, d:2.9+SIGNS[k].length*.13, struck:0, then }; letGo(); queue = []; word = null; };
+let card = null, plain = false; /* plain: the tests, which have no time for titles */ const chapter = (n,k,title,then) => { if (plain) return then?.(); card = { n, k, title, t:0, d:1.7+SIGNS[k].length*.13, struck:0, then }; letGo(); queue = []; word = null; };
 /* one card for the whole chapter: he walks from place to place, and nothing cuts the walk in pieces */ const DUEL9 = ['','rain','The man in the rain'];
 /* where a player can start from the menu */
 const CHAPTERS = { [PART.farm]:'The farm', [PART.hamlet]:'The first village', [PART.river]:'The river', [PART.cliff]:'The cliff', [PART.camp]:'The camp', [PART.wood]:'Over the pass', [PART.night]:'The second village', [PART.gate]:'The lord’s house', [PART.lost]:BOSS };
 function cardOver(W, H2) {
   const q = card, s = SIGNS[q.k].length, a = smooth(0,.14,q.t)*(1-smooth(q.d-.5,q.d,q.t)), size = min(H2*.50,W*.42), x = W*.5, y = H2*.42; X.globalAlpha = q.t > q.d-.5 ? a : 1; X.fillStyle = '#0b0908'; X.fillRect(0,0,W,H2); X.globalAlpha = a; sign(X,q.k,x,y,size*(1+q.t*.012),q.t-.25,Ink.SHU);
-  const b = smooth(.35+s*.13,.8+s*.13,q.t)*a; X.globalAlpha = b; X.textAlign = 'center'; X.fillStyle = Ink.BONE; X.font = `500 ${clamp(H2*.060,18,30)}px ${Ink.FONT}`; X.fillText(q.title,x,y+size*.5+H2*.115); X.fillStyle = '#a89c8a'; X.font = `500 ${clamp(H2*.036,14,19)}px ${Ink.FONT}`; if (q.n) X.fillText(q.n,x,y+size*.5+H2*.185); X.globalAlpha = 1;
-}
-
-/* ---------- Names ---------- */
-let reveal = null; const known = new Set();
-/* A place in front of him, low, to one side, from which he can be seen */
-function announce(f, name, epithet) {
-  if (plain || known.has(name)) return; known.add(name); const big = f === E, h = big ? 1.55 : 1.34, to = add(f.b ? [f.b.p[PEL][0],0,f.b.p[PEL][2]] : [f.p[0],0,f.p[2]],UP,h+(H(f.p[0],f.p[2])-base)/SIZE); let best = null;
-  for (const r of [2.3,2.0,2.8]) for (const a of [.42,-.42,.75,-.75,.1,1.2,-1.2]) { const e = add(to,[sin(f.yaw+a)*r,-.42,cos(f.yaw+a)*r]); e[1] += max(0,.34-sight(e).d); if (!best && e[1] < to[1]+1.2 && sight(mix3(e,to,.5)).d > .12 && !veiled(e,to) && len(sub(e,P.p)) > .9) best = { e, side:a > 0 ? 1 : -1 }; } if (!best) return;
-  reveal = { f, name, epithet, t:0, d:2.7, eye:best.e, at:to, side:best.side, base }; letGo(); sound('gong'); cry('kiai',f,.9,.12);
-}
-function revealView() { const r = reveal, u = smooth(0,.22,r.t), v = r.t/r.d, d = sub(r.eye,r.at), left = norm([d[2],0,-d[0]]), at3 = add(r.at,left,-r.side*.46), eye2 = add(r.at,d,lerp(1.55,1.0,u)-v*.07); return { eye:set(add(eye2,left,-r.side*.2),r.base), at:set(at3,r.base), fov:.66, roll:.055*r.side, R:40, near:true, raw:true, cut:true }; }
-function revealOver(W, H2) {
-  const r = reveal, u = smooth(.10,.34,r.t), out = 1-smooth(r.d-.18,r.d,r.t), h = H2*.10, z = clamp(W*.11,44,92), left = r.side > 0, x0 = left ? W*.04 : W*.96, x1 = lerp(x0,left ? W*.62 : W*.38,u); X.fillStyle = '#0b090a'; X.fillRect(0,0,W,h); X.fillRect(0,H2-h,W,h);
-  X.globalAlpha = out; Ink.brush(X,x0,H2*.55,x1,H2*.515,z*1.5,4,'rgba(14,10,9,.90)'); Ink.brush(X,x0,H2*.55+z*.78,lerp(x0,left ? W*.50 : W*.50,smooth(.2,.5,r.t)),H2*.55+z*.70,z*.15,9,Ink.SHU);
-  X.globalAlpha = out*smooth(.22,.40,r.t); X.textAlign = left ? 'left' : 'right'; const tx = left ? W*.07 : W*.93; X.fillStyle = Ink.BONE; X.font = `600 ${z}px ${Ink.FONT}`; X.fillText(r.name,tx,H2*.535+z*.30); X.globalAlpha = out*smooth(.55,.9,r.t); X.font = `500 ${clamp(z*.27,16,23)}px ${Ink.FONT}`; X.lineWidth = 4; X.lineJoin = 'round'; X.strokeStyle = 'rgba(10,9,10,.8)'; X.strokeText(r.epithet,tx,H2*.55+z*1.24); X.fillText(r.epithet,tx,H2*.55+z*1.24); X.globalAlpha = 1;
+  const b = smooth(.35+s*.13,.8+s*.13,q.t)*a; X.globalAlpha = b; X.textAlign = 'center'; X.fillStyle = Ink.BONE; X.font = `500 ${clamp(H2*.060,18,30)}px ${Ink.FONT}`; X.fillText(q.title,x,y+size*.5+H2*.115); X.globalAlpha = 1;
 }
 
 /* ---------- While one of them is up, nothing else moves. Gives back true as long as it does ---------- */
 function shown(dt) {
   if (card) { const q = card; q.t += dt; const n = SIGNS[q.k].length; while (q.struck < n && q.t > .25+q.struck*.13) { q.struck++; sound(q.struck === n ? 'don' : 'ka',q.struck === n ? 1.4 : .5); } if (q.t >= q.d || q.done && q.t > .5) { card = null; blink = 1; q.then?.(); } return true; }
-  if (leaf) { leaf.t += dt; if (leaf.t >= leaf.d || leaf.done && leaf.t > .5) { leaf = null; inp.hit = {}; } return true; }
-  if (reveal) { reveal.t += dt; if (reveal.t >= reveal.d || reveal.done && reveal.t > .5) { reveal = null; inp.hit = {}; blink = .25; } return true; } return false;
+  if (leaf) { leaf.t += dt; /* it is in his hand while he goes on: it folds up when he walks, and the song is played to its end */ if (leaf.t > 2.6 && P.speed > 1.5 || leaf.done || P.hp <= 0 || GANG.some(f => f.hp > 0 && f.st === 'attack')) leaf.d = min(leaf.d,leaf.t+.6); if (leaf.t >= leaf.d) leaf = null; } return false;
 }
 /* ---------- Behind the title: the last night, the farmer in front of the camp, and those who wait for him there. It goes round until somebody presses Begin ---------- */
 let posed = false, hold2 = []; const holds = () => { for (const [f,p] of hold2) { f.p = [...p]; f.v = [0,0,0]; if (f !== P) { f.think = 9; if (f.hp > 0 && !['stalk','wait'].includes(f.st)) f.st = f === E ? 'stalk' : 'wait'; } } P.hp = 3; };
@@ -56,4 +40,4 @@ function pose2() {
 }
 /* The last man of a fight, for as long as time stands still: black shapes on red. A hard cut in and a hard cut out */
 const lastOne = () => { const q = cam.film; return P.exec?.red && q?.eye ? 1 : tune.cam_cut && q?.last && q.eye && !q.k && !q.f.loss?.edge && q.t > HOLD.from-.04 && q.t < min(HOLD.to+.08,q.until) ? 1 : 0; };
-const skip2 = () => { const q = card || leaf || reveal; if (q) q.done = true; return !!q; };
+const skip2 = () => { const q = card; if (q) q.done = true; return !!q; };

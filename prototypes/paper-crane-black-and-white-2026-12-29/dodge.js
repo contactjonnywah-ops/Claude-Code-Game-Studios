@@ -13,6 +13,8 @@ function dodge(again) {
   if (roll || !foes.length) { P.yaw = atan2(u[0],u[1]); P.turned = wrap(was-P.yaw); }
   if ([E,...GANG].some(f => f.st === 'attack' && f.due > -.05 && f.due < .30 && len(sub(f.p,P.p)) < 4)) { slow = .8; P.edge = 1.2; inTime(); sound('slow'); }
 }
+/* Down from a height, still moving: he goes over his shoulder and out of it. It costs him no strength. shortcut: Dodge held or the stick pushed is enough, no timing */
+function rollsOut(v) { const s = P.sta, was = P.ranAt; P.ranAt = clock; delete inp.hit.dodge; dodge(true); P.sta = s; P.ranAt = was; going.v0 = max(going.v0,min(v*.35,7)*going.T); }
 const safeFor = () => going.safe || tune.dodge_safe;
 function slips(dt) {
   const g = going, q = min(1,P.t/g.T), way2 = t => { const a = t*t, b = a*t; return g.v0*(b-2*a+t)+g.L*(3*a-2*b)+g.v1*(b-a); }, h = max((q-g.q)*g.T,1e-5), ds = (way2(q)-way2(g.q))/h, dn = g.side*(smooth(0,g.by,q)-smooth(0,g.by,g.q))/h; /* the last bit of it is shorter than a tick */

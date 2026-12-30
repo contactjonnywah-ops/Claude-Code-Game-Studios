@@ -45,13 +45,13 @@ function person(who, pose, F0, z = 1, gore = 0) {
   if (who === 'kana') { on('ball',N,[0,-.10*z,-.13*z],[.17*z,.50*z,.10*z],WEARS.kana.hair); } /* her hair is down */
 }
 /* { who, pose, at:[x,z,height], yaw, z, when } */
-const PEOPLE = [{ who:'elder', pose:'kneel', at:[-120.5,63,0], yaw:.8, z:.90, when:k => k === PART.stray },{ who:'girl', pose:'hug', at:[-119,64.6,0], yaw:.9, z:.60, when:k => k === PART.stray }]; function drawPeople() { for (const q of PEOPLE) { if ((q.land || 0) !== landOf(at2) || !q.when(at2)) continue; const p = toFlat(...q.at); if (!scene && len(sub(p,P.p)) > 45) continue; rooted = [p[0],0,p[2]]; person(q.who,q.pose,frame(add(p,UP,q.at[2] || 0),[sin(q.yaw-place.turn),0,cos(q.yaw-place.turn)]),q.z,q.gore); } rooted = null; }
+const PEOPLE = [{ who:'kana', pose:'kneel', at:[157,23.6,0], yaw:-2.16, z:.72, when:() => raiding },{ who:'elder', pose:'kneel', at:[-120.5,63,0], yaw:.8, z:.90, when:k => k === PART.stray || k === PART.grass },{ who:'girl', pose:'hug', at:[-119,64.6,0], yaw:.9, z:.60, when:k => k === PART.stray || k === PART.grass }]; function drawPeople() { for (const q of PEOPLE) { if ((q.land || 0) !== landOf(at2) || !q.when(at2)) continue; const p = toFlat(...q.at); if (!scene && len(sub(p,P.p)) > 45) continue; rooted = [p[0],0,p[2]]; person(q.who,q.pose,frame(add(p,UP,q.at[2] || 0),[sin(q.yaw-place.turn),0,cos(q.yaw-place.turn)]),q.z,q.gore); } rooted = null; }
 
-/* ---------- Looking for something: `finds` in WAY is a list of [x, z, what he sees there]. The last one only counts when the others are found ---------- */
+/* ---------- Looking for something: `finds` in WAY is a list of [x, z, from how near]. The last one only counts when the others are found ---------- */
 const found9 = new Set(), openFind = s => { let b = null, l = 1e9; s.finds.forEach((q,k) => { if (found9.has(k) || k === s.finds.length-1 && found9.size < k) return; const d = near2(q); if (d < l) { l = d; b = k; } }); return b; };
 const seekAt = s => { const k = openFind(s); return s.finds[k ?? s.finds.length-1]; };
 /* true as long as there is something left to find */
-function looking(s) { if (!s.finds) return false; const k = openFind(s); if (k === null) return talking9(); const q = s.finds[k]; if (near2(q) < (q[3] || 2.3) && P.st === 'ground' && !talking9()) { found9.add(k); sound('tick',.8); if (q[2]) talk(q[2]); if (k === s.finds.length-1) wait2 = 0; } return true; }
+function looking(s) { if (!s.finds) return false; const k = openFind(s); if (k === null) return talking9(); const q = s.finds[k]; if (near2(q) < (q[2] || 2.3) && P.st === 'ground' && !talking9()) { found9.add(k); sound('tick',.8); if (k === s.finds.length-1) wait2 = 0; } return true; }
 const talking9 = () => queue.length > 0 || word && clock-word.at < word.s;
 
 /* ---------- The first village, by the sea ---------- */
