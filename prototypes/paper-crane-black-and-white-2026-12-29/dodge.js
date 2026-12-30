@@ -31,5 +31,5 @@ function dodges(g) {
     Object.assign(g,{ hip:m([0,.76,.04],[0,.43,-.10]), lean:lerp(.55,1.42,k), twist:0, tip:0, roll:0, pel:0, nod:1.45*k, fL:m([.13,.12,.34],[.12,.17,.24]), fR:m([-.13,.10,-.32],[-.12,.15,.17]), hL:m([.26,.82,.42],[.22,.44,.36]), hR:m([-.28,.86,.38],[-.25,.47,.32]), sw:norm(m([-.55,.25,.80],[-.98,.10,.14])) }); }
   else { const x = P.dir[0]*cos(P.yaw)-P.dir[1]*sin(P.yaw), z = P.dir[0]*sin(P.yaw)+P.dir[1]*cos(P.yaw), o = sin(PI*min(1,u*1.04)), a = smooth(0,.42,u), b = smooth(.42,1,u), left = abs(x) > .35 ? x > 0 : z > 0, foot = (e,lead) => { const s = lead ? .50*a-.36*b : -.52*a*(1-b)+.12*b, h = lead ? .13*sin(PI*min(1,u/.45)) : .11*sin(PI*smooth(.40,1,u)); return [e*.13+x*s,SOLE+max(0,h),z*s]; };
     Object.assign(g,{ hip:[x*.05*o,.86-.15*o,z*.05*o], lean:.10+.36*z*o, tip:-x*.36*o, twist:going.f ? going.e*.62*o : -x*.25*o, pel:going.f ? going.e*.30*o : 0, fL:foot(1,left), fR:foot(-1,!left), hR:[-.16,1.0-.08*o,.30], sw:[.10,.30,.94], hL:[.28,.96-.06*o,.22] }); }
-  if (P.sheathed) { g.sw = [.15,-.32,-.93]; if (!P.rolls) g.hL = [.21,.93,.17]; }
+  if (P.sheathed) { g.sw = [.15,-.32,-.93]; if (!P.rolls) { const u2 = sin(PI*min(1,u*1.04)), z = P.dir[0]*sin(P.yaw)+P.dir[1]*cos(P.yaw); const y = g.hip[1]; g.hL = mix3([.32,y-.02+.10*u2,.12-z*.40*u2],[.21,y+.05,.17],P.hilt ?? 0); g.hR = [-.30,y+.02+.10*u2,.20+z*.16*u2]; } }
 }
