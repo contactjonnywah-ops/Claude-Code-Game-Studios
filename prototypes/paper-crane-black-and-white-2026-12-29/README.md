@@ -30,7 +30,10 @@ CASE=yard node test.mjs light  # points and milliseconds per frame, one place at
 | `cuts.js` | Solids a blade parts anywhere, and how the pieces fall; sparks; thin cloth strips |
 | `grove.js` | Bamboo, straw rolls, paper lanterns; the blades of both sides; oil that burns |
 | `veil.js` | Camp curtains: cloth of points and threads, tears, shadows, who can see through |
-| `figures.js`, `sculpt.mjs` | Faces |
+| `figures.js`, `sculpt.mjs` | Faces, hands, hair, cloth |
+| `surface.js`, `stuff.glsl` | The relief textures: painted and compressed on the graphics chip, and how a shader reads them |
+| `leafage.js` | Leaves, needles and bark |
+| `weight.js` | Weight and joint limits of limbs, bodies on bodies, hand on the wound, feet on what lies there |
 | `sound.js` | Rooms (open, wood, yard), sounds made in code, the projector |
 
 ## What I learned
@@ -39,8 +42,11 @@ CASE=yard node test.mjs light  # points and milliseconds per frame, one place at
 - A blade that can stick in bamboo turns a grove into cover, without any new button or text.
 - One light behind a cloth and nine capsules for a man are enough for a readable shadow.
 
+- Kill scenes have to be judged as film strips next to the last version. Mist, dust and firelight each looked right alone, and together they turned the men grey.
+- A light meant for blades found every grey thing in the world. What a light is for has to be asked of the material, never of the colour.
+
 ## Known limits
 
 - Speed on a real phone is not measured. In this container the processor's share is 4 to 6 ms a frame; the graphics chip's share is unknown.
-- Curtains block sight but not bodies. Men walk through them and lift them.
+- Curtains block sight and slow people down, but nobody is stopped by one.
 - A tear is as wide as the weave, about 30 cm.
