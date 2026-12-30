@@ -9,4 +9,13 @@ Takes both valleys, their plants, all figures, their movements and the table of 
 
 `assets/data/chapter1.json` was finished by hand afterwards (what is said, tunes, short scenes): running `story` again overwrites that.
 
+## People made with Meshy
+
+`godot --headless --path . -s tools/paper-crane-export/meshy.gd -- assets/models/isaku.glb hero lying` puts a GLB with a Mixamo skeleton (fingers included, arms out to the sides) into the figures named after it, so that all recorded movements work on him. Hat, drum and sword stay those of the old figure.
+
+- It starts from the old figure: before running it again, `git show 76da7e5:assets/common/hero.res > assets/common/hero.res`, and the same for `hero_shade`, `lying` and `lying_shade`.
+- The three pictures (colour, normal, roughness) go into `assets/common/tex/<name>_color.png` and so on; the figure is entered under `MADE` in `src/fight/figure.gd`.
+- The hands get two shapes, closed round a hilt and empty; `figure.gdshader` changes between them by how near the hilt is (`grip`: the number of the carried part, set in `hero.gd`) and spreads the turn of the hand along the whole arm.
+- `assets/models` has a `.gdignore`: the game does not load the GLB itself.
+
 The game only uses the files in `assets/`; nothing in `src/` reads from `prototypes/`.

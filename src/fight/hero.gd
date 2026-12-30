@@ -8,9 +8,6 @@ signal threw(horse: Horse)   ## he is out of the saddle, and the horse on its ow
 
 static var _made := {}
 
-var rules: FightRules
-var world: Valley
-var fx: Effects
 var foe: Ronin           ## whom he faces; may be null
 var foes: Array[Ronin] = [] ## everybody his blade can meet
 var kegs: Array[Keg] = []  ## and the powder that stands about
@@ -65,12 +62,13 @@ func _init() -> void:
 	if _made.is_empty(): _made = MadeMoves.with(_info, load("res://assets/common/hero_moves.res"), [["ride", "stance"], ["ride_guard", "guard"], ["ride_right", "l1"], ["ride_left", "l2"]], "stance")
 	_info = _made.info; mat.set_shader_parameter("moves", _made.moves)
 	mat.set_shader_parameter("scarf", Vector3(.74, .71, .65)) # its loose ends are what one sees of him in the dark
+	mat.set_shader_parameter("grip", 57) # the wood of the hilt
 	_kite.mesh = load("res://assets/common/kite.res"); var m := ShaderMaterial.new(); m.shader = load("res://src/shaders/thing.gdshader"); _kite.material_override = m; _kite.visible = false; add_child(_kite)
 
 
 func ready_at(r: FightRules, w: Valley, e: Effects, at: Vector3, way: float) -> void:
 	rules = r; world = w; fx = e; position = at; yaw = way; most = r.data.hero_health; health = most; stamina = r.data.stamina
-	play("stance"); advance(0)
+	mend(); play("stance"); advance(0)
 
 
 func block(on: bool) -> void:
@@ -192,20 +190,22 @@ func struck(by: Ronin, cut_: String) -> FightRules.Answer:
 			stamina -= rules.data.block_cost; _rest = 0.0; _push = n * rules.data.block_push
 			fx.sparks(at, n, 10); fx.sound("block", -4.0); fx.hold(.03); Settings.rumble(.4, .1, .08)
 		FightRules.Answer.HIT:
-			fx.blood(position + Vector3(0, 1.2, 0), n, .8); fx.sound("cut", -3.0); hurt(m.get("damage", 1), n)
+			fx.blood(position + Vector3(0, 1.2, 0), n, .8); fx.sound("cut", -3.0); hurt(m.get("damage", 1), n, by.blade()[0].lerp(by.blade()[1], .7) if cut_ != "arrow" else Vector3.INF)
 	return a
 
 
-## Whatever it was, it got him, and throws him along `n`
-func hurt(damage: float, n: Vector3) -> void:
+## Whatever it was, it got him, and throws him along `n`. `where` it met him; without it, his chest
+func hurt(damage: float, n: Vector3, where := Vector3.INF) -> void:
 	if state in ["dead", "gone"]: return
 	if horse: get_off()
 	health -= damage; soak = minf(.7, soak + .3); guard = -1.0; _push = n * 5.5; _queue = ""
 	fx.sound("ouch", -5.0); fx.hold(.08, .25, .5); Settings.rumble(.7, 1.0, .25)
 	t = 0.0; step = -1.0; low = false; kneeling = false
 	if state in ["climb", "glide", "air"] and health > 0.0: _let_go(); return
-	if health <= 0.0: state = "dead"; play("dead", .08); died.emit()
-	else: state = "hurt"; play("hurt", .05, 1.0, 0.0, true)
+	if where == Vector3.INF: where = position + Vector3(0, 1.25, 0) - n * .15
+	var push: Vector3 = n * rules.data.body["heavy" if damage > 1.0 else "light"]
+	if health <= 0.0: state = "dead"; hat = null; _drop(where, push); died.emit()
+	else: state = "hurt"; mat.set_shader_parameter("hidden", -1); play("hurt", .05, 1.0, 0.0, true); _ache(where, push, damage > 1.0)
 
 
 func _away_from(by: Ronin) -> float:
@@ -214,6 +214,7 @@ func _away_from(by: Ronin) -> float:
 
 func tick(dt: float) -> void:
 	t += dt; _rest += dt; _turned += dt
+	if state == "dead" and body: mat.set_shader_parameter("soak", soak); _live(dt); return
 	var R := rules.data
 	if step >= 0.0: step += dt
 	var go := Vector3.ZERO
@@ -226,8 +227,8 @@ func tick(dt: float) -> void:
 			elif t > .42: _settle()
 		"hurt":
 			if t > .36: _settle()
-		"air", "glide": _fly(dt); return
-		"climb": _climb(dt); return
+		"air", "glide": _fly(dt); _live(dt); return
+		"climb": _climb(dt); _live(dt); return
 		"ride": _ride(dt); return
 		"exec":
 			if t > .9: _settle()
@@ -247,7 +248,13 @@ func tick(dt: float) -> void:
 	if state == "ground" and world.wall(to.x, to.z) > .3: safe = to
 	position = to
 	mat.set_shader_parameter("soak", soak); mat.set_shader_parameter("gore", gore)
-	advance(dt); _through(dt)
+	advance(dt); _live(dt); _through(dt)
+
+
+## The blow he feels, and his fall. What he is told to do always comes before the pain
+func _live(dt: float) -> void:
+	if body: _flesh(dt, state == "dead", state != "hurt" and not (state == "ground" and clip == "stance"), foes)
+	if hat and state == "dead": _hat(dt, true)
 
 
 ## His blade goes through what stands in its way: bamboo and cloth
@@ -320,9 +327,9 @@ func _fly(dt: float) -> void:
 				else: _vel = -Vector3(world.slope(to.x, to.z).x, 0, world.slope(to.x, to.z).y).normalized() * 4.0; high = .05; _fall = 0.0
 			_:
 				position = world.inside(position, .35); state = "ground"; t = 0.0; fx.sound("step", -5.0); fx.sound("thud", -14.0)
-				if _fall < -13.0: health -= 1.0; state = "hurt"; play("hurt", .05); fx.sound("ouch", -6.0); if health <= 0.0: state = "dead"; play("dead", .08); died.emit()
+				if _fall < -13.0: hurt(1.0, forward() * .4)
 				else: play("stance", .12)
-	mat.set_shader_parameter("hidden", _slots() - 1)
+	if state != "hurt": mat.set_shader_parameter("hidden", _slots() - 1)
 	advance(dt)
 
 
@@ -430,7 +437,7 @@ func _kick_way() -> Vector3:
 
 ## Up on a horse that has lost its rider
 func mount(h: Horse) -> void:
-	horse = h; var at := h.position; at.y = world.height(at.x, at.z); yaw = h.rotation.y; rotation.y = yaw; _hop = (position - at).rotated(Vector3.UP, -yaw) - Vector3(0, .9, 0); position = at
+	mend(); horse = h; var at := h.position; at.y = world.height(at.x, at.z); yaw = h.rotation.y; rotation.y = yaw; _hop = (position - at).rotated(Vector3.UP, -yaw) - Vector3(0, .9, 0); position = at
 	h.get_parent().remove_child(h); h.transform = Transform3D.IDENTITY; add_child(h)
 	state = "ride"; t = 0.0; low = false; kneeling = false; calm = false; guard = -1.0; step = -1.0; high = 0.0; _queue = ""; _swung = 9.0; _trod.clear(); _push = Vector3.ZERO
 	mat.set_shader_parameter("hidden", -1); play("ride", .2); fx.sound("draw", -8.0); fx.sound("dodge", -10.0)

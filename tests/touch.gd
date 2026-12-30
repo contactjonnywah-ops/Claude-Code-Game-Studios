@@ -20,7 +20,7 @@ func _initialize() -> void:
 	var g: Node3D = load("res://src/story/chapter.tscn").instantiate(); Save.path = "user://test.json"; root.add_child(g); await process_frame; g.start("practice")
 	await _wait(.6)
 	var H: Hero = g.hero; var c: Controls = g.controls; var m := c._marks(); var was := H.position
-	g.foe._think = 99
+	g.foe.position += Vector3(0, 0, 30); g.foe.near = 0.0; g.foe.state = "wait" # he would strike back in the middle of it
 	_touch(0, Vector2(300, 750), true)
 	var d := InputEventScreenDrag.new(); d.index = 0; d.position = Vector2(300, 600); d.relative = Vector2(0, -150); root.push_input(d, true)
 	await _wait(.6); _check(H.position.distance_to(was) > .8, "the left thumb walks him"); _touch(0, Vector2.ZERO, false)

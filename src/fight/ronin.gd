@@ -9,9 +9,6 @@ signal looses(by: Ronin)
 
 const NEAR := 7.5          ## metres at which he comes, unless the story says otherwise
 
-var rules: FightRules
-var world: Valley
-var fx: Effects
 var hero: Hero
 var pack: Pack             ## who may strike now; null: he always may
 var kind := "ronin"
@@ -33,8 +30,6 @@ var named := false         ## somebody the story knows
 var heard := 0.0           ## 1: he knows
 var shy := 0.0             ## seconds in which he gives ground
 var draw := 0.0            ## 1: the string is all the way back
-var body: LivingBody       ## his weight and muscles, after a blow; null: he is a recording
-var hat: WornHat           ## with the body; stays behind when it has come off
 
 var _think := 1.4
 var _lax := .5
@@ -52,10 +47,6 @@ var _face := 0.0
 var _boards := 0
 var _rest := 0.8
 var _size := 1.0
-var _gear: Array[Transform3D] = []     # what he carries, seen from the part it hangs on
-var _on: Array[int] = []
-var _ease := 0.0                       # 1: the recording has him back
-var _knees := 9.0                      # seconds since a blow that brings him to his knee
 
 
 func _init(what := "ronin") -> void:
@@ -193,62 +184,6 @@ func _loose() -> bool:
 	return self in plain.slice(0, int(rules.data.body.men))
 
 
-## From here on he has weight and muscles, and starts in the pose he is in
-func _embody() -> void:
-	if body: return
-	var now := pose(); var hand := now[LivingBody.Part.HAND_R]; var info: Dictionary = rules.data.body; _gear.clear(); _on.clear(); _ease = 0.0
-	body = LivingBody.new(now.slice(0, 18), pose(1.0 / FPS).slice(0, 18), blade()[1], { hold = info.hold, grip = info.grip, wake = info.wake, dying = info.dying }, world.height, world.wall)
-	if hat == null: hat = WornHat.new(now[LivingBody.Part.HEAD], info.hat[0], info.hat[1], info.hat[2], world.height, world.wall)
-	for q in range(18, now.size()):
-		# everything hangs on his sword hand or on his belt
-		_on.append(LivingBody.Part.HAND_R if now[q].origin.distance_to(hand.origin) < .12 else LivingBody.Part.PELVIS)
-		_gear.append(now[_on[-1]].affine_inverse() * now[q])
-
-
-## Hurt, but on his feet. `where` the blade met him, and how fast that part of him is thrown
-func _ache(where: Vector3, push: Vector3, heavy: bool) -> void:
-	_embody(); body.follow(pose().slice(0, 18), blade()[1], 0.0); body.hit(where, push * rules.data.body.hurt, rules.data.body.sore); _knees = 0.0 if heavy else 9.0; _ease = 0.0
-
-
-## His muscles let go
-func _drop(where: Vector3, push: Vector3, quiet := false) -> void:
-	_embody()
-	if not quiet: body.follow(pose().slice(0, 18), blade()[1], 0.0)
-	body.hit(where, push, 0.0 if quiet or push.length() > 3.0 else 2.0); body.die(push.length() > 3.0)
-
-
-## One picture of him while he has a body
-func _flesh(dt: float) -> void:
-	var dead := state == "dead"; var now: Array[Transform3D] = []
-	if body.resting and hat.resting: return
-	body.heap.clear()
-	if pack: for f in pack.men: if f != self and f.state == "dead" and f.position.distance_squared_to(position) < 9.0 and f.lies(): body.heap.append(f.outline())
-	if not dead:
-		now = pose(); body.follow(now.slice(0, 18), blade()[1], dt)
-		var k: Array = rules.data.body.kneel; _knees += dt; body.kneel = smoothstep(k[0], k[1], _knees) * (1.0 - smoothstep(k[2], k[3], _knees))
-	body.tick(dt)
-	var all := body.parts.duplicate(); all[LivingBody.Part.CLOTH] = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
-	for k in _gear.size(): all.append(all[_on[k]] * _gear[k])
-	if dead: var hips := body.parts[0].origin; position = Vector3(hips.x, world.height(hips.x, hips.z), hips.z)
-	else:
-		# before he strikes, and when the pain is over, the recording has him back
-		if state == "attack" or body.calm(): _ease += dt / .16
-		if _ease >= 1.0: body = null; mat.set_shader_parameter("loose", false); return
-		if _ease > 0.0: for q in all.size(): if q != LivingBody.Part.CLOTH: all[q] = _between(all[q], now[q], smoothstep(0.0, 1.0, _ease))
-	put(all)
-
-
-static func _between(a: Transform3D, b: Transform3D, k: float) -> Transform3D:
-	return Transform3D(Basis(a.basis.x.lerp(b.basis.x, k), a.basis.y.lerp(b.basis.y, k), a.basis.z.lerp(b.basis.z, k)), a.origin.lerp(b.origin, k))
-
-
-## On his head, or wherever it went
-func _hat(dt: float) -> void:
-	if body: hat.heap.assign([body.points] + body.heap)
-	if body or not hat.worn: hat.tick(dt, body.parts[LivingBody.Part.HEAD] if body else hat.at)
-	if not hat.worn and (state != "dead" or not body.resting or not hat.resting): put_hat(hat.at)
-
-
 func lies() -> bool:
 	return body.resting if body and state == "dead" else clip.begins_with("e_die") and done()
 
@@ -292,8 +227,8 @@ func tick(dt: float) -> void:
 	mat.set_shader_parameter("soak", _soak)
 	advance(dt)
 	if _size != 1.0: scale = Vector3.ONE * _size
-	if body: _flesh(dt)
-	if hat: _hat(dt)
+	if body: _flesh(dt, state == "dead", state == "attack", pack.men if pack else [])
+	if hat: _hat(dt, state == "dead")
 
 
 ## Sees in front of him, hears what runs, and is sure after a while

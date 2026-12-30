@@ -28,7 +28,7 @@ func _initialize() -> void:
 	var kept := Settings.values.duplicate()
 	var g: Node3D = load("res://src/story/chapter.tscn").instantiate(); Save.path = "user://test.json"; root.add_child(g); await process_frame; g.start("practice")
 	await _wait(.6)
-	var H: Hero = g.hero; var was := H.position; g.foe._think = 99
+	var H: Hero = g.hero; var was := H.position; g.foe.position += Vector3(0, 0, 30); g.foe.near = 0.0; g.foe.state = "wait" # he would strike back in the middle of it
 	_axis(JOY_AXIS_LEFT_Y, -1); await _wait(.5); _check(H.position.distance_to(was) > .8, "the left stick walks him")
 	_button(JOY_BUTTON_LEFT_STICK, true); await _wait(.1); _button(JOY_BUTTON_LEFT_STICK, false); _check(g.controls.hurry, "pressing it makes him run")
 	_axis(JOY_AXIS_LEFT_Y, 0); await _wait(.2); _check(not g.controls.hurry, "and he stops running when he stops")

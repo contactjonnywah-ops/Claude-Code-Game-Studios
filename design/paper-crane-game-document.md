@@ -296,7 +296,10 @@ The game is now a Godot project, made for PC and console first and for phones se
 | Dust driven over open ground | yes | yes; not on phones |
 | Black film bars in fights, killing blows and scenes | yes | yes |
 | Curtains in the camp and the yard | yes | yes; they move in the wind and can be cut; they do not hide him from the ronin yet |
-| Isaku in the saddle, kegs, boulders, burning roofs | yes | yes; a horse that has lost its rider stands and waits, jump gets on; an ordinary cut beside a keg kicks it, a heavy one lights it; on the cliff a leap to the side saves him |
+| Isaku in the saddle | yes | built, but off in chapter 1 (`riding` in `chapter1.json`): he first rides in chapter 2, when he leaves the mountain village. Until then a horse that has lost its rider runs off |
+| Kegs, boulders, burning roofs | yes | yes; an ordinary cut beside a keg kicks it, a heavy one lights it; on the cliff a leap to the side saves him |
+| Isaku's own body | – | made with Meshy and brought in with `tools/paper-crane-export/meshy.gd`; it does all his recorded movements. The other people are still the simple figures |
+| Isaku feels blows | – | yes, like the ronin: he stumbles, holds the wound, goes down on a knee after a heavy one, and falls dead by his own weight. A cut, a step or a block always comes before the pain, and his hat only comes off when he dies |
 | Volleys of burning arrows, lightning | yes | not yet |
 | Spear, bow, club and warhammer for the hero, One breath | yes | not yet |
 

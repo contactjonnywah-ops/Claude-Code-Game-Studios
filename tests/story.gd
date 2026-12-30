@@ -34,8 +34,12 @@ func _initialize() -> void:
 		else: _check(not f.alive(), "let go on the fourth beat, one cut is enough")
 	# his death, and once more from the start of the part
 	g.enter(13, false); for o: Ronin in g._men: o.wake()
-	g._men[0].health = 0.0; H.health = 1.0; g._men[1].position = H.position + H.forward() * 1.5; H.struck(g._men[1], "over"); _check(H.state == "dead", "he can fall"); on(4.3)
-	_check(H.health == H.most, "he stands again"); _check(g._men.size() == g.here.men.size() and g._men.all(func(o: Ronin) -> bool: return o.alive()), "and everybody of that part with him, without the dead of before")
+	g._men[0].health = 0.0; H.health = 1.0; g._men[1].position = H.position + H.forward() * 1.5; 
+	for o: Ronin in g._men: o.state = "wait"; o.near = 0.0
+	H.health = 5.0; H.struck(g._men[1], "over"); _check(H.body != null and H.state == "hurt", "a blow goes through his body"); on(.6); _check(H.state == "ground" and H.body != null, "he holds the wound when he is told nothing")
+	H.cut(); on(.3); _check(H.body == null and H.state == "attack", "and a cut comes before the pain")
+	on(1.5); H.health = 1.0; g._men[1].position = H.position + H.forward() * 1.5; H.struck(g._men[1], "over"); _check(H.state == "dead", "he can fall"); on(3.4); _check(H.body.points[LivingBody.HIP_L].y - H.position.y < .45 and H.body.points[LivingBody.HEAD].y - H.position.y < .6, "and lies on the ground"); on(.9)
+	_check(H.health == H.most and H.body == null and H.hat == null, "he stands again, whole and with his hat on"); _check(g._men.size() == g.here.men.size() and g._men.all(func(o: Ronin) -> bool: return o.alive()), "and everybody of that part with him, without the dead of before")
 	# the black bars of the film
 	var bars := func() -> float: return g.film.material.get_shader_parameter("bars")
 	g.enter(4, false); g.shots = []; for o: Ronin in g._men: o.state = "wait"; o.position = H.position + Vector3(40, 0, 0)
@@ -52,7 +56,11 @@ func _initialize() -> void:
 	var cloth: Curtain = g.world._curtains[0]; var whole := cloth.left(); var mid := cloth.global_transform * Vector3(2, 1.2, 0); var n := cloth.global_basis.z
 	cloth.tear(PackedVector3Array([mid - Vector3(0, .5, 0) - n, mid + Vector3(0, .5, 0) - n]), PackedVector3Array([mid - Vector3(0, .5, 0) + n, mid + Vector3(0, .5, 0) + n])); _check(cloth.left() < whole and cloth.left() > whole / 2, "a blade opens the cloth")
 	g.enter(16, false); _check(g.world._curtains.is_empty(), "no curtains outside the camp")
-	# a horse that has lost its rider: up, over a man, a cut, and down again
+	# in chapter 1 the horses of the riders run off, and he cannot get on
+	g.enter(6, false); var nobody: Array[Ronin] = []; g._ambush(0.0, nobody)
+	var riders: Array = g._men.filter(func(o: Ronin) -> bool: return o.kind == "rider" and o.mounted); _check(riders.size() > 0, "riders come")
+	if riders: riders[0]._unseat(1.0); var loose: Horse = g._horses[-1]; loose._t = 3.0; H.position = loose.position; g._jump(); _check(H.horse == null, "their horses are not for him yet")
+	# chapter 2: a horse that has lost its rider: up, over a man, a cut, and down again
 	g.enter(6, false); g._rode = true; for o: Ronin in g._men: o.position = H.position + Vector3(60, 0, 0); o.state = "wait"; o.near = 0.0
 	var h := Horse.new(); g.add_child(h); h.position = H.position + Vector3(1, 0, 0); h.rotation.y = H.yaw; g._horses.append(h); g._jump(); _check(H.state == "air", "a horse that still runs lets nobody up"); on(1.5); h.position = H.position + Vector3(1, 0, 0); h._t = 3.0; h.speed = 0.0; g._jump(); _check(H.horse == h and H.state == "ride", "beside one that stands he gets on")
 	c.stick = Vector2(0, 1); var start := H.position; on(1.5); _check(H.position.distance_to(start) > 6.0 and H._vel.length() > 6.0, "and it carries him")

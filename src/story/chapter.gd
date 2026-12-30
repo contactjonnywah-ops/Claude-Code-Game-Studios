@@ -211,7 +211,7 @@ func _ambush(d: float, left: Array[Ronin]) -> void:
 		for f in left: f.near = 0.0
 		for k in here.riders.size():
 			var q: Dictionary = here.riders[k]; var f := _man(q, Vector3(q.at[0], 0, q.at[1])) as Rider
-			f.threw.connect(func(h: Horse) -> void: add_child(h); _horses.append(h)); f.charge(q.late, 1.0 if k % 2 else -1.0)
+			f.threw.connect(func(h: Horse) -> void: h.tired = not story.get("riding", false); add_child(h); _horses.append(h)); f.charge(q.late, 1.0 if k % 2 else -1.0)
 	elif _rode and not left.any(func(f: Ronin) -> bool: return f.kind == "rider"):
 		for f in left: f.near = Ronin.NEAR
 
@@ -487,7 +487,7 @@ func _lead(d: float, g: Array, fighting: bool, dt: float) -> void:
 ## The fight he cannot win. It is over when he falls, or when his sword breaks.
 func _losing(dt: float) -> void:
 	if _men.any(func(f: Ronin) -> bool: return f.kind == "raizo" and f.state != "wait"): _stood += dt
-	if _stood > rules.data.raizo.end and hero.state == "ground": fx.sparks(hero.position + Vector3(0, 1.2, 0), Vector3.UP, 40); fx.sound("clank", 0.0); hero.health = 0.0; hero.state = "dead"; hero.play("dead", .08); hero.died.emit()
+	if _stood > rules.data.raizo.end and hero.state == "ground": fx.sparks(hero.position + Vector3(0, 1.2, 0), Vector3.UP, 40); fx.sound("clank", 0.0); hero.health = 0.0; hero.mend(); hero.state = "dead"; hero.play("dead", .08); hero.died.emit()
 
 
 func _lost_it() -> void:
@@ -495,7 +495,7 @@ func _lost_it() -> void:
 	for f in _men: if f.kind == "raizo": big = f
 	var a := hero.position; var b := big.position if big else a + hero.forward() * 3.0; var u := Vector3(b.x - a.x, 0, b.z - a.z).normalized(); var n := Vector3(u.z, 0, -u.x); var m := (a + b) * .5
 	var pic := func(eye: Vector3, to: Vector3, at: Vector3, high: float, up: float, s: float, text: String) -> Dictionary: return { eye = [eye.x, high, eye.z], to = [to.x, high, to.z], look = [at.x, up, at.z], seconds = s, say = text }
-	hero.health = 1.0; hero.state = "ground"; hero.kneeling = true; hero.play("kneel", .6)
+	hero.health = 1.0; hero.mend(); hero.state = "ground"; hero.kneeling = true; hero.play("kneel", .6)
 	show_shots([pic.call(a - u * 2.4 + n, a - u * 2.1 + n, b, 1.2, 1.7, 3.4, "Raizo: You stood longer than the lord did." if _stood > 50.0 else "Raizo: She said you were strong."), pic.call(m + n * 5.0, m + n * 4.4, m, 1.1, 1.1, 3.0, "Raizo: Burn it. Bring the girl.")], _step_on)
 
 
@@ -503,7 +503,7 @@ func _ends(dt: float) -> void:
 	if _drown >= 0.0:
 		_drown += dt
 		if _drown > 1.1:
-			_drown = -1.0; hero.visible = true; hero.position = world.inside(hero.safe); hero.high = 0.0; hero._vel = Vector3.ZERO; hero.state = "ground"; hero.health -= 1.0; hero.t = 0.0; hero._kite.visible = false; hero.play("stance", 0.0); _at = hero.position + Vector3(0, 1.45, 0)
+			_drown = -1.0; hero.mend(); hero.visible = true; hero.position = world.inside(hero.safe); hero.high = 0.0; hero._vel = Vector3.ZERO; hero.state = "ground"; hero.health -= 1.0; hero.t = 0.0; hero._kite.visible = false; hero.play("stance", 0.0); _at = hero.position + Vector3(0, 1.45, 0)
 			if hero.health <= 0.0: begin()
 	if _over >= 0.0:
 		_over += dt

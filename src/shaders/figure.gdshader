@@ -13,13 +13,17 @@ uniform vec3 pants = vec3(.24, .235, .24);
 uniform vec3 trim = vec3(.15, .14, .16);
 uniform vec3 hair = vec3(.17, .13, .12);
 uniform vec3 scarf = vec3(.47, .45, .42);
+uniform sampler2D skin_color : filter_linear_mipmap_anisotropic; // a body made with Meshy brings its own cloth
+uniform sampler2D skin_normal : hint_normal, filter_linear_mipmap;
+uniform sampler2D skin_rough : filter_linear_mipmap;
 uniform bool loose = false;    // he falls by his own weight: his parts come from `live` instead
-uniform vec4 live[120];
+uniform vec4 live[288];
 uniform bool lost = false;     // his hat has come off and lies at `hat`
 uniform vec4 hat[3];
 uniform float seed = 9.;
 uniform float soak = 0.;       // blood from his own wound
 uniform float gore = 0.;       // blood of others, thrown over him
+uniform int grip = -1;         // the carried part his hands close round
 uniform int hidden = -1;       // a carried part that is put away
 uniform float bare = 0.;       // 1: no straw on his head
 uniform float rim = 5.;        // how strong the lamp behind him is
@@ -44,9 +48,27 @@ mat4 part_at(int q) {
 	return m;
 }
 
+vec3 turned(vec3 v, vec3 a, float by) { return v * cos(by) + cross(a, v) * sin(by) + a * dot(a, v) * (1. - cos(by)); }
+
 void vertex() {
 	B = VERTEX;
 	mat = UV.x;
+	// The recordings turn a hand by up to half a circle against its forearm. In a body made with Meshy the whole arm
+	// takes part in that turn, COLOR.b of it, or the wrist would be wrung like a cloth. An empty hand opens.
+	int hand = -1; float roll = 0.; vec3 root = vec3(0.), arm = vec3(0.);
+	if (abs(mat - 50.) < .5 && COLOR.b > 0.) {
+		int e = VERTEX.x > 0. ? 0 : 1; hand = 13 + e; root = J[3 + e]; arm = normalize(J[hand] - root);
+		mat4 f = part_at(5 + e), h = part_at(hand); mat3 F = mat3(f[0].xyz, f[1].xyz, f[2].xyz), H = mat3(h[0].xyz, h[1].xyz, h[2].xyz);
+		vec3 to = normalize(F * (arm * H)), z = F * (vec3(0., 0., 1.) * H), c = cross(to, arm); z += cross(c, z) + cross(c, cross(c, z)) / (1.001 + dot(to, arm));
+		// which way round: so that hardly any movement jumps from one way to the other
+		float mid = e == 0 ? -1.83 : 1.83; roll = mid + mod(atan(dot(cross(vec3(0., 0., 1.), z), arm), z.z) - mid + PI, TAU) - PI;
+		float held = 0.;
+		if (grip >= 0) {
+			mat4 g = part_at(grip); vec3 d = vec3(h[0].w - g[0].w, h[1].w - g[1].w, h[2].w - g[2].w), y = normalize(vec3(g[0].y, g[1].y, g[2].y)); float up = dot(d, y);
+			held = (1. - smoothstep(.06, .14, length(d - y * up))) * (1. - smoothstep(.16, .24, abs(up)));
+		}
+		VERTEX = root + turned(VERTEX + CUSTOM2.xyz * (1. - held) - root, arm, roll * COLOR.b); NORMAL = turned(NORMAL + CUSTOM3.xyz * (1. - held), arm, roll * COLOR.b);
+	}
 	mat4 M = mat4(vec4(0), vec4(0), vec4(0), vec4(0));
 	vec4 s = CUSTOM1 / max(dot(CUSTOM1, vec4(1)), 1e-4);
 	for (int i = 0; i < 4; i++) {
@@ -54,6 +76,7 @@ void vertex() {
 		int q = int(CUSTOM0[i] * 255. + .5);
 		mat4 m = part_at(q);
 		if (q < 18) for (int k = 0; k < 3; k++) m[k].w -= dot(m[k].xyz, J[q]);
+		if (q == hand) for (int k = 0; k < 3; k++) { vec3 r = turned(m[k].xyz, arm, roll); m[k].w += dot(m[k].xyz - r, root); m[k].xyz = r; } // its own share is in the point already
 		M += m * s[i];
 	}
 	// straw, edge and cord; sandals are straw too
@@ -80,7 +103,7 @@ float line(float d, float k) { float f = fwidth(d) + 1e-5; return 1. - smoothste
 void fragment() {
 	int k = int(mat + .5);
 	vec3 n = NORMAL, c = vec3(.1);
-	float gloss = 0., layer = 7., wide = .058, bump = 1., x = abs(B.x);
+	float rough = .92, gloss = 0., layer = 7., wide = .058, bump = 1., x = abs(B.x);
 	float age = grain2(B.xy * vec2(9., 7.) + seed * 5. + B.z * 6.);
 	if (k > 99) {
 		c = own.rgb;
@@ -88,6 +111,15 @@ void fragment() {
 		// a blade is steel, all else is wood, cord or straw
 		if (gray < .16 && hi > .42) gloss = .8;
 		layer = -1.;
+	} else if (k == 50) {
+		c = texture(skin_color, UV2).rgb; layer = -1.;
+		// nobody in this story shows a face: what the cloth leaves free of his is only darkness
+		if (own.w > .5 && B.y > .60 && c.r > c.b * 1.25 + .02) c = vec3(.013);
+		c = mix(vec3(dot(c, vec3(.33))), c, .9) * .74; rough = max(texture(skin_rough, UV2).g, .72);
+		vec3 px = dFdx(VERTEX), py = dFdy(VERTEX), r1 = cross(py, n), r2 = cross(n, px); vec2 ux = dFdx(UV2), uy = dFdy(UV2);
+		vec3 T = r1 * ux.x + r2 * uy.x, L = r1 * ux.y + r2 * uy.y; float most = max(dot(T, T), dot(L, L));
+		vec2 r = texture(skin_normal, UV2).rg * 2. - 1.;
+		if (most > 1e-20) n = normalize((T * r.x - L * r.y) / sqrt(most) + n * sqrt(max(1. - dot(r, r), .05)));
 	} else if (k == 0) {
 		c = robe;
 		// what is woven into the cloth, by who he is; a farmer's jacket has patches
@@ -179,7 +211,7 @@ void fragment() {
 	ALBEDO = mix(c, vec3(.19, .002, .004), red * .92);
 	NORMAL = n;
 	METALLIC = gloss > .7 ? .7 : 0.;
-	ROUGHNESS = mix(.92, .28, max(gloss, red * .6));
+	ROUGHNESS = mix(rough, .28, max(gloss, red * .6));
 	SPECULAR = .35;
 	AO = smoothstep(.0, .75, open);
 	AO_LIGHT_AFFECT = .6;
