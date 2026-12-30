@@ -5,8 +5,8 @@ Compared with `prototypes/storm-directors-cut-2026-12-29`, which is untouched. T
 ## Trees and rocks from the studios, 30 December
 
 - **Trees grow in Tree Studio's code, boulders in Rock Studio's** (`groves.js`, `build.mjs`). They were the simpler ones of World Studio. Maple, birch and pine now have forked limbs, a trunk that widens into roots, and separate clouds of leaves. Both tools are unchanged.
-- **One seed, two copies.** Within 19 to 25 metres a tree is the fine copy, beyond that a light one of the same shape. Boulders change at 30 to 40 metres. The leaf pictures, wind and the grass on the rocks are still World Studio's.
-- **Cost** in the software renderer: the farm takes about as long as before, the long grass 9 percent longer, with 13 percent more points. A first version took 43 percent longer and was cut back.
+- **One seed, two copies.** Within 15 to 20 metres a tree is the fine copy, beyond that a light one of the same shape. Boulders change at 20 to 27 metres. The leaf pictures, wind and the grass on the rocks are still World Studio's.
+- **Cost** in the software renderer: about the same points as before, and the time of one picture is between the same and 15 percent longer from run to run. To pay for it, grass and bushes thin out a little sooner with distance, and boulders cast the shadow of their light copy.
 - New test: `grove`.
 
 ## Frame rate, 30 December
