@@ -27,6 +27,7 @@
 	"reap": {"a": 0.86, "b": 0.16, "c": 0.62, "far": 3.6, "parry": true, "keep": 2.6}, 
 	"lance": {"a": 1.0, "b": 0.22, "c": 1.35, "far": 3.4, "parry": false, "keep": 3.0, "least": 0.9}, 
 	"butt": {"a": 0.4, "b": 0.12, "c": 0.55, "far": 2.5, "parry": true, "keep": 1.75}, 
+	"ride": {"a": 0.95, "b": 0.16, "c": 0.5, "far": 2.6, "parry": true}, 
 	"arrow": {"a": 0, "b": 0, "c": 0, "far": 99, "parry": true}, 
 	"r_sweep": {"a": 0.74, "b": 0.18, "c": 0.75, "far": 2.9, "parry": true, "clip": "sweep", "next": "r_back"}, 
 	"r_back": {"a": 0.42, "b": 0.17, "c": 0.8, "far": 2.9, "parry": true, "clip": "back"}, 
@@ -42,7 +43,20 @@
 	"shield": {"body": "shield", "health": 3, "keep": [2.2, 3.4], "wall": 2, "cuts": ["thrust", "over"], "robe": [0.24, 0.23, 0.22]}, 
 	"brute": {"body": "brute", "health": 6, "keep": [2.4, 3.8], "firm": true, "cuts": ["smash", "sweep", "smash"], "robe": [0.33, 0.3, 0.26], "size": 1.12}, 
 	"chain": {"body": "chain", "health": 3, "keep": [2.2, 3.6], "cuts": ["side", "over"], "robe": [0.2, 0.2, 0.22]}, 
+	"rider": {"body": "ronin", "health": 2, "keep": [2.3, 3.8], "cuts": ["side", "over"], "robe": [0.3, 0.29, 0.28]}, 
 	"raizo": {"body": "raizo", "health": 14, "keep": [2.6, 4.4], "firm": true, "guard": 0.4, "cuts": ["r_sweep", "r_jab", "r_slam", "r_around", "r_charge", "r_back"], "robe": [0.3, 0.09, 0.08], "size": 1.1}}, "calm": 0.8, "jump": 5.4, "gravity": 14.0, "climb": 2.3, "climb_cost": 7.5, "second_wind": 4, "cling_back": 14, "glide": 7.5, "glide_sink": 1.35, "sneak": 2.0, "arrow_speed": 26.0, "draw_time": 1.5, 
 	"sees": {"sneak": 5.5, "walk": 12.0, "cone": 1.05}, 
 	"hears": {"walk": 4.2, "run": 9.0}, "drum_gap": 1.24, "early": 0.14, "late": 0.17, 
-	"raizo": {"quiet": 26, "end": 95}}
+	"raizo": {"quiet": 26, "end": 95}, 
+	"ride": {"slow": 6.5, "charge": 10.5, "away": 11.0, "beside": 0.95, "far": 16.0, "patience": 45.0, "dazed": 1.4}, 
+	"film": {"seconds": 2.4, "slow": 1.7, "slow_by": 0.3, 
+	"shots": {
+	"side": [84, 1.65, 1.1, 0.05, 1.0, 0.16, 0.10, 0], 
+	"over": [156, 1.85, 1.1, 0.04, 0.9, -0.10, 0.16, 0], 
+	"close": [62, 1.65, 1.15, -0.06, 0.8, 0.20, 0.05, 1], 
+	"high": [118, 3.5, 0.6, -0.04, 1.08, 0.12, 0.14, 0], 
+	"wide": [70, 1.75, 1.0, 0.02, 1.6, -0.08, 0.22, 0], 
+	"back": [24, 1.75, 1.1, -0.04, 1.0, 0.13, 0.08, 0]}, 
+	"plans": {
+	"named": [[["close", 0.24], ["over", 0.34], ["wide", 0.42]], [["back", 0.24], ["close", 0.32], ["side", 0.44]]], 
+	"last": [[["side", 1.0]], [["over", 0.45], ["high", 0.55]], [["close", 0.4], ["wide", 0.6]], [["back", 1.0]]]}}}

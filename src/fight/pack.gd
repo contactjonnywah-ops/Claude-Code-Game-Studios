@@ -17,7 +17,7 @@ var _clock := 0.0
 
 func tick(dt: float) -> void:
 	_clock += dt; _still -= dt; _sort -= dt
-	var on: Array[Ronin] = men.filter(func(f: Ronin) -> bool: return f.alive() and f.state != "wait" and f.state != "face" and f.kind != "archer")
+	var on: Array[Ronin] = men.filter(func(f: Ronin) -> bool: return f.alive() and f.state != "wait" and f.state != "face" and f.kind != "archer" and not f.mounted)
 	if on.is_empty(): next = null; return
 	if _sort <= 0.0:
 		_sort = .7; _rank.clear(); var rest := on.filter(func(f: Ronin) -> bool: return f != next)
@@ -48,6 +48,7 @@ func _able(f: Ronin) -> bool:
 ## One threat at a time: an arrow counts as a blow. An archer has to wait longer for his next turn.
 func may(f: Ronin) -> bool:
 	if men.any(func(q: Ronin) -> bool: return q != f and q.alive() and (q.draw > 0.0 or q.state == "attack")): return false
+	if f.mounted: return _still <= 1.2 # his blow is still that far off
 	return f == next if f.kind != "archer" else _still <= 0.0 and _clock - _went.get(f, -99.0) > 5.0
 
 

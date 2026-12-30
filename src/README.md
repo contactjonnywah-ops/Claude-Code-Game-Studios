@@ -13,8 +13,8 @@ Chapter 1, made for PC and console first and phones second. The browser version 
 
 | Folder | What |
 |---|---|
-| `story/` | the chapter: parts, short scenes, save. The table is `assets/data/chapter1.json` |
-| `fight/` | rules, hero, foes, whose turn it is. Numbers: `assets/data/fight.json` |
+| `story/` | the chapter: parts, short scenes, the camera for a killing blow, save. The table is `assets/data/chapter1.json` |
+| `fight/` | rules, hero, foes, riders and their horses, whose turn it is. Numbers: `assets/data/fight.json` |
 | `world/` | valleys, effects, music, what the player presses |
 | `system/` | settings, keys, menus |
 

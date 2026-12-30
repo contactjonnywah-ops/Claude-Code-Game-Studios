@@ -58,6 +58,9 @@ var _after := Callable()
 var _drown := -1.0
 var _stood := 0.0
 var _black := 0.0           # holds the picture dark
+var _horses: Array[Horse] = []
+var _rode := false          # the riders of this part have come
+var _kill := KillCamera.new()
 var _wear: Array
 
 
@@ -132,7 +135,8 @@ func _land(n: int) -> void:
 func _empty() -> void:
 	for f in _men: f.queue_free()
 	for a in _arrows: a.queue_free()
-	_men.clear(); _arrows.clear(); _more.clear(); foe = null; controls.foe = null; _duel = {}; pack.next = null
+	for h in _horses: h.queue_free()
+	_men.clear(); _arrows.clear(); _horses.clear(); _more.clear(); foe = null; controls.foe = null; _duel = {}; pack.next = null
 
 
 ## Once more from where this part began: everybody in it is alive again, and the dead are gone
@@ -153,7 +157,8 @@ func enter(k: int, on: bool) -> void:
 		look = Vector2(from[2], .12); _at = hero.position + Vector3(0, 1.45, 0); hero.safe = hero.position
 	hero.most = rules.data.hero_health + prayed.size(); hero.health = hero.most; hero.has_kite = k > 1; hero.weak = here.get("slow", false); hero.kneeling = false
 	if hero.weak: hero.health = 1.0; hero.gore = .6
-	_over = -1.0; _next = -1.0; _found = 0; _down = 0; _wait = 2.0; _nearest = INF; _idle = 0.0; _stood = 0.0; _more = here.get("more", []).duplicate(); _drown = -1.0; shots = []
+	_over = -1.0; _next = -1.0; _found = 0; _down = 0; _wait = 2.0; _nearest = INF; _idle = 0.0; _stood = 0.0; _more = here.get("more", []).duplicate(); _drown = -1.0; shots = []; _rode = false
+	if _kill.on: _kill.stop(); fx._still = 0.0; fx._slow = 0.0
 	for q: Dictionary in here.get("men", []): _post(q)
 	if here.get("boss", false): _post({ at = here.at, kind = "raizo", near = 9.0 })
 	_people(); Save.write({ part = k, cranes = cranes, prayed = prayed, fallen = fallen, time = played })
@@ -164,20 +169,43 @@ func enter(k: int, on: bool) -> void:
 
 
 func _man(q: Dictionary, at: Vector3) -> Ronin:
-	var f := Ronin.new(q.get("kind", "ronin")); add_child(f)
+	var f: Ronin = Rider.new() if q.get("kind", "") == "rider" else Ronin.new(q.get("kind", "ronin")); add_child(f)
 	f.ready_at(rules, world, fx, hero, world.inside(at), _count); _count += 1
 	if q.has("hp"): f.health = q.hp
 	if q.has("cuts") and f.kind in ["ronin", "duelist"]: f.cuts = q.cuts
-	f.near = q.get("near", 7.5); f.pack = pack; f.away = q.has("away"); f.looks = q.has("looks"); f.sits = q.has("sits"); f.hidden = q.has("hide")
-	f.fell.connect(_fell); f.looses.connect(_loose); _men.append(f)
+	f.near = q.get("near", 7.5); f.pack = pack; f.away = q.has("away"); f.looks = q.has("looks"); f.sits = q.has("sits"); f.hidden = q.has("hide"); f.named = q.has("name")
+	f.fell.connect(_fell.bind(f)); f.looses.connect(_loose); _men.append(f)
 	return f
 
 
 ## In a battle he gets a second wind with every fourth man
-func _fell() -> void:
+func _fell(f: Ronin) -> void:
 	if at_part < 0: return
+	_last_blow(f)
 	fallen += 1; _down += 1
 	if here.has("more") and _down % int(rules.data.second_wind) == 0 and hero.health < hero.most: hero.health += 1.0; fx.sound("don", -8.0)
+
+
+## The end of a fight, or of somebody with a name, is seen from outside. Never while a blow or an arrow is on its way to him.
+func _last_blow(f: Ronin) -> void:
+	var up: Array[Ronin] = _men.filter(func(o: Ronin) -> bool: return o != f and o.alive())
+	if hero.state in ["exec", "dead"] or _arrows or up.any(func(o: Ronin) -> bool: return o.state == "attack" or o.draw > 0.0): return
+	if not f.named and (up or _more): return
+	var size := get_viewport().get_visible_rect().size
+	if _kill.begin(rules.data.film, world, hero, f, _men, f.named, look.x, size.x / size.y, _room): fx.hold(.05, rules.data.film.slow, rules.data.film.slow_by)
+
+
+## Riders come out of the dark once he is near enough to where he goes. Whoever waits there leaves them to it.
+func _ambush(d: float, left: Array[Ronin]) -> void:
+	if not here.has("riders"): return
+	if not _rode and d < here.riders_at:
+		_rode = true; fx.sound("odaiko", -4.0)
+		for f in left: f.near = 0.0
+		for k in here.riders.size():
+			var q: Dictionary = here.riders[k]; var f := _man(q, Vector3(q.at[0], 0, q.at[1])) as Rider
+			f.threw.connect(func(h: Horse) -> void: add_child(h); _horses.append(h)); f.charge(q.late, 1.0 if k % 2 else -1.0)
+	elif _rode and not left.any(func(f: Ronin) -> bool: return f.kind == "rider"):
+		for f in left: f.near = Ronin.NEAR
 
 
 ## Somebody who is there from the beginning
@@ -256,6 +284,7 @@ func tick(dt: float) -> void:
 	var f := Vector3(sin(look.x), 0, cos(look.x)); var r := Vector3(-f.z, 0, f.x); var free := _free()
 	hero.stick = r * controls.stick.x + f * controls.stick.y if free else Vector3.ZERO; hero.hurry = controls.hurry; hero.block(controls.blocking and free)
 	_face()
+	if foe and foe.mounted: hero._slide = 0.0 # he stands his ground: a step forward would carry him past the horse
 	hero.tick(dt)
 	pack.look = look.x; pack.late = maxi(at_part, 0)
 	if hero.state == "hurt": pack.mercy()
@@ -263,6 +292,8 @@ func tick(dt: float) -> void:
 	for a in _arrows:
 		a.tick(dt, hero, world, fx)
 		if a.gone: a.queue_free()
+	for h in _horses.duplicate():
+		if h.bolt(dt, world, hero.position, camera): _horses.erase(h); h.queue_free()
 	_arrows = _arrows.filter(func(a: Arrow) -> bool: return not a.gone)
 	if at_part < 0: _practise(dt)
 	elif shots.is_empty(): _tell(dt)
@@ -270,8 +301,11 @@ func tick(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("walker", hero.position)
 	RenderingServer.global_shader_parameter_set("walker2", foe.position if foe else Vector3(0, -99, 0))
 	_sounds(dt)
-	if shots.is_empty(): _camera(dt)
-	else: _show(dt)
+	if shots: _kill.stop(); _show(dt)
+	elif _kill.on:
+		pack.mercy(); _kill.tick(minf(.1, dt / maxf(Engine.time_scale, .001)), camera)
+		if not _kill.on: _at = hero.position + Vector3(0, 1.45, 0); _camera(dt)
+	else: _camera(dt)
 	world.look(camera.position)
 
 
@@ -294,6 +328,7 @@ func _face() -> void:
 	if at_part < 0 and foe == null: foe = was if was else _men.back() if _men else null
 	hero.foe = foe
 	controls.foe = pack.next if pack.next and pack.next.cutting() >= 0.0 else foe
+	for f in _men: if f.mounted and f.cutting() >= 0.0: controls.foe = f
 
 
 func _practise(dt: float) -> void:
@@ -346,9 +381,11 @@ func _tell(dt: float) -> void:
 	if _more and fighting or _more and left.is_empty() and here.has("men"):
 		_wait -= dt
 		if _wait <= 0.0 and left.size() < int(here.get("alive", 3)): _wait = randf_range(1.0, 2.2); _call()
+	_ambush(d, left)
 	_lead(d, g, fighting, dt)
 	var there: bool = d < here.get("r", 2.5) and hero.state == "ground"
 	if here.id == "farm" and not 0 in cranes: return
+	if here.has("riders") and not _rode: return
 	if here.has("men"):
 		if here.get("slip", false) and there and not fighting: pass
 		elif left or _more: return
@@ -559,10 +596,11 @@ func _show(dt: float) -> void:
 
 func _camera(dt: float) -> void:
 	var near := foe != null and foe.alive() and foe.position.distance_to(hero.position) < 9.0 and hero.state in ["ground", "attack", "dodge", "hurt"] and _duel.is_empty()
-	_fight = move_toward(_fight, float(near), dt * 1.2)
+	var coming := foe is Rider and (foe as Rider).coming() and foe.position.distance_to(hero.position) < 24.0 and hero.state == "ground"
+	_fight = move_toward(_fight, float(near or coming), dt * 1.2)
 	look.x -= controls.turn.x; look.y = clampf(look.y + controls.turn.y, -.45, 1.1)
 	# with him in a fight it turns by itself, slowly, so that both are seen
-	if near and controls.turn == Vector2.ZERO:
+	if (near or coming) and controls.turn == Vector2.ZERO:
 		var to := foe.position - hero.position; var off := wrapf(atan2(to.x, to.z) - look.x, -PI, PI)
 		if absf(off) > .22: look.x += clampf(off - signf(off) * .22, -1, 1) * minf(1.0, dt * 2.6)
 		look.y = lerpf(look.y, .16, minf(1.0, dt * .8))

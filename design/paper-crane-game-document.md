@@ -289,10 +289,20 @@ The game is now a Godot project, made for PC and console first and for phones se
 | Climbing, gliding, sneaking, stand-off on the drum | yes | yes |
 | Swordsman, spear, archer, shield, brute, chain, duelist, Raizo | yes | yes; the chain man cuts but does not throw yet |
 | Controller, settings, TV-safe edge, Windows and Linux builds | no | yes |
-| Riders and the horse, kegs, boulders, burning roofs | yes | not yet |
-| Spear, bow, club and warhammer for the hero, killing blows with their own camera, One breath | yes | not yet |
+| Riders at the river, killing blows with their own camera | yes | yes; the camera only for the last man of a fight and for men with a name |
+| Isaku in the saddle, kegs, boulders, burning roofs | yes | not yet |
+| Spear, bow, club and warhammer for the hero, One breath | yes | not yet |
 
-**Checked:** a program plays the Godot version from the farm to the last hill. The speed has not been measured on a real PC, console or phone.
+**Checked:** a program plays the Godot version from the farm to the last hill. The speed has not been measured on a gaming PC, console or phone.
+
+**Speed on a laptop** with Intel Iris Xe graphics, 30 December 2026, 1080p, frames a second. The graphics chip is the limit, and the same place varies a lot from one run to the next:
+
+| | Medium (the default) | Low, 60% scale |
+|---|---|---|
+| Farm | 10 to 21 | 34 to 35 |
+| Camp, before the battle | 11 to 12 | 37 |
+| Yard, five men | 12 to 23 | 37 to 43 |
+| River, two riders | 16 | 42 |
 
 **Consoles:** Godot has no public export for PlayStation, Xbox or Switch. It takes a developer licence and kit from each maker, and a porting partner or their export templates.
 

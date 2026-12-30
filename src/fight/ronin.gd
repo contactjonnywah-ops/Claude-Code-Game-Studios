@@ -7,6 +7,8 @@ signal fell
 signal woke
 signal looses(by: Ronin)
 
+const NEAR := 7.5          ## metres at which he comes, unless the story says otherwise
+
 var rules: FightRules
 var world: Valley
 var fx: Effects
@@ -21,11 +23,13 @@ var cut := ""
 var guard := false
 var nth := 0               ## which of the four manners he has
 var cuts: Array = []
-var near := 7.5            ## metres at which he comes
+var near := NEAR           ## metres at which he comes
 var away := false          ## expects nobody: he has to see or hear him first
 var looks := false
 var sits := false
 var hidden := false        ## lies in the grass
+var mounted := false       ## on a horse: he takes no turn among those on foot
+var named := false         ## somebody the story knows
 var heard := 0.0           ## 1: he knows
 var shy := 0.0             ## seconds in which he gives ground
 var draw := 0.0            ## 1: the string is all the way back
@@ -54,7 +58,7 @@ func _init(what := "ronin") -> void:
 
 
 static func _body(what: String) -> String:
-	return { "archer": "bow" }.get(what, what)
+	return { "archer": "bow", "rider": "ronin" }.get(what, what)
 
 
 func ready_at(r: FightRules, w: Valley, e: Effects, h: Hero, at: Vector3, n: int) -> void:
