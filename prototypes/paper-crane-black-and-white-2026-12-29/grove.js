@@ -47,4 +47,4 @@ function lampsBurn(dt) { lampNow.length = 0; for (const q of burning) { const w 
 /* 1 in lamplight, 0 in the dark */
 const litUp = p => { const [x,z] = flatTo(p[0],p[2]); let s = 0; for (const [a,k] of lampNow) s = max(s,k*smooth(21,9,Math.hypot(a[0]-x,a[2]-z))); return s; };
 /* who hears a lantern fall, a blade land or powder go up looks at it, and not at him */
-function startled(q, r = 9, s = .3) { const at2 = toFlat(q.x,q.z); for (const f of GANG) if (f.away && f.st === 'wait' && f.hp > 0 && len(sub(f.p,at2)) < r) { f.y0 = atan2(at2[0]-f.p[0],at2[2]-f.p[2]); f.stirred = 0; f.sus = min(.9,(f.sus || 0)+s); } }
+function startled(q, r = 9, s = .3) { const at2 = toFlat(q.x,q.z); for (const f of GANG) if (f.away && f.st === 'wait' && f.hp > 0 && len(sub(f.p,at2)) < r) { f.y0 = atan2(at2[0]-f.p[0],at2[2]-f.p[2]); f.stirred = 0; f.heed = null; f.sus = min(.9,(f.sus || 0)+s); } }
