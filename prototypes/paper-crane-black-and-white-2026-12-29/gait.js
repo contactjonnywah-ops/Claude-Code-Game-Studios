@@ -53,7 +53,7 @@ const weighty = run => { const k = 1-smooth(.15,.6,cam.fight || 0), v = P.speed,
 function lively(dt) {
   if (!(dt > 1e-5)) return; const S = P.soft ||= { x:{} }, q = hp_, st = P.st, cut = st === 'attack' && P.mv && P.m !== 'kick' ? part(P.t) : 9, on2 = ['exec','ride','lock','taut','climb','mantle','glide'].includes(st) || P.whirl || P.kneel ? 0 : cut < 1.72 ? 0 : 1; dt = min(dt,.02);
   const ch = (k,val,w,z,gain,push,most) => { const c = S.x[k] ||= { v:val, d:0, x:0, s:0 }, d = (val-c.v)/dt; c.s += clamp((c.d-d)*gain*on2,-6,6)+push*on2*dt; c.v = val; c.d = d; c.s = (c.s-w*w*c.x*dt)/(1+2*z*w*dt); c.x = clamp(c.x+c.s*dt,-most,most); return c.x; };
-  S.yaw = S.yaw === undefined ? P.yaw : S.yaw+wrap(P.yaw-S.yaw); const y2 = S.yaw, fall = P.v[1]-(S.fall ?? P.v[1]); S.fall = P.v[1]; if (abs(P.p[1]-(S.y ?? P.p[1])) > .5) for (const k of ['ly','ry','bob']) if (S.x[k]) S.x[k].v += (P.p[1]-S.y)*(k === 'bob' ? 2 : 1); S.y = P.p[1];
+  S.yaw = S.yaw === undefined ? P.yaw : S.yaw+wrap(P.yaw-S.yaw); const y2 = S.yaw+(P.turned || 0), fall = P.v[1]-(S.fall ?? P.v[1]); S.fall = P.v[1]; if (abs(P.p[1]-(S.y ?? P.p[1])) > .5) for (const k of ['ly','ry','bob']) if (S.x[k]) S.x[k].v += (P.p[1]-S.y)*(k === 'bob' ? 2 : 1); S.y = P.p[1];
   /* he comes down: the knees take it, then the chest, then the head */ S.dip ||= [0,0]; if (fall > 2.2 && P.on) { const h = min(fall,15); S.dip[1] += h*.62; for (const [k,n] of [['nod',.16],['lean',.05]]) if (S.x[k]) S.x[k].s += h*n; } S.dip[1] = (S.dip[1]-190*S.dip[0]*dt)/(1+20*dt); S.dip[0] = clamp(S.dip[0]+S.dip[1]*dt,-.03,.38); if (st === 'dead' || st === 'climb' || st === 'dodge' && P.rolls) S.dip = [0,0];
   P.puff = clamp((P.puff || 0)+dt*(P.run ? .16 : st === 'attack' ? .10 : -.07),0,1);
   S.lean = ch('lean',q.lean,13,.45,.30,0,.16); S.twist = ch('twist',q.twist+y2,14,.42,.34,0,.34); S.tip = ch('tip',q.tip,13,.45,.30,0,.14);
@@ -85,6 +85,11 @@ function hauls(g, k, y, z) {
 }
 /* On a wall: a hand and the other foot let go, reach past and take hold again while the hips swing over the leg that carries him */
 function climbs(g) { const s = sin(P.phase), c = cos(P.phase), go2 = min(1,P.climbing = lerp(P.climbing || 0,P.moved > 1e-4 ? 1 : 0,.12)), S = s*.21, D = P.dash > 0 ? .15 : 0, off = k => max(0,k)*.13*go2, b = sin(clock*1.9)*.006; Object.assign(g,{ hip:[s*.045,.90+b+.02*abs(s),-.13-.02*go2], pel:s*.16, roll:-s*.10, lean:.10, twist:s*.12, tip:-s*.05, fL:[.21,.26-S-D,.24-off(-c)], fR:[-.21,.26+S-D,.24-off(c)], hL:[.29,1.66+S+D,.36-off(c)], hR:[-.29,1.66-S+D,.36-off(-c)], sw:[0,-.95,-.3], gaze:0, nod:-.12*go2 }); }
+/* Under the kite he hangs from his hands: hips and legs swing out behind every turn, and the legs move by themselves */
+function hangs(g, wish) {
+  const t = clock, to = wish.l > .1 ? clamp(wrap(atan2(wish.x,wish.z)-P.yaw)*.45,-.45,.45) : 0; P.sways = lerp(P.sways || 0,to,.06); const s = P.sways, a = sin(t*1.7), b = sin(t*1.7-.9), c = sin(t*2.9);
+  Object.assign(g,{ hip:[-.38*s+.02*c,.95+.015*c,-.13-.035*a], lean:.42+.05*a, tip:s*.8, roll:.10*s, pel:.10*c-.3*s, twist:-.10*s, fL:[.10-1.0*s,.21+.05*c,-.60-.08*b], fR:[-.11-1.0*s,.13-.06*c,-.52-.08*b+.05*c], hL:[.42,2.02,.12], hR:[-.42,2.02,.12], sw:[0,-.4,-.9] });
+}
 /* Which way an elbow points: back and out, or out in front under a raised hand. It turns there from where it was: an arm that passes its own shoulder never flicks over */
 function elbowOut(e, F, d, b) {
   const D = norm(d), up2 = d[1], S = P.soft ||= {}, k = 'eb'+e, q = S[k], n = min(3,(clock-(S.ebAt?.[k] ?? -9))*60), t = way(F,b || mix3([e*.55,-.6,-.6],[e*.7,-.5,.5],smooth(-.22,.12,up2))), flat3 = v => add(v,D,-dot(v,D)); let r = flat3(t);
