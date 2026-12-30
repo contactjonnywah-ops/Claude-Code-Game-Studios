@@ -48,7 +48,8 @@ water = swap(water,["const thingProg = program('things',THINGV,LOOKS), thingDept
 const waterCommon = cut(water,'const COMMON = `','`;\n').slice('const COMMON = `'.length);
 const drawAt = find(water,'let eyeNow = '), advanceAt = find(water,'let quality = 1, slow = 0, looked = 0');
 const drops = cut(water,'const DROPS = {','function draw() {'), stepping = cut(water,'let quality = 1, slow = 0, looked = 0','\nfunction tick(');
-water = water.slice(0,drawAt)+"let chosen = null, page = '';\n"+drops+stepping;
+water = water.slice(0,drawAt)+"let chosen = null, page = '';\n"+swap(drops,['rain:[52,.05,2.1,0,.74,.84,.96,.5,3200]','rain:[58,.021,2.5,0,.74,.84,.96,.62,5600]'])+stepping;
+water = swap(water,['a=smoothstep(1.5,7.,l)','a=smoothstep(3.,11.,l)']); // rain in fine hard threads, none of them on the lens
 water = swap(water,['gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,T.subarray(0,n),gl.DYNAMIC_DRAW); waterShape.n = n;','gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,sortWater(T,n),gl.DYNAMIC_DRAW); waterShape.n = n;']);
 // far mountains stand round the second land, and headlands across the sea of the first
 water = swap(water,['uniform float night,bow,aurora;','uniform float night,bow,aurora,inland;'],['land=smoothstep(.05,.45,-v.z+.35*v.x);','land=max(max(smoothstep(.05,.45,-v.z+.35*v.x),inland),.40*smoothstep(.42,.62,texture(noise,vec2(az*2.,.77)).r));']);
@@ -126,7 +127,7 @@ function draw(see) {
 world = swap(world,['const R = solo ? size*1.1 : map ? clamp(dist*.75,150,HALF*1.2) : 150, mid = solo || map ? at : [eye[0],height(eye[0],eye[2]),eye[2]],','const mid = still3(up(see.mid),see.R), R = see.R+STEP3,']);
 world = swapCut(world,'  u = use(skyProg);','\n}\n','  DEMO.people(use);');
 // puddles: more of them on a damp night, and what stands round them lies in them
-world = swap(world,['pond=smoothstep(1.06-K.g*.62,1.10-K.g*.60,','pond=smoothstep(1.06-K.g*.62-.17*smoothstep(.1,.35,K.g),1.10-K.g*.60-.17*smoothstep(.1,.35,K.g),'],['float f=.05+.85*pow(1.-max(dot(v,pn),0.),3.), sh2=sh0; q=mix(q,mix(q*.55,sky(R)*mix(.8,1.,sh2),f)','float f=.12+.86*pow(1.-max(dot(v,pn),0.),2.2), sh2=sh0; vec3 up9=sky(R)*mix(.8,1.,sh2); if(pond>.01&&has9>.5){ vec4 z9=bank9(w-vec3(0,24,0),R,fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))); up9=mix(up9,z9.rgb,z9.a); } q=mix(q,mix(q*.40,up9,f)']);
+world = swap(world,['pond=smoothstep(1.06-K.g*.62,1.10-K.g*.60,','pond=smoothstep(1.06-K.g*.62-.17*smoothstep(.1,.35,K.g)*(1.-.7*smoothstep(.4,.7,K.g)),1.10-K.g*.60-.17*smoothstep(.1,.35,K.g)*(1.-.7*smoothstep(.4,.7,K.g)),'],['float f=.05+.85*pow(1.-max(dot(v,pn),0.),3.), sh2=sh0; q=mix(q,mix(q*.55,sky(R)*mix(.8,1.,sh2),f)','float f=.12+.86*pow(1.-max(dot(v,pn),0.),2.2), sh2=sh0; vec3 up9=sky(R)*mix(.8,1.,sh2); if(pond>.01&&has9>.5){ vec4 z9=bank9(w-vec3(0,24,0),R,fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))); up9=mix(up9,z9.rgb,z9.a); } q=mix(q,mix(q*.40,up9,f)']);
 { const i = find(world,"const landProg = program('ground',"), j = world.lastIndexOf('void main()',find(world,'pond=smoothstep(')); world = world.slice(0,j)+'uniform sampler2D past9; uniform mat4 vp9; uniform float has9; '+BANK9+' '+world.slice(j); }
 // what things are made of: surface.js makes the pictures, stuff.glsl reads them
 world = swap(world,['/* Two shadow maps: a sharp one',read('surface.js')+'/* Two shadow maps: a sharp one'],['float shade(vec3 w){ return 1.; }\n#endif\n','float shade(vec3 w){ return 1.; }\n#endif\n'+read('stuff.glsl')],['gl.uniform1i(u.noise,1);','gl.uniform1i(u.noise,1); stuffOn(u);'],
