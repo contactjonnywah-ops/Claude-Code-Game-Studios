@@ -54,7 +54,7 @@ const SKIN9 = [.86,.80,.66];
 /* ---------- Who is there without a sword ---------- */
 PEOPLE.push({ land:1, who:'boy', pose:'hug', at:[59.5,54.8,.40], yaw:0, z:.66, when:k => k === PART.boy },{ land:1, who:'boy', pose:'stand', at:[60,60.5,.0], yaw:-.4, z:.66, when:k => k === PART.night || k === PART.graves || k === PART.road },
   { land:1, who:'kana', pose:'hold', at:[-150,-94.3,.74], yaw:0, z:.72, when:k => k === PART.lost || k === PART.yard },{ land:1, who:'hood', pose:'stand', at:[-140,-34,0], yaw:PI, z:.95, when:k => k === PART.fire && !dragged },{ land:1, who:'hood', pose:'stoop', at:[-140.5,-37.5,0], yaw:PI, z:.95, when:k => k === PART.fire && dragged },
-  { land:1, who:'isaku', pose:'lie', at:[HILL2[0],HILL2[1],0], yaw:.6, z:1, gore:.8, when:k => k === PART.last },{ land:1, who:'hood', pose:'kneel', at:[HILL2[0]+6.5,HILL2[1]-3,0], yaw:-1.1, z:.95, when:k => k === PART.last });
+  { land:1, who:'isaku', pose:'lie', at:[HILL2[0],HILL2[1],0], yaw:.6, z:1, gore:.35, when:k => k === PART.last },{ land:1, who:'hood', pose:'still', at:[HILL2[0]+6.5,HILL2[1]-3,0], yaw:-1.1, z:.95, when:k => k === PART.last });
 let dragged = false;
 
 /* ---------- What happens there ---------- */
@@ -74,7 +74,7 @@ WAY.push(
   { id:'lost', land:1, from:[-140,-52,PI], goal:[-140,-66], at:[-140,-80], sky:'Storm night', boss:true, fated:true, begin(fresh) { lasted = 0; unsung = false; P.hp = FULL; if (fresh) talk(`${BOSS}: So you’re the one who beats the drum.`); } },
   { id:'fire', land:1, from:[-140,-86,0], goal:[-140,-40], r:2.6, sky:'Storm night', slow:true, begin(fresh) { dragged = false; P.bare = true; P.gore = .8; P.hp = 1; if (fresh) show2([{ eye:[-172,20,-40], eye2:[-166,16,-44], at:[-140,12,-110], d:3.4, say:'', fov:.75, R:140 }]); },
     end() { dragged = true; show2([{ eye:[-134,3,-34], eye2:[-134.6,3,-34.6], at:[-140,2.6,-39], d:3, say:'', fov:.55 },{ eye:[-110,30,20], eye2:[-104,40,34], at:[-140,8,-90], d:3.6, say:'', fov:.7, R:180 }]); } },
-  { id:'last', land:1, from:[HILL2[0]+14,HILL2[1]+10,-2.2], goal:[HILL2[0]+14,HILL2[1]+10], r:9, sky:'Mist night', begin() { P.bare = true; const [x,z] = HILL2; line(0,2.4,.7); line(3,8.5,.6); show2([{ eye:[x+22,12,z+18], eye2:[x+17,9,z+14], at:[x,3,z], d:4, say:'', fov:.6, R:200 },{ eye:[x+9,3.4,z+4], eye2:[x+8,3.2,z+3], at:[x+6.5,3.2,z-3], d:3.6, say:'', fov:.5 },{ eye:[x+3.6,2.6,z-2.8], eye2:[x+2.6,2.0,z-2.0], at:[x+.8,.6,z-.5], d:4.6, say:'', fov:.36 },{ eye:[x+4,5,z-8], eye2:[x+7,14,z-20], at:[x,2,z+2], d:5, say:'', fov:.6, R:200 }]); }, end() { finish(); } });
+  { id:'last', land:1, from:[HILL2[0]+14,HILL2[1]+10,-2.2], goal:[HILL2[0]+14,HILL2[1]+10], r:9, sky:'Mist night', begin() { P.bare = true; const [x,z] = HILL2; line(0,2.4,.7); line(3,8.5,.6); show2([{ eye:[x+22,12,z+18], eye2:[x+17,9,z+14], at:[x,3,z], d:4, say:'', fov:.6, R:200 },{ eye:[x+9,3.4,z+4], eye2:[x+8,3.2,z+3], at:[x+6.5,2.7,z-3], d:3.6, say:'', fov:.62 },{ eye:[x+3.6,2.6,z-2.8], eye2:[x+2.6,2.0,z-2.0], at:[x+.8,.6,z-.5], d:4.6, say:'', fov:.36 },{ eye:[x+4,5,z-8], eye2:[x+7,14,z-20], at:[x,2,z+2], d:5, say:'', fov:.6, R:200 }]); }, end() { finish(); } });
 
 /* ---------- The fight that cannot be won ----------
    For a while it is a fight like the others. Then the music is gone, and he strikes when he likes. How long the farmer stands decides what Raizo says to him. */
