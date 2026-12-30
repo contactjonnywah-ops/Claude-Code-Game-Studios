@@ -13,6 +13,8 @@ function dodge(again) {
   if (roll || !foes.length) { P.yaw = atan2(u[0],u[1]); P.turned = wrap(was-P.yaw); }
   if ([E,...GANG].some(f => f.st === 'attack' && f.due > -.05 && f.due < .30 && len(sub(f.p,P.p)) < 4)) { slow = .8; P.edge = 1.2; inTime(); sound('slow'); }
 }
+/* He comes down from high up at a run: over the shoulder and on. It costs nothing and he goes no further than he would have */
+function rollsOut() { const v = flat(P.v); if (v < 3.5 || wish.l < .5 || P.sneak || cam.fight > .5) return; const u = [P.v[0]/v,P.v[2]/v], L = v*ROLL.T*.85; go('dodge'); P.dir = u; P.rolls = true; P.yaw = atan2(u[0],u[1]); P.turned = 0; going = { ...ROLL, L, n:[u[1],-u[0]], side:0, by:.5, f:null, e:0, q:0, v0:v*ROLL.T, v1:v*ROLL.T*.9 }; sound('dodge'); }
 const safeFor = () => going.safe || tune.dodge_safe;
 function slips(dt) {
   const g = going, q = min(1,P.t/g.T), way2 = t => { const a = t*t, b = a*t; return g.v0*(b-2*a+t)+g.L*(3*a-2*b)+g.v1*(b-a); }, h = max((q-g.q)*g.T,1e-5), ds = (way2(q)-way2(g.q))/h, dn = g.side*(smooth(0,g.by,q)-smooth(0,g.by,g.q))/h; /* the last bit of it is shorter than a tick */
