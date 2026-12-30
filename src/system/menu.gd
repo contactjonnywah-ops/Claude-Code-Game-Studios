@@ -8,12 +8,17 @@ signal changed
 signal begun(what: String)   ## on the title page: on, new or practice
 
 const INK := Color(.93, .92, .88)
+const KEYS: Array[String] = ["", "Controller", "Keyboard and mouse",
+	"Walk", "Left stick", "W A S D", "Look", "Right stick", "Mouse", "Run", "Press left stick", "Shift",
+	"Cut", "X / Square, RB / R1", "Left button", "Heavy cut", "Y / Triangle, RT / R2", "F, or hold left button",
+	"Block", "LB / L1, LT / L2", "Right button", "Step aside", "B / Circle", "Ctrl",
+	"Jump, climb", "A / Cross", "Space", "Sneak", "Press right stick", "C"]
 const MAKERS := """Sound recordings under CC BY 3.0 and 4.0, cut and mixed:
 swing the katana, by busiuq
 taikoset1 and taiko1, by whatsanickname4u
 Wind and Insects (Crete), by iainmccurdy
 
-All other recordings are CC0; their makers are in assets/audio/CREDITS.md
+All other recordings are CC0
 
 Made with Godot Engine, godotengine.org/license"""
 const ROWS: Array[Array] = [
@@ -27,6 +32,7 @@ var _first := VBoxContainer.new()
 var _second := VBoxContainer.new()
 var _title := VBoxContainer.new()
 var _makers := VBoxContainer.new()
+var _keys := VBoxContainer.new()
 var _home := false          ## the title page, and no game behind it
 var _dark := ColorRect.new()
 var _on_with: Button
@@ -36,7 +42,7 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_dark.color = Color(0, 0, 0, .78); _dark.set_anchors_and_offsets_preset(PRESET_FULL_RECT); add_child(_dark)
-	for box: VBoxContainer in [_first, _second, _title, _makers]:
+	for box: VBoxContainer in [_first, _second, _title, _makers, _keys]:
 		box.set_anchors_and_offsets_preset(PRESET_CENTER); box.grow_horizontal = GROW_DIRECTION_BOTH; box.grow_vertical = GROW_DIRECTION_BOTH
 		box.add_theme_constant_override("separation", 6); add_child(box)
 	_line(_first, "Resume", func() -> void: close())
@@ -52,6 +58,12 @@ func _ready() -> void:
 	_line(_title, "Settings", func() -> void: _show(_second))
 	_line(_title, "Credits", func() -> void: _show(_makers))
 	if not Settings.phone(): _line(_title, "Quit", func() -> void: get_tree().quit())
+	var table := GridContainer.new(); table.columns = 3; table.add_theme_constant_override("h_separation", 70); table.add_theme_constant_override("v_separation", 12); _keys.add_child(table)
+	for q: String in KEYS:
+		var l := Label.new(); l.text = q; l.add_theme_font_size_override("font_size", 26); l.add_theme_color_override("font_color", Color(INK, .9)); table.add_child(l)
+	_line(_keys, "Back", func() -> void: _show(_title if _home else _first))
+	_line(_title, "Controls", func() -> void: _show(_keys)); _title.move_child(_title.get_child(-1), _on_with.get_index() + 3)
+	_line(_first, "Controls", func() -> void: _show(_keys)); _first.move_child(_first.get_child(-1), 2)
 	var t := Label.new(); t.text = MAKERS; t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; t.add_theme_font_size_override("font_size", 24); t.add_theme_color_override("font_color", Color(INK, .8)); _makers.add_child(t)
 	_line(_makers, "Back", func() -> void: _show(_title))
 	for r in ROWS:
@@ -93,8 +105,9 @@ func _step(b: Button, r: Array, by: int, round: bool) -> void:
 
 
 func _show(box: VBoxContainer) -> void:
-	for b: VBoxContainer in [_first, _second, _title, _makers]: b.visible = b == box
-	_dark.color.a = .55 if box == _title else .80
+	for b: VBoxContainer in [_first, _second, _title, _makers, _keys]: b.visible = b == box
+	# in light instead of screen values the same veil hides less
+	_dark.color.a = (.55 if box == _title else .80) if not get_viewport().use_hdr_2d else (.80 if box == _title else .94)
 	for b in box.get_children():
 		if b is Button and b.visible: b.grab_focus(); break
 

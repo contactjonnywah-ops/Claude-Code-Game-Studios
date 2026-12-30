@@ -173,7 +173,7 @@ func _man(q: Dictionary, at: Vector3) -> Ronin:
 	return f
 
 
-## In a battle he gets a second wind with every fifth man
+## In a battle he gets a second wind with every fourth man
 func _fell() -> void:
 	if at_part < 0: return
 	fallen += 1; _down += 1

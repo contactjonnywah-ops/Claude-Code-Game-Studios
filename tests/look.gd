@@ -20,6 +20,9 @@ func on(n: float) -> void:
 func shot(n: String) -> void:
 	if only.size() and not n in only and not ("men" in only and "_" in n): return
 	game.world.look(game.camera.position, true); game.controls.dark = 0.0
+	# a saved picture has not been through the screen: without this it comes out far too dark
+	game.film.material.set_shader_parameter("raw", 1.0)
+	if OS.has_environment("KEY"): game.film.material.set_shader_parameter("key", float(OS.get_environment("KEY")))
 	RenderingServer.render_loop_enabled = true
 	for k in 4: await process_frame
 	await RenderingServer.frame_post_draw
@@ -41,9 +44,21 @@ func parts() -> void:
 		on(.4); await shot(n)
 
 
+## What moves differently: on the rock, under the kite, bent down, the stand-off, and the last pictures
+func extra() -> void:
+	only = PackedStringArray(); game.fx.set_process(false); game.start("new"); var H: Hero = game.hero; var c: Controls = game.controls
+	game.enter(9, false); H.position = game.world.inside(Vector3(-52.4, 0, -15.6)); H.yaw = PI; game.look = Vector2(PI, .1); c.stick = Vector2(0, 1); on(2.6); await shot("climb")
+	c.stick = Vector2.ZERO; game.enter(12, false); H.position = game.world.inside(Vector3(7.67, 0, -25.33)); game.look = Vector2(.2, .15); H.yaw = .2; H.jump(); on(.4); H.jump(); c.stick = Vector2(0, 1); on(1.6); await shot("glide"); c.stick = Vector2.ZERO
+	game.enter(16, false); H.sneak(); c.stick = Vector2(0, 1); on(1.2); await shot("sneak"); c.stick = Vector2.ZERO
+	game.enter(3, false); var f: Ronin = game._men[0]; for o: Ronin in game._men: o.near = 2.0
+	H.position = game.world.inside(f.position + f.forward() * 4.0); game.look.x = f.yaw + PI; c._down = .3; on(1.4); await shot("face"); on(3.31); game._let_loose(); on(.32); await shot("drawn")
+	game.enter(27, false); c.dark = 0.0; on(6.0); await shot("last"); game.start("title"); game.menu._show(game.menu._makers); on(.1); await shot("credits"); game.menu._show(game.menu._keys); on(.1); await shot("keys"); game.start("practice"); game.menu.open(); await shot("pause")
+
+
 func run() -> void:
 	await process_frame
 	if only.size() and (only[0].begins_with("p") or only[0].begins_with("at_")): await parts(); quit(); return
+	if "extra" in only: await extra(); quit(); return
 	if "title" in only: game.menu.show(); on(3.0); await shot("title"); quit(); return
 	game.start("practice")
 	game.fx.set_process(false); game.controls.dark = 0.0

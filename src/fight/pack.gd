@@ -23,7 +23,7 @@ func tick(dt: float) -> void:
 		_sort = .7; _rank.clear(); var rest := on.filter(func(f: Ronin) -> bool: return f != next)
 		rest.sort_custom(func(a: Ronin, b: Ronin) -> bool: return _far(a) < _far(b))
 		for k in rest.size(): _rank[rest[k]] = k
-	if on.any(func(f: Ronin) -> bool: return f.state == "attack"): return
+	if on.any(func(f: Ronin) -> bool: return f.state == "attack") or men.any(func(f: Ronin) -> bool: return f.alive() and f.draw > 0.0): return
 	if on.size() == 1: next = on[0]; return
 	if next and (not next in on or not _able(next)): next = null
 	if next == null and _still <= 0.0:
@@ -45,10 +45,10 @@ func _able(f: Ronin) -> bool:
 	return f.state == "stalk" and absf(wrapf(atan2(d.x, d.z) - look, -PI, PI)) < 1.1 and d.length() < 8.0
 
 
-## The archer may draw when no blade is on its way
+## One threat at a time: an arrow counts as a blow. An archer has to wait longer for his next turn.
 func may(f: Ronin) -> bool:
-	if f.kind == "archer": return not men.any(func(q: Ronin) -> bool: return q != f and q.alive() and (q.draw > 0.0 or q.state == "attack"))
-	return f == next
+	if men.any(func(q: Ronin) -> bool: return q != f and q.alive() and (q.draw > 0.0 or q.state == "attack")): return false
+	return f == next if f.kind != "archer" else _still <= 0.0 and _clock - _went.get(f, -99.0) > 5.0
 
 
 ## How much further out than his weapon wants him he waits for his turn
@@ -57,7 +57,8 @@ func out(f: Ronin) -> float:
 
 
 func done(f: Ronin) -> void:
-	_went[f] = _clock; _still = (maxf(1.0, 1.9 - .03 * late) + randf() * .8) * f.rules.data.modes[f.rules.mode].think
+	_went[f] = _clock
+	_still = (maxf(1.0, 1.9 - .03 * late) + randf() * .8) * f.rules.data.modes[f.rules.mode].think
 	if f == next: next = null
 
 

@@ -270,7 +270,7 @@ All shapes are our own work. Nothing is copied from another game.
 
 # 9. What is built
 
-One browser file of 8.9 MB that needs no network. It is kept under 9 MB so that it opens on a phone.
+The game is now a Godot project, made for PC and console first and for phones second. All of chapter 1 is in it. The browser version stays as the measure for look and feel:
 
 `prototypes/paper-crane-black-and-white-2026-12-29/index.html`
 
@@ -283,7 +283,18 @@ One browser file of 8.9 MB that needs no network. It is kept under 9 MB so that 
 | The three ways as separate styles | Not built |
 | Chapters 2 to 4, the open land, strangers, being hunted for the sword | Not built |
 
-**Checked:** 45 of the 47 automatic tests passed on 30 December, among them a walk through all of chapter 1. The speed test is over its limit in two of the three places measured: the farm takes 9.4 ms of processor time a picture and the yard 13.7 ms, against a limit of 9. The full screen test passed in four of its five cases, and the fifth ran out of time. The game has not been measured on a real phone.
+| | Browser version | Godot version |
+|---|---|---|
+| Chapter 1 from the farm to the last hill | yes | yes |
+| Climbing, gliding, sneaking, stand-off on the drum | yes | yes |
+| Swordsman, spear, archer, shield, brute, chain, duelist, Raizo | yes | yes; the chain man cuts but does not throw yet |
+| Controller, settings, TV-safe edge, Windows and Linux builds | no | yes |
+| Riders and the horse, kegs, boulders, burning roofs | yes | not yet |
+| Spear, bow, club and warhammer for the hero, killing blows with their own camera, One breath | yes | not yet |
+
+**Checked:** a program plays the Godot version from the farm to the last hill. The speed has not been measured on a real PC, console or phone.
+
+**Consoles:** Godot has no public export for PlayStation, Xbox or Switch. It takes a developer licence and kit from each maker, and a porting partner or their export templates.
 
 For whoever works on the code: `README.md` and `CHANGELOG.md` in the same folder say which file does what and what changed.
 
@@ -302,12 +313,12 @@ You found too much text, a blurry picture, stiff movement, plain characters and 
 
 # 11. The plan
 
-1. **Play this version on your phone.** Speed, brightness and whether the way is found without help decide what comes next.
+1. **Play the Godot version on your PC,** with a controller if you have one. Speed, brightness and whether the way is found without help decide what comes next.
 2. **Let five people play chapter 1** who haven't seen it. We want to know three things:
    - Did they want Kana back?
    - Did losing to Raizo make them angry at Raizo, or at the game? If at the game, that is fixed first.
    - Did they find their way, and start to feel the drum, without being told?
-3. **Choose the engine.** An open valley does not fit in a browser file. The test is the same small piece in each candidate: one village, the horse, one fight, Zanshin. The code starts again. Story, timing and numbers carry over.
+3. **Finish the move to Godot:** the rows marked "not yet" in section 9.
 4. **Chapter 2** in the engine: the mountain village, the three ways, Zanshin.
 5. **Chapter 3:** one quarter of the valley with five strangers first, finished to the end. The rest follows once that part is good.
 6. **Chapter 4,** written after people have played chapter 3.
@@ -327,4 +338,4 @@ You found too much text, a blurry picture, stiff movement, plain characters and 
 2. Which weapons belong to which way? The table in section 5 is a proposal.
 3. How does chapter 4 lead to its ending?
 4. My additions to chapter 1 (listed in section 4): keep or strike?
-5. How does the game run on your phone, and is the night too dark or too bright there?
+5. How does the game run on your PC, and is the night too dark or too bright on your screen?

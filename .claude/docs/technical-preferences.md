@@ -12,7 +12,7 @@
 
 - **Engine**: Godot 4.7.2
 - **Language**: GDScript
-- **Rendering**: Mobile (Vulkan)
+- **Rendering**: Forward+ on PC and console, Mobile renderer on phones
 - **Physics**: Jolt (not used yet)
 
 ## Input & Platform
@@ -20,10 +20,10 @@
 <!-- Written by /setup-engine. Read by /ux-design, /ux-review, /test-setup, /team-ui, and /dev-story -->
 <!-- to scope interaction specs, test helpers, and implementation to the correct input methods. -->
 
-- **Target Platforms**: Android phone first; whether PC follows is open
-- **Input Methods**: Touch, Keyboard/Mouse
-- **Primary Input**: Touch
-- **Gamepad Support**: None yet
+- **Target Platforms**: PC (Windows, Linux, Steam Deck) and console first; Android second
+- **Input Methods**: Gamepad, Keyboard/Mouse, Touch
+- **Primary Input**: Gamepad
+- **Gamepad Support**: Full, menus included
 - **Touch Support**: Full
 - **Platform Notes**: Landscape only
 

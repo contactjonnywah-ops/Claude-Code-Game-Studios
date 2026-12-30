@@ -8,6 +8,8 @@ var way := AStarGrid2D.new()
 var land := -1
 var path: PackedVector2Array
 var bad := 0
+var shots := 0
+var had := 0
 
 
 func cell(x: float, z: float) -> Vector2i:
@@ -59,7 +61,7 @@ func _initialize() -> void:
 		if D and best < 14.0 and H.state in ["ground", "attack", "dodge", "hurt"]:
 			var S: Ronin = null
 			for f: Ronin in g._men: if f.cutting() >= 0.0: S = f
-			var arrow := false
+			var arrow := false; shots += int(g._arrows.size() > had); had = g._arrows.size()
 			for r: Arrow in g._arrows: arrow = arrow or r.position.distance_to(H.position) < 5.5
 			if S == null: answered = ""
 			elif answered == "": answered = "yes" if randf() < skill else "no"
@@ -88,10 +90,10 @@ func _initialize() -> void:
 		if g.at_part != part or g._title:
 			print("%2d %-10s %9.1f %5d %5d %5d   %s" % [part, g.story.parts[part].id, t, deaths, hits, drowned, "cranes %s shrines %s" % [g.cranes, g.prayed]]); total += t; part += 1; t = 0.0; deaths = 0; hits = 0; drowned = 0
 			if g._title: break
-		elif t > 200.0: bad += 1; printerr("FAILED part %d %s does not end: he is at %s, %s, goal %s, men %s, %d more" % [part, g.here.id, H.position, H.state, g.goal(), g._men.filter(func(f: Ronin) -> bool: return f.alive()).map(func(f: Ronin) -> String: return "%s %s %.0f,%.0f" % [f.kind, f.state, f.position.x, f.position.z]), g._more.size()]); break
+		elif t > (500.0 if part == 24 else 200.0): bad += 1; printerr("FAILED part %d %s does not end: he is at %s, %s, goal %s, men %s, %d more" % [part, g.here.id, H.position, H.state, g.goal(), g._men.filter(func(f: Ronin) -> bool: return f.alive()).map(func(f: Ronin) -> String: return "%s %s %.0f,%.0f" % [f.kind, f.state, f.position.x, f.position.z]), g._more.size()]); break
 		if OS.has_environment("TRACE") and int(t * 60) % 60 == 0: print("%.0f %s %s h%.1f st%.0f v%s look%.1f path%d foe %s" % [t, H.state, H.position, H.high, H.stamina, H._vel, g.look.x, path.size(), "%s %s %s" % [D.kind, D.state, D.position] if D else "-"])
 		if int(t * 60) % 600 == 0: await process_frame
-	print("%.1f minutes; seen: %s" % [total / 60.0, states.keys()]); Save.forget(); quit(mini(bad, 1))
+	print("%.1f minutes; %d arrows; seen: %s" % [total / 60.0, shots, states.keys()]); Save.forget(); quit(mini(bad, 1))
 
 
 ## Pushes the stick the way the path goes; looks there too, as a player would

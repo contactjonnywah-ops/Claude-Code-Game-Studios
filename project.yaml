@@ -30,7 +30,7 @@ engine:
   name: "Godot"
   version: "4.7.2"
   language: "GDScript"
-  rendering: "Mobile (Vulkan)"   # an Android phone is the first target; Forward+ is for desktops
+  rendering: "Forward+ (Vulkan / Direct3D 12)"   # PC and console first; phones get the Mobile renderer through the .mobile settings
   physics: "Jolt"                # not used yet: height and wall grids decide where one can stand
 
 specialists:
@@ -48,7 +48,7 @@ naming:
   scenes: snake_case
 
 commands:
-  build: "godot --headless --path . --export-debug 'Android' build/paper-crane.apk"
+  build: "godot --headless --path . --export-release 'Windows' build/windows/PaperCrane.exe"   # also 'Linux and Steam Deck' and 'Android'
   test: "godot --headless --path . -s tests/run.gd"
   run: "godot --path . --windowed --resolution 1280x720"
   smoke: "godot --headless --path . -s tests/play.gd -- 2 normal .7"

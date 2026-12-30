@@ -274,6 +274,7 @@ func _shoot(dt: float, l: float) -> Vector3:
 	if draw >= 1.0:
 		draw = 0.0; _rest = randf_range(1.8, 3.2) * R.modes[rules.mode].think; play("e_loose", .05, 1.0, 0.0, true)
 		if l < 24.0: looses.emit(self)
+		if pack: pack.done(self)
 	return Vector3.ZERO
 
 

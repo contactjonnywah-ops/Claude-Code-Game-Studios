@@ -8,6 +8,8 @@ uniform float grain = .05;
 uniform float edge = .55;
 uniform float hurt = 0.;
 uniform float flash = 0.;
+uniform float night = 2.;     // how deep the shadows of the desktop print are
+uniform float raw = 0.;      // 1: leave screen values in the picture, for a test that saves it without a screen
 uniform float linear = 0.;   // 1: the picture comes and goes as light, not as screen values (desktops and consoles)
 
 void fragment() {
@@ -26,5 +28,6 @@ void fragment() {
 	o *= 1. - edge * smoothstep(.16, .62, dot(v, v) * 1.55);
 	o = mix(o, vec3(.50, .022, .016) * (.30 + 1.1 * smoothstep(0., .6, c.r)), red);
 	o *= 1. - .85 * hurt * smoothstep(.05, .30, dot(v, v)); // pain: the edges of the world go dark
-	COLOR = vec4(mix(o, pow(max(o, vec3(0.)), vec3(2.2)), linear), 1.);
+	o = pow(max(o, vec3(0.)), vec3(mix(1., night, linear)));
+	COLOR = vec4(mix(o, pow(o, vec3(2.2)), linear * (1. - raw)), 1.);
 }
