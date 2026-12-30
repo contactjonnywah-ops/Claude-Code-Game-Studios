@@ -4,7 +4,7 @@ Version 3, 30 December 2026. It replaces the story and game plan of 29 December.
 
 Items marked *(proposed)* are additions to the story as you told it. Strike any of them.
 
-1. The game · 2. Rules for everything we make · 3. Story · 4. Chapter 1, scene by scene · 5. How it plays · 6. The open land · 7. Look · 8. Sound · 9. What is built · 10. In progress · 11. The plan · 12. Risks · 13. Still open
+1. The game · 2. Rules for everything we make · 3. Story · 4. Chapter 1, scene by scene · 5. How it plays · 6. The open land · 7. Look · 8. Sound · 9. What is built · 10. What changed after you played it · 11. The plan · 12. Risks · 13. Still open
 
 # 1. The game
 
@@ -23,6 +23,8 @@ The province is invented.
 One liberty: the oldest known book on folding paper cranes is from 1797. We place them two hundred years earlier.
 
 ## The people
+
+None of them ever shows a face. We know them by what they wear and how they move.
 
 **Isaku** is a commoner: a rice farmer and his village's drummer. He plays while the rice is planted and at the festivals. He carries his drum on his back through the whole game. He buried his wife Oyuki and his son Sota the morning the story begins.
 
@@ -49,7 +51,8 @@ These come from your feedback. New work is checked against them.
 7. **All of chapter 1 is at night.**
 8. **A cutscene is skipped with the Skip button only**, never by a tap somewhere on the screen.
 9. **After a death, the men of that section are alive again** and the old bodies are gone.
-10. **Not in the game:** a style rank, healing sips, building, playing with others.
+10. **Nobody shows a face.** Straw hats, cloth, masks and veils, and under them only darkness. The camera never goes looking for a face.
+11. **Not in the game:** a style rank, healing sips, building, playing with others.
 
 # 3. Story
 
@@ -122,7 +125,7 @@ All 24 scenes can be played. As a picture: `design/act-one-map.png`.
 
 | | Scene | What happens | Crane |
 |---|---|---|---|
-| 14 | The wood | Snow on the pass, then a wood full of ronin. | |
+| 14 | The wood | A man stands alone in the snow on the pass. Then a wood full of ronin. | |
 | 15 | The second village | The same ring. One boy is alive and doesn't speak. | 4, from the boy |
 | 16 | The tenth place | They come back for the boy. | |
 | 17 | The graves | He buries the dead. The boy carries stones. | |
@@ -136,7 +139,7 @@ All 24 scenes can be played. As a picture: `design/act-one-map.png`.
 
 The ring with one place left open, Ume, the boy, the graves and the steward who heard Kana sing are my additions.
 
-**Length.** The goal is at least 30 minutes. A test player who knows the way needed about 21. Nobody has timed a person yet, and cutting scenes and dialogue will make it shorter, so it needs a fresh measurement.
+**Length.** The goal is at least 30 minutes. A test player who knows the way needed about 21 before the scenes and dialogue were cut, and needs about 14 now. A person takes longer, but nobody has timed one. If it is too short, the answer is more to do on the way, not more talk.
 
 # 5. How it plays
 
@@ -149,7 +152,7 @@ He walks, runs, sprints, sneaks, jumps, climbs, glides on the kite and rides in 
 - **Strike and Heavy** make combinations. Enemies stand apart and attack one at a time or in small groups.
 - **Block** at the right moment turns the blade aside. **Dodge** is a step on a light push and a roll on a full one.
 - **Block and Strike together** is a kick. Men can be kicked into fire, water, trees or each other.
-- **The stand-off** opens some duels: sword in its sheath, silence, one cut.
+- **The stand-off** happens only when he asks for it, by walking up to a man with Strike held. Then: silence, three strokes of the drum, one cut.
 - **Kills** use what is there: a rail, a river bank, a tree, a fire. Limbs come off where the blade went.
 - **Sneaking** depends on light, dust, cloth and grass. A man who hasn't seen him can be executed.
 - **The place takes part.** Bamboo, straw rolls, lanterns and camp curtains can be cut. Spilled lantern oil burns.
@@ -159,7 +162,7 @@ He walks, runs, sprints, sneaks, jumps, climbs, glides on the kite and rides in 
 | | How he fights |
 |---|---|
 | Swordsman | Alone or in a group |
-| Duelist (Kenzo, Jubei) | Waits, and answers a strike |
+| Duelist (Kenzo, Jubei, the man in the snow) | Wears a basket hat, waits, and answers a strike |
 | Sickle and chain (Saru) | Catches and pulls from a distance |
 | Hammer (Goro, Daigo) | Can't be blocked |
 | Spearman (Tetsu, the Heron) | Keeps him off with the point |
@@ -248,6 +251,7 @@ Out of scope: a whole country, playing with others, building, crafting trees, a 
 A samurai film from around 1960, in black and white. Blood turns red at the worst moments, and nothing else does. The older colour picture is still in Pause.
 
 - **Light:** one hard moon, dark sky, fires and lanterns. The hero wears light clothes so that he can be read at night; his enemies wear dark ones.
+- **Hidden faces:** the hero has a farmer's straw hat and a scarf up to his nose. The ronin wear wide hats with a cloth over the mouth. The basket hat of a wandering monk belongs to the duelists alone, so the outline of a man says that he will wait for the first strike. Raizo has an iron mask. Sayo stands behind a gauze veil. Isaku loses his hat when he loses everything, and even then only his hair and the dark can be seen.
 - **Picture:** built at the real sharpness of the screen, with fine grain.
 - **Surfaces:** twelve textures with relief for rock, earth, bark, cloth, skin and so on.
 - **Air:** mist lying on the ground, dust driven over open places, fires glowing in both.
@@ -266,7 +270,7 @@ All shapes are our own work. Nothing is copied from another game.
 
 # 9. What is built
 
-One browser file of 8.8 MB that needs no network. It is kept under 9 MB so that it opens on a phone.
+One browser file of 8.9 MB that needs no network. It is kept under 9 MB so that it opens on a phone.
 
 `prototypes/paper-crane-black-and-white-2026-12-29/index.html`
 
@@ -279,28 +283,26 @@ One browser file of 8.8 MB that needs no network. It is kept under 9 MB so that 
 | The three ways as separate styles | Not built |
 | Chapters 2 to 4, the open land, strangers, being hunted for the sword | Not built |
 
-**Checked:** 47 automatic tests passed on 30 December, among them a walk through all of chapter 1. The sharp picture came after that and has only been looked at in three places so far. The game has not been measured on a real phone.
+**Checked:** 47 automatic tests passed on 30 December, among them a walk through all of chapter 1. The game has not been measured on a real phone.
 
 For whoever works on the code: `README.md` and `CHANGELOG.md` in the same folder say which file does what and what changed.
 
-# 10. In progress
+# 10. What changed after you played it
 
-You played it and found too much text, a blurry picture, stiff movement, plain characters and too much guiding. This work is paused where it stands.
+You found too much text, a blurry picture, stiff movement, plain characters and too much guiding. Later you asked for the faces to be covered again.
 
-| Your point | State |
+| Your point | Now |
 |---|---|
-| Blurry, low quality | **Done, still to be tested.** The game drew about 1235 points across for a screen about 2380 wide and stretched the result. Now the picture is built at full sharpness, the lens blur is gone and the moon is harder. |
-| Better shadows, reflections, particles | Next |
-| Character models | Started: lighter clothes for the hero. Shapes, faces and hands are next. |
-| Stiff movement | **Hero half done.** Arms, starts, stops, turns and jumps are new. Sword work, landing, climbing and all enemies are not started. |
-| Too much text, too many cutscenes, too much guiding | **Written, not tested.** Hints, arrows, objectives and counters are gone. Chapter 1 has 8 spoken lines and 5 short scenes left. Wind-blown leaves show the way. |
-| Better play for the hero | **Partly written, not tested.** Dodges break off attacks sooner, landings can roll, and he can cut out of a run. |
-
-The last three are saved separately and are not yet in the game file, so the game you can open today still breaks rules 1 to 4.
+| Blurry, low quality | Drawn at the screen's own sharpness, without lens blur. People no longer smear when they move. |
+| Shadows, reflections, particles | Harder moon, shadows where things touch, wet ground that mirrors, dust, ash and sparks lit by the fires. |
+| Characters | New bodies and clothes. Nobody shows a face: hats, cloth, masks and a veil. |
+| Stiff movement | New for the hero in everything he does, and every enemy moves in his own way. Raizo's attacks still have their old poses. |
+| Too much text, scenes and guiding | An empty screen, about eight spoken lines and five short scenes in chapter 1. Wind-blown leaves show the way to somebody who stands still for long. |
+| Better play | He can break off attacks, cut out of a run and roll out of a fall. Men react to noise, to their dead and to fire. A stand-off happens only when he asks for it. |
 
 # 11. The plan
 
-1. **Finish this round** (section 10), test everything, and play it on your phone.
+1. **Play this version on your phone.** Speed, brightness and whether the way is found without help decide what comes next.
 2. **Let five people play chapter 1** who haven't seen it. We want to know three things:
    - Did they want Kana back?
    - Did losing to Raizo make them angry at Raizo, or at the game? If at the game, that is fixed first.

@@ -2,6 +2,39 @@
 
 Compared with `prototypes/storm-directors-cut-2026-12-29`, which is untouched. The file in brackets is where it lives.
 
+## Third round, 30 December
+
+Compared with commit `9af4eaf`.
+
+### Picture
+
+- **Sharp.** The page used to draw about 1235 points across for a screen of 2380 and stretch the result. It now draws at the screen's own sharpness. The lens blur is gone, the grain is finer (`film.js`, `demo.js`).
+- **Nobody smears when he moves.** The filter over time measured people's movement in the old arena's coordinates, so it never knew that they moved (`demo.js`, `film.js`).
+- **Harder moon, contact shadows, darker shade** (`film.js`, `actors.js`).
+- **Wet ground mirrors what stands on it**, with a ray through the last picture, like the river (`build.mjs`).
+- **Dust, seeds, ash and sparks** float in the light and are lit by the fires near them. The graphics chip moves them, the processor does nothing (`motes.js`).
+- **Nobody shows a face.** The hero wears a farmer's straw hat and a scarf up to his nose. The ronin wear wide hats with a cloth over the mouth. The basket hat of a wandering monk belongs to the duelists alone: whoever wears it waits for the first strike. Raizo keeps his iron mask. Sayo stands behind a gauze veil. Under all of it is only darkness (`sculpt.mjs`, `figures.js`).
+- **The stand-off looks at straw and steel**: the hand on the hilt, the brim of the other hat, then past his own brim (`eyes.js`). On steep ground these shots used to miss him (`play.js`).
+- The kite is rolled up on his back, so that his back can be seen to move (`journey.js`).
+- The two-colour second of a kill stays inside the black bars.
+
+### Movement
+
+- **The hero**: arms swing against the legs; he brakes and turns on a planted foot; the end of a cut is held for a moment and uncoils from the hips; hits throw him according to where they came from; he puts a hand down on hard landings and rolls out of a fall at a run (`gait.js`, `body.js`, `dodge.js`).
+- **Every enemy has his own** stance, pace, lean and way of carrying his weapon. They look around, shift their weight, feint and recover (`gait.js`). Raizo shifts his weight and moves his blade while he waits.
+- Elbows no longer flick over and feet no longer snap to the ground. `node test.mjs gait` fails if a joint jumps between two pictures.
+
+### Play
+
+- **The screen is empty** in normal play: no objectives, hints, arrows, counters or place names. Life shows when he is hurt or in a fight, breath when he is nearly spent. The buttons are listed under Pause, Controls.
+- **Chapter 1 has five short cutscenes and about eight spoken lines.** Riders, the bridge and ordinary fights start in play.
+- A gust of leaves blows the right way when he has stood still for a while.
+- He can dodge out of nearly every blow and out of a stagger, cut out of a run, and runs without tiring on the road.
+- **A stand-off is asked for**: walk up to a man with Strike held. Otherwise he simply fights.
+- Men turn their heads at a noise, get up when they see a dead man, and walk round fire. The camp can be entered from any side, and each quiet kill there means one man fewer later.
+- **A man in the snow**: on the empty pass somebody stands and waits (`journey.js`).
+- Closing rings show in Story mode only, except the one of the stand-off.
+
 ## Second round, 29 and 30 December
 
 Compared with the first black-and-white version (commit `97c8896`).
@@ -13,7 +46,6 @@ Compared with the first black-and-white version (commit `97c8896`).
 - **Anti-aliasing over time**, with a history that is thrown away where something moved in front (`film.js`).
 - **Shade in corners and creases**, worked out from the depth of the picture, and short shadows where things touch (`film.js`).
 - **Mist in depth.** It begins a few steps from the camera, so people stand clear of it. Fires glow in it (`film.js`).
-- **Lens blur** with smooth round discs, in cut scenes and at a death (`film.js`).
 - **New leaves**: every leaf painted by itself with ribs, lean and moonlight shining through; needle boughs on the pines (`leafage.js`).
 - **Water** mirrors its banks and carries foam (`water.js`).
 - **People**: hair in strands, hands with fingers, bare chests with skin and collarbones, light in the faces, woven cloth. The boy has a child's proportions (`figures.js`, `sculpt.mjs`, `village.js`).

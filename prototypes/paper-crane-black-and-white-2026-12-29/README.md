@@ -30,16 +30,19 @@ CASE=yard node test.mjs light  # points and milliseconds per frame, one place at
 | `cuts.js` | Solids a blade parts anywhere, and how the pieces fall; sparks; thin cloth strips |
 | `grove.js` | Bamboo, straw rolls, paper lanterns; the blades of both sides; oil that burns |
 | `veil.js` | Camp curtains: cloth of points and threads, tears, shadows, who can see through |
-| `figures.js`, `sculpt.mjs` | Faces, hands, hair, cloth |
+| `figures.js`, `sculpt.mjs` | Bodies, hands, hair, cloth, hats and veils. After a change: `node sculpt.mjs`, then `node build.mjs` |
 | `surface.js`, `stuff.glsl` | The relief textures: painted and compressed on the graphics chip, and how a shader reads them |
 | `leafage.js` | Leaves, needles and bark |
 | `flame.js` | Flames |
+| `motes.js` | Dust, seeds, ash and sparks in the air, moved by the graphics chip alone |
+| `gait.js` | How people stand, walk, run, brake and turn |
 | `weight.js` | Weight and joint limits of limbs, bodies on bodies, hand on the wound, feet on what lies there |
 | `sound.js` | Rooms (open, wood, yard), sounds made in code, the projector |
 
 ## What I learned
 
-- Grain hides resolution: the world is drawn at .8 of the page's width and height, which is 36% fewer pixels, and side by side the two pictures are hard to tell apart.
+- Grain does not hide a low resolution. Side by side on a desk it seemed to; the first person who played it on a phone called the picture blurry.
+- A face with few triangles looks ridiculous however long one works on it. A brim, a cloth and darkness look like a film.
 - A blade that can stick in bamboo turns a grove into cover, without any new button or text.
 - One light behind a cloth and nine capsules for a man are enough for a readable shadow.
 - Kill scenes have to be judged as film strips next to the last version. Mist, dust and firelight each looked right alone, and together they turned the men grey.
