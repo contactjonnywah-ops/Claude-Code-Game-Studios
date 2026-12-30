@@ -13,7 +13,7 @@ Compared with the first black-and-white version (commit `97c8896`).
 - **Anti-aliasing over time**, with a history that is thrown away where something moved in front (`film.js`).
 - **Shade in corners and creases**, worked out from the depth of the picture, and short shadows where things touch (`film.js`).
 - **Mist in depth.** It begins a few steps from the camera, so people stand clear of it. Fires glow in it (`film.js`).
-- **Lens blur** with round discs, in cut scenes and at a death (`film.js`).
+- **Lens blur** with smooth round discs, in cut scenes and at a death (`film.js`).
 - **New leaves**: every leaf painted by itself with ribs, lean and moonlight shining through; needle boughs on the pines (`leafage.js`).
 - **Water** mirrors its banks and carries foam (`water.js`).
 - **People**: hair in strands, hands with fingers, bare chests with skin and collarbones, light in the faces, woven cloth. The boy has a child's proportions (`figures.js`, `sculpt.mjs`, `village.js`).
