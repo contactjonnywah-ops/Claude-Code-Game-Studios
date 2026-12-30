@@ -1,0 +1,328 @@
+# Paper Crane: game document
+
+Version 3, 30 December 2026. It replaces the story and game plan of 29 December.
+
+Items marked *(proposed)* are additions to the story as you told it. Strike any of them.
+
+1. The game · 2. Rules for everything we make · 3. Story · 4. Chapter 1, scene by scene · 5. How it plays · 6. The open land · 7. Look · 8. Sound · 9. What is built · 10. In progress · 11. The plan · 12. Risks · 13. Still open
+
+# 1. The game
+
+## The game in one sentence
+
+A farmer who plays the drum for his village follows the ronin who took his daughter, across a feudal Japan built like Red Dead Redemption: one long story in an open land full of people with troubles of their own.
+
+## When it happens *(proposed)*
+
+Autumn, in the 1590s. The long wars are ending. Thousands of samurai have lost their lords and live by robbery. A new law, the Sword Hunt of 1588, forbids commoners to own a sword.
+
+This gives us Red Dead's theme, the last days of an age of violent men. It also gives us its law: Isaku is a commoner with a sword on his hip, and that alone makes him a criminal.
+
+The province is invented.
+
+One liberty: the oldest known book on folding paper cranes is from 1797. We place them two hundred years earlier.
+
+## The people
+
+**Isaku** is a commoner: a rice farmer and his village's drummer. He plays while the rice is planted and at the festivals. He carries his drum on his back through the whole game. He buried his wife Oyuki and his son Sota the morning the story begins.
+
+**Kana** is his daughter. She sang while he played. She folds paper cranes, and she is the only one who leaves them. *(proposed)* She folds them out of the sheets with her father's song.
+
+**Raizo** leads the ronin. Everybody takes him for a robber. He is a believer, and the raids are a search. He takes Kana because he hears her singing.
+
+**Sayo** is the hooded figure who pulls Isaku out of the fire. *(proposed)* She is the last of the noble house Raizo overthrew. Her family kept the demon bound for generations, and she knows from the start what Raizo wants with Kana. She keeps this from Isaku until chapter 3.
+
+**The mountain village** shelters samurai whose clan lost its war. *(proposed)* Three masters teach him, one for each way: Genemon the string, Ume the wind, Bunta the drum.
+
+**The demon** *(proposed)* feeds on sound. Where it has been there are no birds, no insects and no wind.
+
+# 2. Rules for everything we make
+
+These come from your feedback. New work is checked against them.
+
+1. **Trust the player.** The game doesn't say what is happening, why, or what to do. No objectives, arrows, distances, counters or tutorial lines on the screen.
+2. **Few words.** Only the lines that carry the story are spoken, and they are short. Notes to read are rare.
+3. **Few cutscenes.** Things happen in the world while the player stays in control. Chapter 1 gets five short ones at most.
+4. **Light, wind, smoke and sound lead the way.** Not icons.
+5. **The music is never explained.** The fights run to the drum and the enemies strike on it. No text, teacher or menu ever connects fighting and music.
+6. **Everything in sharp focus.** No lens blur. Samurai films of the time were famous for it.
+7. **All of chapter 1 is at night.**
+8. **A cutscene is skipped with the Skip button only**, never by a tap somewhere on the screen.
+9. **After a death, the men of that section are alive again** and the old bodies are gone.
+10. **Not in the game:** a style rank, healing sips, building, playing with others.
+
+# 3. Story
+
+### Chapter 1: The trail
+
+Raizo's men raid the farm. Oyuki and Sota are dead, Kana is gone, and the ronin leave a sword in the door for a joke. Isaku takes it, his drum and his son's kite, and follows the cranes Kana drops. The trail goes through two ransacked villages and over a mountain pass to a noble house the ronin have taken. He finds Kana with Raizo, attacks him and is cut down. The house burns. A hooded figure drags him out, and his hand closes on a crushed crane with blood on it.
+
+**The defeat must be fair** *(proposed)*. Up to here every opponent strikes on the beat. Around Raizo the music dies and he strikes on no beat at all. The player can fight well and will still lose. A player who lasts longer sees more of Raizo. Nobody wins the fight and then loses in a film.
+
+### Chapter 2: The mountain
+
+1. Isaku wakes in the village, bandaged. He can hardly walk.
+2. He learns to use his body again, first with chores: water, wood, a roof, a sick horse. Each chore teaches a movement he later needs in a fight.
+3. He learns the three ways of fighting. Each master has a task that has to be done first.
+4. *(proposed)* The village drum has stood silent since the clan fell. One evening he plays it. That is when the village takes him in.
+5. He learns Zanshin and time slows down.
+6. The village hears where the ronin were last seen. He gets a horse and rides down. The land opens.
+
+"Re-learn" now means his body. In chapter 1 he fights on nerve alone. In chapter 2 somebody shows him how for the first time.
+
+### Chapter 3: The open land
+
+1. He rides from village to village looking for the ronin. Many people need help, and most of them have nothing to do with his search.
+2. *(proposed)* Three of Raizo's lieutenants hold parts of the valley. Each knows a piece of where Raizo is, and they can be hunted in any order.
+3. The trail ends behind a waterfall. A cave runs deep into the mountain.
+4. He fights through dozens of men to the last chamber.
+5. He fights Raizo again. *(proposed)* The same silence falls, and this time Zanshin carries him through it.
+6. Raizo dies content. The rite was already finished, and the demon has woken in Kana.
+7. She breaks out of the mountain with a strength no child has.
+
+*(proposed)* Sayo reaches the chamber too late, and admits that she has known all along. She came to kill Kana. Isaku has to decide what to do with her.
+
+### Chapter 4: Three endings
+
+How chapter 4 gets there is still open. It has three endings:
+
+| | What happens | When |
+|---|---|---|
+| **A. The song** | The demon eats every sound, but Kana still knows her father's song. He takes the drum off his back and plays her back while she tries to kill him. | Only with every crane in the game |
+| **B. The sword** | She cannot be saved, and he ends it. | The song has holes in it |
+| **C. The sacrifice** | He takes the demon into himself and she goes free. *(proposed)* A short last part is played as Kana, grown up. | The song has holes in it |
+
+*(proposed)* Between B and C the player chooses in the last moment of the fight, by what he does with the sword, without a menu.
+
+*(proposed)* No crane is ever lost for good. In chapter 3 he can ride back to the places of chapter 1.
+
+# 4. Chapter 1, scene by scene
+
+All 24 scenes can be played. As a picture: `design/act-one-map.png`.
+
+**The first valley**
+
+| | Scene | What happens | Crane |
+|---|---|---|---|
+| 1 | The raid | Raizo hears Kana sing and takes her. | |
+| 2 | The farm | Isaku buries his family, takes the sword and the drum, and gets Sota's kite out of the tree. | 1, in the yard |
+| 3 | The roadside fire | Two ronin who don't expect him. | |
+| 4 | The cart | Two ronin block the road. | |
+| 5 | The first village | Seven dead lie in a ring with one place left open. The looters come back. | |
+| 6 | The river | Riders, then a duel with Kenzo, who waits for the first strike. | |
+| 7 | The reeds | Ume and her granddaughter are hiding here. | |
+| 8 | The tall grass | An ambush, with archers at the edges. | 2, in the grass |
+| 9 | The cliff | A climb, and a lookout to pull over the edge. | |
+| 10 | The tracks | Saru with a sickle on a chain, then Goro and his hammer. | |
+| 11 | The bridge | Tetsu the spearman. | |
+| 12 | The edge | He jumps from the falls and glides on the kite. | |
+| 13 | The camp | A battle of thirty under the falls. Kana was tied here and is gone. | 3, on the post |
+
+**Over the pass**
+
+| | Scene | What happens | Crane |
+|---|---|---|---|
+| 14 | The wood | Snow on the pass, then a wood full of ronin. | |
+| 15 | The second village | The same ring. One boy is alive and doesn't speak. | 4, from the boy |
+| 16 | The tenth place | They come back for the boy. | |
+| 17 | The graves | He buries the dead. The boy carries stones. | |
+| 18 | The far road | Shields, archers and a sickle. | |
+| 19 | The hill | Lookouts, and a view of the house. | |
+| 20 | The gate | Daigo and his hammer. | |
+| 21 | The noble house | Through the yard unseen, then 22 men, and Jubei. | |
+| 22 | Raizo | He finds Kana, fights and loses. | |
+| 23 | The fire | He crawls. Sayo drags him out. | |
+| 24 | The last crane | It is in his hand. | The bloodied crane |
+
+The ring with one place left open, Ume, the boy, the graves and the steward who heard Kana sing are my additions.
+
+**Length.** The goal is at least 30 minutes. A test player who knows the way needed about 21. Nobody has timed a person yet, and cutting scenes and dialogue will make it shorter, so it needs a fresh measurement.
+
+# 5. How it plays
+
+### Moving
+
+He walks, runs, sprints, sneaks, jumps, climbs, glides on the kite and rides in some scenes. Stamina limits sprinting, climbing and gliding.
+
+### Fighting
+
+- **Strike and Heavy** make combinations. Enemies stand apart and attack one at a time or in small groups.
+- **Block** at the right moment turns the blade aside. **Dodge** is a step on a light push and a roll on a full one.
+- **Block and Strike together** is a kick. Men can be kicked into fire, water, trees or each other.
+- **The stand-off** opens some duels: sword in its sheath, silence, one cut.
+- **Kills** use what is there: a rail, a river bank, a tree, a fire. Limbs come off where the blade went.
+- **Sneaking** depends on light, dust, cloth and grass. A man who hasn't seen him can be executed.
+- **The place takes part.** Bamboo, straw rolls, lanterns and camp curtains can be cut. Spilled lantern oil burns.
+
+### The men he meets
+
+| | How he fights |
+|---|---|
+| Swordsman | Alone or in a group |
+| Duelist (Kenzo, Jubei) | Waits, and answers a strike |
+| Sickle and chain (Saru) | Catches and pulls from a distance |
+| Hammer (Goro, Daigo) | Can't be blocked |
+| Spearman (Tetsu, the Heron) | Keeps him off with the point |
+| Shield | Has to be gone round or broken |
+| Archer | Shoots from the edges |
+| Rider | Passes at speed |
+| Raizo | Strikes on no beat |
+
+### Weapons
+
+In chapter 1 he has only the sword. Spear, bow, club and warhammer work already and wait for chapter 2. They can be tried in Practice fight.
+
+### The three ways
+
+Learned in chapter 2. He can change between them in the middle of a fight.
+
+| | The way of the string | The way of the wind | The way of the drum |
+|---|---|---|---|
+| Feels | Sharp | Fluid, light on his feet | Heavy, devastating, reckless |
+| Does | Dashes, precise cuts, parries | Flows past men and between them, strikes unseen | Breaks guards, shields and bones; leaves him open |
+| Weapon *(proposed)* | Sword | Spear and bow | Kanabo |
+| Weak against *(proposed)* | Men who cannot be parried | Men in armour | Quick men and archers |
+| His blows sound like *(proposed)* | Koto | Bamboo flute | Taiko |
+| Already built | Stand-off, parry, Battō | Rolling past, attacks from behind, spear, bow | Club, warhammer |
+
+### The cranes
+
+- Only Kana leaves them, and each one is a line of the song. The song grows as he collects.
+- Near a hidden crane its first note can be heard. The game does not say so.
+- Each opens into a sheet of her father's music: koto notes and the words in kanji. No drawings.
+- They are spread over the whole game. Having them all unlocks the song ending.
+
+### Difficulty and other ways to play
+
+| | Lives | |
+|---|---|---|
+| Story | 6 | More time to react |
+| Samurai | 3 | Normal timing |
+| One cut | 1 | One cut kills, for both sides |
+
+A hidden Jizo statue gives one more life. Chapter 1 has three. The menu also has Practice fight, The hundred, Six duels and the winnable fight with Raizo. That last one belongs to chapter 3 and moves there later.
+
+### Controls
+
+| Do | Touch | Keys and mouse |
+|---|---|---|
+| Move, look | left thumb, right thumb | W A S D, mouse |
+| Strike, Heavy | buttons | left button or J, F |
+| Block, Dodge | buttons | right button or K, Shift |
+| Jump, then again in the air: the kite | Jump | Space |
+| Climb | push against rock | W |
+| Weapon | small button | 1 2 3 4 |
+| Pause | Pause | Esc |
+
+# 6. The open land
+
+Planned for chapter 3, not built.
+
+## Red Dead's parts, in this world
+
+| Red Dead has | Paper Crane has |
+|---|---|
+| Dead Eye | **Zanshin.** It fills with well-timed cuts. Time slows, everything goes quiet, and only the drum is left. |
+| Wanted level | **His sword** *(proposed)*. A commoner with a sword is hunted by magistrates. He can hide it, travel by night, or fight and be known for it. |
+| The camp | The mountain village. He can always return, and it changes with what he does. |
+| Strangers | People on the road and in the villages, some met only once, some several times. |
+| Bounties | Ronin with a price on their heads. A commoner collects through somebody else, who takes a share. |
+| The horse | The horse from the mountain village. |
+
+### Five strangers *(proposed)*
+
+- **The widow's bell.** A village melted its temple bell down for spears. The widow wants to hear it once more before she dies.
+- **The false samurai.** A coward wears a dead man's armour and is treated as a hero. Then the ronin come.
+- **The ferryman** takes everyone across for free and will not say why. The answer is at the bottom of the river.
+- **Two brothers** fight over a field. Both are lying, and one of them sold the other's family to Raizo.
+- **The boy who won't speak** follows Isaku for a day. He is the only one left of the second village from chapter 1.
+
+### How big
+
+One valley and its mountain: four villages, the burnt noble house, the cave, and road, river and forest between them. About twenty strangers. It should be small enough that the player knows it by heart, and people remember what he did.
+
+Out of scope: a whole country, playing with others, building, crafting trees, a style rank, healing sips.
+
+# 7. Look
+
+A samurai film from around 1960, in black and white. Blood turns red at the worst moments, and nothing else does. The older colour picture is still in Pause.
+
+- **Light:** one hard moon, dark sky, fires and lanterns. The hero wears light clothes so that he can be read at night; his enemies wear dark ones.
+- **Picture:** built at the real sharpness of the screen, with fine grain.
+- **Surfaces:** twelve textures with relief for rock, earth, bark, cloth, skin and so on.
+- **Air:** mist lying on the ground, dust driven over open places, fires glowing in both.
+- **Water** reflects its banks.
+- **Bodies** fall by their own weight. Joints have limits, hands go to wounds and men lie on top of each other.
+
+All shapes are our own work. Nothing is copied from another game.
+
+# 8. Sound
+
+- **Music:** recorded koto, shakuhachi, shamisen and taiko, played note by note from our own tunes. Fights are drums and koto. The horagai and the great drum belong to the warhammer.
+- **Fights:** every blow aimed at the hero lands on the beat. The music rises when the player does well and falls when he is hit.
+- **Silence** is a tool. It falls before duels, around Raizo and where the demon has been.
+- **Places:** open ground, wood and walled yard answer differently. Insects stop near a hidden man.
+- **Credits:** some recordings need their maker named if the game is sold. The list is in the prototype's `SOUNDS.md`.
+
+# 9. What is built
+
+One browser file of 8.8 MB that needs no network. It is kept under 9 MB so that it opens on a phone.
+
+`prototypes/paper-crane-black-and-white-2026-12-29/index.html`
+
+| Part of the game | State |
+|---|---|
+| Chapter 1, all 24 scenes | Playable |
+| Sword fight, enemies, kills, sneaking | Playable |
+| Spear, bow, club, warhammer | Playable in Practice fight |
+| Zanshin | A start: slow motion, and One breath with the full ring |
+| The three ways as separate styles | Not built |
+| Chapters 2 to 4, the open land, strangers, being hunted for the sword | Not built |
+
+**Checked:** 47 automatic tests passed on 30 December, among them a walk through all of chapter 1. The sharp picture came after that and has only been looked at in three places so far. The game has not been measured on a real phone.
+
+For whoever works on the code: `README.md` and `CHANGELOG.md` in the same folder say which file does what and what changed.
+
+# 10. In progress
+
+You played it and found too much text, a blurry picture, stiff movement, plain characters and too much guiding. This work is paused where it stands.
+
+| Your point | State |
+|---|---|
+| Blurry, low quality | **Done, still to be tested.** The game drew about 1235 points across for a screen about 2380 wide and stretched the result. Now the picture is built at full sharpness, the lens blur is gone and the moon is harder. |
+| Better shadows, reflections, particles | Next |
+| Character models | Started: lighter clothes for the hero. Shapes, faces and hands are next. |
+| Stiff movement | **Hero half done.** Arms, starts, stops, turns and jumps are new. Sword work, landing, climbing and all enemies are not started. |
+| Too much text, too many cutscenes, too much guiding | **Written, not tested.** Hints, arrows, objectives and counters are gone. Chapter 1 has 8 spoken lines and 5 short scenes left. Wind-blown leaves show the way. |
+| Better play for the hero | **Partly written, not tested.** Dodges break off attacks sooner, landings can roll, and he can cut out of a run. |
+
+The last three are saved separately and are not yet in the game file, so the game you can open today still breaks rules 1 to 4.
+
+# 11. The plan
+
+1. **Finish this round** (section 10), test everything, and play it on your phone.
+2. **Let five people play chapter 1** who haven't seen it. We want to know three things:
+   - Did they want Kana back?
+   - Did losing to Raizo make them angry at Raizo, or at the game? If at the game, that is fixed first.
+   - Did they find their way, and start to feel the drum, without being told?
+3. **Choose the engine.** An open valley does not fit in a browser file. The test is the same small piece in each candidate: one village, the horse, one fight, Zanshin. The code starts again. Story, timing and numbers carry over.
+4. **Chapter 2** in the engine: the mountain village, the three ways, Zanshin.
+5. **Chapter 3:** one quarter of the valley with five strangers first, finished to the end. The rest follows once that part is good.
+6. **Chapter 4,** written after people have played chapter 3.
+
+# 12. Risks
+
+- **Size.** Red Dead was made by a very large studio over many years. The quarter valley in step 5 will show what is possible for us.
+- **Likeness.** *Ghost of Tsushima* also has a hero left for dead, rescued, and hunting the man who took his family. The drummer, the cranes and the silence have to be there from the first ten minutes.
+- **The defeat.** If it feels like cheating, chapter 1 fails.
+- **The demon.** Chapters 1 and 2 have to prepare for it, or it comes from a different game.
+
+- **Too quiet.** With arrows and hints gone, players may get lost. The five players in step 2 will show it.
+
+# 13. Still open
+
+1. His sword makes him an outlaw. Yes or no?
+2. Which weapons belong to which way? The table in section 5 is a proposal.
+3. How does chapter 4 lead to its ending?
+4. My additions to chapter 1 (listed in section 4): keep or strike?
+5. How does the game run on your phone, and is the night too dark or too bright there?
