@@ -16,18 +16,14 @@ function pieceGoes(k) {
   for (let i = 0; i < 40; i++) bit(add(add(c,away5,some(2)[0]),side5,some(3)[0]),[some(9)[0],3+rng()*8,some(9)[2]],.7+rng()*.8,.04+rng()*.09,i%3 ? PLANK : [1,.55,.15],i%3 ? 0 : 1);
   respan(b); 
 }
-const east5 = () => { P.yaw = cam.yaw = atan2(...(d => [d[0],d[2]])(mapDir(1,0))); cam.pitch = tall() ? .11 : .15; cam.vy = 0; };
-function lightsIt() { run5 = { t:-1.5, k:0, front:-9 }; }
+function lightsIt() { run5 = { t:0, k:0, front:null }; }
+/* The fuse is lit when he is well out on it, and the hiss is all the warning there is. He keeps his feet, and the picture stays behind him */
 function bridged(dt) {
-  if (!tale || at2 !== PART.edge) { run5 = null; return; } if (!run5) return; const L5 = SPAN.b[0]-SPAN.a[0], u = alongSpan(P.p), z5 = SPAN.a[1];
-  if (run5.t < 0) { if (scene || P.st !== 'ground' || (run5.t += dt) < 0) return; run5.t = 0; /* he stands on it when it is lit, wherever Tetsu fell */ P.p = toFlat(SPAN.a[0]+L5*.30,z5); P.v = [0,0,0]; east5(); word = null; queue = []; sound('warn',1.1); sound('spray',.6);
-    show2([{ eye:[SPAN.a[0]-7,3.0,z5+4.5], eye2:[SPAN.a[0]-5,2.2,z5+4], at:[SPAN.a[0]+L5*.30,3,z5], d:1.9, say:'Ronin: Light it! Drop him in the river!', fov:.6 }],() => { if (!run5) return; run5.front = -.10; east5(); }); run5.spark = -.12; return; }
-  if (scene && !scene.dash) { run5.spark += dt*.13; sparks5(run5.spark,L5,z5); return; }
-  run5.front += dt*5.3*SIZE/L5; sparks5(run5.front+.10,L5,z5);
-  while (run5 && run5.k < PIECES && run5.front >= (run5.k+.5)/PIECES) pieceGoes(run5.k++);
-  if (P.hp > 0 && u >= 0 && u < (SPAN.cut || 0) && P.p[1] < 4) { P.safe = toFlat(0,z5); hurt(1,mapDir(1,0),true); drown(); run5.wet = true; }
-  if (!run5.wet && !run5.shot && u > .93 && P.hp > 0 && run5.k < PIECES) { run5.shot = true; east5(); run5.front = max(run5.front,.52); show2([{ eye:[SPAN.b[0]+19,1.6,z5+3.4], eye2:[SPAN.b[0]+21,1.8,z5+3.8], at:[SPAN.b[0]-3,4,z5], d:1.5, say:'', fov:.62 }],() => { east5(); }); scene.dash = true; }
-  if (scene?.dash) slow = max(slow,.10);
-  if (run5.k >= PIECES && !scene) { run5 = null; }
+  if (!tale || at2 !== PART.edge) { run5 = null; return; } if (!run5) return; const L5 = SPAN.b[0]-SPAN.a[0], u = alongSpan(P.p), z5 = SPAN.a[1], q = run5;
+  if (q.front === null) { if (scene || P.st !== 'ground' || u < .22) return; q.front = min(-.12,u-1.1); sound('warn',1.1); sound('spray',.6); sound('roar',.6); }
+  if ((q.t += dt) < .55) return sparks5(q.front+.10,L5,z5); q.front += dt*5.3*SIZE/L5; sparks5(q.front+.10,L5,z5);
+  while (q.k < PIECES && q.front >= (q.k+.5)/PIECES) pieceGoes(q.k++);
+  if (P.hp > 0 && u >= 0 && u < (SPAN.cut || 0) && P.p[1] < 4) { P.safe = toFlat(0,z5); hurt(1,mapDir(1,0),true); drown(); }
+  if (q.k >= PIECES) run5 = null;
 }
 function sparks5(u, L5, z5) { const x = SPAN.a[0]+L5*clamp(u,0,1); if (deckAt(x,z5) > -1e8) for (let i = 0; i < 2; i++) bit(add(toFlat(x,z5),UP,.15),[some(2)[0],2+rng()*3,some(2)[2]],.4,.03+rng()*.03,[1,.7,.25],1); }

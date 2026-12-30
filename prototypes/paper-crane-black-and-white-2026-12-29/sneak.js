@@ -7,14 +7,14 @@ const toHim = f => abs(wrap(atan2(P.p[0]-f.p[0],P.p[2]-f.p[2])-f.yaw));
 const unaware = f => tale && f.st === 'wait' && !f.hide && f.hp > 0 && (P.st === 'climb' || (f.away ? !(f.sus >= 1) : P.sneak && toHim(f) > 1.6));
 const quietly = () => { let b = null, s = 2.1; for (const f of GANG) if (unaware(f) && toHim(f) > 1.2) { const l = flat(sub(f.p,P.p)); if (l < s) { s = l; b = f; } } return b; };
 /* metres from which he sees and hears him, and how soon he is sure */
-const SEES = { sneak:5.5, walk:12, cone:1.05 }, HEARS = { walk:4.2, run:9 }; let later2 = null, toldSneak = 0;
+const SEES = { sneak:5.5, walk:12, cone:1.05 }, HEARS = { walk:4.2, run:9 };
 function watched(dt) {
-  if (took('sneak',.3)) P.sneak = !P.sneak && quietNow(); if (P.sneak && !quietNow()) P.sneak = false; if (later2 && (later2[0] -= dt) < 0) { say(later2[1],2.2); later2 = null; }
+  if (took('sneak',.3)) P.sneak = !P.sneak && quietNow(); if (P.sneak && !quietNow()) P.sneak = false;
   if (!tale || scene) return; const shown9 = litUp(P.p); for (const f of GANG) { if (!f.away || f.st !== 'wait' || f.hp <= 0) continue; f.y0 ??= f.yaw; f.sus ??= 0; const dim = lerp(.72,1.2,shown9)*(1-.35*(DEMO.dust || 0)) /* blown dust hides him too */, l = flat(sub(f.p,P.p)), high = abs(H(f.p[0],f.p[2])-H(P.p[0],P.p[2]))/SIZE;
     const look2 = f.stirred > 0 || f.looks && (clock+f.k*2.3)%7.5 > 5.4; f.stirred = max(0,(f.stirred || 0)-dt); f.yaw += clamp(wrap(f.y0+(look2 ? 2.3 : 0)-f.yaw),-2.6*dt,2.6*dt);
     const seen2 = !hidden9(f.p,P.p) && P.st !== 'climb' && high < 3 && toHim(f) < SEES.cone && l < (P.sneak ? SEES.sneak : SEES.walk)*dim, heard = P.st !== 'climb' && !P.sneak && P.speed > .8 && l < (P.speed > 5.4 ? HEARS.run : HEARS.walk); const was = f.sus;
     f.sus = clamp(f.sus+dt*(seen2 ? (P.sneak ? .75 : 1.5)*(1+max(0,1-l/4)*2) : heard ? P.speed > 5.4 ? 1.5 : .55 : -.4),0,1); if (was < .35 && f.sus >= .35) sound('tick',.7);
-    if (f.sus >= 1) { let two = false; for (const q of GANG) if (q.away && q.st === 'wait' && q.hp > 0 && (q === f || len(sub(q.p,f.p)) < 9)) { q.away = 0; q.sits = 0; POSTS[q.post].near = 16; if (q !== f) { settle(q); two = true; } } if (two) settle(f); /* alone he wants his duel */ P.sneak = false; cry('kiai',f,1); if (!toldSneak++) say('Ronin: Who’s there?',1.6); }
+    if (f.sus >= 1) { let two = false; for (const q of GANG) if (q.away && q.st === 'wait' && q.hp > 0 && (q === f || len(sub(q.p,f.p)) < 9)) { q.away = 0; q.sits = 0; POSTS[q.post].near = 16; if (q !== f) { settle(q); two = true; } } if (two) settle(f); /* alone he wants his duel */ P.sneak = false; cry('kiai',f,1); }
   }
 }
 /* ---------- What follows ----------

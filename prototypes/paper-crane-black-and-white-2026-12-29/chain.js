@@ -2,7 +2,7 @@
 /* ================= Director's cut: the sickle and the chain =================
    He keeps his distance and swings a weight on a chain. The ring closes as it arrives. A dodge lets it by. Block in time and it winds round the sword: then Strike pulls him in, onto the blade, or he pulls you.
    A cut at the right moment goes through the chain, and he has only the sickle left. */
-const WHIRL = 1.35, CAST2 = .34, links = f => f.kind === 'chain' && f.hp > 0; let chainTold = 0;
+const WHIRL = 1.35, CAST2 = .34, links = f => f.kind === 'chain' && f.hp > 0;
 const mid3 = () => P.tip && P.grip ? mix3(P.grip,P.tip,.55) : body(), rests3 = (c,r) => { c.m = 'rest'; c.rest = r; c.t = 0; };
 /* a hump of grass does not stop a chain, a rock or a curtain does */
 const reaches = f => { const a = add(f.p,UP,1.5), b = add(P.p,UP,1.5); return !veiled(a,b) && sight(mix3(a,b,.5)).d > .4 && [.25,.5,.75].every(u => kindAt(...[0,2].map(k => lerp(a[k],b[k],u))) !== THING); };
@@ -23,7 +23,7 @@ function catches(f, c, n, l) {
   const q = { d:n, p:c.p }, front = abs(wrap(atan2(-n[0],-n[2])-P.yaw)) < 1.5, miss = t => { c.m = 'back'; c.t = 0; f.st = 'open'; f.t = 0; f.open = t; f.ft = null; };
   if (P.hp <= 0 || truce > 0 || flat(sub(P.p,[c.p[0],0,c.p[2]])) > 1.5 || P.horse) return miss(.7); if (P.st === 'dodge' && P.t < safeFor()+.12 || P.st === 'mantle') { sound('swing'); inTime(); ground([c.p[0],0,c.p[2]],.3); return miss(1.0); }
   if (splits(q)) { c.cut = true; sparks(c.p,[1,.9,.55],34,10); flare = .9; sound('break'); sound('clank'); tag('Through the chain',c.p,1); inTime(2); buzz(30); slow = max(slow,.35); cry('hurt',f,1); f.st = 'open'; f.t = 0; f.open = 1.2; const h = f.b ? f.b.p[HAL] : f.p; for (let k = 0; k < 7; k++) { const a = mix3(h,c.p,(k+.5)/7.5); props.push({ a:[...a], b:add(a,n,.3), va:add(some(3),UP,2), vb:add(some(4),UP,2), L:.3, k:1, arm:'link', t:0 }); } return; }
-  if (P.block && front) { const good = P.guard < tune.parry_time*1.5; sparks(c.p,[1,.9,.55],good ? 26 : 12,8); flare = .8; sound('parry'); sound('clank'); owe('block'); buzz(25); c.t = good ? 0 : .35; c.m = 'taut'; f.st = 'pull'; f.t = 0; P.st = 'taut'; P.t = 0; P.chain = 0; P.run = false; delete inp.hit.attack; delete inp.hit.heavy; if (good) inTime(); if (chainTold++ < 2) say('It has the sword. Strike: pull him in',1.6); return; }
+  if (P.block && front) { const good = P.guard < tune.parry_time*1.5; sparks(c.p,[1,.9,.55],good ? 26 : 12,8); flare = .8; sound('parry'); sound('clank'); owe('block'); buzz(25); c.t = good ? 0 : .35; c.m = 'taut'; f.st = 'pull'; f.t = 0; P.st = 'taut'; P.t = 0; P.chain = 0; P.run = false; delete inp.hit.attack; delete inp.hit.heavy; if (good) inTime(); return; }
   if (P.calm < .9 || P.st === 'attack' && ['crit','fin','draw','crush'].includes(P.m)) return miss(.6);
   /* round his arm: no wound, but a cut is waiting at the other end */ sound('bash'); sound('clank'); cry2('hurt'); P.chain = 0; P.flow = 0; go('hurt'); P.v = mulv(n,-max(0,l-1.9)/.176); knock(P,mulv(n,-1),6); shake = max(shake,.45); buzz(50); rests3(c,3.4); settle(f); c.sure = clock+.05; cutting(f,'side');
 }
