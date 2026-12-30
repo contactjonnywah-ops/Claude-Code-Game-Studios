@@ -4,6 +4,7 @@ extends Node3D
 ## reads the positions straight from a picture, so any number of them costs the processor nothing.
 
 const FPS := 30.0
+const PLAIN := 16.0          ## metres from which on the simple shape does
 const SHADER := preload("res://src/shaders/figure.gdshader")
 
 var mesh := MeshInstance3D.new()
@@ -14,33 +15,36 @@ var time := 0.0
 var speed := 1.0
 
 var _info: Dictionary
+var _fine: Mesh
+var _simple: Mesh
 var _was := Vector3.ZERO
 var _fresh := 1.0
 var _blend := .12
 static var _books := {}
 
 
-## `who`: hero or ronin, after the files in assets/farm
+## `who`: hero or ronin, after the files in assets/common
 func _init(who: String) -> void:
 	if not _books.has(who):
-		_books[who] = JSON.parse_string(FileAccess.get_file_as_string("res://assets/farm/%s.json" % who))
+		_books[who] = JSON.parse_string(FileAccess.get_file_as_string("res://assets/common/%s.json" % who))
 	_info = _books[who]
-	mesh.mesh = load("res://assets/farm/%s.res" % who)
+	_fine = load("res://assets/common/%s.res" % who); _simple = load("res://assets/common/%s_shade.res" % who); mesh.mesh = _fine
 	mat.shader = SHADER
-	mat.set_shader_parameter("moves", load("res://assets/farm/%s_moves.res" % who))
-	mat.set_shader_parameter("stuff", load("res://assets/farm/tex/stuff.png"))
+	mat.set_shader_parameter("moves", load("res://assets/common/%s_moves.res" % who))
+	mat.set_shader_parameter("stuff", load("res://assets/common/tex/stuff.png"))
 	mesh.material_override = mat
 	mesh.custom_aabb = AABB(Vector3(-3, -.5, -3), Vector3(6, 4, 6))
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
 	var shade := mesh.duplicate() as MeshInstance3D
-	shade.mesh = load("res://assets/farm/%s_shade.res" % who)
+	shade.mesh = _simple
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	add_child(shade)
 
 
 ## Starts a movement, or lets it run on when it already does. `at`: seconds into it.
 func play(n: String, blend := .12, how_fast := 1.0, at := 0.0, again := false) -> void:
+	if not _info.clips.has(n): n = _instead(n)
 	speed = how_fast
 	if clip == n and not again:
 		return
@@ -48,6 +52,23 @@ func play(n: String, blend := .12, how_fast := 1.0, at := 0.0, again := false) -
 		# shortcut: a blend cut short jumps to its nearer movement; keep the mixed pose if it ever shows
 		_was = _row(); _fresh = 0.0 if blend > 0.0 else 1.0
 	clip = n; time = at; _blend = maxf(blend, .001)
+
+
+## Not every man has every movement of his own
+func _instead(n: String) -> String:
+	for q: String in [n.left(n.rfind("_")) if n.count("_") > 1 else n, "e_die" if "die" in n else "e_open", "e_stance", "stance"]:
+		if _info.clips.has(q): return q
+	return _info.clips.keys()[0]
+
+
+func has(n: String) -> bool:
+	return _info.clips.has(n)
+
+
+## Puts on colours: robe, trousers, trim, hair, scarf
+func wear(c: Array, bare := false, seed_ := 0.0) -> void:
+	for k in 5: mat.set_shader_parameter(["robe", "pants", "trim", "hair", "scarf"][k], Vector3(c[k][0], c[k][1], c[k][2]))
+	mat.set_shader_parameter("bare", float(bare)); mat.set_shader_parameter("seed", seed_)
 
 
 ## The time is given in, so that a frozen blow freezes him too
@@ -58,6 +79,8 @@ func advance(dt: float) -> void:
 	mat.set_shader_parameter("was", _was)
 	mat.set_shader_parameter("fresh", smoothstep(0.0, 1.0, _fresh))
 	rotation.y = yaw
+	var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if eye: mesh.mesh = _simple if eye.global_position.distance_squared_to(global_position) > PLAIN * PLAIN else _fine
 
 
 func done() -> bool:
@@ -72,7 +95,7 @@ func carried(from: float, to: float) -> Vector3:
 
 ## Hilt and point of his sword in the world
 func blade() -> PackedVector3Array:
-	var b: Array = _info.blade[clip]
+	var b: Array = _info.blade.get(clip, [])
 	if b.is_empty():
 		return [global_position + Vector3.UP, global_position + Vector3.UP]
 	var q: Array = b[mini(int(_frame()), b.size() - 1)]

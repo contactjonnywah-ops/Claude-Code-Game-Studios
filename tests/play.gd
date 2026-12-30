@@ -6,7 +6,7 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	var minutes := float(a[0]) if a.size() > 0 else 3.0
 	seed(7)
-	var g: Node3D = load("res://src/farm/farm_fight.tscn").instantiate(); g.manual = true; root.add_child(g)
+	var g: Node3D = load("res://src/story/chapter.tscn").instantiate(); g.manual = true; Save.path = "user://test.json"; root.add_child(g); await process_frame; g.start("practice")
 	await process_frame
 	g.fx.set_process(false); g.controls.set_process(false)
 	if a.size() > 1: g.rules.mode = a[1]
@@ -38,6 +38,7 @@ func _initialize() -> void:
 		g.tick(dt); g.fx._process(dt); Engine.time_scale = 1.0
 		seen[H.state + "/" + F.state] = true; seen[F.clip] = true; seen[H.clip] = true
 		for m: Figure in [H, F]:
+			if m == H and H.state in ["climb", "air", "glide"]: continue
 			if absf(m.position.y - g.world.height(m.position.x, m.position.z)) > .05 or not m.position.is_finite(): wrong.append("off the ground %s" % m.position)
 			if g.world.wall(m.position.x, m.position.z) < .05: wrong.append("in a wall %s" % m.position)
 		if wrong.size() > 5: break

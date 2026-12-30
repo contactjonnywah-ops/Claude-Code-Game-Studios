@@ -26,7 +26,7 @@ func _wait(s: float) -> void: await create_timer(s, true, false, true).timeout
 
 func _initialize() -> void:
 	var kept := Settings.values.duplicate()
-	var g: Node3D = load("res://src/farm/farm_fight.tscn").instantiate(); root.add_child(g)
+	var g: Node3D = load("res://src/story/chapter.tscn").instantiate(); Save.path = "user://test.json"; root.add_child(g); await process_frame; g.start("practice")
 	await _wait(.6)
 	var H: Hero = g.hero; var was := H.position; g.foe._think = 99
 	_axis(JOY_AXIS_LEFT_Y, -1); await _wait(.5); _check(H.position.distance_to(was) > .8, "the left stick walks him")

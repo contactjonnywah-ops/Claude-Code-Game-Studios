@@ -16,6 +16,8 @@ uniform vec3 scarf = vec3(.47, .45, .42);
 uniform float seed = 9.;
 uniform float soak = 0.;       // blood from his own wound
 uniform float gore = 0.;       // blood of others, thrown over him
+uniform int hidden = -1;       // a carried part that is put away
+uniform float bare = 0.;       // 1: no straw on his head
 uniform float rim = .16;       // a thin line of light keeps him off the dark
 const vec3 J[18] = { vec3(0), vec3(0), vec3(0, .71, .02), vec3(.19, .46, 0), vec3(-.19, .46, 0), vec3(.422, .286, 0), vec3(-.422, .286, 0), vec3(.10, -.03, 0), vec3(-.10, -.03, 0), vec3(.128, -.459, .012), vec3(-.128, -.459, .012), vec3(.422, .286, 0), vec3(-.422, .286, 0), vec3(.638, .124, 0), vec3(-.638, .124, 0), vec3(.150, -.888, 0), vec3(-.150, -.888, 0), vec3(0) };
 varying vec3 B;
@@ -45,6 +47,7 @@ void vertex() {
 		if (q < 18) for (int k = 0; k < 3; k++) m[k].w -= dot(m[k].xyz, J[q]);
 		M += m * s[i];
 	}
+	if (int(CUSTOM0[0] * 255. + .5) == hidden || bare > .5 && abs(mat - 4.) < .5) M = mat4(vec4(0, 0, 0, 0), vec4(0, 0, 0, 1.), vec4(0), vec4(0));
 	vec4 at = vec4(VERTEX, 1.);
 	VERTEX = (at * M).xyz;
 	NORMAL = normalize((vec4(NORMAL, 0.) * M).xyz);

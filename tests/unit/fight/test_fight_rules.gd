@@ -74,3 +74,7 @@ func test_chain_goes_round() -> String:
 	var m := "l1"; var seen := []
 	for k in 5: seen.append(m); m = r.after(m)
 	return _is(seen, ["l1", "l2", "l3", "l4", "l1"], "chain")
+
+
+func test_the_fourth_stroke_forgives_a_little_and_no_more() -> String:
+	return _is([r.on_the_fourth(0.0), r.on_the_fourth(-.5), r.on_the_fourth(.5)], [true, false, false], "fourth")

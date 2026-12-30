@@ -75,3 +75,8 @@ func ring(cut: String, t: float) -> float:
 ## Next in the chain of light cuts
 func after(move: String) -> String:
 	return { "l1": "l2", "l2": "l3", "l3": "l4" }.get(move, "l1")
+
+
+## The sword held against a waiting man is let go `off` seconds after the silent fourth stroke
+func on_the_fourth(off: float) -> bool:
+	return off >= -data.early * data.modes[mode].time and off <= data.late

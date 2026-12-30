@@ -9,7 +9,7 @@ var only: PackedStringArray
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); out = a[0]; only = a[1].split(",") if a.size() > 1 else PackedStringArray()
 	seed(4); RenderingServer.render_loop_enabled = false
-	game = load("res://src/farm/farm_fight.tscn").instantiate(); game.manual = true; root.add_child(game)
+	game = load("res://src/story/chapter.tscn").instantiate(); game.manual = true; Save.path = "user://test.json"; root.add_child(game)
 	run.call_deferred()
 
 
@@ -23,11 +23,29 @@ func shot(n: String) -> void:
 	RenderingServer.render_loop_enabled = true
 	for k in 4: await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%s.png" % [out, n]); RenderingServer.render_loop_enabled = false; print(n, " ", game.hero.state, " ", game.foe.state)
+	root.get_texture().get_image().save_png("%s/%s.png" % [out, n]); RenderingServer.render_loop_enabled = false; print(n, " ", game.hero.state, " ", game.foe.state if game.foe else "-")
+
+
+## pNN: what he sees where a part begins; pNNm: its first man; pNNg: its end
+func parts() -> void:
+	game.fx.set_process(false); game.start("new")
+	for n in only:
+		if n.begins_with("at_"):   # at_part_x_z_yaw
+			var q := n.split("_"); game.enter(int(q[1]), false); game.shots = []; game.hero.position = game.world.inside(Vector3(float(q[2]), 0, float(q[3]))); game.hero.yaw = float(q[4]); game.look = Vector2(float(q[4]), .25); game._at = game.hero.position + Vector3(0, 1.45, 0); on(.2); await shot(n); continue
+		var k := int(n.substr(1, 2)); game.enter(k, false); game.shots = []
+		if n.ends_with("m"):
+			var f: Ronin = game._men[0]; f.hidden = false; f.visible = true; var to: Vector3 = f.position - game.hero.position; to.y = 0; game.hero.position = game.world.inside(f.position - to.normalized() * 3.4); game.look = Vector2(atan2(to.x, to.z), .1)
+		if n.ends_with("g"):
+			var g: Array = game.goal(); var at := Vector3(g[0], 0, g[1]); var to: Vector3 = at - game.hero.position; to.y = 0; game.hero.position = game.world.inside(at - to.normalized() * 5.0); game.hero.yaw = atan2(to.x, to.z); game.look = Vector2(game.hero.yaw, .1)
+		game._at = game.hero.position + Vector3(0, 1.45, 0)
+		on(.4); await shot(n)
 
 
 func run() -> void:
 	await process_frame
+	if only.size() and (only[0].begins_with("p") or only[0].begins_with("at_")): await parts(); quit(); return
+	if "title" in only: game.menu.show(); on(3.0); await shot("title"); quit(); return
+	game.start("practice")
 	game.fx.set_process(false); game.controls.dark = 0.0
 	var H: Hero = game.hero; var F: Ronin = game.foe
 	on(.5); await shot("farm")

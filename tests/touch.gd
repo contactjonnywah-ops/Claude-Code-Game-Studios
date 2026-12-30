@@ -17,7 +17,7 @@ func _wait(s: float) -> void: await create_timer(s, true, false, true).timeout
 
 
 func _initialize() -> void:
-	var g: Node3D = load("res://src/farm/farm_fight.tscn").instantiate(); root.add_child(g)
+	var g: Node3D = load("res://src/story/chapter.tscn").instantiate(); Save.path = "user://test.json"; root.add_child(g); await process_frame; g.start("practice")
 	await _wait(.6)
 	var H: Hero = g.hero; var c: Controls = g.controls; var m := c._marks(); var was := H.position
 	g.foe._think = 99

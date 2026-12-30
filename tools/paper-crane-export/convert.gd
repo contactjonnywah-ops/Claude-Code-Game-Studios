@@ -1,8 +1,8 @@
 extends SceneTree
-## Turns what the browser version gave (raw numbers) into Godot files in assets/farm.
+## Turns what the browser version gave (raw numbers) into Godot files in assets/common.
 ## Use: godot --path . -s tools/paper-crane-export/convert.gd -- <folder with the raw files>
 
-const OUT := "res://assets/farm/"
+const OUT := "res://assets/common/"
 const S := 3.0      ## the browser version counts three units to the metre
 const LIFT := 24.0  ## and holds the land this much higher
 const WIDE: Array[Vector2] = [Vector2(5, 5), Vector2(6, 6), Vector2(4, 4), Vector2(2.2, 2.8), Vector2(2.4, 6.5), Vector2(7, 7), Vector2(3.2, 3.2), Vector2(1.1, 1.1), Vector2(1, 1), Vector2(6, 6), Vector2(2.6, 2.6), Vector2(1.5, 1.5)]
@@ -12,9 +12,10 @@ const COMPRESS := ResourceSaver.FLAG_COMPRESS
 var raw := ""
 var square := Vector2i.ZERO
 var corner := 0
+var _land_to := ""
 
 
-func _init() -> void:
+func _initialize() -> void:
 	raw = OS.get_cmdline_user_args()[0] + "/"
 	land(); things(); ground(); plants(); surfaces()
 	figure("hero", 1, 74997, "stance walk_f slow guard run l1 l2 l3 l4 cleave rise lunge pass riposte dodge_f dodge_b dodge_l dodge_r hurt dead", 107994, 13800)
@@ -78,7 +79,7 @@ func land() -> void:
 			b.append_array(c.slice(k * 12 + 4, k * 12 + 8))
 			uv.append(Vector2(c[k * 12 + 8] / 255.0, 0))
 		surface(m, p, n, { Mesh.ARRAY_COLOR: col, Mesh.ARRAY_TEX_UV: uv, Mesh.ARRAY_CUSTOM0: b }, turned(idx.slice(cut[2], cut[2] + cut[3])), Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	save(m, "land.res")
+	save(m, _land_to + "land.res")
 
 
 ## Every board, stone and rope of the houses, gathered by squares of 24 m
