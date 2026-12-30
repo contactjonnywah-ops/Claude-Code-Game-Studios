@@ -11,10 +11,10 @@ function lastSight(q, real) {
   /* his eyes close */ if (q.t > q.T-.55) blink = max(blink,smooth(q.T-.55,q.T-.08,q.t)); return q;
 }
 const ownTime = q => q.t < .55 ? .16 : q.t < 1.6 ? .5 : .8;
-/* ---------- The stand-off, before anybody moves: his hand on the hilt, the other one under his hat, then he himself, each on a stroke of the drum; then both of them, and there it happens ---------- */
+/* ---------- The stand-off, before anybody moves: his hand on the hilt, the straw over the other one, then past his own brim at him, each on a stroke of the drum; then both of them, and there it happens ---------- */
 function closeUps(q) {
   if (!q.duel || !duel?.ready || duel.on || tall()) { if (q.near4 !== undefined && q.near4 >= 0) { q.near4 = -1; q.eye = null; q.plan = null; } return false; }
   const D3 = duel.drum, CLOSE = [D3[1],D3[2],D3[2]+.42]; if (duel.held < D3[0]) return false; const k = CLOSE.findIndex(t => duel.held < t); if (k < 0) { if (q.near4 >= 0) { q.near4 = -1; q.eye = null; q.plan = null; } return false; } if (q.near4 === -1) return false;
-  const f = q.f, d = norm([f.p[0]-P.p[0],0,f.p[2]-P.p[2]]), s = [d[2],0,-d[0]], u = duel.held-D3[k], slide = u*.10; let at, eye; if (k === 0) { at = add(P.grip,d,.06); eye = add(add(add(at,s,.62),d,.42-slide),UP,.14); } else if (k === 1) { const h = f.b ? f.b.p[HEA] : add(f.p,UP,1.6); at = add(h,UP,-.045); eye = add(add(add(h,d,-.56+slide*.5),s,.17),UP,-.27-.17*smooth(.05,.75,u)); /* sinking until his eyes come out from under the brim */ } else { const L = P.look, h = add(L.o,L.y,.12); at = h; at = add(h,UP,.015); eye = add(add(add(h,L.z,.62-slide*.7),L.x,-.10),UP,-.04); }
+  const f = q.f, d = norm([f.p[0]-P.p[0],0,f.p[2]-P.p[2]]), s = [d[2],0,-d[0]], u = duel.held-D3[k], slide = u*.10; let at, eye; if (k === 0) { at = add(P.grip,d,.06); eye = add(add(add(at,s,.62),d,.42-slide),UP,.14); } else if (k === 1) { const h = f.b ? f.b.p[HEA] : add(f.p,UP,1.6); at = add(h,UP,-.045); at = add(h,UP,.02); eye = add(add(add(h,d,-.74+slide),s,.20),UP,.05); /* straw, and nothing under it but the dark */ } else { /* past the edge of his own hat, at the other one */ const L = P.look, h = add(L.o,L.y,.12); at = add(add(h,d,1.2),UP,.0); eye = add(add(add(h,d,-.70+slide),s,.34),UP,.02); }
   q.fresh = q.near4 !== k; q.near4 = k; Object.assign(q,{ eye, at, look:1, roll:k === 1 ? -.05 : .04, wide:.62, turn:0, near2:0, one:true }); return true;
 }

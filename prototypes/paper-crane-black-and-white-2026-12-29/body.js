@@ -37,10 +37,10 @@ function drawMan(f) {
 }
 /* What has come off: a head, a limb, a hat */
 function drawPart(q) { const c = looksOf(q.f || { k:q.k ? 0 : 1, big:q.k }), z = q.z || (q.k ? 1.14 : 1);
-  if (q.hat) { const e = abs(q.n[0]) < .9 ? [1,0,0] : [0,0,1], N = frame(q.a,norm(add(e,q.n,-dot(e,q.n))),q.n); return alone(q.k ? 'raizo' : 'ronin',GONE.hat,() => null,{ ...N, o:at(N,[0,-.10*z,0]) },z,looksOf({ k:0, big:q.k })); }
+  if (q.hat) { const e = abs(q.n[0]) < .9 ? [1,0,0] : [0,0,1], N = frame(q.a,norm(add(e,q.n,-dot(e,q.n))),q.n); return alone(q.k ? 'raizo' : 'ronin',GONE.hat,() => null,{ ...N, o:at(N,[0,-.10*z,0]) },z,looksOf({ k:0, big:q.k }),{ seed:q.s }); }
   if (q.head) { const N = { ...q.F, o:q.a }; alone(c.kind,GONE.head,() => null,N,z,c,{ seed:c.seed }); return stump(at(N,[0,-.122*z,0]),mulv(N.y,-1),.054*z); }
   const leg = q.limb === 'leg', d = norm(sub(q.b,q.a)), F = frame(q.a,[0,0,1]), was = leg ? SHIN0 : ARM0, R = swing2(F,was,d,q.a), up2 = { ...R, o:add(q.a,d,leg ? -.43*z : -.29*z) }, end = { ...R, o:q.b }; alone(c.kind,leg ? GONE.legL : GONE.armL,i => i === 3 || i === 7 ? up2 : i === 13 || i === 15 ? end : null,R,z,c,{ seed:c.seed, soak:.5 }); stump(q.a,mulv(d,-1),(leg ? .078 : .058)*z); }
 /* Isaku */
 const HEROIC = { robe:[.60,.59,.56], pants:[.33,.32,.33], trim:[.15,.14,.16], hair:[.17,.13,.12], scarf:[.64,.61,.56] };
 function suit(F, T, L, look, legs, arms, sh) { P.bones = { F, T, L, look, legs, arms, sh:[sh(1),sh(-1)] }; /* for the checks */ const away = P.st === 'glide', d = norm(sub(P.tip,P.grip)), inHand = !(away || P.st === 'climb' || P.st === 'mantle' || arm === 'sword' && P.sheathed), idle = a => norm(add(F.z,norm(sub(a.e,a.j)),-.9*dot(F.z,norm(sub(a.e,a.j))))), g = (a,k) => away ? F.x : inHand && (k || len(sub(a.e,arms[1].e)) < .34 || arm !== 'sword') ? d : idle(a);
-  figure('farmer',{ L, T, N:{ ...look, o:at(look,[0,.13,0]) }, sh:[sh(1),sh(-1)], el:arms.map(a => a.j), ha:arms.map(a => a.e), hp:legs.map(l => l.s), kn:legs.map(l => l.j), ft:legs.map(l => l.e), grip:[g(arms[0],0),g(arms[1],1)], feet:legs.map(l => l.f) },1,HEROIC,{ seed:9, gore:P.gore || 0 },P); }
+  figure('farmer',{ L, T, N:{ ...look, o:at(look,[0,.13,0]) }, sh:[sh(1),sh(-1)], el:arms.map(a => a.j), ha:arms.map(a => a.e), hp:legs.map(l => l.s), kn:legs.map(l => l.j), ft:legs.map(l => l.e), grip:[g(arms[0],0),g(arms[1],1)], feet:legs.map(l => l.f) },1,HEROIC,{ seed:9, gore:P.gore || 0, gone:P.bare ? GONE.hat : 0 },P); }
