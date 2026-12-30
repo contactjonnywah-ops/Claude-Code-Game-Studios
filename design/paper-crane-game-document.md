@@ -64,7 +64,7 @@ Raizo's men raid the farm. Oyuki and Sota are dead, Kana is gone, and the ronin 
 
 ### Chapter 2: The mountain
 
-1. Isaku wakes in the village, bandaged. He can hardly walk.
+1. Isaku wakes in the village, bandaged. He can hardly walk. Inside the house the picture is still black and white. He opens the door, steps out, and the world is in colour, as in The Wizard of Oz. It stays in colour from there on.
 2. He learns to use his body again, first with chores: water, wood, a roof, a sick horse. Each chore teaches a movement he later needs in a fight.
 3. He learns the three ways of fighting. Each master has a task that has to be done first.
 4. *(proposed)* The village drum has stood silent since the clan fell. One evening he plays it. That is when the village takes him in.
@@ -248,7 +248,7 @@ Out of scope: a whole country, playing with others, building, crafting trees, a 
 
 # 7. Look
 
-A samurai film from around 1960, in black and white. Blood turns red at the worst moments, and nothing else does. The older colour picture is still in Pause.
+Chapter 1 is a samurai film from around 1960, in black and white. Only blood is red. From the moment he leaves the house in chapter 2 the game is in colour. The older colour picture is still in Pause.
 
 - **Light:** one hard moon, dark sky, fires and lanterns. The hero wears light clothes so that he can be read at night; his enemies wear dark ones.
 - **Hidden faces:** the hero has a farmer's straw hat and a scarf up to his nose. The ronin wear wide hats with a cloth over the mouth. The basket hat of a wandering monk belongs to the duelists alone, so the outline of a man says that he will wait for the first strike. Raizo has an iron mask. Sayo stands behind a gauze veil. Isaku loses his hat when he loses everything, and even then only his hair and the dark can be seen.
