@@ -2,6 +2,14 @@
 
 Compared with `prototypes/storm-directors-cut-2026-12-29`, which is untouched. The file in brackets is where it lives.
 
+## Frame rate, 30 December
+
+- **Plants beyond 15 metres** have a shader of their own without bark relief, needle relief, puddles and half of the shadow samples (`build.mjs`). Bark relief now ends at 15 metres; it ended at 43.
+- **People and buildings are drawn first**, then near plants, then far ones, so less is painted that nobody sees (`build.mjs`). Together one picture takes 22 to 34 percent less time in the software renderer. No phone was measured.
+- **A steady 30.** A phone that cannot show 60 pictures a second is held at 30 and gets a better picture for it. Every few minutes the game tries 60 again. Fast screens are held at 60 to 90, which saves heat (`app.js`).
+- **Fixed:** when the game tried a better picture and it was too slow, it stayed there for 30 seconds or more. It now goes straight back.
+- **Pause has a frame rate readout**, hidden at first: pictures a second, step of the picture (7 is the best), its size, and the time the game's own code takes for one.
+
 ## Ring, blood and steel, 30 December
 
 - **The ring that closes** is back on Story and Samurai. One cut, the hardest, has none (`hud.js`). It had been on Story alone.
