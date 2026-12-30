@@ -2,6 +2,19 @@
 
 Compared with `prototypes/storm-directors-cut-2026-12-29`, which is untouched. The file in brackets is where it lives.
 
+## Light, shadow and grading, 30 December
+
+Measured against five stills from old samurai films: large areas there differ more in brightness than ours did, and small detail glitters less.
+
+- **Pale night sky and lit mist.** The sky is lighter near the horizon and round the moon, and goes darker overhead. Clouds are broken, with light behind them. The ground stays dark (`water.js`, `build.mjs`).
+- **Depth.** Mist grows with distance at night, so hills, trees and men behind each other separate. Places that already have fog get less of it (`water.js`).
+- **Dark clothes.** The hero and the ronin wear darker cloth and stand out before the mist (`body.js`).
+- **Soft shadow edges.** Four taps on a turning disc instead of a fixed square (`build.mjs`).
+- **Calmer plants.** Grass ears and leaves no longer glitter (`build.mjs`). Bamboo is darker, without bright rings (`cuts.js`).
+- **Wet ground.** The dots in reflections stood still; now they move with every picture and mostly average out (`build.mjs`).
+- **Rain and petals** no longer leave points darker than black at their edges (`build.mjs`).
+- **Print.** Softer curve with black kept for what is near, less sharpening, lighter vignette (`film.js`, `demo.js`).
+
 ## Models: the hero and the farmhouse, 30 December
 
 A trial of three steps on one figure and one house, before anything else is changed.
