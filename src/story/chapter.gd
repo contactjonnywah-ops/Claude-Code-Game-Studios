@@ -61,6 +61,7 @@ var _black := 0.0           # holds the picture dark
 var _horses: Array[Horse] = []
 var _rode := false          # the riders of this part have come
 var _kill := KillCamera.new()
+var _bars := 0.0            # 1: the black bars of the film are in
 var _wear: Array
 
 
@@ -75,7 +76,6 @@ func _ready() -> void:
 	var m := ShaderMaterial.new(); m.shader = load("res://src/shaders/film.gdshader"); film.material = m
 	canvas.add_child(film); canvas.add_child(controls); canvas.add_child(menu)
 	m.set_shader_parameter("linear", float(get_viewport().use_hdr_2d))
-	if get_viewport().use_hdr_2d: m.set_shader_parameter("key", .80)
 	controls.pause.connect(_halt); menu.restarted.connect(begin); menu.resumed.connect(_on); menu.begun.connect(start)
 	menu.changed.connect(func() -> void: rules.mode = Settings.values.mode; world.quality(); world.look(camera.position, true))
 	Input.joy_connection_changed.connect(func(_d: int, there: bool) -> void: if not there: _halt())
@@ -306,7 +306,15 @@ func tick(dt: float) -> void:
 		pack.mercy(); _kill.tick(minf(.1, dt / maxf(Engine.time_scale, .001)), camera)
 		if not _kill.on: _at = hero.position + Vector3(0, 1.45, 0); _camera(dt)
 	else: _camera(dt)
+	_frame(minf(.1, dt / maxf(Engine.time_scale, .001)))
 	world.look(camera.position)
+
+
+## The bars slide in for a fight, a killing blow and a scene, and out again when he walks on
+func _frame(real: float) -> void:
+	var fights := _men.any(func(f: Ronin) -> bool: return f.alive() and f.state != "wait" and f.position.distance_to(hero.position) < 14.0)
+	_bars = move_toward(_bars, float(fights or _kill.on or not shots.is_empty()), real * 1.6)
+	film.material.set_shader_parameter("bars", rules.data.film.bars * smoothstep(0.0, 1.0, _bars)); film.material.set_shader_parameter("death", float(_kill.on))
 
 
 func _title_page(dt: float) -> void:

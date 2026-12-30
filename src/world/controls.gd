@@ -171,7 +171,6 @@ func _draw() -> void:
 		draw_multiline_string(_font, Vector2((size.x - w) * .5, size.y - 92 * u), _line, HORIZONTAL_ALIGNMENT_CENTER, w, int(25 * u), 2, Color(.95, .94, .9, minf(1.0, _line_for * 2.0)))
 	if busy:
 		var at := Vector2(size.x - side - 34 * u, 58 * u)
-		draw_rect(Rect2(0, 0, size.x, size.y * .085), Color.BLACK); draw_rect(Rect2(0, size.y * .915, size.x, size.y * .085), Color.BLACK)
 		draw_string(_font, at + Vector2(-150, 8) * u, "Hold to skip", HORIZONTAL_ALIGNMENT_RIGHT, 118 * u, int(17 * u), Color(1, 1, 1, .5))
 		draw_arc(at, 15 * u, 0, TAU, 32, Color(1, 1, 1, .3), 2.5 * u, true)
 		if _skip > 0.0: draw_arc(at, 15 * u, -PI / 2, -PI / 2 + TAU * minf(1.0, _skip / .7), 32, Color.WHITE, 3.5 * u, true)

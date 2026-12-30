@@ -24,5 +24,6 @@ void fragment() {
 		ROUGHNESS = 1. - s.g * .5;
 	}
 	ALBEDO = stock(c);
-	EMISSION = stock(COLOR.rgb) * glow * 3.;
+	ALBEDO *= mix(.85, 2., smoothstep(.05, .30, ALBEDO.g)); // plaster, straw and paper catch the moon, wood does not
+	EMISSION = stock(COLOR.rgb) * glow * 4.5;
 }

@@ -6,9 +6,9 @@ const FILE := "user://settings.cfg"
 ## shadow: size of the moon's shadow picture; splits: how many of them; far: metres they reach;
 ## detail: how many times as far plants show as on a phone; ssaa: edges smoothed that many times
 const LEVELS := {
-	"low": { shadow = 2048, splits = 2, far = 40.0, detail = 1.0, msaa = Viewport.MSAA_DISABLED, ao = false, light = false, mist = false },
-	"medium": { shadow = 4096, splits = 4, far = 70.0, detail = 1.6, msaa = Viewport.MSAA_2X, ao = true, light = false, mist = true },
-	"high": { shadow = 8192, splits = 4, far = 110.0, detail = 2.4, msaa = Viewport.MSAA_4X, ao = true, light = true, mist = true },
+	"low": { shadow = 2048, splits = 2, far = 40.0, detail = 1.0, msaa = Viewport.MSAA_DISABLED, ao = false, light = false, mist = false, mirror = false },
+	"medium": { shadow = 4096, splits = 4, far = 45.0, detail = 1.6, msaa = Viewport.MSAA_DISABLED, ao = true, light = false, mist = true, mirror = false },
+	"high": { shadow = 8192, splits = 4, far = 110.0, detail = 2.4, msaa = Viewport.MSAA_4X, ao = true, light = true, mist = true, mirror = true },
 }
 
 static var values := { mode = "normal", quality = "medium", scale = 100, fullscreen = true, vsync = true, limit = 0, look = 100, invert = false, rumble = true, sound = 100, music = 100, fps = false }

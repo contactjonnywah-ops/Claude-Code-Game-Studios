@@ -13,10 +13,10 @@ const RANGE := {
 	"bush": [70.0, 11.0, .45], "boulder": [200.0, 18.0, .45], "oak": [200.0, 15.0, .56], "birch": [200.0, 15.0, .56], "pine": [200.0, 15.0, .62],
 }
 
-## what each sky does: mist begins and ends (metres), light of the moon, wind, what falls
+## what each sky does: haze begins and ends (metres), light of the moon, wind, what falls, ground mist for each metre and how high it lies
 const SKIES := {
-	"Night": [9.0, 95.0, 1.0, .6, ""], "Mist night": [3.0, 48.0, .8, .25, ""], "Wind night": [10.0, 110.0, 1.05, 1.5, ""],
-	"Clouds night": [6.0, 80.0, .7, .9, ""], "Snow night": [4.0, 60.0, .9, .5, "snow"], "Storm night": [4.0, 62.0, .6, 1.7, "rain"],
+	"Night": [9.0, 95.0, 1.0, .6, "", .05, 1.3], "Mist night": [3.0, 48.0, .8, .25, "", .14, 2.6], "Wind night": [10.0, 110.0, 1.05, 1.5, "", .04, 1.2],
+	"Clouds night": [6.0, 80.0, .7, .9, "", .07, 1.6], "Snow night": [4.0, 60.0, .9, .5, "snow", .07, 1.5], "Storm night": [4.0, 62.0, .6, 1.7, "rain", .08, 2.0],
 }
 
 var land := 0
@@ -32,6 +32,11 @@ var _detail := 1.0
 var _paints: Array[Array] = []
 var _moon := DirectionalLight3D.new()
 var _air := Environment.new()
+var _mist := FogVolume.new()
+var _dust := GPUParticles3D.new()
+var _stems: Array[Dictionary] = []  # bamboo: where each stands, and in which field
+var _falling: Array[Dictionary] = []
+var _curtains: Array[Curtain] = []
 var _lamps: Array[OmniLight3D] = []
 var _whens: Array[Array] = []
 var _fires: Array[Dictionary] = []
@@ -51,6 +56,7 @@ func _ready() -> void:
 	_kind = (load(_dir + "kind.res") as Texture2D).get_image().get_data()
 	_ground(info)
 	_plants()
+	_bamboo()
 	_light(info)
 	quality()
 
@@ -64,12 +70,16 @@ func part(k: int, sky: String, fires: Array) -> void:
 		if (q.when as String)[k] != "1": continue
 		var at := Vector3(q.at[0], 0, q.at[1]); at.y = height(at.x, at.z)
 		var f := Fire.new(clampf(q.size, .5, 2.5)); f.position = at; add_child(f); _fires.append({ node = f, at = at })
+	_mend(k)
 	weather(sky)
 
 
 func weather(sky: String) -> void:
 	_sky = SKIES.get(sky, SKIES["Night"])
-	_air.fog_depth_begin = _sky[0]; _air.fog_depth_end = _sky[1]; _moon.light_energy = .62 * LIGHT * _sky[2]
+	_air.fog_depth_begin = _sky[0]; _air.fog_depth_end = _sky[1]; _moon.light_energy = .80 * LIGHT * _sky[2]
+	var veil := smoothstep(80.0, 48.0, _sky[1]); _air.sky.sky_material.set_shader_parameter("veil", veil)
+	_dust.amount_ratio = clampf(_sky[3] / 1.7, .15, 1.0); _dust.emitting = _sky[4] == "" and Settings.level().mist; _dust.visible = _dust.emitting
+	_mist.material.set_shader_parameter("thick", _sky[5]); _mist.material.set_shader_parameter("low", _sky[6])
 	RenderingServer.global_shader_parameter_set("wind", _sky[3])
 	_falls.emitting = _sky[4] != ""; _falls.visible = _falls.emitting
 	if not _falls.emitting: return
@@ -153,7 +163,7 @@ func _ground(light: Dictionary) -> void:
 	var stuff: Texture = load(DIR + "tex/stuff.png"); var noise: Texture = load(DIR + "tex/noise.png")
 	var pal := PackedVector3Array()
 	for c: Array in light.light.pal: pal.append(Vector3(c[0], c[1], c[2]))
-	var m := _paint("land", { stuff = stuff, noise = noise, pal = pal, light = _v(light.light.light), dark = _v(light.light.dark) })
+	var m := _paint("land", { yard = float(land), stuff = stuff, noise = noise, pal = pal, light = _v(light.light.light), dark = _v(light.light.dark) })
 	_pieces(_dir + "land.res", m, false)
 	_pieces(_dir + "things.res", _paint("thing", { stuff = stuff }), true, light.when)
 	_pieces(_dir + "water.res", _paint("water", { noise = noise }), false)
@@ -202,10 +212,110 @@ func _plants() -> void:
 					_cells.append({ node = node, at = Vector2((c[0] + .5) * CELL, (c[1] + .5) * CELL), n = mm.instance_count, far = d == "far", split = r[1], reach = r[0], grass = it.group == "grass" })
 
 
+## Stems with leaves, each a little different. Where each stands: foot, and from there to its tip (metres)
+func _bamboo() -> void:
+	var paint := _paint("bamboo", {}); var shapes: Array[Mesh] = []; var cells := {}; var n := 0
+	for k in 4: shapes.append(_stem(k))
+	for q: Array in JSON.parse_string(FileAccess.get_file_as_string(_dir + "bamboo.json")):
+		var s: float = q[4] / 7.0; var turn := n * 2.4
+		var key := Vector3i(floori(q[0] / CELL), floori(q[2] / CELL), n % 4); n += 1
+		if not cells.has(key): cells[key] = []
+		cells[key].append(Transform3D(Basis(Vector3(cos(turn) * s, 0, -sin(turn) * s), Vector3(q[3], q[4], q[5]) / 7.0, Vector3(sin(turn) * s, 0, cos(turn) * s)), Vector3(q[0], q[1], q[2])))
+		# nobody walks through a stem
+		var i := roundi(q[0] / _step + _n * .5); var j := roundi(q[2] / _step + _n * .5)
+		for v in range(j - 2, j + 3):
+			for u in range(i - 2, i + 3):
+				var o := v * _n + u; _wall[o] = minf(_wall[o], Vector2((u - _n * .5) * _step - q[0], (v - _n * .5) * _step - q[2]).length() - .08)
+	for key: Vector3i in cells:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[key.z]; mm.instance_count = cells[key].size()
+		for k in cells[key].size(): mm.set_instance_transform(k, cells[key][k]); mm.set_instance_custom_data(k, Color(99, 0, 0)); _stems.append({ field = mm, n = k, stands = cells[key][k], paint = paint, cut = false })
+		var node := MultiMeshInstance3D.new(); node.multimesh = mm; node.material_override = paint; node.visible = false; add_child(node)
+		_cells.append({ node = node, at = Vector2((key.x + .5) * CELL, (key.y + .5) * CELL), n = mm.instance_count, far = false, split = 75.0, reach = 75.0, grass = false })
+
+
+## One stem of 7 m
+static func _stem(seed_: int) -> Mesh:
+	var r := RandomNumberGenerator.new(); r.seed = 71 + seed_; var t := SurfaceTool.new(); t.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tone := Color(.44, .52, .30, 0).lerp(Color(.60, .62, .42, 0), r.randf()); var put := func(p: Vector3, n: Vector3, c: Color, out := 0.0, twig := 0.0) -> void: t.set_color(c); t.set_normal(n); t.set_uv(Vector2(out, twig)); t.add_vertex(p)
+	for k in 6:
+		var a := Vector3(cos(k * TAU / 6), 0, sin(k * TAU / 6)); var b := Vector3(cos((k + 1) * TAU / 6), 0, sin((k + 1) * TAU / 6)); var up := Vector3(0, 1.4, 0)
+		for j in 5:
+			var w := .062 * (1.0 - .11 * j); var v := .062 * (1.0 - .11 * (j + 1))
+			for q: Array in [[a * w + up * j, a], [b * v + up * (j + 1), b], [b * w + up * j, b], [a * w + up * j, a], [a * v + up * (j + 1), a], [b * v + up * (j + 1), b]]: put.call(q[0], q[1], tone)
+	for k in 26:
+		var u := .40 + .60 * (k + r.randf()) / 26.0; var p := Vector3(0, u * 7.0, 0); var a := r.randf() * TAU; var out := Vector3(cos(a), .25, sin(a)); var tip := p + out * (2.6 - 1.7 * u) * (.7 + r.randf() * .6) * .18; var side := out.cross(Vector3.UP).normalized() * .009
+		for q: Vector3 in [p - side, p + side, tip]: put.call(q, Vector3.UP, tone, 0.0, p.y)
+		for i in 5:
+			var e := a + (i - 2) * .55 + r.randf() * .3; var d := Vector3(cos(e), -.55 - r.randf() * .7, sin(e)).normalized(); var w := d.cross(Vector3.UP).normalized(); var n := w.cross(d).normalized(); n = n if n.y > 0 else -n
+			w *= .037 + r.randf() * .017; var l := d * (.4 + r.randf() * .33); var g := .75 + r.randf() * .6; var c := Color(.30 * g, .42 * g, .20 * g, 1)
+			for q: Array in [[tip, 0.0], [tip + l * .3 + w, .3], [tip + l, 1.0], [tip, 0.0], [tip + l, 1.0], [tip + l * .3 - w, .3]]: put.call(q[0], n, c, q[1], p.y)
+	return t.commit()
+
+
+## A blade goes from `was` to `now` (hilt and point of each). Gives back where it went through something: at, and what it was
+func cut(was: PackedVector3Array, now: PackedVector3Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []; var way := now[1] - was[1]; way.y = 0
+	for s in _stems:
+		if s.cut or absf(s.stands.origin.x - now[1].x) > 2.0 or absf(s.stands.origin.z - now[1].z) > 2.0: continue
+		var back: Transform3D = s.stands.affine_inverse(); var tall: float = s.stands.basis.y.length()
+		for k in 36:
+			var u := (k % 9 + 2) / 10.0; var f := (k / 9 + 1) / 4.0
+			var p := back * (was[0].lerp(now[0], f)).lerp(was[1].lerp(now[1], f), u)
+			# a hand's breadth beside the stem counts; it leaves a stump a man can see
+			if Vector2(p.x, p.z).length() * tall > .24 or p.y * tall < .6 or p.y > 5.0: continue
+			var y := clampf(p.y, .9 / tall, 1.5 / tall); s.cut = true; s.field.set_instance_custom_data(s.n, Color(y, 0, 0))
+			var top := MeshInstance3D.new(); top.mesh = s.field.mesh; top.material_override = s.paint.duplicate(); top.material_override.set_shader_parameter("from", y); top.transform = s.stands; add_child(top)
+			var at: Vector3 = s.stands * Vector3(0, y, 0); var to := way.normalized() if way.length() > .01 else Vector3.RIGHT
+			_falling.append({ node = top, stands = s.stands, at = at, axis = Vector3.UP.cross(to).normalized(), to = to, a = .05, v = .35, t = 0.0, down = at.y - height(at.x, at.z), still = false })
+			if _falling.size() > 14: _falling.pop_front().node.queue_free()
+			out.append({ at = at, what = "bamboo" }); break
+	for c in _curtains:
+		if c.tear(was, now): out.append({ at = now[1], what = "cloth" })
+	return out
+
+
+## What was cut comes down by its own weight, over the stump
+func _process(dt: float) -> void:
+	for f in _falling:
+		if f.still: continue
+		f.t += dt; f.v += 5.5 * sin(f.a) * dt; f.a += f.v * dt; var drop := minf(f.down - .06, 2.4 * f.t * f.t)
+		var foot: Vector3 = f.at + f.to * .25 * minf(1.0, f.t) - Vector3(0, drop, 0)
+		# it lies along the ground, up hill or down
+		var far: Vector3 = foot + f.to * 3.0; var flat_ := PI / 2 - atan2(height(far.x, far.z) + .1 - foot.y, 3.0)
+		if f.a >= flat_: f.a = flat_; f.still = f.down - .06 <= drop
+		f.node.transform = Transform3D(Basis(f.axis, f.a), foot) * Transform3D(Basis.IDENTITY, -f.at) * f.stands
+
+
+## Bamboo stands again and the curtains are whole when a part of the story begins
+func _mend(k: int) -> void:
+	for f in _falling: f.node.queue_free()
+	_falling.clear()
+	for s in _stems:
+		if s.cut: s.cut = false; s.field.set_instance_custom_data(s.n, Color(99, 0, 0))
+	for c in _curtains: c.queue_free()
+	_curtains.clear(); var book: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(_dir + "curtains.json"))
+	if k < book.from or k > book.to: return
+	var paint := _paint("curtain", { noise = load(DIR + "tex/noise.png") })
+	for q: Array in book.lines:
+		var c := Curtain.new(Vector3(q[0], height(q[0], q[1]), q[1]), Vector3(q[2], height(q[2], q[3]), q[3]), paint); add_child(c); _curtains.append(c)
+
+
+## Dust the wind drags over open ground
+func _blows() -> void:
+	var p := ParticleProcessMaterial.new(); p.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; p.emission_box_extents = Vector3(16, .4, 16); p.gravity = Vector3.ZERO
+	p.direction = Vector3(.94, .02, .34); p.spread = 6.0; p.initial_velocity_min = 1.4; p.initial_velocity_max = 3.2; p.scale_min = .6; p.scale_max = 1.5
+	var fade := Gradient.new(); fade.offsets = PackedFloat32Array([0.0, .3, .7, 1.0]); fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+	var ramp := GradientTexture1D.new(); ramp.gradient = fade; p.color_ramp = ramp
+	var soft := Gradient.new(); soft.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)]); var round_ := GradientTexture2D.new(); round_.gradient = soft; round_.fill = GradientTexture2D.FILL_RADIAL; round_.fill_from = Vector2(.5, .5); round_.fill_to = Vector2(.5, 0)
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.vertex_color_use_as_albedo = true; m.albedo_texture = round_; m.albedo_color = Color(1.0, 1.05, 1.1, .16)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.proximity_fade_enabled = true; m.proximity_fade_distance = .7; m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA; m.distance_fade_min_distance = 2.0; m.distance_fade_max_distance = 6.0
+	var quad := QuadMesh.new(); quad.size = Vector2(3.6, 1.0); quad.material = m; _dust.process_material = p; _dust.draw_pass_1 = quad; _dust.amount = 26; _dust.lifetime = 6.0; _dust.preprocess = 4.0; _dust.visibility_aabb = AABB(Vector3(-30, -8, -30), Vector3(60, 16, 60)); _dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_dust)
+
+
 ## Which cells show, and how many of their plants: called every picture, a part of them each time
 func look(eye: Vector3, all := false) -> void:
 	var e := Vector2(eye.x, eye.z)
-	_falls.position = eye + Vector3(0, 6, 0)
+	_falls.position = eye + Vector3(0, 6, 0); _mist.position = eye; _dust.position = Vector3(eye.x, height(eye.x, eye.z) + .5, eye.z)
 	for k in (_cells.size() if all else mini(_cells.size(), 500)):
 		_next = (_next + 1) % _cells.size()
 		var c: Dictionary = _cells[_next]
@@ -228,9 +338,10 @@ func quality() -> void:
 	_moon.directional_shadow_blend_splits = l.splits > 2
 	for o in _lamps: o.shadow_enabled = l.ao
 	_air.ssao_enabled = l.ao; _air.ssao_radius = .8; _air.ssao_intensity = 1.5; _air.ssao_light_affect = .25
+	_air.ssr_enabled = l.mirror; _air.ssr_max_steps = 64; _air.ssr_fade_in = .1; _air.ssr_fade_out = .2; _air.ssr_depth_tolerance = .3
 	_air.ssil_enabled = l.light; _air.ssil_intensity = .8
-	_air.volumetric_fog_enabled = l.mist
-	_air.volumetric_fog_density = .008; _air.volumetric_fog_length = 70.0; _air.volumetric_fog_ambient_inject = .1
+	_air.volumetric_fog_enabled = l.mist; _dust.visible = l.mist and _dust.emitting
+	_air.volumetric_fog_density = .002; _air.volumetric_fog_length = 70.0; _air.volumetric_fog_ambient_inject = .5
 	_air.volumetric_fog_anisotropy = .55; _air.volumetric_fog_sky_affect = 0.0
 
 
@@ -241,11 +352,11 @@ func _light(info: Dictionary) -> void:
 	# a little lower than in the browser: long shadows across the yard
 	from = Vector3(from.x * 3.0, from.y * .85, from.z * 2.0).normalized()
 	sun.look_at_from_position(from, Vector3.ZERO, Vector3.RIGHT)
-	sun.light_energy = .62 * LIGHT
 	sun.light_color = Color(.86, .93, 1)
 	sun.shadow_enabled = true
 	sun.shadow_bias = .05; sun.shadow_normal_bias = 1.4; sun.shadow_blur = 1.2
-	add_child(sun)
+	add_child(sun); RenderingServer.global_shader_parameter_set("moon", from)
+	_mist.size = Vector3(140, 50, 140); _mist.material = _paint("mist", { land = load(_dir + "height.res"), noise = load(DIR + "tex/noise.png"), cells = float(_n), step_ = _step }); add_child(_mist)
 	for q: Array in info.lamps:
 		var o := OmniLight3D.new()
 		o.position = Vector3(q[0], q[1], q[2]); o.omni_range = 7.5; o.omni_attenuation = 1.4
@@ -255,19 +366,19 @@ func _light(info: Dictionary) -> void:
 	var quad := QuadMesh.new(); var wet := StandardMaterial3D.new()
 	wet.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; wet.albedo_color = Color(1.1, 1.15, 1.25, .30); wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	quad.material = wet; _falls.process_material = p; _falls.draw_pass_1 = quad; _falls.emitting = false; _falls.visibility_aabb = AABB(Vector3(-16, -16, -16), Vector3(32, 32, 32)); _falls.preprocess = .5
-	add_child(_falls)
+	add_child(_falls); _blows()
 	var env := _air
 	var sky := Sky.new()
-	sky.sky_material = _paint("night", { noise = load(DIR + "tex/noise.png"), high = Vector3.ONE * .012 * LIGHT, horizon = Vector3(.12, .16, .24) * LIGHT })
+	sky.sky_material = _paint("night", { noise = load(DIR + "tex/noise.png"), high = Vector3.ONE * .012 * LIGHT, horizon = Vector3(.12, .16, .24) * LIGHT, air = Vector3(.231, .260, .315) * LIGHT })
 	sky.radiance_size = Sky.RADIANCE_SIZE_32; sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(.8, .9, 1); env.ambient_light_energy = .34 * LIGHT
+	env.ambient_light_color = Color(.8, .9, 1); env.ambient_light_energy = .24 * LIGHT
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color(.55, .62, .75); env.fog_light_energy = .42 * LIGHT
-	env.fog_depth_begin = 9.0; env.fog_depth_end = 95.0; env.fog_depth_curve = .85; env.fog_density = .92
-	env.fog_sky_affect = .25; env.fog_sun_scatter = .15
+	env.fog_depth_begin = 9.0; env.fog_depth_end = 95.0; env.fog_depth_curve = .85; env.fog_density = .80
+	env.fog_sky_affect = .08; env.fog_sun_scatter = .15
 	var we := WorldEnvironment.new(); we.environment = env
 	add_child(we)

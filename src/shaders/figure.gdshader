@@ -22,8 +22,9 @@ uniform float soak = 0.;       // blood from his own wound
 uniform float gore = 0.;       // blood of others, thrown over him
 uniform int hidden = -1;       // a carried part that is put away
 uniform float bare = 0.;       // 1: no straw on his head
-uniform float rim = .16;       // a thin line of light keeps him off the dark
+uniform float rim = 5.;        // how strong the lamp behind him is
 const vec3 J[18] = { vec3(0), vec3(0), vec3(0, .71, .02), vec3(.19, .46, 0), vec3(-.19, .46, 0), vec3(.422, .286, 0), vec3(-.422, .286, 0), vec3(.10, -.03, 0), vec3(-.10, -.03, 0), vec3(.128, -.459, .012), vec3(-.128, -.459, .012), vec3(.422, .286, 0), vec3(-.422, .286, 0), vec3(.638, .124, 0), vec3(-.638, .124, 0), vec3(.150, -.888, 0), vec3(-.150, -.888, 0), vec3(0) };
+global uniform vec3 moon;
 varying vec3 B;
 varying flat vec4 own;  // colour of a carried thing, or part in .w
 varying flat float mat;
@@ -74,6 +75,8 @@ void vertex() {
 	}
 }
 
+float line(float d, float k) { float f = fwidth(d) + 1e-5; return 1. - smoothstep(k, k + f * 1.4, abs(d)); }
+
 void fragment() {
 	int k = int(mat + .5);
 	vec3 n = NORMAL, c = vec3(.1);
@@ -86,7 +89,23 @@ void fragment() {
 		if (gray < .16 && hi > .42) gloss = .8;
 		layer = -1.;
 	} else if (k == 0) {
-		c = robe * (.80 + .34 * age);
+		c = robe;
+		// what is woven into the cloth, by who he is; a farmer's jacket has patches
+		vec2 q = vec2(x - .19, B.y - .46);
+		float t = dot(q, vec2(.8, -.6)), u = -dot(q, vec2(.6, .8));
+		bool arm = t > 0. && x > .2 && B.y > -.12;
+		float g = arm ? u : B.x, l = arm ? t : B.y;
+		int kind = int(seed + .5);
+		if (kind == 1) c *= 1. - .30 * line(fract(g * 26. + B.z * 8.) - .5, .10);
+		else if (kind == 2) c = mix(c, c * 1.55, .55 * line(fract(l * 19.) - .5, .08));
+		else if (kind == 3) c = mix(c, c * .55, .5 * line(fract(g * 17. + B.z * 9.) - .5, .07) + .5 * line(fract(l * 17.) - .5, .07));
+		else if (kind == 4) c = mix(c, c * 1.4, .6 * smoothstep(.10, .07, length(fract(vec2(g * 15. + floor(l * 15.) * .5, l * 15.)) - .5)));
+		else if (kind == 9) {
+			vec2 e = vec2(arm ? t - .17 : B.x + .085, arm ? u : B.y - .02);
+			float d = max(abs(e.x), abs(e.y) * 1.15);
+			if (d < .045) c = mix(robe, vec3(.50, .47, .42), .45) * (1. - .5 * line(d - .040, .0012) * step(.5, fract((e.x + e.y) * 70.)));
+		}
+		c *= .80 + .34 * age;
 		if (B.z > 0. && x < .13 && B.y > .19 && x < .227 * (B.y - .20)) c = vec3(.62, .435, .34) * .8;
 	} else if (k == 1) {
 		c = (seed > 8.5 && B.y > -.075 && (x > .05 || B.z < 0.) ? robe : pants) * (.82 + .30 * age);
@@ -101,9 +120,19 @@ void fragment() {
 		layer = -1.; gloss = .15;
 	} else if (k == 4) {
 		c = vec3(.70, .57, .33); layer = 11.; wide = .17; bump = 1.5;
+		if (B.y > .5) {
+			// straw sewn round and round, over ribs
+			vec3 h = B - vec3(0., .77, .014);
+			float r = length(vec2(h.x, h.z * .98 + h.y * .2)), a = atan(h.x, h.z);
+			c *= .74 + .30 * step(.5, fract(r * 52. + step(.5, fract(a * 11.)) * .5));
+			c *= 1. - .35 * line(fract(a * 11.) - .5, .03) * smoothstep(.02, .08, r);
+			c *= (1. - .45 * line(r - .17, .0025)) * (.78 + .35 * grain2(vec2(a * 3., r * 16.)));
+		}
 	} else if (k == 5) {
-		float f = fract((B.y < -.38 ? B.y + (B.x - sign(B.x) * .14) * .38 : B.y + x) * 21.);
-		c = vec3(.74, .69, .58) * (.70 + .30 * f) * (.82 + .25 * age); wide = .075;
+		// strips wound round the shins and the forearms, one over the edge of the other
+		vec2 q = vec2(x - .19, B.y - .46);
+		float f = fract((B.y < -.38 ? B.y + (B.x - sign(B.x) * .14) * .38 + B.z * .22 : dot(q, vec2(.8, -.6)) - dot(q, vec2(.6, .8)) * .32 + B.z * .25) * 21.);
+		c = vec3(.74, .69, .58) * (.72 + .33 * f) * (1. - .55 * line(f - .02, .03)) * (.82 + .25 * age); wide = .075;
 	} else if (k == 6) c = trim * 1.1;
 	else if (k == 7) { c = vec3(.125, .115, .13) * (.6 + .8 * step(.2, fract(B.y * 19.))); gloss = .5; layer = 10.; wide = .21; }
 	else if (k == 8) c = vec3(.42, .03, .036);
@@ -111,7 +140,22 @@ void fragment() {
 	else if (k == 10) c = scarf * (.80 + .32 * age);
 	else if (k == 11) { c = vec3(.34, .27, .19); layer = -1.; }
 	else { c = vec3(.17, .16, .18); gloss = .4; layer = -1.; }
-	if (!FRONT_FACING) c *= .45;
+	float open = k == 10 ? max(deep, .8) : deep; // the ends of the scarf hang free
+	if (!FRONT_FACING && k != 10) c *= .45;
+	if (k == 0 || k == 1) {
+		// cloth lies in folds: pleats down the trousers, creases that pull from the shoulder and the belt
+		float near = smoothstep(20., 7., -VERTEX.z);
+		vec2 q = vec2(x - .19, B.y - .46);
+		float t = dot(q, vec2(.8, -.6)), u = -dot(q, vec2(.6, .8)), h;
+		if (k == 1) h = (seed > 8.5 ? .30 : .62) * pow(.5 + .5 * sin(atan(B.z - .01, x - .115) * 6. + B.y * 2.), 2.) * smoothstep(.05, -.18, B.y) + .35 * grain2(vec2(B.y * 7. + B.x * 6., B.z * 9. + x * 5.));
+		else if (t > 0. && x > .2 && B.y > -.12) h = .75 * pow(grain2(vec2(t * 21. + u * 9., u * 13. + B.z * 17.)), 1.5);
+		else h = .8 * pow(grain2(vec2(B.y * 11. + x * 17., B.x * 9. + B.z * 11. + B.y * 3.)), 1.5);
+		vec3 px = dFdx(VERTEX), py = dFdy(VERTEX), r1 = cross(py, n), r2 = cross(n, px);
+		float de = dot(px, r1), H = h * .053 * near;
+		vec3 m = abs(de) * n - sign(de) * (dFdx(H) * r1 + dFdy(H) * r2);
+		if (dot(m, m) > 1e-18) n = normalize(m);
+		c *= mix(1., .62 + .55 * smoothstep(.0, .35, h), near); // it is darker where the cloth goes in
+	}
 	if (layer >= 0.) {
 		vec3 px = dFdx(B), py = dFdy(B), a = abs(cross(px, py));
 		vec2 u = (a.z >= a.x && a.z >= a.y ? B.xy : a.x > a.y ? B.zy : B.xz) / wide;
@@ -121,6 +165,7 @@ void fragment() {
 		n = normalize(n + (vec3(s.ba * 2. - 1., 0.)) * near * .55 * bump);
 	}
 	c *= c;
+	if (k != 7 && k != 9 && k < 99) c *= .7; // the night is damp, and damp cloth is dark
 	c = stock(c);
 	float red = 0.;
 	if (k < 99 && own.w < .5 && soak > .02) {
@@ -136,8 +181,13 @@ void fragment() {
 	METALLIC = gloss > .7 ? .7 : 0.;
 	ROUGHNESS = mix(.92, .28, max(gloss, red * .6));
 	SPECULAR = .35;
-	AO = smoothstep(.0, .75, deep);
+	AO = smoothstep(.0, .75, open);
 	AO_LIGHT_AFFECT = .6;
-	float edge = pow(1. - clamp(dot(n, VIEW), 0., 1.), 3.);
-	EMISSION = (c * 2.2 + .03) * edge * rim * mix(.2, 1., deep) * (.5 + .5 * n.y);
+	// the lamp behind the actor, on the side the moon is on
+	vec3 m = (VIEW_MATRIX * vec4(moon, 0.)).xyz, lamp = normalize(vec3(.62 * clamp(m.x * 4., -1., 1.), 0., -.8) + (VIEW_MATRIX * vec4(0., .55, 0., 0.)).xyz);
+	float turned = 1. - clamp(dot(n, VIEW), 0., 1.), thin = smoothstep(0., .16, 1. - turned);
+	vec3 back = (c * 2.2 + .10 + gloss * .4) * smoothstep(-.05, .75, dot(n, lamp)) * thin * pow(turned, 1.7) * mix(.2, 1., deep);
+	// further off a man is a shape: a thin line all round
+	back += .18 * pow(turned, 2.4) * smoothstep(2.7, 8.7, -VERTEX.z) * (.55 + .45 * (INV_VIEW_MATRIX * vec4(n, 0.)).y);
+	EMISSION = back * rim * (k == 3 || k == 14 || k == 12 ? .12 : 1.);
 }

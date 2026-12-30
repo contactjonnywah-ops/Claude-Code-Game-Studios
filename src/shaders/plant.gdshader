@@ -63,6 +63,8 @@ void fragment() {
 		NORMAL = normalize(mix(NORMAL, normalize((VIEW_MATRIX * vec4(0, 1, 0, 0)).xyz), low > .5 ? .65 : .25));
 	}
 	col *= col;
+	// at night leaves and grass are nearly black, and men stand out before them
+	if (stone < .5) { col *= .38; if (low > .5) col /= 1. + 5. * dot(col, vec3(.33)); }
 	ALBEDO = stock(col) * (.7 + .6 * leaf.w) * mix(.35, 1., leaf.r) * shade * (1. + gust * .25 * leaf.g);
 	ROUGHNESS = 1.;
 	BACKLIGHT = stone < .5 ? ALBEDO * .5 : vec3(0.);

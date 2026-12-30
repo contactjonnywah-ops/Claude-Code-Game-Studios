@@ -45,10 +45,12 @@ var _fall := 0.0           # upwards, metres a second
 var _reach := 0.0
 var _spurt := 0.0          # a leap up the rock
 var _kite := MeshInstance3D.new()
+var _edge := PackedVector3Array() # where his blade was a moment ago
 
 
 func _init() -> void:
 	super("hero")
+	mat.set_shader_parameter("scarf", Vector3(.74, .71, .65)) # its loose ends are what one sees of him in the dark
 	_kite.mesh = load("res://assets/common/kite.res"); var m := ShaderMaterial.new(); m.shader = load("res://src/shaders/thing.gdshader"); _kite.material_override = m; _kite.visible = false; add_child(_kite)
 
 
@@ -214,7 +216,20 @@ func tick(dt: float) -> void:
 	if state == "ground" and world.wall(to.x, to.z) > .3: safe = to
 	position = to
 	mat.set_shader_parameter("soak", soak); mat.set_shader_parameter("gore", gore)
-	advance(dt)
+	advance(dt); _through(dt)
+
+
+## His blade goes through what stands in its way: bamboo and cloth
+func _through(dt: float) -> void:
+	if state != "attack" or absf(t - rules.contact(move)) > .16: _edge.clear(); return
+	var now := blade()
+	if _edge and _edge[1].distance_to(now[1]) > rules.data.cuts_from * dt:
+		for q in world.cut(_edge, now):
+			var way := (now[1] - _edge[1]).normalized()
+			if q.what == "cloth": fx.sound("dodge", -8.0, .7); continue
+			fx.sound("block", -5.0, .6); fx.hold(.02); Settings.rumble(.3, .1, .06)
+			for k in 9: fx.leaf(q.at + Vector3(randf_range(-.4, .4), randf_range(0, 2.2), randf_range(-.4, .4)), way * .3)
+	_edge = now
 
 
 func _grab(p: Vector3) -> void:
@@ -340,7 +355,7 @@ func _attack(dt: float) -> Vector3:
 	if t - dt < at - .06 and t >= at - .06: fx.sound(c.sound, -7.0)
 	if not _hit and t >= at:
 		_hit = true
-		for f in foes.duplicate():
+		for f: Ronin in foes.duplicate():
 			if f.alive() and not f.hidden and absf(f.position.y - position.y) < 1.6 and rules.reaches(move, _away_from(f), wrapf(atan2(f.position.x - position.x, f.position.z - position.z) - yaw, -PI, PI)): f.struck(self, move)
 	if _queue and t > rules.follow(move):
 		var q := _queue; _queue = ""

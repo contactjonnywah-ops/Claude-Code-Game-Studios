@@ -36,6 +36,22 @@ func _initialize() -> void:
 	g.enter(13, false); for o: Ronin in g._men: o.wake()
 	g._men[0].health = 0.0; H.health = 1.0; g._men[1].position = H.position + H.forward() * 1.5; H.struck(g._men[1], "over"); _check(H.state == "dead", "he can fall"); on(4.3)
 	_check(H.health == H.most, "he stands again"); _check(g._men.size() == g.here.men.size() and g._men.all(func(o: Ronin) -> bool: return o.alive()), "and everybody of that part with him, without the dead of before")
+	# the black bars of the film
+	var bars := func() -> float: return g.film.material.get_shader_parameter("bars")
+	g.enter(4, false); g.shots = []; for o: Ronin in g._men: o.state = "wait"; o.position = H.position + Vector3(40, 0, 0)
+	on(1.5); _check(bars.call() == 0.0, "no bars while he only walks"); g._kill.on = true; g._frame(1.0); _check(is_equal_approx(bars.call(), g.rules.data.film.bars), "bars for a killing blow"); g._kill.on = false
+	g._frame(1.0); _check(bars.call() == 0.0, "and out again"); g.enter(27, false); on(1.0); _check(bars.call() > .09, "bars in a scene")
+	# bamboo
+	g.enter(0, false); var stem: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/valley0/bamboo.json"))[0]; _check(g.world.wall(stem[0], stem[2]) < .35, "nobody walks through bamboo")
+	# a blade goes through bamboo and cloth, and all is whole again when the part begins anew
+	var foot := Vector3(stem[0], g.world.height(stem[0], stem[2]), stem[2]); var swing := func(x: float) -> PackedVector3Array: return PackedVector3Array([foot + Vector3(x, 1.2, -.9), foot + Vector3(x, 1.2, .5)])
+	_check(g.world.cut(swing.call(-.4), swing.call(-.35)).is_empty(), "a blade that stops short cuts nothing"); var through: Array = g.world.cut(swing.call(-.4), swing.call(.4)); _check(through.size() > 0 and through[0].what == "bamboo", "a blade cuts bamboo")
+	g.world._process(.05); for k in 60: g.world._process(.05)
+	_check(g.world._falling[0].still and g.world.cut(swing.call(-.4), swing.call(.4)).size() < through.size(), "the top comes down, and a stump is not cut twice")
+	g.enter(13, false); _check(g.world._curtains.size() == 4 and g.world._falling.is_empty(), "the camp has curtains, and the bamboo stands again")
+	var cloth: Curtain = g.world._curtains[0]; var whole := cloth.left(); var mid := cloth.global_transform * Vector3(2, 1.2, 0); var n := cloth.global_basis.z
+	cloth.tear(PackedVector3Array([mid - Vector3(0, .5, 0) - n, mid + Vector3(0, .5, 0) - n]), PackedVector3Array([mid - Vector3(0, .5, 0) + n, mid + Vector3(0, .5, 0) + n])); _check(cloth.left() < whole and cloth.left() > whole / 2, "a blade opens the cloth")
+	g.enter(16, false); _check(g.world._curtains.is_empty(), "no curtains outside the camp")
 	# shrine
 	var q: Array = g.story.shrines[0].at; g.enter(7, false); H.position = g.world.inside(Vector3(q[0], 0, q[1])); on(.1); _check(H.most == 6.0, "a prayer makes him stronger")
 	# water, and the kite
