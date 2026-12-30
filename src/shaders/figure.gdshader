@@ -16,6 +16,7 @@ uniform vec3 scarf = vec3(.47, .45, .42);
 uniform sampler2D skin_color : filter_linear_mipmap_anisotropic; // a body made with Meshy brings its own cloth
 uniform sampler2D skin_normal : hint_normal, filter_linear_mipmap;
 uniform sampler2D skin_rough : filter_linear_mipmap;
+uniform float skin_light = 0.; // above 0: his dark cloth is lifted, by the shade of his robe, so that a cut can be seen coming
 uniform bool loose = false;    // he falls by his own weight: his parts come from `live` instead
 uniform vec4 live[288];
 uniform bool lost = false;     // his hat has come off and lies at `hat`
@@ -115,7 +116,7 @@ void fragment() {
 		c = texture(skin_color, UV2).rgb; layer = -1.;
 		// nobody in this story shows a face: what the cloth leaves free of his is only darkness
 		if (own.w > .5 && B.y > .60 && c.r > c.b * 1.25 + .02) c = vec3(.013);
-		c = mix(vec3(dot(c, vec3(.33))), c, .9) * .74; rough = max(texture(skin_rough, UV2).g, .72);
+		c = mix(vec3(dot(c, vec3(.33))), c, .9) * .74; if (skin_light > 0.) { float up = skin_light * robe.g; c *= up / (1. + up * dot(c, vec3(.33))); } rough = max(texture(skin_rough, UV2).g, .72);
 		vec3 px = dFdx(VERTEX), py = dFdy(VERTEX), r1 = cross(py, n), r2 = cross(n, px); vec2 ux = dFdx(UV2), uy = dFdy(UV2);
 		vec3 T = r1 * ux.x + r2 * uy.x, L = r1 * ux.y + r2 * uy.y; float most = max(dot(T, T), dot(L, L));
 		vec2 r = texture(skin_normal, UV2).rg * 2. - 1.;

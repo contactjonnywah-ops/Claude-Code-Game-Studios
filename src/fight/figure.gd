@@ -5,9 +5,11 @@ extends Node3D
 
 const FPS := 30.0
 const PLAIN := 16.0          ## metres from which on the simple shape does
-const MADE := { "hero": "isaku", "lying": "isaku" } ## bodies that bring their own cloth: tools/paper-crane-export/meshy.gd
+const MADE := { "hero": "isaku", "lying": "isaku", "ronin": "ronin" } ## bodies that bring their own cloth: tools/paper-crane-export/meshy.gd
 ## What hangs on his body and not on his sword: from, to, and the part of LivingBody that carries it
 const HUNG := { "hero": [[18, 19, 1], [20, 20, 0], [21, 56, 2], [68, 93, 1]], "ronin": [[29, 29, 0]] }
+const GRIP := { "hero": 57, "ronin": 18 } ## the wood of the hilt, for hands that can close
+const LIFT := { "ronin": 12.0 } ## how much brighter dark cloth is made than in its picture
 const SHADER := preload("res://src/shaders/figure.gdshader")
 
 var mesh := MeshInstance3D.new()
@@ -48,7 +50,7 @@ func _init(who: String) -> void:
 	mat.set_shader_parameter("moves", load("res://assets/common/%s_moves.res" % who))
 	mat.set_shader_parameter("stuff", load("res://assets/common/tex/stuff.png"))
 	if who in MADE: for k: String in ["color", "normal", "rough"]: mat.set_shader_parameter("skin_" + k, load("res://assets/common/tex/%s_%s.png" % [MADE[who], k]))
-	mesh.material_override = mat
+	mat.set_shader_parameter("grip", GRIP.get(who, -1)); mat.set_shader_parameter("skin_light", LIFT.get(who, 0.0)); mesh.material_override = mat
 	mesh.custom_aabb = AABB(Vector3(-3, -.5, -3), Vector3(6, 4, 6))
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)

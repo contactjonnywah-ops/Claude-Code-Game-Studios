@@ -62,7 +62,6 @@ func _init() -> void:
 	if _made.is_empty(): _made = MadeMoves.with(_info, load("res://assets/common/hero_moves.res"), [["ride", "stance"], ["ride_guard", "guard"], ["ride_right", "l1"], ["ride_left", "l2"]], "stance")
 	_info = _made.info; mat.set_shader_parameter("moves", _made.moves)
 	mat.set_shader_parameter("scarf", Vector3(.74, .71, .65)) # its loose ends are what one sees of him in the dark
-	mat.set_shader_parameter("grip", 57) # the wood of the hilt
 	_kite.mesh = load("res://assets/common/kite.res"); var m := ShaderMaterial.new(); m.shader = load("res://src/shaders/thing.gdshader"); _kite.material_override = m; _kite.visible = false; add_child(_kite)
 
 
