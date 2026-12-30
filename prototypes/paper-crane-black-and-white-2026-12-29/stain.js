@@ -15,6 +15,8 @@ function spread(x, z, size, seed, T) { pools.push({ x, z, size, seed, T, t:0 });
 /* Drops that are still in the air: they mark the ground when they come down */
 const fall = (at, ...v) => later.push([at,v]);
 function step(dt, clock) { if (clock !== undefined) now = clock; for (let i = later.length; i--;) if (later[i][0] <= now) { add(...later[i][1]); later[i] = later[later.length-1]; later.pop(); } for (let i = pools.length; i--;) { const p = pools[i]; p.t += dt; add(p.x,p.z,p.size*(.22+.78*(1-Math.exp(-p.t/p.T))),0,1,p.seed,p.T); if (p.t > p.T*4) pools.splice(i,1); } }
+/* The picture is laid round another place, and what is already on the ground stays where it is */
+function move(x, z) { const d = [x-mid[0],z-mid[1]].map(v => Math.round(v*PX/SPAN)), w = d.map(v => PX-Math.abs(v)); draw(); mid[0] += d[0]*SPAN/PX; mid[1] += d[1]*SPAN/PX; if (Math.min(...w) <= 0) return wipe(); const t = gl.createTexture(), [fx,fy] = d.map(v => Math.max(0,v)), [tx,ty] = d.map(v => Math.max(0,-v)); gl.activeTexture(gl.TEXTURE8); gl.bindFramebuffer(gl.FRAMEBUFFER,fb); gl.bindTexture(gl.TEXTURE_2D,t); gl.texStorage2D(gl.TEXTURE_2D,1,gl.RG8,PX,PX); gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,PX,PX); gl.disable(gl.SCISSOR_TEST); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0); gl.bindTexture(gl.TEXTURE_2D,tex); gl.copyTexSubImage2D(gl.TEXTURE_2D,0,tx,ty,fx,fy,...w); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0); gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.deleteTexture(t); dirty = 1; }
 function wipe() { wiped = true; n = later.length = pools.length = 0; }
 /* Brings the picture up to date. Called before anything else of the frame is drawn */
 function draw() {
@@ -26,4 +28,4 @@ function bind(u) { if (!u.bloodT) return; gl.activeTexture(gl.TEXTURE8); gl.bind
 function red() { const p = new Uint8Array(PX*PX*4); gl.bindFramebuffer(gl.FRAMEBUFFER,fb); gl.readPixels(0,0,PX,PX,gl.RGBA,gl.UNSIGNED_BYTE,p); gl.bindFramebuffer(gl.FRAMEBUFFER,null); let c = 0; for (let i = 0; i < p.length; i += 4) if (p[i] > 100) c++; return c*(SPAN/PX)**2; }
 /* Where and when a drop of the spray comes down: s is its twelve numbers, as the shader has them */
 function lands(s, i) { const y = s[i+1], vy = s[i+5], d = s[i+8], foot = s[i+10], g = 10/d; let t = .15; for (let k = 0; k < 24; k++) { const e = Math.exp(-d*t), Y = y+(vy+g)*(1-e)/d-g*t-foot; if (Y < 0 && k) break; t += Math.max(.02,Math.min(.25,Y/Math.max(1,-((vy+g)*e-g)))); } if (t > 2.6) return null; const e = (1-Math.exp(-d*t))/d; return [s[i+3]+t,s[i]+s[i+4]*e,s[i+2]+s[i+6]*e,Math.atan2(s[i+6],s[i+4])]; }
-return { add, spread, fall, step, wipe, draw, bind, lands, red, mid, SPAN, get waiting() { return later.length; } };
+return { add, move, spread, fall, step, wipe, draw, bind, lands, red, mid, SPAN, get waiting() { return later.length; } };

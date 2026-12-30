@@ -2,6 +2,14 @@
 
 Compared with `prototypes/storm-directors-cut-2026-12-29`, which is untouched. The file in brackets is where it lives.
 
+## Ring, blood and steel, 30 December
+
+- **The ring that closes** is back on Story and Samurai. One cut, the hardest, has none (`hud.js`). It had been on Story alone.
+- **Blood is red at all times**, not only during a great kill (`demo.js`). Every cut throws two to three times as much and marks the ground (`build.mjs`).
+- **It stays on the ground.** When the picture of the ground moves to the next place, what lies there moves with it (`stain.js`, `move`). It used to be wiped.
+- **Sparks** start on his blade, already in flight. They used to start in his chest and stand still there while the picture held (`cuts.js`, `build.mjs`). A plain block now rings as well.
+- **Slow phones.** The game measures its speed and lowers the resolution, but each cut in the camera started the measuring again, so a hard fight never got a lighter picture. What was measured now counts across cuts, a very slow phone goes down two steps at once, and the step is remembered for the next visit (`app.js`).
+
 ## Closer and slower, 30 December
 
 - **Camera** a good fifth closer: 2.4 instead of 3.1 metres, before the correction for wide screens, and as much nearer in a fight (`build.mjs`).
