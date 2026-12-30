@@ -1,0 +1,27 @@
+{
+	"swing_speed": 0.9, "foe_speed": 0.88,
+	"parry_time": 0.25, "perfect_time": 0.09, "counter_time": 0.13, "dodge_safe": 0.26,
+	"walk": 1.9, "run": 5.31, "sprint": 7.9, "guard_walk": 1.0, "foe_walk": 2.16,
+	"stamina": 100, "stamina_back": 36, "stamina_wait": 0.55, "sprint_cost": 13, "dodge_cost": 14, "block_cost": 24, "block_push": 5.0,
+	"hero_health": 5, "foe_health": 4, "foe_guard": 0.3, "open_time": 1.25, "hold_for_heavy": 0.2,
+	"hit_stop": 0.06, "next_foe": 6.0,
+	"modes": { "easy": { "time": 1.5, "ring": true, "think": 1.5 }, "normal": { "time": 1.0, "ring": true, "think": 1.0 }, "hard": { "time": 0.75, "ring": false, "think": 0.7 } },
+	"hero": {
+		"l1": { "a": 0.14, "b": 0.11, "c": 0.32, "damage": 1, "reach": 2.0, "arc": 1.35, "cost": 3, "slide": 2.6, "sound": "swing", "dies": "e_die1" },
+		"l2": { "a": 0.12, "b": 0.11, "c": 0.32, "damage": 1, "reach": 2.0, "arc": 1.35, "cost": 3, "slide": 1.6, "sound": "swing", "dies": "e_die2" },
+		"l3": { "a": 0.15, "b": 0.13, "c": 0.36, "damage": 1, "reach": 2.0, "arc": 1.35, "cost": 3, "slide": 1.6, "sound": "swing", "dies": "e_die1" },
+		"l4": { "a": 0.30, "b": 0.13, "c": 0.48, "damage": 3, "reach": 2.2, "arc": 1.6, "cost": 5, "slide": 2.0, "heavy": true, "sound": "swing2", "dies": "e_die4" },
+		"cleave": { "a": 0.34, "b": 0.13, "c": 0.50, "damage": 4, "reach": 2.3, "arc": 1.2, "cost": 12, "slide": 2.2, "heavy": true, "sound": "heavy", "dies": "e_die4" },
+		"lunge": { "a": 0.22, "b": 0.13, "c": 0.48, "damage": 3, "reach": 2.1, "arc": 1.1, "cost": 12, "slide": 4.4, "heavy": true, "sound": "swing2", "dies": "e_die3" },
+		"pass": { "a": 0.13, "b": 0.12, "c": 0.46, "damage": 2, "reach": 2.2, "arc": 1.6, "cost": 2, "slide": 2.0, "sound": "swing", "dies": "e_die3" },
+		"riposte": { "a": 0.13, "b": 0.12, "c": 0.46, "damage": 4, "reach": 2.6, "arc": 2.2, "cost": 0, "slide": 2.4, "heavy": true, "clip": "pass", "sound": "swing2", "dies": "e_die3" }
+	},
+	"foe": {
+		"over": { "a": 0.82, "b": 0.14, "c": 0.62, "far": 2.15, "parry": true },
+		"side": { "a": 0.68, "b": 0.14, "c": 0.62, "far": 2.15, "parry": true },
+		"twin": { "a": 0.72, "b": 0.13, "c": 0.12, "far": 2.15, "parry": true, "next": "back" },
+		"back": { "a": 0.40, "b": 0.13, "c": 0.72, "far": 2.3, "parry": true },
+		"thrust": { "a": 0.95, "b": 0.16, "c": 0.85, "far": 2.6, "parry": false }
+	},
+	"cuts": [["over", "over", "side"], ["twin", "side", "twin"], ["thrust", "side", "thrust"], ["side", "twin", "thrust", "over"]]
+}

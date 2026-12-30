@@ -1,0 +1,154 @@
+class_name Controls
+extends Control
+## Thumbs on glass, or keys and a mouse. Draws the little there is to see: his strength, the closing
+## ring round a blow, four marks to touch, and the frame rate.
+
+signal cut
+signal heavy
+signal dodge
+
+var stick := Vector2.ZERO   ## right and forward
+var turn := Vector2.ZERO    ## how far to look round since last asked
+var hurry := false
+var blocking := false
+var hero: Hero
+var foe: Ronin
+var rules: FightRules
+var camera: Camera3D
+var dark := 1.0             ## a black picture over everything: 1 is all black
+
+var _move := -1
+var _look := -1
+var _from := Vector2.ZERO
+var _held := {}             # finger -> button
+var _down := -1.0           # how long the sword has been held
+var _spent := false
+var _touch := false
+var _fps := 60.0
+var _worst := 0.0
+var _clock := 0.0
+var _font: Font = ThemeDB.fallback_font
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_touch = DisplayServer.is_touchscreen_available()
+
+
+## Middle and size of each mark, from the lower right corner
+func _marks() -> Dictionary:
+	var c := Vector2(size.x, size.y); var u := size.y / 720.0
+	return { "cut": [c - Vector2(150, 150) * u, 74.0 * u], "dodge": [c - Vector2(320, 92) * u, 54.0 * u], "block": [c - Vector2(110, 325) * u, 60.0 * u], "mode": [Vector2(size.x - 60 * u, 44 * u), 34.0 * u] }
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		_touch = true
+		if e.pressed: _press(e.index, e.position)
+		else: _release(e.index)
+	elif e is InputEventScreenDrag:
+		if e.index == _move:
+			var d: Vector2 = (e.position - _from) / (size.y * .13)
+			if d.length() > 1.6: _from = e.position - d.normalized() * 1.6 * size.y * .13
+			stick = Vector2(d.x, -d.y).limit_length(1.0); hurry = d.length() > 1.35
+		elif e.index == _look: turn += e.relative / size.y * 3.4
+	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: turn += e.relative * .0028
+	elif e is InputEventMouseButton and not _touch:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif e.button_index == MOUSE_BUTTON_LEFT: _sword(e.pressed)
+		elif e.button_index == MOUSE_BUTTON_RIGHT: blocking = e.pressed
+	elif e is InputEventKey and not e.echo:
+		match e.physical_keycode:
+			KEY_SPACE: if e.pressed: dodge.emit()
+			KEY_J: _sword(e.pressed)
+			KEY_K, KEY_Q: blocking = e.pressed
+			KEY_M: if e.pressed: _mode()
+			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _press(i: int, at: Vector2) -> void:
+	var m := _marks()
+	for k: String in m:
+		if at.distance_to(m[k][0]) < m[k][1] * 1.25:
+			_held[i] = k
+			match k:
+				"cut": _sword(true)
+				"dodge": dodge.emit()
+				"block": blocking = true
+				"mode": _mode()
+			return
+	if at.x < size.x * .45 and _move < 0: _move = i; _from = at
+	elif _look < 0: _look = i
+
+
+func _release(i: int) -> void:
+	if i == _move: _move = -1; stick = Vector2.ZERO; hurry = false
+	if i == _look: _look = -1
+	match _held.get(i, ""):
+		"cut": _sword(false)
+		"block": blocking = false
+	_held.erase(i)
+
+
+## Short: a cut, at once on letting go. Long: the heavy one.
+func _sword(on: bool) -> void:
+	if on: _down = 0.0; _spent = false
+	elif _down >= 0.0:
+		if not _spent: cut.emit()
+		_down = -1.0
+
+
+func _mode() -> void:
+	var all: Array = rules.data.modes.keys()
+	rules.mode = all[(all.find(rules.mode) + 1) % all.size()]
+
+
+func _process(dt: float) -> void:
+	var real := dt / maxf(Engine.time_scale, .001)
+	if _down >= 0.0:
+		_down += real
+		if _down > rules.data.hold_for_heavy and not _spent: _spent = true; heavy.emit()
+	if not _touch:
+		stick = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))).limit_length(1.0)
+		hurry = Input.is_physical_key_pressed(KEY_SHIFT)
+	_worst = maxf(_worst, real); _clock += real
+	if _clock > .5: _fps = Engine.get_frames_per_second(); _clock = 0.0; _worst = real
+	queue_redraw()
+
+
+func _draw() -> void:
+	if size.y < 50.0: return
+	var u := size.y / 720.0
+	var ink := Color(1, 1, 1, .85)
+	# his strength: short strokes of a brush, and under them his breath
+	for k in int(rules.data.hero_health):
+		var on := k < ceili(hero.health); var x := (40 + k * 26) * u
+		draw_line(Vector2(x, 62 * u), Vector2(x + 9 * u, 34 * u), ink if on else Color(1, 1, 1, .18), 6 * u, true)
+	if hero.stamina < rules.data.stamina - 1.0:
+		draw_line(Vector2(38, 76) * u, Vector2(38 + 122, 76) * u, Color(1, 1, 1, .15), 2.5 * u)
+		draw_line(Vector2(38, 76) * u, Vector2(38 + 122 * maxf(0.0, hero.stamina / rules.data.stamina), 76) * u, Color(1, 1, 1, .7), 2.5 * u)
+	if foe and foe.alive() and foe.cutting() >= 0.0:
+		var r := rules.ring(foe.cut, foe.cutting()); var at := foe.position + Vector3(0, 1.25, 0)
+		if r >= 0.0 and not camera.is_position_behind(at):
+			var p := camera.unproject_position(at); var small := 30.0 * u; var parry: bool = rules.data.foe[foe.cut].parry
+			draw_arc(p, small, 0, TAU, 40, Color(1, 1, 1, .55), 2.0 * u, true)
+			# whole: it can be turned aside. Broken: get out of its way
+			for k in (1 if parry else 8):
+				draw_arc(p, small + 95 * u * r, k * TAU / 8, k * TAU / 8 + (TAU if parry else TAU / 16), 64 if parry else 8, Color(1, 1, 1, .95 - r * .5), (3.0 if parry else 5.0) * u, true)
+	var m := _marks()
+	if _touch:
+		for k: String in ["cut", "dodge", "block"]:
+			var held: bool = k in _held.values(); var at: Vector2 = m[k][0]; var r: float = m[k][1]
+			draw_circle(at, r, Color(0, 0, 0, .28)); draw_arc(at, r, 0, TAU, 48, Color(1, 1, 1, .75 if held else .38), 2.5 * u, true)
+			var c := Color(1, 1, 1, .95 if held else .7)
+			match k:
+				"cut": draw_line(at + Vector2(-.42, .42) * r, at + Vector2(.45, -.45) * r, c, 4 * u, true); draw_line(at + Vector2(-.36, .10) * r, at + Vector2(-.10, .36) * r, c, 4 * u, true)
+				"dodge": for q in 2: draw_polyline([at + Vector2(-.35 + q * .32, -.3) * r, at + Vector2(0 + q * .32, 0) * r, at + Vector2(-.35 + q * .32, .3) * r], c, 4 * u, true)
+				"block": draw_line(at + Vector2(-.38, .38) * r, at + Vector2(.38, -.38) * r, c, 4 * u, true); draw_line(at + Vector2(-.38, -.38) * r, at + Vector2(.38, .38) * r, c, 4 * u, true)
+		if _move >= 0:
+			draw_arc(_from, size.y * .13, 0, TAU, 48, Color(1, 1, 1, .22), 2 * u, true)
+			draw_circle(_from + Vector2(stick.x, -stick.y) * size.y * .13, 22 * u, Color(1, 1, 1, .35))
+	draw_string(_font, m.mode[0] + Vector2(-90, 8) * u, rules.mode.capitalize(), HORIZONTAL_ALIGNMENT_RIGHT, 110 * u, int(20 * u), Color(1, 1, 1, .5))
+	draw_string(_font, Vector2(size.x * .5 - 60 * u, 30 * u), "%d fps  %d ms" % [_fps, _worst * 1000], HORIZONTAL_ALIGNMENT_CENTER, 120 * u, int(16 * u), Color(1, 1, 1, .5))
+	if dark > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, dark))

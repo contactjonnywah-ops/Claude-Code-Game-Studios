@@ -1,0 +1,96 @@
+{
+	"birch": {
+		"group": "tree",
+		"height": 10.6666666666667,
+		"parts": [
+			{
+				"stone": false,
+				"tex": "tex_birch0"
+			}
+		]
+	},
+	"boulder": {
+		"group": "rock",
+		"height": 2.33333333333333,
+		"parts": [
+			{
+				"stone": true,
+				"tex": "tex_boulder0"
+			},
+			{
+				"stone": false,
+				"tex": "tex_boulder1"
+			}
+		]
+	},
+	"bush": {
+		"group": "bush",
+		"height": 1.4,
+		"parts": [
+			{
+				"stone": false,
+				"tex": "tex_bush0"
+			}
+		]
+	},
+	"fern": {
+		"group": "small",
+		"height": 0.7,
+		"parts": [
+			{
+				"stone": false,
+				"tex": "tex_fern0"
+			}
+		]
+	},
+	"fringe": {
+		"group": "grass",
+		"height": 0.8,
+		"parts": [
+			{
+				"stone": false,
+				"tex": "tex_fringe0"
+			}
+		]
+	},
+	"meadow": {
+		"group": "grass",
+		"height": 0.633333333333333,
+		"parts": [
+			{
+				"stone": false,
+				"tex": "tex_meadow0"
+			}
+		]
+	},
+	"mushroom": {
+		"group": "small",
+		"height": 0.5,
+		"parts": [
+			{
+				"stone": false,
+				"tex": "tex_mushroom0"
+			}
+		]
+	},
+	"oak": {
+		"group": "tree",
+		"height": 10.0,
+		"parts": [
+			{
+				"stone": false,
+				"tex": "tex_oak0"
+			}
+		]
+	},
+	"tall": {
+		"group": "grass",
+		"height": 1.13333333333333,
+		"parts": [
+			{
+				"stone": false,
+				"tex": "tex_tall0"
+			}
+		]
+	}
+}

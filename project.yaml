@@ -25,3 +25,30 @@ framework:
 # here. `/project-settings --local <key>=<value>` writes there; `/project-settings <key>=<value>`
 # edits this file. See `.claude/docs/config-resolution.md` for the full
 # precedence order.
+
+engine:
+  name: "Godot"
+  version: "4.7.2"
+  language: "GDScript"
+  rendering: "Mobile (Vulkan)"   # an Android phone is the first target; Forward+ is for desktops
+  physics: "Jolt"                # not used yet: height and wall grids decide where one can stand
+
+specialists:
+  code: "godot-gdscript-specialist"
+  shader: "godot-shader-specialist"
+  ui: "godot-specialist"
+  additional: ["godot-gdextension-specialist"]
+
+naming:
+  classes: PascalCase
+  variables: snake_case
+  constants: SCREAMING_SNAKE
+  signals: past_tense
+  files: snake_case
+  scenes: snake_case
+
+commands:
+  build: "godot --headless --path . --export-debug 'Android' build/paper-crane.apk"
+  test: "godot --headless --path . -s tests/run.gd"
+  run: "godot --path . --windowed --resolution 1280x720"
+  smoke: "godot --headless --path . -s tests/play.gd -- 2 normal .7"
