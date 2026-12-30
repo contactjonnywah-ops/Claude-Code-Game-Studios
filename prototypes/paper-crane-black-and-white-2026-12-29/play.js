@@ -48,7 +48,7 @@ const set = (p,hold2) => { const [x,z] = flatTo(p[0],p[2]); return [x,(hold2 ?? 
 function view() {
   if (scene) return sceneView(); if (bout) return boutView();
   const s = shake*tune.shake*.10, jo = cam.jx || [0,0,0], hh = .012*tune.cam_film*(cam.fight || 0), hand = q => [sin(clock*1.9+q)*hh,sin(clock*2.7+q*2)*hh,sin(clock*1.3+q*3)*hh], e = add(add(add(cam.eye,[sin(clock*61)*s,sin(clock*73)*s,sin(clock*67)*s]),jo,.5),hand(0)), t = add(add(add(cam.at,[0,sin(clock*57)*s*.6,0]),jo,1.4),hand(2)), wide = wideNow()-(cam.kick || 0)*.06*tune.cam_film+(P.run ? .03 : 0)+(P.st === 'attack' ? smooth(5,20,flat(P.v))*.05*tune.cam_film : 0); cam.wide = lerp(cam.wide || wide,wide,cam.kick > .1 ? .30 : .12); const F = cam.film?.eye ? cam.film : null;
-  /* on a slope the two of them stand higher or lower than where he stood */ if (F && !F.water) { const up = clamp((H(F.at[0],F.at[2])-base)/SIZE,-3,3); e[1] += up; t[1] += up; e[1] = max(e[1],(H(e[0],e[2])-base)/SIZE+.3); }
+  /* on a slope the two of them stand higher or lower than where he stood */ if (F && !F.water) { const o9 = F.near4 >= 0 ? F.foot : F.at, up = clamp((H(o9[0],o9[2])-base)/SIZE,-3,3); e[1] += up; t[1] += up; e[1] = max(e[1],(H(e[0],e[2])-base)/SIZE+.3); }
   return { eye:set(e,base), at:set(t,base), fov:F ? F.wide : cam.wide, roll:-((cam.roll || 0)*tune.cam_film+(F ? F.roll*tune.cam_film*2 : 0)), R:40, near:true, raw:true, cut:!!F };
 }
 /* The way of the blade and the ring under the man you face, as light. Four numbers a corner: where, and how bright */
