@@ -2,6 +2,16 @@
 
 Compared with `prototypes/storm-directors-cut-2026-12-29`, which is untouched. The file in brackets is where it lives.
 
+## Models: the hero and the farmhouse, 30 December
+
+A trial of three steps on one figure and one house, before anything else is changed.
+
+- **The hero's triangles sit where they are seen.** Hair and face under the hat used a fifth of them. Each material now has a share, and he is sculpted a quarter finer before he is thinned out. Shoulders, arms and knees are rounder with 25,000 triangles in place of 26,000 (`sculpt.mjs`).
+- **Four levels of detail** for him in place of two: 25,000, 11,000, 4,600 and 2,900 (`figures.js`). This does not measurably change the time of a frame.
+- **His sleeve no longer makes a spike at the elbow**, and the sword's grip is bound with cord, not with four blocks (`sculpt.mjs`, `build.mjs`).
+- **The figures file is 484 KB, it was 582 KB**, because neighbouring triangles are stored next to each other (`sculpt.mjs`).
+- **The farmhouse has rounded, worn edges** on beams, boards and furniture, and its kettle and pots are round (`actors.js`, `journey.js`).
+
 ## Third round, 30 December
 
 Compared with commit `9af4eaf`.
