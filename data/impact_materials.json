@@ -342,6 +342,54 @@
       "ring": 0.4,
       "heft": 0.5,
       "face": 1
+    },
+    "crate": {
+      "label": "Crate",
+      "material": "wood",
+      "size": 0.5,
+      "ring": 0.7,
+      "heft": 0.5,
+      "face": 0.5
+    },
+    "barrel": {
+      "label": "Barrel",
+      "material": "metal",
+      "size": 0.7,
+      "ring": 0.75,
+      "heft": 0.6,
+      "face": 0.4
+    },
+    "concrete_block": {
+      "label": "Concrete block",
+      "material": "concrete",
+      "size": 0.3,
+      "ring": 0.3,
+      "heft": 0.7,
+      "face": 0.2
+    },
+    "ball": {
+      "label": "Rubber ball",
+      "material": "rubber",
+      "size": 0.3,
+      "ring": 0.8,
+      "heft": 0.15,
+      "face": 0.1
+    },
+    "wooden_handle": {
+      "label": "Wooden handle",
+      "material": "wood",
+      "size": 0.15,
+      "ring": 0.3,
+      "heft": 0.15,
+      "face": 0.03
+    },
+    "steel_post": {
+      "label": "Steel post",
+      "material": "metal",
+      "size": 0.5,
+      "ring": 0.5,
+      "heft": 0.5,
+      "face": 0.06
     }
   },
   "overrides": [

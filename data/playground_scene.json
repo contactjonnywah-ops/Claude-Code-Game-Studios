@@ -1,0 +1,590 @@
+{
+  "version": 1,
+  "gravity": 9.81,
+  "full_force": 90,
+  "hand_speed": 9,
+  "throw_speed": 9,
+  "max_thrown": 12,
+  "camera": {
+    "position": [0, 2.7, 6.4],
+    "target": [0, 0.75, -0.4]
+  },
+  "bodies": [
+    {
+      "id": "floor",
+      "at": [0, -0.25, 0.5],
+      "turn": [0, 0, 0],
+      "fixed": true,
+      "friction": 0.6,
+      "bounce": 0.15,
+      "parts": [
+        {
+          "impact": "concrete_slab",
+          "shape": "box",
+          "size": [9, 0.5, 8],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 1
+        }
+      ]
+    },
+    {
+      "id": "wall_back",
+      "at": [0, 1.5, -3.6],
+      "turn": [0, 0, 0],
+      "fixed": true,
+      "friction": 0.6,
+      "bounce": 0.15,
+      "parts": [
+        {
+          "impact": "concrete_slab",
+          "shape": "box",
+          "size": [9, 3, 0.2],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 1,
+          "paint": "#8d9296"
+        }
+      ]
+    },
+    {
+      "id": "wall_left",
+      "at": [-4.6, 1.5, 0.5],
+      "turn": [0, 0, 0],
+      "fixed": true,
+      "friction": 0.6,
+      "bounce": 0.15,
+      "parts": [
+        {
+          "impact": "concrete_slab",
+          "shape": "box",
+          "size": [0.2, 3, 8.4],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 1,
+          "paint": "#8d9296"
+        }
+      ]
+    },
+    {
+      "id": "wall_right",
+      "at": [4.6, 1.5, 0.5],
+      "turn": [0, 0, 0],
+      "fixed": true,
+      "friction": 0.6,
+      "bounce": 0.15,
+      "parts": [
+        {
+          "impact": "concrete_slab",
+          "shape": "box",
+          "size": [0.2, 3, 8.4],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 1,
+          "paint": "#8d9296"
+        }
+      ]
+    },
+    {
+      "id": "steel_plate",
+      "at": [1.2, -0.004, 1.5],
+      "turn": [0, 0, 0],
+      "fixed": true,
+      "friction": 0.6,
+      "bounce": 0.15,
+      "parts": [
+        {
+          "impact": "steel_plate",
+          "shape": "box",
+          "size": [1.8, 0.02, 1.3],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 1
+        }
+      ]
+    },
+    {
+      "id": "dirt_patch",
+      "at": [3.2, -0.004, 1.4],
+      "turn": [0, 0, 0],
+      "fixed": true,
+      "friction": 0.6,
+      "bounce": 0.15,
+      "parts": [
+        {
+          "impact": "dirt_ground",
+          "shape": "box",
+          "size": [1.6, 0.02, 1.6],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 1
+        }
+      ]
+    },
+    {
+      "id": "table",
+      "at": [-2.1, 0, 1.3],
+      "turn": [0, 0, 0],
+      "fixed": true,
+      "friction": 0.6,
+      "bounce": 0.15,
+      "parts": [
+        {
+          "impact": "wood_plank",
+          "shape": "box",
+          "size": [1.7, 0.07, 0.8],
+          "at": [0, 0.665, 0],
+          "turn": [0, 0, 0],
+          "mass": 1
+        },
+        {
+          "impact": "steel_post",
+          "shape": "box",
+          "size": [0.06, 0.63, 0.06],
+          "at": [-0.75, 0.315, -0.32],
+          "turn": [0, 0, 0],
+          "mass": 1
+        },
+        {
+          "impact": "steel_post",
+          "shape": "box",
+          "size": [0.06, 0.63, 0.06],
+          "at": [-0.75, 0.315, 0.32],
+          "turn": [0, 0, 0],
+          "mass": 1
+        },
+        {
+          "impact": "steel_post",
+          "shape": "box",
+          "size": [0.06, 0.63, 0.06],
+          "at": [0.75, 0.315, -0.32],
+          "turn": [0, 0, 0],
+          "mass": 1
+        },
+        {
+          "impact": "steel_post",
+          "shape": "box",
+          "size": [0.06, 0.63, 0.06],
+          "at": [0.75, 0.315, 0.32],
+          "turn": [0, 0, 0],
+          "mass": 1
+        }
+      ]
+    },
+    {
+      "id": "window",
+      "at": [-0.4, 0, -1.9],
+      "turn": [0, 0, 0],
+      "fixed": true,
+      "friction": 0.6,
+      "bounce": 0.15,
+      "parts": [
+        {
+          "impact": "glass_pane",
+          "shape": "box",
+          "size": [1.5, 1.4, 0.03],
+          "at": [0, 0.9, 0],
+          "turn": [0, 0, 0],
+          "mass": 1
+        },
+        {
+          "impact": "steel_post",
+          "shape": "box",
+          "size": [0.07, 1.6, 0.07],
+          "at": [-0.79, 0.8, 0],
+          "turn": [0, 0, 0],
+          "mass": 1
+        },
+        {
+          "impact": "steel_post",
+          "shape": "box",
+          "size": [0.07, 1.6, 0.07],
+          "at": [0.79, 0.8, 0],
+          "turn": [0, 0, 0],
+          "mass": 1
+        },
+        {
+          "impact": "steel_post",
+          "shape": "box",
+          "size": [1.51, 0.07, 0.07],
+          "at": [0, 0.165, 0],
+          "turn": [0, 0, 0],
+          "mass": 1
+        },
+        {
+          "impact": "steel_post",
+          "shape": "box",
+          "size": [1.65, 0.07, 0.07],
+          "at": [0, 1.635, 0],
+          "turn": [0, 0, 0],
+          "mass": 1
+        }
+      ]
+    },
+    {
+      "id": "crate_1",
+      "at": [1.55, 0.25, -1.7],
+      "turn": [0, 4, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.1,
+      "parts": [
+        {
+          "impact": "crate",
+          "shape": "box",
+          "size": [0.5, 0.5, 0.5],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 9
+        }
+      ]
+    },
+    {
+      "id": "crate_2",
+      "at": [2.1, 0.25, -1.7],
+      "turn": [0, -3, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.1,
+      "parts": [
+        {
+          "impact": "crate",
+          "shape": "box",
+          "size": [0.5, 0.5, 0.5],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 9
+        }
+      ]
+    },
+    {
+      "id": "crate_3",
+      "at": [2.65, 0.25, -1.7],
+      "turn": [0, 6, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.1,
+      "parts": [
+        {
+          "impact": "crate",
+          "shape": "box",
+          "size": [0.5, 0.5, 0.5],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 9
+        }
+      ]
+    },
+    {
+      "id": "crate_4",
+      "at": [1.83, 0.75, -1.7],
+      "turn": [0, -5, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.1,
+      "parts": [
+        {
+          "impact": "crate",
+          "shape": "box",
+          "size": [0.5, 0.5, 0.5],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 9
+        }
+      ]
+    },
+    {
+      "id": "crate_5",
+      "at": [2.38, 0.75, -1.7],
+      "turn": [0, 3, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.1,
+      "parts": [
+        {
+          "impact": "crate",
+          "shape": "box",
+          "size": [0.5, 0.5, 0.5],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 9
+        }
+      ]
+    },
+    {
+      "id": "crate_6",
+      "at": [2.1, 1.25, -1.7],
+      "turn": [0, 8, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.1,
+      "parts": [
+        {
+          "impact": "crate",
+          "shape": "box",
+          "size": [0.5, 0.5, 0.5],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 9
+        }
+      ]
+    },
+    {
+      "id": "barrel_1",
+      "at": [-3.2, 0.425, -1.9],
+      "turn": [0, 0, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.25,
+      "parts": [
+        {
+          "impact": "barrel",
+          "shape": "cylinder",
+          "size": [0.28, 0.85],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 14,
+          "paint": "#2f5d7c"
+        }
+      ]
+    },
+    {
+      "id": "barrel_2",
+      "at": [-2.4, 0.425, -2.3],
+      "turn": [0, 0, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.25,
+      "parts": [
+        {
+          "impact": "barrel",
+          "shape": "cylinder",
+          "size": [0.28, 0.85],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 14,
+          "paint": "#a4472f"
+        }
+      ]
+    },
+    {
+      "id": "barrel_3",
+      "at": [-2.3, 0.28, -0.7],
+      "turn": [0, 20, 90],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.25,
+      "parts": [
+        {
+          "impact": "barrel",
+          "shape": "cylinder",
+          "size": [0.28, 0.85],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 14,
+          "paint": "#2f5d7c"
+        }
+      ]
+    },
+    {
+      "id": "sword_1",
+      "at": [-1.75, 0.717, 1.12],
+      "turn": [90, 4, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.3,
+      "parts": [
+        {
+          "impact": "sword",
+          "shape": "blade",
+          "size": [0.9, 0.05, 0.012],
+          "at": [-0.45, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 1.0
+        },
+        {
+          "impact": "sword",
+          "shape": "box",
+          "size": [0.03, 0.2, 0.03],
+          "at": [0.015, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 0.25
+        },
+        {
+          "impact": "wooden_handle",
+          "shape": "cylinder",
+          "size": [0.016, 0.17],
+          "at": [0.115, 0, 0],
+          "turn": [0, 0, 90],
+          "mass": 0.15
+        },
+        {
+          "impact": "sword",
+          "shape": "ball",
+          "size": [0.024],
+          "at": [0.215, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 0.15
+        }
+      ]
+    },
+    {
+      "id": "sword_2",
+      "at": [-1.95, 0.717, 1.36],
+      "turn": [90, -5, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.3,
+      "parts": [
+        {
+          "impact": "sword",
+          "shape": "blade",
+          "size": [0.9, 0.05, 0.012],
+          "at": [-0.45, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 1.0
+        },
+        {
+          "impact": "sword",
+          "shape": "box",
+          "size": [0.03, 0.2, 0.03],
+          "at": [0.015, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 0.25
+        },
+        {
+          "impact": "wooden_handle",
+          "shape": "cylinder",
+          "size": [0.016, 0.17],
+          "at": [0.115, 0, 0],
+          "turn": [0, 0, 90],
+          "mass": 0.15
+        },
+        {
+          "impact": "sword",
+          "shape": "ball",
+          "size": [0.024],
+          "at": [0.215, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 0.15
+        }
+      ]
+    },
+    {
+      "id": "hammer",
+      "at": [-2.6, 0.747, 1.45],
+      "turn": [0, -25, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.2,
+      "parts": [
+        {
+          "impact": "hammer",
+          "shape": "cylinder",
+          "size": [0.045, 0.18],
+          "at": [0, 0, 0],
+          "turn": [90, 0, 0],
+          "mass": 2.4
+        },
+        {
+          "impact": "wooden_handle",
+          "shape": "cylinder",
+          "size": [0.018, 0.46],
+          "at": [0.27, 0, 0],
+          "turn": [0, 0, 90],
+          "mass": 0.4
+        }
+      ]
+    },
+    {
+      "id": "rock_1",
+      "at": [-0.5, 0.17, 0.75],
+      "turn": [0, 0, 0],
+      "fixed": false,
+      "friction": 0.8,
+      "bounce": 0.1,
+      "parts": [
+        {
+          "impact": "rock",
+          "shape": "rock",
+          "size": [0.17],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 6
+        }
+      ]
+    },
+    {
+      "id": "rock_2",
+      "at": [0.05, 0.13, 1.0],
+      "turn": [0, 0, 0],
+      "fixed": false,
+      "friction": 0.8,
+      "bounce": 0.1,
+      "parts": [
+        {
+          "impact": "rock",
+          "shape": "rock",
+          "size": [0.12],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 3
+        }
+      ]
+    },
+    {
+      "id": "block_1",
+      "at": [3.6, 0.1, -0.5],
+      "turn": [0, 25, 0],
+      "fixed": false,
+      "friction": 0.8,
+      "bounce": 0.05,
+      "parts": [
+        {
+          "impact": "concrete_block",
+          "shape": "box",
+          "size": [0.4, 0.2, 0.2],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 9
+        }
+      ]
+    },
+    {
+      "id": "block_2",
+      "at": [3.55, 0.3, -0.5],
+      "turn": [0, -10, 0],
+      "fixed": false,
+      "friction": 0.8,
+      "bounce": 0.05,
+      "parts": [
+        {
+          "impact": "concrete_block",
+          "shape": "box",
+          "size": [0.4, 0.2, 0.2],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 9
+        }
+      ]
+    },
+    {
+      "id": "ball",
+      "at": [-0.9, 0.16, 2.2],
+      "turn": [0, 0, 0],
+      "fixed": false,
+      "friction": 0.6,
+      "bounce": 0.8,
+      "parts": [
+        {
+          "impact": "ball",
+          "shape": "ball",
+          "size": [0.16],
+          "at": [0, 0, 0],
+          "turn": [0, 0, 0],
+          "mass": 0.5
+        }
+      ]
+    }
+  ]
+}

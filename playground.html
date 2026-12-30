@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impact Playground</title>
+<meta name="claude:search" content="A 3D physics playground for game impact effects. Grab, drag and throw swords, a hammer, crates, barrels, rocks and a ball around a workshop yard, and hear and see each collision by material: clangs, thuds, sparks, chips, cracks and scratches. Also: physics sandbox, impact sound and particle demo.">
+<link rel="stylesheet" href="./src/playground/playground.css">
+</head>
+<body>
+<canvas id="game" aria-label="Workshop yard. Drag an object to move or throw it, drag empty space to look around."></canvas>
+<header>
+  <h1>Impact Playground</h1>
+  <p id="hint">Drag an object to swing or throw it. <span id="scroll">Scroll while holding to move it nearer or farther. </span>Drag empty space to look around.</p>
+</header>
+<ol id="log" aria-live="polite" aria-label="Latest impacts"></ol>
+<div id="controls">
+  <button id="throw" class="main">Throw a rock <kbd>Space</kbd></button>
+  <button id="reset">Reset <kbd>R</kbd></button>
+  <button id="mute" aria-pressed="false">Mute <kbd>M</kbd></button>
+</div>
+<p id="status" role="status">Loading physics…</p>
+<script type="module" src="./src/playground/main.ts"></script>
+</body>
+</html>

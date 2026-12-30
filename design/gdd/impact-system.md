@@ -1,6 +1,7 @@
 # Impact System
 
 Code: `src/impact/`. Data: `data/impact_materials.json`. Test bench and editor: `src/bench/`, `src/main.ts`.
+Physics bridge: `src/impact-rapier/`. Playground: `playground.html`, `src/playground/`, `data/playground_scene.json`.
 
 ## Overview
 
@@ -75,7 +76,7 @@ each side, so the thump, at 0.92, carries the sound.
 ## Dependencies
 
 - **three.js 0.186** draws the particles and marks. **Web Audio** plays the sound.
-- **No physics engine.** The game reports contacts from whatever finds them:
+- **No physics engine is needed.** The game reports contacts from whatever finds them:
 
 ```ts
 const impacts = new ImpactSystem({ scene, library: parseLibrary(json), floorY: 0 });
@@ -89,6 +90,46 @@ impacts.update(dt, camera);                      // once a frame
 `velocity` is `a`'s as seen from `b`, in metres a second; all of it is in world space. Put a soft
 limiter (`softLimit` in `src/main.ts`) before the speakers. Do not use a `DynamicsCompressorNode`:
 in Chrome it swallows the first hit.
+
+### With the Rapier physics engine
+
+`src/impact-rapier/` does the reporting. Label the models, tell it which collider is which model, and
+let it step the world:
+
+```ts
+const bridge = new RapierImpacts(world, impacts, library);
+crateMesh.userData.impact = 'crate';
+bridge.add(crateCollider, crateMesh);  // bridge.remove(collider) before removing it from the world
+bridge.step(copyBodiesToModels);       // in place of world.step()
+impacts.update(dt, camera);
+```
+
+| Rule | Why |
+|---|---|
+| Speeds are read before the physics step | Afterwards the collision has spent them: a 6.5 m/s drop reads 0.1 |
+| Every touching pair is checked at every step, not only new contacts | A crate that tips over slams down while its edge never left the floor |
+| Above `min_speed` into the surface is a hit; anything else that touches may scrape | |
+| The slide speed is taken at the contact point | So a rolling barrel does not scrape |
+| A surface with something else lying on it is not struck | Physics steps let a fast thing push into a thin plate, and would credit the floor below |
+| `a` is the loose thing that came in; of two loose things, the upper one | Debris flies towards `a`, so back off the surface |
+| Scrape pressure is the contact force over `fullForce` (60 N unless set) | A light thing scrapes quietly |
+| The point is on the surface of the side that takes the mark | Fast things overlap a little when caught |
+
+Tested with boxes, balls, cylinders and convex hulls, not with triangle meshes. Step at 1/120 s, as the
+playground does, so fast things overlap less.
+
+### `data/playground_scene.json`
+
+Metres, kilograms, degrees. Each body has a place (`at`, `turn`), `friction`, `bounce`, and `parts`; each
+part names an `impact` id, a `shape` with its `size` (box: x, y, z; cylinder: radius, height; ball and
+rock: radius; blade: length, height, thickness) and a `mass`. `full_force` is the bridge's `fullForce`,
+`hand_speed` and `throw_speed` are in metres a second, and `max_thrown` caps the thrown rocks.
+
+Light the scene with sparks in mind: they add their light to what is behind them, so a pale, brightly lit
+surface washes them out. The playground is an evening scene for that reason.
+
+Known fault: the spark material in `src/impact/particles.ts` is not marked `transparent`, so other things can
+be drawn over the sparks. The playground sets it from outside; see the top of `src/playground/main.ts`.
 
 ## Tuning Knobs
 
@@ -117,4 +158,6 @@ Each is checked by a test in `tests/`, unless noted.
 - A scrape stops by itself, and leaves a trail.
 - Under continuous strikes, the particle, mark and sound caps hold.
 - An edit changes the next hit, and survives saving and loading.
+- With real physics: a drop is one hit at its falling speed; a slide scrapes and a roll does not; a thing at
+  rest is silent; grabbing a sword and swinging it on steel makes sparks.
 - **By ear, not tested:** each material is recognisable with eyes closed.

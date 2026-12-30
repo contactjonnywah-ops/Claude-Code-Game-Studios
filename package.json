@@ -10,12 +10,14 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:single": "tsc --noEmit && vite build --mode single",
+    "build:playground": "tsc --noEmit && vite build --mode playground",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run",
-    "test:e2e": "npm run build:single && playwright test",
+    "test:e2e": "npm run build:single && npm run build:playground && playwright test",
     "smoke": "npm run build:single && playwright test --grep @boot"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "three": "0.186.1"
   },
   "devDependencies": {
