@@ -337,6 +337,7 @@ fight = swap(fight,["cut = great && !stab && !W.blunt && tune.blood ? ","cut = f
 fight = swap(fight,['say = (t,s) => { word = { t, s, at:clock }; };','say = (t,s) => { if (/^\\S+: /.test(t)) word = { t, s, at:clock }; };']); fight = swapCut(fight,'/* What to show next: one line, by where the hero is */','let drawing = false;','');
 // quicker on his feet: a step or a roll out of nearly every blow and out of a stagger, a cut out of a run, and a fall that ends in a roll
 fight = swap(fight,["(!m.slow && t < a*.6 || t > (on2 ? a+b*.7 : a+b*(m.slow ? 1.15 : .8))) && took('dodge',.3)","(t < a*(m.slow ? .55 : .9) || t > (on2 ? a+b*.6 : a+b*(m.slow ? 1.05 : .7))) && took('dodge',.35)"],["took('dodge',.12)","took('dodge',.25)"],
+  ["if (run) { spend(dt*13); }","if (run && near3) spend(dt*13); /* on the road he can run as long as he likes */"],
   ["P.v[1] -= G*dt; if (P.t > .42) go('ground'); }","P.v[1] -= G*dt; if (P.t > .20 && P.on && !P.tired && took('dodge',.35)) dodge(); else if (P.t > .36) go('ground'); }"],
   ["if (was === 'air' && fast > 24 && drop > 9) hurt(1,[0,0,0],true); }","if (was === 'air' && P.st === 'ground' && P.hp > 0 && fast > 11 && (wish.l > .6 || inp.held.dodge)) rollsOut(fast); else if (was === 'air' && fast > 24 && drop > 9) hurt(1,[0,0,0],true); }"],
   ["  P.chain = (n+1)%W.chain.length; strike(","  if (!rushed && clock-(P.ranAt ?? -9) < .18 && g !== D && l > 1.7 && l < 5.6) { P.chain = 0; return strike('lunge'); } /* he takes the run into the blade */\n  P.chain = (n+1)%W.chain.length; strike("],
