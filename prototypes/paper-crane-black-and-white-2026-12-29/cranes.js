@@ -31,6 +31,6 @@ const TREE = [166.4,16.4]; function plantTree() { const BARK = [.24,.19,.15], ti
   stand2(...TREE,-.5,F => kite(turned(F,at(F,[.05,1.35,.12]),-.18,.1,.35),.9),k => k < 2); }
 
 /* His drum, slung low on his back beside the kite, the two sticks under its rope */
-function carryDrum(T) { const D = turned(T,at(T,[-.13,-.07,-.235]),0,.10,PI/2+.16), WOOD3 = [.30,.085,.055], SKIN3 = [.86,.80,.66]; on('pipe',D,[0,0,0],[.27,.25,.27],WOOD3); for (const e of [-1,1]) { on('pipe',D,[0,e*.130,0],[.29,.020,.29],SKIN3); on('ball',D,[0,e*.141,0],[.10,.006,.10],[.55,.46,.34]); }
+function carryDrum(T) { const [a,b] = P.soft?.hangs || [0,0] /* it swings on its strap */, D = turned(T,at(T,[-.13+.18*a,-.07+.10*a*a,-.235-.12*max(0,b)]),-b*.6,.10,PI/2+.16+a), WOOD3 = [.30,.085,.055], SKIN3 = [.86,.80,.66]; on('pipe',D,[0,0,0],[.27,.25,.27],WOOD3); for (const e of [-1,1]) { on('pipe',D,[0,e*.130,0],[.29,.020,.29],SKIN3); on('ball',D,[0,e*.141,0],[.10,.006,.10],[.55,.46,.34]); }
   for (let k = 0; k < 10; k++) { const a = k/10*TAU, b = a+TAU/20; seg(at(D,[cos(a)*.142,-.13,sin(a)*.142]),at(D,[cos(b)*.142,.13,sin(b)*.142]),.007,ROPE,'pipe'); } for (const e of [0,1]) seg(at(D,[-.03+e*.06,-.20,-.152]),at(D,[.03-e*.03,.21,-.152]),.011,PLANK,'pipe');
   const s = [[-.17,.02,-.15],[-.215,.10,.02],[-.05,.27,.165],[.13,.47,.09],[.12,.50,-.10],[.04,.30,-.19]]; for (let k = 1; k < s.length; k++) seg(at(T,s[k-1]),at(T,s[k]),.016,ROPE,'pipe'); }
