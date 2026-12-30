@@ -33,6 +33,8 @@ Compared with commit `9af4eaf`.
 - **A stand-off is asked for**: walk up to a man with Strike held. Otherwise he simply fights.
 - Men turn their heads at a noise, get up when they see a dead man, and walk round fire. The camp can be entered from any side, and each quiet kill there means one man fewer later.
 - **A man in the snow**: on the empty pass somebody stands and waits (`journey.js`).
+- The last man of a fight dies in his own way before the next stretch begins; a body that goes over the bridge falls all the way to the river; the fight drums no longer play over the raid (`journey.js`, `edge.js`, `app.js`).
+- Pine boughs of single needles, no dust discs in front of the lens (`leafage.js`, `motes.js`).
 - Closing rings show in Story mode only, except the one of the stand-off.
 
 ## Second round, 29 and 30 December
