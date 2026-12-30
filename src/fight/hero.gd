@@ -4,12 +4,17 @@ extends Figure
 
 signal died
 signal drowned
+signal threw(horse: Horse)   ## he is out of the saddle, and the horse on its own
+
+static var _made := {}
 
 var rules: FightRules
 var world: Valley
 var fx: Effects
 var foe: Ronin           ## whom he faces; may be null
 var foes: Array[Ronin] = [] ## everybody his blade can meet
+var kegs: Array[Keg] = []  ## and the powder that stands about
+var horse: Horse           ## under him, or null
 
 var stick := Vector3.ZERO  ## where he shall go, in the world, no longer than 1
 var hurry := false
@@ -46,10 +51,19 @@ var _reach := 0.0
 var _spurt := 0.0          # a leap up the rock
 var _kite := MeshInstance3D.new()
 var _edge := PackedVector3Array() # where his blade was a moment ago
+var _boot: Keg             # what his foot is on its way to
+var _swung := 9.0          # in the saddle: seconds since he raised the blade
+var _hand := 1.0           # and on which side
+var _met: Array[Ronin] = []
+var _trod := {}            # whom the horse has just run into, and when
+var _lean := 0.0
+var _hop := Vector3.ZERO   # from where he got on
 
 
 func _init() -> void:
 	super("hero")
+	if _made.is_empty(): _made = MadeMoves.with(_info, load("res://assets/common/hero_moves.res"), [["ride", "stance"], ["ride_guard", "guard"], ["ride_right", "l1"], ["ride_left", "l2"]], "stance")
+	_info = _made.info; mat.set_shader_parameter("moves", _made.moves)
 	mat.set_shader_parameter("scarf", Vector3(.74, .71, .65)) # its loose ends are what one sees of him in the dark
 	_kite.mesh = load("res://assets/common/kite.res"); var m := ShaderMaterial.new(); m.shader = load("res://src/shaders/thing.gdshader"); _kite.material_override = m; _kite.visible = false; add_child(_kite)
 
@@ -68,18 +82,24 @@ func cut() -> void:
 	match state:
 		"attack": _queue = rules.after(move)
 		"dodge": _queue = "pass"
-		"ground": _begin(_opening())
+		"ground":
+			_boot = _keg_near()
+			if _boot: _begin("kick"); _aim = atan2(_boot.position.x - position.x, _boot.position.z - position.z)
+			else: _begin(_opening())
+		"ride": _slash()
 		"air": pass
 
 
 ## The sword held down
 func heavy() -> void:
-	if state == "ground": _begin("cleave")
+	if state == "ride": _slash()
+	elif state == "ground": _begin("cleave")
 	elif state == "attack": _queue = "cleave"
 
 
 func dodge() -> void:
 	if state in ["climb", "glide"]: _let_go(); return
+	if state == "ride": get_off(); return
 	if weak: return
 	if state == "attack" and t < rules.contact(move) + .06: _queue = "dodge"
 	elif state in ["ground", "attack"]: _dodge()
@@ -94,6 +114,8 @@ func jump() -> void:
 		"air":
 			if has_kite and t > .22: state = "glide"; t = 0.0; play("glide", .22); fx.sound("draw", -10.0, .6); _fall = maxf(_fall, -1.0)
 		"glide": _let_go()
+		"ride":
+			_vel = forward() * horse.speed * .72; get_off(); state = "air"; t = 0.0; position.y += 1.0; high = 1.0; _fall = rules.data.horse.leap; play("air", .1); fx.sound("dodge", -10.0)
 		"climb":
 			if stamina > 12.0 and _spurt <= 0.0: stamina -= 12.0; _spurt = .34; fx.sound("grunt", -16.0)
 
@@ -164,18 +186,26 @@ func struck(by: Ronin, cut_: String) -> FightRules.Answer:
 		FightRules.Answer.PARRIED, FightRules.Answer.PERFECT:
 			var fine := a == FightRules.Answer.PERFECT
 			fx.sparks(at, n, 34 if fine else 22); fx.sound("parry", -2.0); fx.hold(rules.data.hit_stop * (2.6 if fine else 1.8), .45 if fine else 0.0, .4)
-			Settings.rumble(.6, .5, .12); yaw = way; _turned = 0.0; state = "ground"; play("riposte", .04, 1.0, 0.0, true); _vel = Vector3.ZERO
+			Settings.rumble(.6, .5, .12); yaw = way if not horse else yaw; _turned = 0.0
+			if not horse: state = "ground"; play("riposte", .04, 1.0, 0.0, true); _vel = Vector3.ZERO
 		FightRules.Answer.BLOCKED:
 			stamina -= rules.data.block_cost; _rest = 0.0; _push = n * rules.data.block_push
 			fx.sparks(at, n, 10); fx.sound("block", -4.0); fx.hold(.03); Settings.rumble(.4, .1, .08)
 		FightRules.Answer.HIT:
-			health -= m.get("damage", 1); soak = minf(.7, soak + .3); guard = -1.0; _push = n * 5.5; _queue = ""
-			fx.blood(position + Vector3(0, 1.2, 0), n, .8); fx.sound("cut", -3.0); fx.sound("ouch", -5.0); fx.hold(.08, .25, .5); Settings.rumble(.7, 1.0, .25)
-			t = 0.0; step = -1.0; low = false; kneeling = false
-			if state in ["climb", "glide", "air"] and health > 0.0: _let_go(); return a
-			if health <= 0.0: state = "dead"; play("dead", .08); died.emit()
-			else: state = "hurt"; play("hurt", .05, 1.0, 0.0, true)
+			fx.blood(position + Vector3(0, 1.2, 0), n, .8); fx.sound("cut", -3.0); hurt(m.get("damage", 1), n)
 	return a
+
+
+## Whatever it was, it got him, and throws him along `n`
+func hurt(damage: float, n: Vector3) -> void:
+	if state in ["dead", "gone"]: return
+	if horse: get_off()
+	health -= damage; soak = minf(.7, soak + .3); guard = -1.0; _push = n * 5.5; _queue = ""
+	fx.sound("ouch", -5.0); fx.hold(.08, .25, .5); Settings.rumble(.7, 1.0, .25)
+	t = 0.0; step = -1.0; low = false; kneeling = false
+	if state in ["climb", "glide", "air"] and health > 0.0: _let_go(); return
+	if health <= 0.0: state = "dead"; play("dead", .08); died.emit()
+	else: state = "hurt"; play("hurt", .05, 1.0, 0.0, true)
 
 
 func _away_from(by: Ronin) -> float:
@@ -198,6 +228,7 @@ func tick(dt: float) -> void:
 			if t > .36: _settle()
 		"air", "glide": _fly(dt); return
 		"climb": _climb(dt); return
+		"ride": _ride(dt); return
 		"exec":
 			if t > .9: _settle()
 	if _rest > R.stamina_wait: stamina = minf(R.stamina, stamina + R.stamina_back * dt)
@@ -221,7 +252,7 @@ func tick(dt: float) -> void:
 
 ## His blade goes through what stands in its way: bamboo and cloth
 func _through(dt: float) -> void:
-	if state != "attack" or absf(t - rules.contact(move)) > .16: _edge.clear(); return
+	if state != "attack" or move == "kick" or absf(t - rules.contact(move)) > .16: _edge.clear(); return
 	var now := blade()
 	if _edge and _edge[1].distance_to(now[1]) > rules.data.cuts_from * dt:
 		for q in world.cut(_edge, now):
@@ -243,7 +274,7 @@ func _climb(dt: float) -> void:
 	_spurt -= dt; var v: float = rules.data.climb * (3.4 if _spurt > 0.0 else 1.0)
 	# up is towards the rock, whichever way the picture looks; across is across
 	var side := Vector3(-up.z, 0, up.x); var rise := stick.dot(up); var across := stick.dot(side)
-	if _spurt > 0.0: rise = 1.0
+	if _spurt > 0.0 and absf(across) < .6: rise = 1.0 # a leap goes up, or to the side when he is told
 	var go := up * rise * v / sqrt(1.0 + steep * steep) + side * across * v * .8
 	var moving := stick.length() > .15 or _spurt > 0.0
 	if moving: stamina -= rules.data.climb_cost * dt * (.4 if rise < -.2 else 1.0)
@@ -355,6 +386,8 @@ func _attack(dt: float) -> Vector3:
 	if t - dt < at - .06 and t >= at - .06: fx.sound(c.sound, -7.0)
 	if not _hit and t >= at:
 		_hit = true
+		if move == "kick" and is_instance_valid(_boot): _boot.kick(_kick_way(), rules.data.keg, fx); Settings.rumble(.4, .3, .1)
+		for q in kegs: if q.position.distance_to(position) < 3.5 and rules.reaches(move, _flat(q), wrapf(atan2(q.position.x - position.x, q.position.z - position.z) - yaw, -PI, PI)): q.light(rules.data.keg.fuse, fx)
 		for f: Ronin in foes.duplicate():
 			if f.alive() and not f.hidden and absf(f.position.y - position.y) < 1.6 and rules.reaches(move, _away_from(f), wrapf(atan2(f.position.x - position.x, f.position.z - position.z) - yaw, -PI, PI)): f.struck(self, move)
 	if _queue and t > rules.follow(move):
@@ -365,3 +398,105 @@ func _attack(dt: float) -> Vector3:
 	if t > rules.contact(move) + .12 and _block: _settle(); return Vector3.ZERO
 	if t > rules.length(move) or t > rules.follow(move) and stick.length() > .5: _settle()
 	return Basis(Vector3.UP, yaw) * Vector3(0, 0, _slide / at) if t < at else Vector3.ZERO
+
+
+# ---------------------------------------------------------------- powder
+
+func _flat(q: Node3D) -> float:
+	return Vector2(q.position.x - position.x, q.position.z - position.z).length()
+
+
+## The keg at his feet, when no man is nearer
+func _keg_near() -> Keg:
+	var best: Keg = null; var s: float = rules.data.keg.near; var way := atan2(stick.x, stick.z) if stick.length() > .3 else yaw
+	for q in kegs:
+		var l := _flat(q)
+		if l < s and (l < .9 or absf(wrapf(atan2(q.position.x - position.x, q.position.z - position.z) - way, -PI, PI)) < 1.5): s = l; best = q
+	if foes.any(func(f: Ronin) -> bool: return f.alive() and not f.hidden and _flat(f) < minf(1.7, s)): return null
+	return best
+
+
+## It rolls to a man who stands about there, else straight on
+func _kick_way() -> Vector3:
+	var way := atan2(stick.x, stick.z) if stick.length() > .3 else yaw; var o := Vector3(sin(way), 0, cos(way)); var best := INF
+	for f in foes:
+		if not f.alive() or f.hidden: continue
+		var d := f.position + f._vel * .35 - _boot.position; d.y = 0; var off := absf(wrapf(atan2(d.x, d.z) - way, -PI, PI))
+		if d.length() < 15.0 and off < .8 and d.length() + off * 6.0 < best: best = d.length() + off * 6.0; o = d.normalized()
+	return o
+
+
+# ---------------------------------------------------------------- in the saddle
+
+## Up on a horse that has lost its rider
+func mount(h: Horse) -> void:
+	horse = h; var at := h.position; at.y = world.height(at.x, at.z); yaw = h.rotation.y; rotation.y = yaw; _hop = (position - at).rotated(Vector3.UP, -yaw) - Vector3(0, .9, 0); position = at
+	h.get_parent().remove_child(h); h.transform = Transform3D.IDENTITY; add_child(h)
+	state = "ride"; t = 0.0; low = false; kneeling = false; calm = false; guard = -1.0; step = -1.0; high = 0.0; _queue = ""; _swung = 9.0; _trod.clear(); _push = Vector3.ZERO
+	mat.set_shader_parameter("hidden", -1); play("ride", .2); fx.sound("draw", -8.0); fx.sound("dodge", -10.0)
+
+
+## Down again, beside it
+func get_off() -> void:
+	if not horse: return
+	var h := horse; horse = null; var at := h.global_transform; remove_child(h); h.transform = at; h._t = 0.0; h.tired = t > rules.data.horse.tired; _lift(Vector3.ZERO); threw.emit(h)
+	position = world.slide(position, Vector3(forward().z, 0, -forward().x) * .8); state = "ground"; t = 0.0; _vel = forward() * minf(3.0, h.speed); play("stance", .2)
+
+
+func _lift(by: Vector3) -> void:
+	for m in get_children(): if m is MeshInstance3D: m.position = by
+
+
+## The stick steers. Whoever stands in front goes under
+func _ride(dt: float) -> void:
+	var R: Dictionary = rules.data.horse; var l := minf(1.0, stick.length()); var led := l > .15; stamina = minf(rules.data.stamina, stamina + rules.data.stamina_back * dt); _swung += dt
+	guard = maxf(0.0, guard) + (dt if guard >= 0.0 else 0.0) if _block else -1.0
+	var v: float = (R.reins if led else 0.0) if _block else R.gallop if led else R.walk
+	var was := yaw; yaw = Horse.turned(yaw, atan2(stick.x, stick.z) if led else yaw, R.turn * dt, world, position); _lean = lerpf(_lean, clampf((yaw - was) / dt * -.12, -.28, .28), 1.0 - exp(-dt * 6.0))
+	var pace := lerpf(horse.speed, v, 1.0 - exp(-dt * (1.7 if v > horse.speed else 2.6))); var to := world.slide(position, forward() * pace * dt, .5)
+	if Vector2(to.x - position.x, to.z - position.z).length() < pace * dt * .6: pace *= exp(-dt * 4.0)
+	position = to; _vel = forward() * pace
+	for k in horse.gallop(dt, pace, _lean): fx.sound("thud", -11.0, 1.3); fx.sound("step", -9.0, .8)
+	if pace > 5.0: _trample(pace)
+	_past()
+	if horse == null: return
+	var up := smoothstep(0.0, .28, t); _lift(_hop * (1.0 - up) + Vector3(0, horse.bob + .5 * sin(PI * up), 0))
+	if _swung > rules.length("saddle"): play("ride_guard" if guard >= 0.0 else "ride", .2)
+	mat.set_shader_parameter("soak", soak); mat.set_shader_parameter("gore", gore); advance(dt)
+	if t > R.tired and _swung > .6: get_off()
+
+
+## Metres ahead of him, and to his right (below zero: to his left)
+func _from_saddle(f: Ronin) -> Vector2:
+	var d := f.position - position; var w := forward(); return Vector2(d.x * w.x + d.z * w.z, d.z * w.x - d.x * w.z)
+
+
+func _trample(pace: float) -> void:
+	var R: Dictionary = rules.data.horse
+	for f: Ronin in foes.duplicate():
+		if not f.alive() or f.hidden or f.mounted or _trod.get(f, -9.0) > t: continue
+		var q := _from_saddle(f)
+		if q.x < -.2 or q.x > 1.5 or absf(q.y) > .78 or absf(f.position.y - position.y) > 1.6: continue
+		_trod[f] = t + 1.2; var big: bool = f.kind in ["brute", "duelist", "raizo"]; var side := Vector3(-forward().z, 0, forward().x) * (1.0 if q.y > 0.0 else -1.0)
+		fx.sound("thud", 0.0, .8); fx.sound("heavy", -8.0); Settings.rumble(.7, .5, .15); horse.speed *= .45 if big else .86
+		f.flung(forward() * pace * .7 + Vector3(0, 3.4, 0) + side * 2.6, minf(f.health - .5, .5) if big else R.trample)
+
+
+## Up goes the blade, on the side where somebody is
+func _slash() -> void:
+	if _swung < rules.length("saddle") * .8: return
+	var best := 7.0; var to: Ronin = null
+	for f in foes:
+		if f.alive() and not f.hidden and _flat(f) < best and _from_saddle(f).x > -.8: best = _flat(f); to = f
+	_hand = -_hand if to == null else 1.0 if _from_saddle(to).y > 0.0 else -1.0
+	_swung = 0.0; _met.clear(); play("ride_right" if _hand > 0.0 else "ride_left", .06, 1.0, 0.0, true); fx.sound("swing2", -6.0)
+
+
+## The blade on its way past them
+func _past() -> void:
+	if absf(_swung - rules.contact("saddle")) > .11: return
+	var far: float = rules.data.hero.saddle.reach
+	for f: Ronin in foes.duplicate():
+		var q := _from_saddle(f); var s := q.y * _hand
+		if f in _met or not f.alive() or f.hidden or s < -.35 or s > far or q.x < -1.3 or q.x > 2.2 or absf(f.position.y - position.y) > 1.6: continue
+		_met.append(f); f.guard = false; f.struck(self, "saddle")

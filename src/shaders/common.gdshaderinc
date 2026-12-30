@@ -10,3 +10,10 @@ float grain2(vec2 p) {
 	f *= f * (3. - 2. * f);
 	return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
 }
+
+// what hangs between the lens and the hero gives way, so that he is always seen
+bool gives_way(vec3 at, vec3 eye, vec3 hero, float wide, vec2 px) {
+	vec3 e = hero + vec3(0., 1., 0.) - eye, q = at - eye;
+	float u = dot(q, e) / max(dot(e, e), 1e-4);
+	return u < .97 && hash2(floor(px)) > smoothstep(.5, 1.3, length(q - e * u) / max(u, .3) / wide) + .12;
+}

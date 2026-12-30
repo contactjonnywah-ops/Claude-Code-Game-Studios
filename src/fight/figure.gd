@@ -126,7 +126,7 @@ func pose(back := 0.0) -> Array[Transform3D]:
 
 ## From now on his parts are where they are put, in the world, and no recording moves him
 func put(parts: Array[Transform3D]) -> void:
-	var home := global_transform.affine_inverse(); var a := PackedVector4Array(); a.resize(96)
+	var home := global_transform.affine_inverse(); var a := PackedVector4Array(); a.resize(120)
 	for q in parts.size():
 		var m := home * parts[q]
 		for k in 3: a[q * 3 + k] = Vector4(m.basis.x[k], m.basis.y[k], m.basis.z[k], m.origin[k])

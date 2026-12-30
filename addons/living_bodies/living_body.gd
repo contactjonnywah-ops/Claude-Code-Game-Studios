@@ -82,6 +82,12 @@ func hit(where: Vector3, push: Vector3, hold := 0.0) -> void:
 	_wound = Vector3(clampf(w.x, -.12, .14), clampf(w.y, .06, .36), .15); sore = hold; _held = 0.0
 
 
+## All of him is thrown at once: powder, or a horse. `spin`: the head goes faster than the feet by that part
+func fling(push: Vector3, spin := .25) -> void:
+	resting = false; _still = 0.0
+	for k in COUNT: _v[k] += push * (1.0 + spin * clampf((points[k].y - points[HIP_L].y) * 1.6, -1.0, 1.0)); _numb[k] = .95
+
+
 ## Alive: this is what he wants to look like by now. Call it before tick, once a picture
 func follow(now: Array[Transform3D], tip: Vector3, dt: float) -> void:
 	var o := outline(now, tip)

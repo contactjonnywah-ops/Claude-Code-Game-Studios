@@ -52,6 +52,32 @@ func _initialize() -> void:
 	var cloth: Curtain = g.world._curtains[0]; var whole := cloth.left(); var mid := cloth.global_transform * Vector3(2, 1.2, 0); var n := cloth.global_basis.z
 	cloth.tear(PackedVector3Array([mid - Vector3(0, .5, 0) - n, mid + Vector3(0, .5, 0) - n]), PackedVector3Array([mid - Vector3(0, .5, 0) + n, mid + Vector3(0, .5, 0) + n])); _check(cloth.left() < whole and cloth.left() > whole / 2, "a blade opens the cloth")
 	g.enter(16, false); _check(g.world._curtains.is_empty(), "no curtains outside the camp")
+	# a horse that has lost its rider: up, over a man, a cut, and down again
+	g.enter(6, false); g._rode = true; for o: Ronin in g._men: o.position = H.position + Vector3(60, 0, 0); o.state = "wait"; o.near = 0.0
+	var h := Horse.new(); g.add_child(h); h.position = H.position + Vector3(1, 0, 0); h.rotation.y = H.yaw; g._horses.append(h); g._jump(); _check(H.state == "air", "a horse that still runs lets nobody up"); on(1.5); h.position = H.position + Vector3(1, 0, 0); h._t = 3.0; h.speed = 0.0; g._jump(); _check(H.horse == h and H.state == "ride", "beside one that stands he gets on")
+	c.stick = Vector2(0, 1); var start := H.position; on(1.5); _check(H.position.distance_to(start) > 6.0 and H._vel.length() > 6.0, "and it carries him")
+	f = g._man({ kind = "spear" }, H.position + H.forward() * 4.0); f.state = "stalk"; f.position = H.position + H.forward() * 3.0; on(.6); _check(not f.alive(), "whoever stands in front goes under")
+	f = g._man({}, H.position); f.state = "stalk"; f.position = H.position + Vector3(-H.forward().z, 0, H.forward().x) * 1.6 + H.forward() * 2.0; H.cut(); on(.4); _check(f.health < g.rules.data.foe_health, "from the saddle he cuts beside him"); on(.3)
+	H.hurt(1.0, Vector3.RIGHT); _check(H.horse == null and H.state == "hurt" and h.get_parent() == g, "a cut that lands throws him"); c.stick = Vector2.ZERO
+	# powder
+	g.enter(13, false); _check(g._kegs.size() == 6, "powder in the camp"); var k: Keg = g._kegs[0]; for o: Ronin in g._men: o.position = H.position + Vector3(0, 0, 40)
+	for kind: String in g.rules.data.kinds: if kind != "raizo" and kind != "rider": f = g._man({ kind = kind }, k.position); f.position = k.position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * 1.6; f.state = "stalk"
+	var before: int = g._men.filter(func(o: Ronin) -> bool: return o.alive()).size(); H.position = g.world.inside(k.position + Vector3(0, 0, 9)); k.light(.05, g.fx); on(.2)
+	_check(k not in g._kegs and g._men.filter(func(o: Ronin) -> bool: return o.alive()).size() <= before - 5, "a keg throws whoever stands round it"); on(2.5)
+	_check(g._men.all(func(o: Ronin) -> bool: return o.position.is_finite() and absf(o.position.x) < 90.0), "and they come down somewhere"); _check(g._embers.size() > 0, "the grass burns on")
+	g.enter(13, false); k = g._kegs[0]; for o: Ronin in g._men: o.position = H.position + Vector3(0, 0, 40)
+	H.position = k.position + Vector3(0, 0, -.9); H.yaw = 0.0; g.look.x = 0.0; var stood := k.position; H.cut(); _check(H.move == "kick", "at his feet he kicks it"); on(.6); _check(not is_instance_valid(k) or k.position.distance_to(stood) > 1.0 and k.fuse > 0.0, "it rolls, and it is lit")
+	# rocks from above
+	g.enter(9, false); H.position = g.world.inside(Vector3(-52.4, 0, -15.6)); H.yaw = PI; g.look.x = PI; c.stick = Vector2(0, 1); var most := 0
+	for i in 20: on(.2); H.stamina = 100.0; H.health = 5.0; most = maxi(most, g._rocks.size())
+	c.stick = Vector2.ZERO; _check(most > 0, "rocks come down while he climbs"); H.position.y = g.world.height(H.position.x, H.position.z); var stone := Boulder.new(Boulder.way(g.world, H.position, 0.0)); H.state = "climb"; H.health = 5.0
+	for i in 240: stone.tick(1.0 / 60, H, g.world, g.fx, g.rules.data.boulder)
+	_check(H.health == 4.0, "and one that meets him costs him a stroke, once"); stone.free()
+	g.enter(9, false); H.position = g.world.inside(Vector3(-50, 0, -15.6)); H.yaw = PI; g.look.x = PI; c.stick = Vector2(0, 1); on(1.2)
+	if H.state == "climb":
+		H.stamina = 100.0; var left := H.position; c.stick = Vector2(1, 0); g._jump(); on(.34); _check(absf(H.position.x - left.x) > 1.0, "a leap to the side takes him out of the way (%.2f m)" % absf(H.position.x - left.x))
+	else: _check(false, "he climbs there")
+	c.stick = Vector2.ZERO
 	# shrine
 	var q: Array = g.story.shrines[0].at; g.enter(7, false); H.position = g.world.inside(Vector3(q[0], 0, q[1])); on(.1); _check(H.most == 6.0, "a prayer makes him stronger")
 	# water, and the kite

@@ -14,7 +14,7 @@ uniform vec3 trim = vec3(.15, .14, .16);
 uniform vec3 hair = vec3(.17, .13, .12);
 uniform vec3 scarf = vec3(.47, .45, .42);
 uniform bool loose = false;    // he falls by his own weight: his parts come from `live` instead
-uniform vec4 live[96];
+uniform vec4 live[120];
 uniform bool lost = false;     // his hat has come off and lies at `hat`
 uniform vec4 hat[3];
 uniform float seed = 9.;

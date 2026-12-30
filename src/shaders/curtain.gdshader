@@ -40,10 +40,7 @@ void fragment() {
 		vec2 a = slits[k].xy, b = slits[k].zw - a, d = m - a - b * clamp(dot(m - a, b) / max(dot(b, b), 1e-6), 0., 1.);
 		if (length(d) < .004 + .05 * pow(texture(noise, m * .5).r, 2.)) discard;
 	}
-	// between the lens and the hero it gives way, so that he is always seen
-	vec3 e = walker + vec3(0., 1., 0.) - CAMERA_POSITION_WORLD, q = w - CAMERA_POSITION_WORLD;
-	float u = dot(q, e) / max(dot(e, e), 1e-4);
-	if (u < .97 && hash2(floor(FRAGCOORD.xy)) > smoothstep(.5, 1.3, length(q - e * u) / max(u, .3)) + .12) discard;
+	if (!IN_SHADOW_PASS && gives_way(w, CAMERA_POSITION_WORLD, walker, 1., FRAGCOORD.xy)) discard;
 	vec2 t = UV, g = vec2((fract(t.x / 1.12) - .5) * 1.12, t.y - .42) * 1.25;
 	float l = length(g), ink = smoothstep(.012, .0, abs(l - .225) - .026) + smoothstep(.012, .0, l - .20) * smoothstep(.012, .0, abs(abs(g.y) - .105 * step(.052, abs(g.y))) - .030);
 	vec2 s = vec2(dot(g, vec2(.87, .5)), dot(g, vec2(-.5, .87)));

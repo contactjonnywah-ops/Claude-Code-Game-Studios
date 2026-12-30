@@ -16,6 +16,7 @@ static var _shapes: Array[Mesh] = []
 var stride := 0.0          ## where in the gallop it is; a full round is TAU
 var bob := 0.0             ## metres the back is lifted just now
 var speed := 0.0
+var tired := false         ## it has carried the hero far enough, and lets nobody up again
 
 var _legs: Array[Node3D] = []
 var _knees: Array[Node3D] = []
@@ -45,9 +46,19 @@ func gallop(dt: float, v: float, lean := 0.0) -> int:
 	return hits
 
 
-## Without its rider it runs from him, round what is in its way. True once it is gone.
-func bolt(dt: float, world: Valley, from: Vector3, eye: Camera3D) -> bool:
-	_t += dt; var off := position - from; off.y = 0
+## Whether somebody can get on: it has run a little, and stands
+func waits() -> bool:
+	return not tired and _t > .7
+
+
+## Without its rider it runs from him a little, round what is in its way, and then stands for `lingers` seconds.
+## A tired one runs off for good. True once it is gone.
+func bolt(dt: float, world: Valley, from: Vector3, eye: Camera3D, lingers: float) -> bool:
+	_t += dt
+	if not tired and _t > 2.0:
+		speed = lerpf(speed, 0.0, 1.0 - exp(-dt * 2.6)); var y := rotation.y; var to := world.slide(position, Vector3(sin(y), 0, cos(y)) * speed * dt, .4); gallop(dt, speed); rotation.y = y; position = to + Vector3(0, bob, 0)
+		return _t > lingers and (eye.is_position_behind(position + Vector3.UP) or _t > lingers + 9.0)
+	var off := position - from; off.y = 0
 	rotation.y = turned(rotation.y, atan2(off.x, off.z), 2.6 * dt, world, position); var way := rotation.y
 	speed = lerpf(speed, 9.0, 1.0 - exp(-dt)); var at := world.slide(position, Vector3(sin(way), 0, cos(way)) * speed * dt, .4)
 	gallop(dt, speed); rotation.y = way; position = at + Vector3(0, bob, 0)

@@ -14,6 +14,10 @@ var _glints := MultiMesh.new()
 var _leaves: Array[Dictionary] = []
 var _drift := MultiMesh.new()
 var _flash := OmniLight3D.new()
+var _chips: Array[Dictionary] = []
+var _bits := MultiMesh.new()
+var _boom := OmniLight3D.new()
+var _cloud := GPUParticles3D.new()
 var _sounds := {}
 var _voices: Array[AudioStreamPlayer] = []
 var _turn := 0
@@ -40,6 +44,11 @@ func _ready() -> void:
 	_field(_drift, scrap, dry, 120, false)
 	_flash.omni_range = 5.0; _flash.light_energy = 0.0; _flash.light_color = Color(1, .92, .8)
 	add_child(_flash)
+	var splinter := BoxMesh.new(); splinter.size = Vector3(1, .5, .7); var dull := StandardMaterial3D.new(); dull.albedo_color = Color(.12, .11, .10); _field(_bits, splinter, dull, 160, false)
+	_boom.omni_range = 18.0; _boom.light_energy = 0.0; _boom.light_color = Color(1, .8, .55); add_child(_boom)
+	var w := ParticleProcessMaterial.new(); w.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; w.emission_sphere_radius = .7; w.direction = Vector3.UP; w.spread = 75.0; w.initial_velocity_min = 1.0; w.initial_velocity_max = 4.5; w.damping_min = 2.0; w.damping_max = 3.5; w.gravity = Vector3(.2, .5, .1); w.angle_min = -180.0; w.angle_max = 180.0
+	var grow := Curve.new(); grow.max_value = 2.0; grow.add_point(Vector2(0, .4)); grow.add_point(Vector2(.3, 1.4)); grow.add_point(Vector2(1, 2)); var size := CurveTexture.new(); size.curve = grow; w.scale_curve = size
+	_cloud.process_material = w; _cloud.draw_pass_1 = puff(Color(.34, .34, .34, .5), 1.5); _cloud.amount = 26; _cloud.lifetime = 2.6; _cloud.one_shot = true; _cloud.explosiveness = .95; _cloud.emitting = false; _cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _cloud.visibility_aabb = AABB(Vector3(-9, -3, -9), Vector3(18, 14, 18)); add_child(_cloud)
 	for f in ResourceLoader.list_directory("res://assets/audio/"):
 		var n := f.get_basename()
 		if n.contains("_"):
@@ -84,6 +93,25 @@ func leaf(at: Vector3, along: Vector3) -> void:
 	_leaves.append({ p = at, v = along * randf_range(4.5, 7.5) + Vector3(0, randf_range(-.2, .7), 0), t = randf_range(1.6, 2.8), a = randf() * TAU })
 
 
+## A soft round picture that always faces the eye, for smoke and dust; it fades in and out
+static func puff(c: Color, wide: float) -> QuadMesh:
+	var soft := Gradient.new(); soft.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)]); var round_ := GradientTexture2D.new(); round_.gradient = soft; round_.fill = GradientTexture2D.FILL_RADIAL; round_.fill_from = Vector2(.5, .5); round_.fill_to = Vector2(.5, 0)
+	var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_texture = round_; m.albedo_color = c; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.billboard_keep_scale = true; m.proximity_fade_enabled = true; m.proximity_fade_distance = .6; m.vertex_color_use_as_albedo = true
+	var q := QuadMesh.new(); q.size = Vector2.ONE * wide; q.material = m; return q
+
+
+## Splinters of wood or stone, `size` metres long at most
+func chips(at: Vector3, push: Vector3, n: int, size: float) -> void:
+	for k in n: _chips.append({ p = at + Vector3(randf_range(-.2, .2), randf_range(0, .2), randf_range(-.2, .2)), v = push * randf_range(.4, 1.2) + Vector3(randf_range(-1, 1), randf_range(0, 1), randf_range(-1, 1)) * push.length() * .7, s = size * randf_range(.3, 1.0), a = randf() * TAU, t = randf_range(1.2, 2.4) })
+	if _chips.size() > 160: _chips = _chips.slice(_chips.size() - 160)
+
+
+## Powder goes off
+func blast(at: Vector3) -> void:
+	sound("odaiko", 3.0, .55); sound("heavy", 3.0, .5); sound("thud", 3.0, .5); Settings.rumble(1.0, 1.0, .35)
+	chips(at + Vector3(0, .3, 0), Vector3(0, 6.5, 0), 46, .16); sparks(at + Vector3(0, .4, 0), Vector3.UP, 70); _boom.position = at + Vector3(0, 1.2, 0); _boom.light_energy = 26.0 * Valley.LIGHT; _cloud.position = at + Vector3(0, .5, 0); _cloud.restart(); hold(.05, .45, .4)
+
+
 ## A line of drops flicked off the blade
 func flick(blade: PackedVector3Array, swing: Vector3) -> void:
 	for k in 12:
@@ -117,7 +145,13 @@ func _process(dt: float) -> void:
 	_still -= real
 	if _still <= 0.0: _slow -= real
 	Engine.time_scale = .04 if _still > 0.0 else _slow_by if _slow > 0.0 else 1.0
-	_flash.light_energy = maxf(0.0, _flash.light_energy - real * 45.0)
+	_flash.light_energy = maxf(0.0, _flash.light_energy - real * 45.0); _boom.light_energy *= exp(-real * 6.0)
+	for c in _chips:
+		c.t -= dt; c.v.y -= 12.0 * dt; c.p += c.v * dt; c.a += dt * c.v.length() * 3.0; var low := world.height(c.p.x, c.p.z) + .02
+		if c.p.y < low: c.p.y = low; c.v = Vector3(c.v.x * .4, absf(c.v.y) * .3, c.v.z * .4)
+	_chips = _chips.filter(func(c: Dictionary) -> bool: return c.t > 0.0)
+	for k in _chips.size(): _bits.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(_chips[k].a, _chips[k].a * .7, 0)).scaled(Vector3.ONE * _chips[k].s * minf(1.0, _chips[k].t * 3.0)), _chips[k].p))
+	_bits.visible_instance_count = _chips.size()
 	var keep: Array[Dictionary] = []
 	for d in _drops:
 		d.v.y -= 12.0 * dt; d.v *= 1.0 - .8 * dt; d.p += d.v * dt

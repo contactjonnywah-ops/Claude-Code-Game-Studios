@@ -5,10 +5,6 @@ extends Ronin
 
 signal threw(horse: Horse)
 
-const HIP := Vector3(0, 1.63, -.05)  ## where he sits
-## thigh, shin and foot as the shader of the figure counts them, and where they hang on the body
-const LEGS := [[7, 9, 15, 1.0], [8, 10, 16, -1.0]]
-
 static var _seat := {}
 
 var horse := Horse.new()
@@ -24,7 +20,7 @@ var _swung := false
 
 func _init() -> void:
 	super("rider"); mounted = true
-	if _seat.is_empty(): _seat = _sit(_info, load("res://assets/common/ronin_moves.res"))
+	if _seat.is_empty(): _seat = MadeMoves.with(_info, load("res://assets/common/ronin_moves.res"), [["e_ride", "e_stance"], ["e_ride_cut", "e_side"]])
 	_info = _seat.info; mat.set_shader_parameter("moves", _seat.moves); add_child(horse)
 
 
@@ -108,29 +104,3 @@ func _unseat(seconds: float) -> void:
 
 func _lift(y: float) -> void:
 	for m in get_children(): if m is MeshInstance3D: m.position.y = y
-
-
-## Nobody was recorded on a horse. The arms, the body and the sword come from the movements he has on foot; the legs are laid round the horse.
-static func _sit(from: Dictionary, moves: Texture2D) -> Dictionary:
-	var info := from.duplicate(); info.clips = from.clips.duplicate(); var old := moves.get_image(); var rows := old.get_height(); var to := rows
-	var pairs := [["e_ride", "e_stance"], ["e_ride_cut", "e_side"]]
-	for p: Array in pairs: rows += int(from.clips[p[1]][1])
-	var im := Image.create_empty(old.get_width(), rows, false, old.get_format()); im.blit_rect(old, Rect2i(Vector2i.ZERO, old.get_size()), Vector2i.ZERO)
-	for p: Array in pairs:
-		var c: Array = from.clips[p[1]]; var n := int(c[1]); info.clips[p[0]] = [to, n, [[0, 0]]] + c.slice(3)
-		for r in n:
-			var row := int(c[0]) + r; var by := HIP - Vector3(old.get_pixel(0, row).a, old.get_pixel(1, row).a, old.get_pixel(2, row).a)
-			for q in int(from.slots):
-				if q == 17: continue # how the cloth swings: no place
-				for k in 3: var x := old.get_pixel(q * 3 + k, row); x.a += by[k]; im.set_pixel(q * 3 + k, to + r, x)
-			for g: Array in LEGS:
-				var thigh := Vector3(g[3] * .56, -.42, .72).normalized(); var shin := Vector3(g[3] * -.10, -1.0, -.22).normalized(); var hip := HIP + Vector3(g[3] * .10, -.03, 0); var knee := hip + thigh * .43
-				_put(im, to + r, g[0], thigh, hip); _put(im, to + r, g[1], shin, knee); _put(im, to + r, g[2], Vector3(0, -1, .12).normalized(), knee + shin * .43)
-		to += n
-	return { info = info, moves = ImageTexture.create_from_image(im) }
-
-
-## One bone: it hangs along `down` from `at`
-static func _put(im: Image, row: int, part: int, down: Vector3, at: Vector3) -> void:
-	var y := -down; var x := y.cross(Vector3.BACK).normalized(); var z := x.cross(y)
-	for k in 3: im.set_pixel(part * 3 + k, row, Color(x[k], y[k], z[k], at[k]))

@@ -296,7 +296,8 @@ The game is now a Godot project, made for PC and console first and for phones se
 | Dust driven over open ground | yes | yes; not on phones |
 | Black film bars in fights, killing blows and scenes | yes | yes |
 | Curtains in the camp and the yard | yes | yes; they move in the wind and can be cut; they do not hide him from the ronin yet |
-| Isaku in the saddle, kegs, boulders, burning roofs | yes | not yet |
+| Isaku in the saddle, kegs, boulders, burning roofs | yes | yes; a horse that has lost its rider stands and waits, jump gets on; an ordinary cut beside a keg kicks it, a heavy one lights it; on the cliff a leap to the side saves him |
+| Volleys of burning arrows, lightning | yes | not yet |
 | Spear, bow, club and warhammer for the hero, One breath | yes | not yet |
 
 **Checked:** a program plays the Godot version from the farm to the last hill. The speed has not been measured on a gaming PC, console or phone.

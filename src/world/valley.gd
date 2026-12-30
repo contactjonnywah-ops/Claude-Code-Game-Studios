@@ -68,8 +68,8 @@ func part(k: int, sky: String, fires: Array) -> void:
 	_fires.clear()
 	for q: Dictionary in fires:
 		if (q.when as String)[k] != "1": continue
-		var at := Vector3(q.at[0], 0, q.at[1]); at.y = height(at.x, at.z)
-		var f := Fire.new(clampf(q.size, .5, 2.5)); f.position = at; add_child(f); _fires.append({ node = f, at = at })
+		var at := Vector3(q.at[0], 0, q.at[1]); at.y = height(at.x, at.z) + q.get("high", 0.0)
+		var f := Fire.new(clampf(q.size, .5, 4.0 if q.has("high") else 2.5)); f.position = at; add_child(f); _fires.append({ node = f, at = at })
 	_mend(k)
 	weather(sky)
 

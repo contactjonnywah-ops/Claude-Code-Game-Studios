@@ -171,6 +171,22 @@ func struck(by: Hero, move: String) -> void:
 	play("e_open" if state == "open" else "e_reel", .05, 1.0, 0.0, true)
 
 
+## Powder or a horse throws him: `push` in metres a second
+func flung(push: Vector3, damage: float) -> void:
+	if not alive(): return
+	if state == "wait": wake(false)
+	hidden = false; health -= damage; _soak = .8; guard = false; draw = 0.0; t = 0.0
+	if kind == "raizo": health = maxf(health, 1.0)
+	fx.blood(position + Vector3(0, 1, 0), push, .8)
+	if health > 0.0: fx.sound("hurt", -6.0); _opened(rules.data.open_time, Vector3.ZERO); _push = Vector3(push.x, 0, push.z) * .7; return
+	state = "dead"; _push = Vector3.ZERO; fx.sound("die", -5.0)
+	# shortcut: four bodies in the air at once; raise it when a faster machine has been measured
+	if pack == null or pack.men.filter(func(f: Ronin) -> bool: return f.body != null and not f.body.resting).size() < 4: _embody(); body.die(true); body.fling(push)
+	else: play("e_die3", .06, 1.0, 0.0, true)
+	if pack: pack.mourn(self)
+	fell.emit()
+
+
 ## shortcut: a trial for the first ordinary ronin of a fight; raise `men` in fight.json when it holds for more
 func _loose() -> bool:
 	var plain := pack.men.filter(func(f: Ronin) -> bool: return f.kind == "ronin") if pack else []

@@ -13,8 +13,10 @@ uniform float shade = 1.;
 global uniform vec3 walker;  // who walks through it
 global uniform vec3 walker2;
 global uniform float wind;
+global uniform float clearing; // how wide the leaves open before him
 varying vec4 leaf;
 varying float gust;
+varying vec3 spot;
 
 vec2 parted(vec3 at, vec3 who) {
 	vec2 d = at.xz - who.xz;
@@ -48,10 +50,11 @@ void vertex() {
 		p += vec3(sin(f), sin(f * 1.31 + 1.), cos(f * .83)) * COLOR.b * wind * (.02 + .05 * gust);
 	}
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(p, 1.)).xyz;
-	leaf = vec4(COLOR.rgb, INSTANCE_CUSTOM.x);
+	leaf = vec4(COLOR.rgb, INSTANCE_CUSTOM.x); spot = p;
 }
 
 void fragment() {
+	if (low < .5 && stone < .5 && !IN_SHADOW_PASS && gives_way(spot, CAMERA_POSITION_WORLD, walker, clearing, FRAGCOORD.xy)) discard;
 	vec4 c = texture(tex, UV);
 	// sprays of leaves keep only their lightness: the other numbers are how they lean
 	bool spray = stone < .5 && low < .5 && UV.y < .5;
