@@ -2,6 +2,17 @@
 
 Compared with `prototypes/storm-directors-cut-2026-12-29`, which is untouched. The file in brackets is where it lives.
 
+## Closer and slower, 30 December
+
+- **Camera** a good fifth closer: 2.4 instead of 3.1 metres, before the correction for wide screens, and as much nearer in a fight (`build.mjs`).
+- **After a heavy blow** the free hand lets go of the hilt instead of snapping away (`build.mjs`).
+- **Pace.** Running 4.2 instead of 5 m/s on the road and 5.4 instead of 6.2 in a fight, sprinting 7 and 8.2 instead of 8.2 and 9.4 (`journey.js`). His blows take 11% longer, theirs 14%, and the pause before the next man comes went from 1.25-1.8 to 1.9-2.7 seconds (`build.mjs`, `pack.js`).
+- **Battle music** played anew at 100 instead of 112 beats a minute, Raizo's at 84 instead of 92, since every blow lands on a beat (`tunes.json`, `bake/music`).
+- **The light of the blade** no longer leaves points darker than black (`actors.js`).
+- **Test of the camp:** it measured the camera while the next land was being made and nothing was drawn. It now waits (`test.mjs`).
+- **The farm** opens on the burnt house, the lantern and the crane, no longer on a bank of grass (`journey.js`).
+- **The yard** of the noble house: the straw rolls stand together at the back, out of his way, without the patchwork (`grove.js`, `cuts.js`). A new try begins in front of the steps, clear of the stone lantern (`valley2.js`).
+
 ## Light, shadow and grading, 30 December
 
 Measured against five stills from old samurai films: large areas there differ more in brightness than ours did, and small detail glitters less.
