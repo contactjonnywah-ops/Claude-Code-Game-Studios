@@ -1,0 +1,60 @@
+# Living bodies sandbox
+
+PROTOTYPE - NOT FOR PRODUCTION
+
+**Question:** do the trained people hold up when you play with them freely, and which movements are good enough for Paper Crane?
+
+**Status:** built and checked with 91 automatic tests and pictures. No person has played it yet. Not tried on a real Windows PC, controller or phone.
+
+A yard with steps, hurdles, a balance beam, posts, low walls, a pool, a camp fire, a tower with ladder and climbing wall, a hill, strips of grass, sand, mud, ice and gravel, and an assault course: hurdles, low bars, moving platforms, pendulums, a wall, a beam over a ditch, branches. The people walk, run, crawl, climb, balance, swim and fight by themselves; nothing is a recorded animation.
+
+## Run it
+
+Open `project.godot` in this folder with Godot 4.7.2 and press F5. The game project at the root of the repository does not see this folder.
+
+```
+godot --headless --path . --export-release Windows build/windows/LivingBodiesSandbox.exe
+godot --headless --path . --export-release Web build/web/index.html && bash web/pack.sh /some/new/folder
+GD=godot bash tests/tools/all.sh                    # every test, about a minute and a half
+J=crowd godot --headless --path . -s tests/tools/room_try.gd   # also: tools orders mix input
+```
+
+## Play
+
+| | Mouse and keys | Controller | Touch |
+|---|---|---|---|
+| Use the tool, choose, go there | left click (Shift: choose more) | X, at the middle of the screen | tap |
+| Turn, nearer, move the view | drag, wheel, W A S D or middle button | right stick, D-pad up and down | one finger, two fingers |
+| Tool | 1 to 9, 0, or the buttons at the left | D-pad left and right | buttons |
+| Lead somebody yourself | arrow keys, Shift: run | left stick, left trigger: run | |
+| Jump, climb | J, C | A, Y | buttons |
+| Pause, slow motion, follow, run | Space, T, F, R | Start, Back, right stick, left stick | buttons |
+| Next one, new one, remove | Tab, N, Delete | shoulder buttons | buttons |
+| Help, hide the buttons | H, U | | button |
+
+Orders go to those who are chosen, or to everybody if nobody is. "Limbs off" and "Deadly" change what swords can do; both are off at first. Above about 11 ms for all people together each one is worked out every other picture; the line at the top says so.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `sandbox/yard.gd` | The yard in numbers: heights, solids, water, fires, what moves, the way through the course |
+| `sandbox/yard_man.gd` | One person: orders, finding the way, the course, platforms, being dragged |
+| `sandbox/yard_draw.gd`, `sandbox.gd` | What you see; tools, buttons, camera |
+| `addons/living_bodies/` | The body and all trained skills joined. New here: `senses/climb.gd`, `balance.gd`, `fight.gd`, stones in `arrows.gd`, heights in `loose_points.gd` |
+
+## What I learned
+
+- Speed: about 1 ms a frame for each person, 1.5 to 2 ms in a fight, on the cloud machine. Ten people fighting took 12 to 16 ms.
+- Climbing, balancing and fighting are set by hand and tested, not trained. The older skills are trained.
+
+## Not good enough yet
+
+- Pendulums still knock most people over once or more on the way through (4 falls in one full run).
+- Fights are rough: no combinations, fighters circle a lot, a group fight takes minutes.
+- A stone at the hand usually misses when the hand moves.
+- Arrows: only 4 to 11% better than untrained; he cannot reach one in the foot.
+- Water: strong currents knock him over; he jerks a little at the bank.
+- Fire: rolls too fast; sometimes stuck for 2 to 3 seconds on a slope.
+- Lost foot or lower leg: a push usually fells him. The smallest body falls every 9 seconds or so on one leg.
+- Reeds and curtain: not better than just walking through.

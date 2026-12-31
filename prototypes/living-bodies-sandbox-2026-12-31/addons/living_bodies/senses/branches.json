@@ -1,0 +1,69 @@
+{
+	"lessons": [
+		{
+			"after": 1.781,
+			"before": 1.97,
+			"rounds": 60.0,
+			"taken": true,
+			"what": "duck"
+		},
+		{
+			"after": 0.922,
+			"before": 1.385,
+			"rounds": 39.0,
+			"taken": true,
+			"what": "hand"
+		},
+		{
+			"after": 1.145,
+			"before": 1.372,
+			"rounds": 64.0,
+			"taken": true,
+			"what": "run"
+		},
+		{
+			"after": 0.693,
+			"before": 1.155,
+			"rounds": 43.0,
+			"taken": true,
+			"what": "run"
+		},
+		{
+			"after": 0.614,
+			"before": 0.61,
+			"rounds": 18.0,
+			"taken": false,
+			"what": "duck"
+		},
+		{
+			"after": 0.894,
+			"before": 0.916,
+			"rounds": 26.0,
+			"taken": true,
+			"what": "hand"
+		}
+	],
+	"numbers": {
+		"calm": 5.3814,
+		"early": 0.3163,
+		"follow": 0.4118,
+		"front": 0.6671,
+		"lead": 0.3759,
+		"lean": 0.0271,
+		"meet": 0.4791,
+		"out": 0.5288,
+		"over": 0.1556,
+		"press": 0.0855,
+		"quick": 14.5434,
+		"rush": 1.0026,
+		"shield": 0.5974,
+		"sink": 12.9888,
+		"slack": 0.0409,
+		"slow": 0.9774,
+		"toss": 0.1074,
+		"tuck": 0.1047,
+		"turn": 0.1453,
+		"under": 0.1005,
+		"up_from": 0.7503
+	}
+}

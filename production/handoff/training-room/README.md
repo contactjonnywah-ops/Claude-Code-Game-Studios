@@ -2,6 +2,8 @@
 
 Trained separately in the cloud on 30 and 31 December 2026, from untrained, with the same body and the same course as the PC session. For the "Paper Crane Godot port" chat on the PC. Nothing here is used by the game yet.
 
+**Newer:** all trainings (wounds, branches, arrows, fire, water, lost limbs) are joined with climbing, balancing and fighting in `prototypes/living-bodies-sandbox-2026-12-31/`. Take the addon and its numbers (`addons/living_bodies/`) from there for the comparison; the files here are the first state, before the joining.
+
 ## For the PC chat
 
 1. Commit your own training room first. Do not copy `addon/` over it: `worn_hat.gd`, `plugin.gd` and the models exist only on the PC.

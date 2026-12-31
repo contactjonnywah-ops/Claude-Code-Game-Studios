@@ -1,0 +1,19 @@
+extends RefCounted
+# what goes on in the pictures of room_shot.gd
+func order(r: Sandbox, at: Vector3, o: Array, build := 0) -> void:
+	r._born = build; var m := r.spawn(at)
+	for q: Dictionary in o: m.order(q, true)
+func at_step(r: Sandbox, at: Vector3, step: String) -> void: var m := r.spawn(at); m.order({ do = "course" }); m._step = m._named(step)
+func pair(r: Sandbox, sword: bool, at := Vector3(0, 0, 3)) -> void: var a := r.spawn(at); r._born = 0; var b := r.spawn(at + Vector3(2.4, 0, 0)); b.name = "Bo"; a.attack(b); b.attack(a); a.fight.sword = sword; b.fight.sword = sword
+func none(r: Sandbox) -> void: r.spawn(Vector3(0, 0, 2))
+func tools(r: Sandbox) -> Callable:
+	for k in 4: r.spawn(Vector3(k * 2.0 - 3.0, 0, 4))
+	var done := [0]; r.camera.position = Vector3(0, 2, 10)
+	return func(t: float) -> void:
+		var m := r.men
+		if done[0] == 0 and t > .2: done[0] = 1; m[0].fire.flames.light(m[0].man, 3, .8); m[1].man.push(m[1].man.body.points[3], Vector3(0, 0, -5)); r.throw("arrow", m[2].man.body.points[10], m[2], 42); m[3].limbs.lose(m[3].man, "leg_r", LimbSense.MIDDLE, Vector3(1, 0, 0))
+func crowd(r: Sandbox) -> void:
+	for k in 9: r.spawn(Vector3(k % 3 * 1.6 - 1.6, 0, 2.0 + k / 3 * 1.6)).fight.sword = k % 2 == 0
+	r.brawl = true
+func drag(r: Sandbox) -> Callable: var m := r.spawn(Vector3(0, 0, 3)); return func(t: float) -> void: m.carried = LivingBody.HAN_R if t > .3 else -1; m.carry_to = Vector3(minf(t, 2.0), 1.9, 3)
+func bar(r: Sandbox) -> void: at_step(r, Vector3(-17.4, 0, 13.5), "low bar")

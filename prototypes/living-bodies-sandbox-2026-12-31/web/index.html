@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Living bodies sandbox</title>
+<meta name="claude:search" content="A 3D physics sandbox in a grey training yard. Spawn figures that walk, climb, swim, balance and fight, give them orders, and test them with pushes, rocks, arrows and fire. A ragdoll playground with steps, a pool, a climbing wall and an assault course.">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>html,body{margin:0;height:100%;background:#a8b2bd;overflow:hidden;touch-action:none}canvas{display:block;outline:none}#wait{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;font:18px/1.5 system-ui,sans-serif;color:#14181d;background:#a8b2bd;padding:24px}progress{width:min(320px,70vw);height:14px;accent-color:#b5402c;margin:auto}</style></head>
+<body><canvas id="canvas" tabindex="0">This page needs a browser that shows 3D.</canvas>
+<div id="wait"><div id="say">Loading the yard (40 MB)</div><progress id="bar" max="1" value="0"></progress><div>Best with the phone on its side.</div></div>
+<script src="engine.js"></script>
+<script>
+// one file may have 32 MB at most, so the engine comes in two parts and is put together here
+const PARTS = ['engine00.bin', 'engine01.bin'], real = window.fetch.bind(window);
+window.fetch = (what, more) => {
+  if (!String(what.url || what).endsWith('index.wasm')) return real(what, more);
+  const all = PARTS.map(p => real(p)); let k = 0, from = null;
+  return Promise.resolve(new Response(new ReadableStream({ async pull(to) {
+    for (;;) {
+      if (!from) { if (k === all.length) return to.close(); const r = await all[k++]; if (!r.ok) throw new Error('The engine did not load: ' + r.status); from = r.body.getReader(); }
+      const q = await from.read(); if (q.done) { from = null; continue; } return to.enqueue(q.value);
+    } } }), { headers: { 'Content-Type': 'application/wasm' } }));
+};
+const wait = document.getElementById('wait'), say = document.getElementById('say'), bar = document.getElementById('bar');
+new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', mainPack: 'game.bin', fileSizes: { 'game.bin': GAME_SIZE, 'index.wasm': ENGINE_SIZE }, focusCanvas: true, gdextensionLibs: [] })
+  .startGame({ onProgress: (now, all) => { if (all > 0) { bar.value = now / all; if (now >= all) say.textContent = 'Starting'; } } })
+  .then(() => wait.remove(), e => { say.textContent = 'It did not start: ' + (e.message || e); bar.remove(); });
+</script></body></html>

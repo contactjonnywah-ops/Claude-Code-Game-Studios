@@ -1,0 +1,775 @@
+{
+	"numbers": {
+		"crawl": {
+			"ahead": -0.003,
+			"both": 0.7767,
+			"bow": 0.3327,
+			"dart": 0.6711,
+			"early": 0.323,
+			"lead": 0.5267,
+			"lean": 0.0181,
+			"lift": 0.0306,
+			"middle": 0.1437,
+			"pace": 0.5615,
+			"press": 1.3437,
+			"sag": 0.025,
+			"time": 1.0629,
+			"width": 0.1232
+		},
+		"drag": {
+			"bow": 0.3,
+			"kick": 0.3138,
+			"pace": 0.4126,
+			"prop": 0.5463,
+			"pull": 0.5523,
+			"roll": 0.3425,
+			"stroke": 0.3394,
+			"sync": 0.5607,
+			"time": 1.6071,
+			"twist": 0.0776
+		},
+		"hop": {
+			"air": 0.2171,
+			"bend": 0.0376,
+			"bow": 0.1,
+			"care": 0.7,
+			"crouch": 0.2923,
+			"late": 0.3,
+			"lean": 0.089,
+			"pace": 1.0631,
+			"pump": 0.2025,
+			"reach": 0.4037,
+			"stand": 0.2687,
+			"thigh": 0.1622,
+			"tuck": 0.9,
+			"wide": 0.3843,
+			"wind": 14.0
+		},
+		"knees": {
+			"bend": 0.0232,
+			"both": 0.1719,
+			"bow": 0.15,
+			"care": 0.6575,
+			"hike": 0.0732,
+			"hurry": 0.2561,
+			"lean": 0.06,
+			"lift": 0.0313,
+			"pace": 0.622,
+			"quick": 0.1844,
+			"reach": 0.503,
+			"sway": 0.0575,
+			"swing": 0.2065,
+			"time": 0.3988,
+			"wide": 0.1891,
+			"width": 0.1492
+		},
+		"seat": {
+			"back": -0.5689,
+			"bow": 0.1,
+			"lean": 0.0797,
+			"lift": 0.0267,
+			"pace": 0.4158,
+			"reach": 0.1806,
+			"rock": 0.0766,
+			"time": 1.182,
+			"twist": 0.278,
+			"wide": 0.1207
+		},
+		"stump": {
+			"bend": 0.0321,
+			"both": 0.1135,
+			"bow": 0.15,
+			"care": 0.6961,
+			"crouch": 0.3818,
+			"hurry": 0.3323,
+			"lean": 0.041,
+			"lift": 0.0307,
+			"limp": 0.1675,
+			"lurch": 0.0003,
+			"pace": 0.9444,
+			"quick": 0.1756,
+			"reach": 0.8188,
+			"swing": 0.1334,
+			"tilt": -0.0168,
+			"time": 0.3888,
+			"width": 0.1253
+		}
+	},
+	"ways": {
+		"0001": [
+			"knees",
+			"crawl",
+			"seat",
+			"drag"
+		],
+		"0002": [
+			"knees",
+			"crawl",
+			"seat",
+			"drag"
+		],
+		"0003": [
+			"knees",
+			"crawl",
+			"seat",
+			"drag"
+		],
+		"0011": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0012": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0013": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0022": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0023": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0033": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0100": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0101": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0102": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0103": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0110": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0111": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0112": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0113": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0120": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0121": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0122": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0123": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0130": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0131": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0132": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0133": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0200": [
+			"crawl",
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0201": [
+			"knees",
+			"seat",
+			"crawl",
+			"drag"
+		],
+		"0202": [
+			"knees",
+			"seat",
+			"crawl",
+			"drag"
+		],
+		"0203": [
+			"crawl",
+			"knees",
+			"seat",
+			"drag"
+		],
+		"0210": [
+			"knees",
+			"seat",
+			"crawl",
+			"drag"
+		],
+		"0211": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0212": [
+			"knees",
+			"drag",
+			"crawl",
+			"seat"
+		],
+		"0213": [
+			"knees",
+			"drag",
+			"crawl",
+			"seat"
+		],
+		"0220": [
+			"knees",
+			"seat",
+			"drag",
+			"crawl"
+		],
+		"0221": [
+			"knees",
+			"drag",
+			"seat",
+			"crawl"
+		],
+		"0222": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0223": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0230": [
+			"crawl",
+			"knees",
+			"seat",
+			"drag"
+		],
+		"0231": [
+			"knees",
+			"drag",
+			"seat",
+			"crawl"
+		],
+		"0232": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0233": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"0300": [
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0301": [
+			"drag",
+			"seat",
+			"crawl"
+		],
+		"0302": [
+			"drag",
+			"seat"
+		],
+		"0303": [
+			"drag",
+			"seat"
+		],
+		"0310": [
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"0311": [
+			"drag",
+			"crawl",
+			"seat"
+		],
+		"0312": [
+			"drag",
+			"seat"
+		],
+		"0313": [
+			"drag",
+			"seat"
+		],
+		"0320": [
+			"drag",
+			"seat"
+		],
+		"0321": [
+			"drag",
+			"seat"
+		],
+		"0322": [
+			"seat",
+			"drag"
+		],
+		"0323": [
+			"seat",
+			"drag"
+		],
+		"0330": [
+			"drag",
+			"seat"
+		],
+		"0331": [
+			"drag",
+			"seat"
+		],
+		"0332": [
+			"seat",
+			"drag"
+		],
+		"0333": [
+			"seat",
+			"drag"
+		],
+		"1100": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"1101": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"1102": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"1103": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"1111": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"1112": [
+			"knees",
+			"drag",
+			"seat",
+			"crawl"
+		],
+		"1113": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"1122": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"1123": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"1133": [
+			"knees",
+			"drag",
+			"seat"
+		],
+		"1200": [
+			"crawl",
+			"knees",
+			"drag",
+			"seat"
+		],
+		"1201": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"1202": [
+			"drag",
+			"knees",
+			"crawl",
+			"seat"
+		],
+		"1203": [
+			"drag",
+			"crawl",
+			"knees",
+			"seat"
+		],
+		"1210": [
+			"knees",
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"1211": [
+			"knees",
+			"drag",
+			"crawl",
+			"seat"
+		],
+		"1212": [
+			"knees",
+			"drag",
+			"seat",
+			"crawl"
+		],
+		"1213": [
+			"drag",
+			"knees",
+			"crawl",
+			"seat"
+		],
+		"1220": [
+			"drag",
+			"knees",
+			"seat",
+			"crawl"
+		],
+		"1221": [
+			"drag",
+			"knees",
+			"seat",
+			"crawl"
+		],
+		"1222": [
+			"knees",
+			"seat",
+			"drag"
+		],
+		"1223": [
+			"knees",
+			"seat",
+			"drag"
+		],
+		"1230": [
+			"drag",
+			"crawl",
+			"knees",
+			"seat"
+		],
+		"1231": [
+			"knees",
+			"drag",
+			"seat",
+			"crawl"
+		],
+		"1232": [
+			"knees",
+			"seat",
+			"drag"
+		],
+		"1233": [
+			"knees",
+			"seat",
+			"drag"
+		],
+		"1300": [
+			"crawl",
+			"drag",
+			"seat"
+		],
+		"1301": [
+			"drag",
+			"seat",
+			"crawl"
+		],
+		"1302": [
+			"drag",
+			"seat"
+		],
+		"1303": [
+			"drag",
+			"seat"
+		],
+		"1310": [
+			"drag",
+			"crawl",
+			"seat"
+		],
+		"1311": [
+			"drag",
+			"crawl",
+			"seat"
+		],
+		"1312": [
+			"drag",
+			"seat"
+		],
+		"1313": [
+			"drag",
+			"seat"
+		],
+		"1320": [
+			"drag",
+			"seat"
+		],
+		"1321": [
+			"drag",
+			"seat"
+		],
+		"1322": [
+			"seat",
+			"drag"
+		],
+		"1323": [
+			"seat",
+			"drag"
+		],
+		"1330": [
+			"drag",
+			"seat"
+		],
+		"1331": [
+			"drag",
+			"seat"
+		],
+		"1332": [
+			"seat",
+			"drag"
+		],
+		"1333": [
+			"seat",
+			"drag"
+		],
+		"2200": [
+			"drag",
+			"crawl",
+			"seat",
+			"knees"
+		],
+		"2201": [
+			"drag",
+			"crawl",
+			"seat",
+			"knees"
+		],
+		"2202": [
+			"drag",
+			"crawl",
+			"seat",
+			"knees"
+		],
+		"2203": [
+			"drag",
+			"crawl",
+			"seat",
+			"knees"
+		],
+		"2211": [
+			"drag",
+			"crawl",
+			"knees",
+			"seat"
+		],
+		"2212": [
+			"drag",
+			"knees",
+			"seat",
+			"crawl"
+		],
+		"2213": [
+			"drag",
+			"knees",
+			"seat",
+			"crawl"
+		],
+		"2222": [
+			"knees",
+			"seat"
+		],
+		"2223": [
+			"knees",
+			"seat"
+		],
+		"2233": [
+			"knees",
+			"seat"
+		],
+		"2300": [
+			"drag",
+			"crawl",
+			"seat"
+		],
+		"2301": [
+			"drag",
+			"seat",
+			"crawl"
+		],
+		"2302": [
+			"drag",
+			"seat"
+		],
+		"2303": [
+			"drag",
+			"seat"
+		],
+		"2310": [
+			"drag",
+			"crawl",
+			"seat"
+		],
+		"2311": [
+			"drag",
+			"crawl",
+			"seat"
+		],
+		"2312": [
+			"drag",
+			"seat"
+		],
+		"2313": [
+			"drag",
+			"seat"
+		],
+		"2320": [
+			"drag",
+			"seat"
+		],
+		"2321": [
+			"drag",
+			"seat"
+		],
+		"2322": [
+			"seat"
+		],
+		"2323": [
+			"seat"
+		],
+		"2330": [
+			"drag",
+			"seat"
+		],
+		"2331": [
+			"drag",
+			"seat"
+		],
+		"2332": [
+			"seat"
+		],
+		"2333": [
+			"seat"
+		],
+		"3300": [
+			"drag",
+			"seat"
+		],
+		"3301": [
+			"drag",
+			"seat"
+		],
+		"3302": [
+			"drag",
+			"seat"
+		],
+		"3303": [
+			"drag",
+			"seat"
+		],
+		"3311": [
+			"drag",
+			"seat"
+		],
+		"3312": [
+			"drag",
+			"seat"
+		],
+		"3313": [
+			"drag",
+			"seat"
+		],
+		"3322": [
+			"seat"
+		],
+		"3323": [
+			"seat"
+		],
+		"3333": [
+			"seat"
+		]
+	}
+}
