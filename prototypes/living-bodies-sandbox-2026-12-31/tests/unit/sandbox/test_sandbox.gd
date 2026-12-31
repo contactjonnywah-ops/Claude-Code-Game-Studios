@@ -1,0 +1,97 @@
+extends RefCounted
+## What the people in the sandbox promise: the new skills, and that they leave each other alone or do not. A test gives back what is wrong, or nothing.
+
+const DT := 1.0 / 60
+const PLAIN := [1.0, 1.0, 1.0, 1.0]
+
+
+func _one(yard: Yard, at: Vector3, seed_ := 1, build := PLAIN) -> YardMan: var m := YardMan.new(yard, at, build, "A", LivingMover.known(), seed_); m.others = [m]; return m
+
+
+## Until `stop` or `secs` are over; gives back whether it came to that
+func _run(yard: Yard, men: Array[YardMan], secs: float, stop: Callable) -> bool:
+	for q in int(secs / DT):
+		var bodies := []
+		for m in men: m.others = men; m.tick(DT); bodies.append(m.man)
+		yard.tick(DT, bodies)
+		if stop.call(): return true
+	return false
+
+
+## He gets the order from there and has to end up near `end` on his feet
+func _does(what: String, from: Vector3, orders: Array, end: Vector3, secs: float, falls := 0) -> String:
+	var bad := ""
+	for s: int in [1, 2]:
+		var yard := Yard.new(); var m := _one(yard, from, s); var idle := [0.0]
+		for o: Dictionary in orders: m.order(o.duplicate(), true)
+		_run(yard, [m], secs, func() -> bool: idle[0] = idle[0] + DT if m.orders.is_empty() else 0.0; return idle[0] > 1.0)
+		if m.orders: bad += "%s, seed %d: not done after %d s, is at %.1v; " % [what, s, secs, m.man.at]
+		elif m.man.at.distance_to(end) > 1.3: bad += "%s, seed %d: is at %.1v, not %.1v; " % [what, s, m.man.at, end]
+		if m.man.log_.falls > falls: bad += "%s, seed %d: falls %d times; " % [what, s, m.man.log_.falls]
+	return bad
+
+
+func test_goes_up_the_ladder_and_down_again() -> String:
+	return _does("up", Vector3(9.5, 0, -13), [{ do = "go", at = Vector3(15, 3, -13.8) }], Vector3(15, 3, -13.8), 25) + _does("up and down", Vector3(9.5, 0, -13), [{ do = "go", at = Vector3(15, 3, -13.8) }, { do = "go", at = Vector3(9, 0, -13) }], Vector3(9, 0, -13), 45)
+
+
+func test_climbs_the_rock_wall() -> String: return _does("rock", Vector3(15, 0, -9.5), [{ do = "climb", climb = 1 }], Vector3(13.3, 3, -11.9), 30)
+
+
+func test_climbs_over_a_low_wall() -> String: return _does("low wall", Vector3(7.6, 0, -13), [{ do = "climb", climb = 2 }, { do = "go", at = Vector3(7.6, 0, -17) }], Vector3(7.6, 0, -17), 25)
+
+
+func test_crosses_the_beam() -> String:
+	var yard := Yard.new(); var a: Vector3 = yard.beams[0][0]; var b: Vector3 = yard.beams[0][1]; return _does("beam", a - Vector3(1, 0, 0), [{ do = "cross", beam = 0 }], b, 25) + _does("beam back", b + Vector3(1, 0, .8), [{ do = "cross", beam = 0 }], a, 25)
+
+
+func test_does_not_circle_a_point_close_by() -> String:
+	var bad := ""
+	for way: Vector3 in [Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-.8, 0, .2)]: bad += _does("a step to %.1v" % way, Vector3(0, 0, 3), [{ do = "go", at = Vector3(0, 0, 3) + way }], Vector3(0, 0, 3) + way, 5)
+	return bad
+
+
+func test_swims_in_the_pool() -> String:
+	var yard := Yard.new(); var m := _one(yard, Vector3(11, 0, -2.5)); m.order({ do = "swim" }); var swam := [0.0]; _run(yard, [m], 25, func() -> bool: swam[0] += DT if m.thought() == "swims" else 0.0; return swam[0] > 3.0); return "" if swam[0] > 3.0 else "swims %.1f s" % swam[0]
+
+
+func test_rides_the_platforms() -> String:
+	var yard := Yard.new(); var m := _one(yard, Vector3(-9, 0, 13.5)); m.order({ do = "course" }); m._step = m._named("waits for the platform"); var wet := [false]
+	var there := _run(yard, [m], 45, func() -> bool: wet[0] = wet[0] or m.hips().y < .1; return m.man.at.x > .0)
+	return "" if there and not wet[0] else "is at %.1v, fell in: %s" % [m.man.at, wet[0]]
+
+
+func test_comes_through_the_whole_course() -> String:
+	var yard := Yard.new(); var m := _one(yard, Vector3(-21.5, 0, 13.5)); m.order({ do = "course" }); return "" if _run(yard, [m], 170, func() -> bool: return m.orders.is_empty()) and m.man.at.x > 19.0 else "is at %.1v: %s" % [m.man.at, m.thought()]
+
+
+func _pair(sword: bool, seed_: int) -> Array[YardMan]:
+	var yard := Yard.new(); var men: Array[YardMan] = [_one(yard, Vector3(0, 0, 3), seed_), _one(yard, Vector3(2.6, 0, 3), seed_ + 10)]
+	for m in men: m.others = men; m.fight.sword = sword
+	men[0].attack(men[1]); men[1].attack(men[0]); return men
+
+
+func test_fighters_hit_each_other_and_one_is_beaten() -> String:
+	var bad := ""
+	for sword: bool in [false, true]:
+		var over := 0; var landed := 0
+		for s: int in [1, 2, 3]:
+			var men := _pair(sword, s); over += int(_run(men[0].yard, men, 60 if not sword else 40, func() -> bool: return men[0].fight.out > 0.0 or men[1].fight.out > 0.0)); landed += men[0].fight.log_.landed + men[1].fight.log_.landed
+		if landed < 9 or over < 2: bad += "%s: %d blows, %d of 3 fights over; " % ["swords" if sword else "fists", landed, over]
+	return bad
+
+
+func test_nobody_walks_through_anybody() -> String:
+	var least := 9.0
+	for s: int in [1, 2]:
+		var men := _pair(false, s); var near := [9.0]; men[0].foe = null; men[1].foe = null; men[0].order({ do = "go", at = Vector3(5, 0, 3), run = true }); men[1].order({ do = "go", at = Vector3(-3, 0, 3), run = true })
+		_run(men[0].yard, men, 6, func() -> bool:
+			if men[0].man.state == LivingMover.State.ON and men[1].man.state == LivingMover.State.ON: near[0] = minf(near[0], Vector2(men[0].man.at.x - men[1].man.at.x, men[0].man.at.z - men[1].man.at.z).length())
+			return false)
+		least = minf(least, near[0])
+	return "" if least > .33 else "they are only %.2f m apart" % least
+
+
+func test_put_right_is_whole_again() -> String:
+	var yard := Yard.new(); var m := _one(yard, Vector3(0, 0, 3)); m.tick(DT); m.limbs.lose(m.man, "leg_l", LimbSense.MIDDLE, Vector3.RIGHT); _run(yard, [m], 3, func() -> bool: return false); var o := m.restored(); o.others = [o]; _run(yard, [o], 2, func() -> bool: return false)
+	return "" if o.limbs.lost == [0, 0, 0, 0] and o.man.state == LivingMover.State.ON and o.man.log_.falls == 0 else "lost %s, falls %d" % [o.limbs.lost, o.man.log_.falls]
