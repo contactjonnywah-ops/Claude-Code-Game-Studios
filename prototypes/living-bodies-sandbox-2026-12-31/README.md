@@ -4,7 +4,7 @@ PROTOTYPE - NOT FOR PRODUCTION
 
 **Question:** do the trained people hold up when you play with them freely, and which movements are good enough for Paper Crane?
 
-**Status:** built and checked with 91 automatic tests and pictures. No person has played it yet. Not tried on a real Windows PC, controller or phone.
+**Status:** built and checked with 100 automatic tests, pictures and clips. Played by its owner on an Android phone; the latest version is not yet. Not tried on a Windows PC or with a controller. Fresh machine: `source tests/tools/setup.sh`.
 
 A yard with steps, hurdles, a balance beam, posts, low walls, a pool, a camp fire, a tower with ladder and climbing wall, a hill, strips of grass, sand, mud, ice and gravel, and an assault course: hurdles, low bars, moving platforms, pendulums, a wall, a beam over a ditch, branches. The people walk, run, crawl, climb, balance, swim and fight by themselves; nothing is a recorded animation.
 
