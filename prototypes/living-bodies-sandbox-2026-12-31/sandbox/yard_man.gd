@@ -55,7 +55,9 @@ func _init(yard_: Yard, at: Vector3, build_: Array = [1.0, 1.0, 1.0, 1.0], name_
 
 # ---------------------------------------------------------------- the world as he meets it
 
-func ground(x: float, z: float) -> float: return yard.ground(x, z, _up)
+func ground(x: float, z: float) -> float:
+	# as he climbs his hands and feet go where the wall is; it does not push them away
+	return yard.ground(x, z, _up) if _own or climb.doing == ClimbSense.Do.NOTHING else yard.low(x, z)
 
 
 ## Before his body asks for one of its points: what is lower than it is ground, what is taller a wall
@@ -63,7 +65,7 @@ func level(y: float) -> void: _own = false; _up = y - .30
 
 
 func wall(x: float, z: float) -> float:
-	if not _own: return yard.wall(x, z, _up)
+	if not _own: return yard.wall(x, z, _up) if climb.doing == ClimbSense.Do.NOTHING else Yard.NEAR
 	var d := yard.wall(x, z, _up, _close)
 	if _on and not _bold and minf(_on.half.x, _on.half.y) > .5 and man.go.length() < 1.9: d = minf(d, .14 - _on.far(x, z))
 	for o in _near:

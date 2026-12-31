@@ -24,7 +24,7 @@ func think(man: LivingMover, dt: float) -> void:
 				if from == 0.0 and y - man._ground.call(man.at.x - l.x * .05 * q, man.at.z - l.z * .05 * q) > .06: from = -.05 * q
 				if to == 0.0 and y - man._ground.call(man.at.x + l.x * .05 * q, man.at.z + l.z * .05 * q) > .06: to = .05 * q
 			_off = (from + to) * .5
-	narrow = move_toward(narrow, float(is_), dt * 3.0)
+	narrow = move_toward(narrow, float(is_), dt * 3.0); man.spry = minf(man.spry, 1.0 - narrow)
 	if narrow > .01 and man.k.has("width"):
 		if _width == 0.0: _width = man.k.width
 		man.k.width = lerpf(_width, .02, narrow)

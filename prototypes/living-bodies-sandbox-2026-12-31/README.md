@@ -47,6 +47,7 @@ Orders go to those who are chosen, or to everybody if nobody is. "Limbs off" and
 ## What I learned
 
 - Speed: about 1 ms a frame for each person, 1.5 to 2 ms in a fight, on the cloud machine. Ten people fighting took 12 to 16 ms.
+- A sharp turn at a run still makes him fall about once in a hundred times; walking, never in the tests.
 - Climbing, balancing and fighting are set by hand and tested, not trained. The older skills are trained.
 
 ## Not good enough yet

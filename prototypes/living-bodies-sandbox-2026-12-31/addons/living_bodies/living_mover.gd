@@ -30,6 +30,7 @@ var posture := Posture.UPRIGHT
 var at := Vector3.ZERO                  ## where he is: on the ground, below his weight
 var go := Vector3.ZERO                  ## how fast his weight moves
 var yaw := 0.0
+var spry := 1.0                         ## how freely he turns, stops and starts, 0 to 1; a sense that wants care lowers it for this picture
 var want := Vector3.ZERO                ## where he wants to go, metres a second
 var face := NAN                         ## looks there whatever way he goes; NAN: where he goes
 var wounds := PackedFloat32Array([0, 0, 0, 0, 0, 0]) ## how bad each of WOUNDS is, 0 to 1
@@ -94,6 +95,10 @@ var _clock := 0.0
 var _since := 0.0                       # seconds in this state
 var _way: Array[Array] = []             # getting up or down: [what, seconds]
 var _was := PackedVector3Array()        # where a change of posture began
+var _turns := 0.0                       # 1: he turns sharply, or did a moment ago
+var _spin := 0.0                        # radians a second he turns now
+var _ahead := 0.0                       # how much further his eyes are already
+var _toes: Array[float] = [0.0, 0.0]    # where each foot points, seen from where he faces
 var _p := PackedVector3Array()          # the pose he is after
 var _flex: Array[Vector3] = [Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK] # which way elbows and knees fold
 var _flat: Array[float] = [0.0, 0.0]    # hands flat on the ground
@@ -160,6 +165,21 @@ func die() -> void:
 	dead = true; body.die(false); state = State.LIE; _since = -1e9
 
 
+## 1: nothing hurts him, 0: he turns and stops like somebody who is hurt
+func _nimble() -> float:
+	var hurt := 0.0
+	for q in wounds: hurt = maxf(hurt, q)
+	return spry * (1.0 - smoothstep(.1, .6, hurt))
+
+
+## Turns towards `look`: eyes first, then the shoulders, then the rest of him. `most`: radians a second
+func _turn_to(look: float, most: float, dt: float) -> void:
+	var off := wrapf(look - yaw, -PI, PI); var quick := lerpf(9.0, 34.0, _nimble())
+	# as fast as he can still stop in time
+	_spin = move_toward(_spin, signf(off) * minf(minf(most, absf(off) * 9.0), sqrt(1.4 * quick * absf(off))), quick * dt); yaw += _spin * dt; _turns = maxf(_turns, smoothstep(.6, 1.6, absf(_spin)) * _nimble())
+	_ahead = lerpf(_ahead, clampf(off, -1.1, 1.1) * _nimble(), 1.0 - exp(-dt * 11.0))
+
+
 func _facing() -> Vector3: return Vector3(sin(yaw), 0, cos(yaw))
 func _left() -> Vector3: return Vector3(cos(yaw), 0, -sin(yaw))
 func _runs() -> bool: return _running
@@ -196,7 +216,7 @@ func _tall() -> float: return (_leg[0] + _leg[1]) * (1.0 - k.bend if k.has("bend
 
 ## Puts everything where it is when he does nothing
 func _settle() -> void:
-	var f := _facing(); var l := _left(); _phase = 0.0; _t = 0.0; _stepping = false; go = Vector3.ZERO; _v = Vector3.ZERO; _on = [true, true, true, true]; _air = [0.0, 0.0, 0.0, 0.0]; _leap = -1.0; _crouch = 0.0; _pitch = 0.0; _roll = 0.0; _pitch_v = 0.0; _roll_v = 0.0; _tripped = 0.0
+	var f := _facing(); var l := _left(); _phase = 0.0; _t = 0.0; _stepping = false; go = Vector3.ZERO; _v = Vector3.ZERO; _on = [true, true, true, true]; _air = [0.0, 0.0, 0.0, 0.0]; _leap = -1.0; _crouch = 0.0; _pitch = 0.0; _roll = 0.0; _pitch_v = 0.0; _roll_v = 0.0; _tripped = 0.0; _toes = [0.0, 0.0]
 	for e in 2:
 		var side := 1.0 - 2.0 * e
 		match posture:
@@ -213,6 +233,7 @@ func _rest_low() -> float:
 ## Goes on by `dt` seconds
 func tick(dt: float) -> void:
 	if dt <= 0.0: return
+	var was := yaw
 	_clock += dt; _since += dt; _shaken = maxf(0.0, _shaken - dt); _learn()
 	var firm := PackedFloat32Array(); firm.resize(B.COUNT); firm.fill(1.0)
 	for q in senses: q.think(self, dt)
@@ -220,7 +241,10 @@ func tick(dt: float) -> void:
 	for q in senses: if not led and not dead and q.leads(self): led = q
 	if led: led.move(self, dt, firm)
 	else: _go(dt, firm)
-	gaze = Vector3.ZERO
+	# a foot on the ground stays as it is while he turns over it, as far as his hip lets it
+	for e in 2: _toes[e] = clampf(_toes[e] - wrapf(yaw - was, -PI, PI), -.75, .75) if state == State.ON and posture == Posture.UPRIGHT else 0.0
+	gaze = Vector3.ZERO; spry = 1.0; _turns = move_toward(_turns, 0.0, dt * 1.2)
+	if state != State.ON or led: _spin = 0.0; _ahead = move_toward(_ahead, 0.0, dt * 4.0)
 	if not dead: for q in senses: q.shape(self, dt, firm)
 	if not dead: body.lead(_p, firm, dt, _drift() if state in [State.FALL, State.LIE] else PackedVector3Array())
 	body.tick(dt); _dress()
@@ -247,16 +271,20 @@ func _walk(dt: float) -> void:
 	var most: float = k.pace * _beat; var hurt := 0.0
 	for q in wounds: hurt = maxf(hurt, q)
 	if hurt < .3: most = 5.0 * _beat
+	var free := _nimble()
 	var aim := want.limit_length(most); aim.y = 0.0
 	if k.sway > 0.0: aim += _left() * sin(_clock * 2.1) * k.sway * minf(1.0, aim.length())
-	aim = _steer(aim); var more := aim - _v; var across := _left() * more.dot(_left()); var rush := 2.4 if maxf(aim.length(), _v.length()) > 1.8 * _beat else 1.4
-	_v += (more - across).limit_length(rush * _beat * dt) + across.limit_length(.8 * _beat * dt)
-	var beside := _v.dot(_left()); _v -= _left() * (beside - clampf(beside, -.32 * _beat, .32 * _beat))
+	aim = _steer(aim); var look := face if not is_nan(face) else atan2(aim.x, aim.z) if aim.length() > .2 else yaw; var off := absf(wrapf(look - yaw, -PI, PI))
+	# he slows down for a sharp turn
+	if is_nan(face): aim *= lerpf(1.0, .30, free * smoothstep(.7, 2.0, off) * smoothstep(.5, 1.5, go.length() / _beat))
+	var more := aim - _v; var across := _left() * more.dot(_left()); var rush := lerpf(2.4 if maxf(aim.length(), _v.length()) > 1.8 * _beat else 1.4, 4.2, free * smoothstep(.6, 1.2, off))
+	_v += (more - across).limit_length(rush * _beat * dt) + across.limit_length(lerpf(.8, 3.0, free) * _beat * dt)
+	var beside := _v.dot(_left()); var lose := beside - clampf(beside, -.32 * _beat, .32 * _beat); _v -= _left() * (lose if free < .5 else clampf(lose, -4.0 * _beat * dt, 4.0 * _beat * dt))
 	if _v.length() > go.length() + 1.0 * _beat: _v = _v.limit_length(go.length() + 1.0 * _beat)
-	var look := face if not is_nan(face) else atan2(aim.x, aim.z) if aim.length() > .2 else yaw
-	var veer := minf(1.6, (2.4 if _running else 1.0) / maxf(go.length() / _beat, .3)); yaw += clampf(wrapf(look - yaw, -PI, PI) * 6.0 * dt, -veer * dt, veer * dt)
+	var pace := maxf(go.length() / _beat, .3); # running the other way, he brakes before he comes round
+	_turn_to(look, lerpf(minf(1.6, (2.4 if _running else 1.0) / pace), minf(4.4, 4.6 / pace) * (1.0 - .8 * smoothstep(1.7, 2.2, off) * smoothstep(1.3, 2.2, pace)), free), dt)
 	# between walking and running he changes at a landing, and not back at once
-	if not _stepping or _t <= dt: _running = _stepping and _v.length() > (1.45 if _running else 1.75) * _beat and maxf(wounds[4], wounds[5]) < .3
+	if not _stepping or _t <= dt: _running = _stepping and (_v.length() > (1.45 if _running else 1.75) * _beat or _running and free > .5 and (go.length() > 1.4 * _beat or (_flat_(at) - _flat_(_foot[_stand])).length() > .55 * (_leg[0] + _leg[1]))) and maxf(wounds[4], wounds[5]) < .3
 	var runs := _running; var other := 1 - _stand
 	var xi := at + go / w; xi.y = 0.0
 	if _leap >= 0.0:
@@ -269,12 +297,12 @@ func _walk(dt: float) -> void:
 		var mid := (_foot[0] + _foot[1]) * .5; mid.y = 0.0; var p := _within(xi + (xi - mid) * .9); _drive(p, w, dt, [0, 1])
 		var out := _flat_(xi - _within(xi)).length(); _danger = move_toward(_danger, clampf(out / .12, 0.0, 1.0), dt * 6.0)
 		var askew := absf((_foot[0] - _foot[1]).dot(_left())) < _hip or absf((_foot[0] - _foot[1]).dot(f)) > .2 * _size
-		if _v.length() > .06 or out > .015 or askew and go.length() < .1 and _since > .6: _stepping = true; _stand = 0 if _choose(xi) == 1 else 1; _begin_step(1 - _stand)
+		if _v.length() > .06 or out > .015 or askew and go.length() < .1 and _since > .6 or maxf(absf(_toes[0]), absf(_toes[1])) > .45: _stepping = true; _stand = 0 if _choose(xi) == 1 else 1; _begin_step(1 - _stand)
 		return
 	_t += dt
 	# a leg that hurts bears him for a shorter time
 	var limp: float = 1.0 - k.limp * wounds[4 + _stand] + .35 * k.limp * wounds[4 + other]
-	var base: float = k.time * _beat * (1.0 - k.hurry * _danger * minf(1.0, _shaken * 2.0)) * limp * (1.0 - .20 * clampf(_v.length() / _beat - 1.2, 0.0, .8) - .05 * clampf(_v.length() / _beat - 2.0, 0.0, 2.0)); var both: float = 0.0 if runs else k.both * base
+	var base: float = k.time * _beat * (1.0 - .30 * smoothstep(.8, 2.5, absf(_spin))) * (1.0 - k.hurry * _danger * minf(1.0, _shaken * 2.0)) * limp * (1.0 - .20 * clampf(_v.length() / _beat - 1.2, 0.0, .8) - .05 * clampf(_v.length() / _beat - 2.0, 0.0, 2.0)); var both: float = 0.0 if runs else k.both * base
 	var bears: float = base * (.62 if runs else 1.0)          # running, he flies for the rest
 	if _tripped <= 0.0 and not _lock: _long = base
 	var stance := _flat_(_foot[_stand]); var side := 1.0 - 2.0 * other; var l := _left()
@@ -315,6 +343,8 @@ func _walk(dt: float) -> void:
 		soon = func(to: Vector3) -> void:
 			var there := (_flat_(to) + b - sole).dot(ahead); var here := (xi - sole).dot(ahead)
 			if here > .02 and there > here and _t > both: _long = _t + clampf(log(there / here) / w, minf(least, left_), left_ + .10 * _beat)
+	# a turn he means to make is no loss of balance
+	if _shaken <= 0.0: _danger = minf(_danger, lerpf(1.0, .15, _turns))
 	# hardly ever across the leg he stands on, never longer than his legs
 	var away := (target - stance).dot(l) * side; var least_ := .07 * _size * (1.0 - _danger)
 	if away < least_: target += l * side * (least_ - away)
@@ -323,7 +353,7 @@ func _walk(dt: float) -> void:
 		_to[other] = _foothold(target, ahead)
 		if soon.is_valid() and _flat_(_to[other] - target).length() > .02: soon.call(_to[other])
 		if _t > _long * .85 and _danger < .3: _lock = true
-	_swing(other, both, runs, dt)
+	_swing(other, both, runs, dt); _toes[other] = lerpf(_toes[other], clampf(_spin * left_, -.5, .5), 1.0 - exp(-dt * 16.0)) if _t > both else _toes[other]
 	if (_flat_(at) - stance).length() > .78 * (_leg[0] + _leg[1]) and not runs or _low < .45 * _tall(): _fall("too far over his foot"); return
 	if absf(_pitch) > 1.15 or absf(_roll) > 1.0: _fall("thrown over"); return
 	if _t >= _long: _land(other)
@@ -496,16 +526,16 @@ func _upright(dt: float) -> void:
 	hips += l * side * .018 * _size * beat * walk
 	var pel := Basis(Vector3.UP, yaw - turn) * Basis(Vector3.BACK, .05 * side * beat * walk * -1.0 + tilt * -.25 - _roll * .4) * Basis(Vector3.RIGHT, _pitch * .35)
 	var bow: float = k.sway * sin(_clock * 2.1 + 1.0) * .8
-	var rib := Basis(Vector3.UP, yaw + turn * .7) * Basis(Vector3.BACK, tilt - _roll + bow) * Basis(Vector3.RIGHT, _pitch + _danger * .10 + _crouch * .9)
-	var head := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, (tilt + bow) * .3 + wounds[2] * .25 * k.hold) * Basis(Vector3.RIGHT, k.bow + _pitch * .4 + _crouch * .3)
+	var rib := Basis(Vector3.UP, yaw + turn * .7 + _ahead * .40) * Basis(Vector3.BACK, tilt - _roll + bow) * Basis(Vector3.RIGHT, _pitch + _danger * .10 + _crouch * .9)
+	var head := Basis(Vector3.UP, yaw + _ahead * .8) * Basis(Vector3.BACK, (tilt + bow) * .3 + wounds[2] * .25 * k.hold) * Basis(Vector3.RIGHT, k.bow + _pitch * .4 + _crouch * .3)
 	_trunk(hips, pel, rib, head)
 	for e in 2:
 		# the heel rises when he leaves the foot behind
 		var side_ := 1.0 - 2.0 * e; var hip := _p[B.HIP_L + e]; var ank := _foot[e] + Vector3.UP * _sole; var d := _flat_(ank - hip); var back := maxf(0.0, -d.dot(f)); var heel := smoothstep(.12, .45, back / (_leg[0] + _leg[1]))
 		var swing := smoothstep(.0, .06, _air[e]) if e != w or flying else 0.0; heel = maxf(heel, swing * (1.0 - s) * .8 if not flying else .35)
-		var pitch := heel * .85 - (.25 * smoothstep(.6, 1.0, s) if e != w and _stepping and not runs else 0.0); var toe := (f + l * side_ * .12).normalized()
+		var pitch := heel * .85 - (.25 * smoothstep(.6, 1.0, s) if e != w and _stepping and not runs else 0.0); var toe := (f + l * side_ * .12).normalized().rotated(Vector3.UP, _toes[e])
 		if swing < .5: ank += Vector3.UP * sin(maxf(pitch, 0.0)) * .13 * _size + f * (1.0 - cos(pitch)) * .13 * _size
-		_shin(e, ank, f + l * side_ * .12); _toe(e, (toe * cos(pitch) + Vector3.DOWN * sin(pitch)), -.06 + .06 * maxf(pitch, 0.0))
+		_shin(e, ank, f + toe); _toe(e, (toe * cos(pitch) + Vector3.DOWN * sin(pitch)), -.06 + .06 * maxf(pitch, 0.0))
 	# arms swing against the legs, and go out when he loses his balance
 	for e in 2:
 		var side_ := 1.0 - 2.0 * e; var step := clampf((_foot[1 - e] - _foot[e]).dot(f) / _size, -.7, .7) * (1.0 if _stepping else 0.0)
@@ -608,7 +638,7 @@ func _creep(dt: float) -> void:
 	var turn := face if not is_nan(face) else atan2(aim.x, aim.z) if aim.length() > .05 else yaw
 	# sitting, he shuffles away backwards, and keeps his eyes on what he leaves
 	if posture == Posture.SITTING and is_nan(face) and aim.length() > .05: turn += PI
-	yaw += clampf(wrapf(turn - yaw, -PI, PI), -1.2 * dt, 1.2 * dt)
+	_turn_to(turn, lerpf(1.2, 2.1, _nimble()), dt)
 	go = go.move_toward(Vector3.ZERO, dt * 5.0) if _shaken > 0.0 else Vector3.ZERO
 	var long: float = k.time * _beat; var moves := v > .02 or absf(wrapf(turn - yaw, -PI, PI)) > .1
 	var was := _phase; _danger = move_toward(_danger, clampf(go.length() * 1.2, 0.0, 1.0), dt * 5.0)
@@ -863,7 +893,7 @@ func _dress() -> void:
 			var up := body._floor_up[B.HAN_L + e]; var ahead := _facing() if posture == Posture.CRAWLING else (_left() * side * .8 - _facing() * .4); ahead = (ahead - up * ahead.dot(up)).normalized(); var r := (ARM_ * out).normalized(); var n := (Vector3.UP - r * r.y).normalized()
 			flat = Basis(low.get_rotation_quaternion().slerp((Basis(ahead, up, ahead.cross(up)) * Basis(r, n, r.cross(n)).transposed()).get_rotation_quaternion(), _flat[e]))
 		parts[B.Part.HAND_L + e] = Transform3D(flat, p[B.HAN_L + e])
-	var top := (p[B.SHO_L] + p[B.SHO_R]) * .5; var up_ := (p[B.HEAD] - top).normalized(); var look := g.z.lerp(_facing(), .5 if state == State.ON else 0.0); look = (look - up_ * look.dot(up_)).normalized()
+	var top := (p[B.SHO_L] + p[B.SHO_R]) * .5; var up_ := (p[B.HEAD] - top).normalized(); var look := g.z.lerp(_facing().rotated(Vector3.UP, _ahead), .5 if state == State.ON else 0.0); look = (look - up_ * look.dot(up_)).normalized()
 	parts[B.Part.HEAD] = Transform3D(Basis(up_.cross(look), up_, look), p[B.HEAD])
 	if gaze != Vector3.ZERO: look = look.slerp(gaze.normalized(), minf(gaze.length(), 1.0)); var x_ := up_.cross(look).normalized(); parts[B.Part.HEAD].basis = Basis(x_, look.cross(x_), look)
 	elif glance != Vector2.ZERO: parts[B.Part.HEAD].basis = Basis(up_, glance.x) * parts[B.Part.HEAD].basis * Basis(Vector3.RIGHT, glance.y)

@@ -52,11 +52,18 @@ func _feel() -> void:
 		if asks_from.is_valid(): asks_from.call(p.y)
 		var y: float = _ground.call(p.x, p.z)
 		_floor_at[k] = Vector3(p.x, y, p.z)
-		_floor_up[k] = Vector3(y - _ground.call(p.x + .12, p.z), .12, y - _ground.call(p.x, p.z + .12)).normalized()
+		_floor_up[k] = Vector3(_falls(y, p, .12, 0), .12, _falls(y, p, 0, .12)).normalized()
 		var w: float = _wall.call(p.x, p.z); _side_up[k] = Vector3.ZERO
 		if w > .8: continue
 		var n := Vector3(_wall.call(p.x + .1, p.z) - _wall.call(p.x - .1, p.z), 0, _wall.call(p.x, p.z + .1) - _wall.call(p.x, p.z - .1))
 		if n.length_squared() > 1e-6: _side_up[k] = n.normalized(); _side_at[k] = p - _side_up[k] * w
+
+
+## How much lower the ground is over there. The edge of a step is not a slope: it holds him up, it does not push him off
+func _falls(y: float, p: Vector3, x: float, z: float) -> float:
+	var by: float = y - _ground.call(p.x + x, p.z + z)
+	if absf(by) > .15: by = _ground.call(p.x - x, p.z - z) - y
+	return by if absf(by) <= .15 else 0.0
 
 
 ## How deep a point is in the ground (or the wall), below zero when it is not

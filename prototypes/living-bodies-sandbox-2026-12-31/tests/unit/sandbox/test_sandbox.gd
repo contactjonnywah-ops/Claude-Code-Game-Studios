@@ -95,3 +95,38 @@ func test_nobody_walks_through_anybody() -> String:
 func test_put_right_is_whole_again() -> String:
 	var yard := Yard.new(); var m := _one(yard, Vector3(0, 0, 3)); m.tick(DT); m.limbs.lose(m.man, "leg_l", LimbSense.MIDDLE, Vector3.RIGHT); _run(yard, [m], 3, func() -> bool: return false); var o := m.restored(); o.others = [o]; _run(yard, [o], 2, func() -> bool: return false)
 	return "" if o.limbs.lost == [0, 0, 0, 0] and o.man.state == LivingMover.State.ON and o.man.log_.falls == 0 else "lost %s, falls %d" % [o.limbs.lost, o.man.log_.falls]
+
+
+## Nothing of him jerks from the last hold until he stands: metres a second, each second. It was 500 to 900
+func test_comes_over_the_top_without_a_jerk() -> String:
+	var bad := ""
+	for job: Array in [[Vector3(7.6, 0, -13.6), 2, 20.0], [Vector3(15, 0, -9.5), 1, 30.0], [Vector3(10, 0, -13.5), 0, 30.0]]:
+		var yard := Yard.new(); var m := _one(yard, job[0]); m.order({ do = "climb", climb = job[1] }); var was := PackedVector3Array(); var v := PackedVector3Array(); var worst := [0.0, 0, ""]; var over := [0.0]
+		_run(yard, [m], job[2], func() -> bool:
+			var p := m.man.body.points; var fast := PackedVector3Array()
+			if was: for q in p.size(): fast.append((p[q] - was[q]) / DT)
+			if m.climb.doing == ClimbSense.Do.OVER or over[0] > 0.0: over[0] += DT
+			if v and over[0] > 0.0: for q in p.size(): if fast[q].distance_to(v[q]) / DT > worst[0]: worst[0] = fast[q].distance_to(v[q]) / DT; worst[1] = q; worst[2] = m.thought()
+			was = p.duplicate(); v = fast; return over[0] > 3.0)
+		if worst[0] > 160.0 or over[0] < 3.0 or m.man.at.y < 1.0: bad += "climb %d: point %d jerks %.0f as he %s, is at %.1v; " % [job[1], worst[1], worst[0], worst[2], m.man.at]
+	return bad
+
+
+## Half a turn: quick when he is well, slow when he is hurt
+func test_turns_like_somebody_young_unless_hurt() -> String:
+	var bad := ""
+	for job: Array in [[0.0, 0.0, 0.0, 1.1], [1.3, 0.0, 0.0, 1.2], [3.0, 0.0, 0.0, 1.4], [1.3, 1.0, 1.6, 9.0]]:
+		var yard := Yard.new(); var m := _one(yard, Vector3(0, 0, 3)); m.man.yaw = 0.0; m.man._settle(); m.man.wounds[4] = job[1]; m.steer = Vector3(0, 0, maxf(job[0], .01)); _run(yard, [m], 2, func() -> bool: return false)
+		var from: float = m.man.yaw; var t := [0.0]; m.steer = Vector3(0, 0, -maxf(job[0], .21)); _run(yard, [m], 9, func() -> bool: t[0] += DT; return absf(angle_difference(m.man.yaw, from + PI)) < .15)
+		if t[0] < job[2] or t[0] > job[3] or m.man.log_.falls: bad += "at %.1f m/s, hurt %.1f: %.2f s, falls %d; " % [job[0], job[1], t[0], m.man.log_.falls]
+	return bad
+
+
+func test_does_not_fall_over_when_he_turns_at_a_run() -> String:
+	var bad := ""
+	for by: float in [1.0, -1.6, 2.2, -3.1]:
+		for more in 3:
+			var yard := Yard.new(); var m := _one(yard, Vector3(0, 0, 3)); m.man.yaw = 0.0; m.man._settle(); m.steer = Vector3(0, 0, 3.0); _run(yard, [m], 1.6 + more * .15, func() -> bool: return false)
+			m.steer = Vector3(sin(by), 0, cos(by)) * 3.0; _run(yard, [m], 2, func() -> bool: return false)
+			if m.man.log_.falls: bad += "%.1f radians after %.2f s: falls; " % [by, 1.6 + more * .15]
+	return bad
