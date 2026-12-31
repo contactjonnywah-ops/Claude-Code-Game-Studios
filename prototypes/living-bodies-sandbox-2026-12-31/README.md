@@ -17,6 +17,7 @@ godot --headless --path . --export-release Windows build/windows/LivingBodiesSan
 godot --headless --path . --export-release Web build/web/index.html && bash web/pack.sh /some/new/folder
 GD=godot bash tests/tools/all.sh                    # every test, about a minute and a half
 J=crowd godot --headless --path . -s tests/tools/room_try.gd   # also: tools orders mix input
+godot --headless --path . -s tests/tools/touch_try.gd           # fingers
 ```
 
 ## Play
@@ -24,9 +25,9 @@ J=crowd godot --headless --path . -s tests/tools/room_try.gd   # also: tools ord
 | | Mouse and keys | Controller | Touch |
 |---|---|---|---|
 | Use the tool, choose, go there | left click (Shift: choose more) | X, at the middle of the screen | tap |
-| Turn, nearer, move the view | drag, wheel, W A S D or middle button | right stick, D-pad up and down | one finger, two fingers |
+| Turn, nearer, move the view | drag, wheel, W A S D or middle button | right stick, D-pad up and down | one finger turns; two fingers move, pinch, twist; thumb stick; + and -; Yard shows everything |
 | Tool | 1 to 9, 0, or the buttons at the left | D-pad left and right | buttons |
-| Lead somebody yourself | arrow keys, Shift: run | left stick, left trigger: run | |
+| Lead somebody yourself | arrow keys, Shift: run | left stick, left trigger: run | tap them twice, then the thumb stick; all the way: run |
 | Jump, climb | J, C | A, Y | buttons |
 | Pause, slow motion, follow, run | Space, T, F, R | Start, Back, right stick, left stick | buttons |
 | Next one, new one, remove | Tab, N, Delete | shoulder buttons | buttons |
