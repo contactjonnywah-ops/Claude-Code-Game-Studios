@@ -20,6 +20,11 @@ var _bits: Array[Array] = []             # [where, how fast, seconds left, colou
 var _hearths: MultiMeshInstance3D
 var _lights: Array[OmniLight3D] = []
 var _luck := RandomNumberGenerator.new()
+var _is := {}                            # node -> its transform at the last tick, YardMan -> his hips
+var _was := {}
+var _is_at := 0.0
+var _was_at := 0.0
+var _on := 1.0
 
 
 func _init(yard_: Yard) -> void:
@@ -132,6 +137,37 @@ func show_all(men: Array[YardMan], chosen: Array[YardMan], dt: float) -> void:
 		if q[2] > 0.0 and q[0].y > yard.low(q[0].x, q[0].z) - .02: left.append(q)
 	_bits = left; var d := _drops.multimesh; d.visible_instance_count = mini(left.size(), 400)
 	for k in d.visible_instance_count: d.set_instance_transform(k, Transform3D(Basis(), left[k][0])); d.set_instance_color(k, left[k][3])
+
+
+## What moves is remembered as it is at `now`, so that between() can show the way there
+func keep(now: float, men: Array[YardMan]) -> void:
+	_was = _is; _was_at = _is_at; _is = {}; _is_at = now
+	for n in _movers(): _is[n] = n.transform
+	for m in men: _is[m] = m.hips()
+
+
+func _movers() -> Array[Node3D]:
+	var o: Array[Node3D] = []
+	for q in _moving: o.append(q[0])
+	for q in _balls: o.append(q[0]); o.append(q[1])
+	for m: Dictionary in _men.values():
+		o.append_array([m.label, m.ring, m.sword]); o.append_array(m.shots.values()); o.append_array(m.doll._rods); o.append_array(m.doll._bits); o.append_array(m.doll._caps)
+	return o
+
+
+## Everything where it was at that moment, between the last two times it was kept
+func between(when: float) -> void:
+	_on = clampf((when - _was_at) / maxf(_is_at - _was_at, 1e-4), 0.0, 1.0)
+	for n: Variant in _is:
+		if n is YardMan or not is_instance_valid(n): continue
+		var b: Transform3D = _is[n]; var a: Transform3D = _was.get(n, b)
+		# put somewhere else, he did not travel there
+		n.transform = b if a.origin.distance_squared_to(b.origin) > 2.0 else Transform3D(Basis(a.basis.x.lerp(b.basis.x, _on), a.basis.y.lerp(b.basis.y, _on), a.basis.z.lerp(b.basis.z, _on)), a.origin.lerp(b.origin, _on))
+
+
+## His hips as they are shown now
+func middle(m: YardMan) -> Vector3:
+	var b: Vector3 = _is.get(m, m.hips()); return (_was.get(m, b) as Vector3).lerp(b, _on)
 
 
 func _burning() -> void:

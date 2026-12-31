@@ -52,7 +52,8 @@ func _feel() -> void:
 		if asks_from.is_valid(): asks_from.call(p.y)
 		var y: float = _ground.call(p.x, p.z)
 		_floor_at[k] = Vector3(p.x, y, p.z)
-		_floor_up[k] = Vector3(_falls(y, p, .12, 0), .12, _falls(y, p, 0, .12)).normalized()
+		# which way the ground leans matters only to what is near it
+		_floor_up[k] = Vector3(_falls(y, p, .12, 0), .12, _falls(y, p, 0, .12)).normalized() if p.y - y < .45 else Vector3.UP
 		var w: float = _wall.call(p.x, p.z); _side_up[k] = Vector3.ZERO
 		if w > .8: continue
 		var n := Vector3(_wall.call(p.x + .1, p.z) - _wall.call(p.x - .1, p.z), 0, _wall.call(p.x, p.z + .1) - _wall.call(p.x, p.z - .1))

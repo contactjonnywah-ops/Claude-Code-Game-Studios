@@ -8,7 +8,8 @@ const TOOLS: Array = [["Choose / go", "Click somebody to choose them (Shift: mor
 enum T { CHOOSE, PUSH, HIT, ROCK, ARROW, FIRE, WOUND, LIMB, DRAG, HEAL, ATTACK }
 const NAMES: Array[String] = ["Ada", "Bo", "Cid", "Dot", "Eli", "Fay", "Gus", "Ivy", "Jun", "Kit", "Lou", "Mo", "Ned", "Ola", "Pim", "Rae", "Sol", "Tam", "Uma", "Vic"]
 const SLOWS: Array[float] = [1.0, .5, .25, .1]
-const BUSY := 11.0                      ## milliseconds for all of them; above that each one is worked out every other picture
+const TICK := 1.0 / 60                  ## the yard always goes on by this much, however fast the pictures come
+const MOST := 4                         ## ticks in one picture; a device that cannot keep up gets slower, not rougher
 const HELP := """
   MOUSE  Left: use the tool.  Drag left or right: turn the view.  Wheel: nearer, farther.  Middle: move the view
   TOUCH  Tap: use the tool.  One finger: turn.  Two fingers: move, pinch to zoom, twist to turn.  Tap somebody twice: follow them
@@ -55,7 +56,8 @@ var _touch: SandboxTouch                # null: played with a mouse or a control
 var _dragged: YardMan
 var _drag_far := 0.0
 var _ms := 0.0
-var _odd := 0
+var _left := 0.0                       # time that has not made a whole tick yet
+var _now := 0.0
 var _led: YardMan                       # by the stick
 var _buttons := {}
 var _say := Label.new()
@@ -121,14 +123,14 @@ func _those() -> Array[YardMan]: return chosen.duplicate() if chosen else men.du
 
 ## Goes on by one picture
 func step(dt: float) -> void:
-	var t := Time.get_ticks_usec(); var bodies := []; _odd += 1; var halves := _ms > BUSY
+	var t := Time.get_ticks_usec(); var bodies := []
 	if brawl: _pair()
 	for k in men.size():
 		var m := men[k]; bodies.append(m.man)
-		if not halves: m.tick(dt)
-		elif (_odd + k) % 2 == 0: m.tick(dt * 2.0)
+		m.tick(dt)
 		while m.arrows.things.size() > 24: m.arrows.things.remove_at(0)
-	yard.tick(dt, bodies); _ms = lerpf(_ms, (Time.get_ticks_usec() - t) / 1000.0 * (2.0 if halves else 1.0), .05); draw.show_all(men, chosen, dt)
+	yard.tick(dt, bodies); _ms = lerpf(_ms, (Time.get_ticks_usec() - t) / 1000.0, .05)
+	if not by_hand: draw.show_all(men, chosen, dt)
 
 
 ## Everybody goes for whoever is nearest and still stands
@@ -148,12 +150,21 @@ func _pair() -> void:
 func _process(dt: float) -> void:
 	if not by_hand: return
 	_keys(dt)
-	if not paused: step(minf(dt, 1.0 / 30) * speed)
+	if not paused: go_on(dt * speed)
 	look(1.0 - exp(-dt * 8.0)); _status()
 
 
+## Whole ticks for the time that has passed; what is left over is shown between the last two
+func go_on(dt: float) -> void:
+	_left = minf(_left + dt, TICK * MOST); var n := 0
+	while _left >= TICK: _left -= TICK; n += 1; step(TICK)
+	_now += n * TICK
+	if n: draw.show_all(men, chosen, n * TICK); draw.keep(_now, men)
+	draw.between(_now - TICK + _left)
+
+
 func look(much: float) -> void:
-	if follows and chosen: target = target.lerp(chosen[0].hips(), much)
+	if follows and chosen: target = target.lerp(draw.middle(chosen[0]), much)
 	var at := target + Vector3(sin(turn) * cos(tilt), sin(tilt), cos(turn) * cos(tilt)) * far
 	# only while it goes with somebody does it come nearer to keep them in sight; the stick just slides it along
 	if follows and chosen: at = _free(at)
@@ -507,4 +518,4 @@ func _press_state() -> void:
 	if _touch: _touch.show_state()
 
 
-func _status() -> void: _say.text = "%d people%s   %d pictures a second   %.1f ms for them%s" % [men.size(), ", chosen: " + ", ".join(chosen.map(func(m: YardMan) -> String: return m.name)) if chosen else "", Engine.get_frames_per_second(), _ms, " (every other picture)" if _ms > BUSY else ""]
+func _status() -> void: _say.text = "%d people%s   %d pictures a second   %.1f ms for them%s" % [men.size(), ", chosen: " + ", ".join(chosen.map(func(m: YardMan) -> String: return m.name)) if chosen else "", Engine.get_frames_per_second(), _ms, ""]

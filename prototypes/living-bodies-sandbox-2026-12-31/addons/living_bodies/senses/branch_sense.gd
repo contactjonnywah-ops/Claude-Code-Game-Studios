@@ -14,6 +14,7 @@ enum Way { NONE, UP, ASIDE, PART, GUARD, DUCK, TURN, AROUND, STOP }
 
 const B := preload("res://addons/living_bodies/living_body.gd")
 const LEARNED := "res://addons/living_bodies/senses/branches.json"
+const SIDE := .36236                     ## cos 1.2, as wide as sees() looks
 const FAR := 5.0                        ## how far he sees a twig, metres
 const NOTICE := .20                     ## seconds until he knows what he sees
 const STRONG := 75.0                    ## newtons he is ready to push with one arm while he walks
@@ -105,7 +106,9 @@ func think(man: LivingMover, dt: float) -> void:
 		if m.seen < NOTICE: continue
 		var c := _seen(man, m.place)
 		if m.way == Way.AROUND: _cross(man, t, m); c = _seen(man, m.place)
-		elif m.way == Way.NONE or m.way == Way.STOP: c = _cross(man, t, m)
+		elif m.way == Way.STOP: c = _cross(man, t, m)
+		elif m.way == Way.NONE and m.get("again", 0.0) > 0.0: m.again -= dt; continue
+		elif m.way == Way.NONE: c = _cross(man, t, m); m.again = .1 if t.rods.size() > 1 and (c == Vector3.INF or c.z > 2.8) else 0.0 # a bed of reeds not near his way: look again in a moment
 		if m.past and c != Vector3.INF and c.z > 1.3 * man._size: m.past = false
 		if m.way == Way.NONE and not m.past and c != Vector3.INF and c.z > -.15 and c.z < maxf(v, .3) * (float(n.lead) + .45) + _reach(man) * 1.3 + (0.0 if _soft(man, t, m, c) else 1.2): _decide(man, t, m, c, v)
 		if not m.firm or m.knew < .15 or v < .05 or _drop.x > .03: m.knew += dt # he does not bend before he stands
@@ -170,8 +173,12 @@ func _notice(man: LivingMover, t: BendyThing, dt: float) -> Dictionary:
 	if hit > 1.0 and m.seen < NOTICE: m.seen += dt * 1.5
 	if m.seen >= NOTICE or t.hidden: return m
 	var any := false
+	# as sees(), but written out: a bed of reeds is 150 points
+	var eye := man.body.points[B.HEAD]; var ahead := man.parts[B.Part.HEAD].basis.z.normalized(); var reach := FAR * (1.0 - .5 * man.wounds[2])
 	for r in t.rods:
-		for k in r.points.size(): if sees(man, r.points[k], FAR): any = true; break
+		for q in r.points:
+			var way := q - eye; var long := way.length()
+			if long < .3 or long < reach and ahead.dot(way) > SIDE * long: any = true; break
 		if any: break
 	m.seen = m.seen + dt if any else maxf(0.0, m.seen - dt); return m
 

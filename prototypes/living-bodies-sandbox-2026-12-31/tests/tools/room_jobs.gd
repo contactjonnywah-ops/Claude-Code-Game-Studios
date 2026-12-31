@@ -17,3 +17,8 @@ func crowd(r: Sandbox) -> void:
 	r.brawl = true
 func drag(r: Sandbox) -> Callable: var m := r.spawn(Vector3(0, 0, 3)); return func(t: float) -> void: m.carried = LivingBody.HAN_R if t > .3 else -1; m.carry_to = Vector3(minf(t, 2.0), 1.9, 3)
 func bar(r: Sandbox) -> void: at_step(r, Vector3(-17.4, 0, 13.5), "low bar")
+
+
+## Somebody with that wound (LivingMover.WOUNDS) walks along the yard
+func hurt(r: Sandbox, which: int, bad := 1.0) -> Variant:
+	var o: Variant = order(r, Vector3(-6, 0, 3), [{ do = "go", at = Vector3(6, 0, 3) }]); r.men[0].man.wounds[which] = bad; return o

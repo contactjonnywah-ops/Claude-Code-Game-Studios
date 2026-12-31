@@ -92,6 +92,8 @@ static func line(p: PackedVector3Array, part: int) -> Array[Vector3]:
 
 ## Goes on by `dt` seconds
 func tick(man: LivingMover, dt: float) -> void:
+	# cold, dry and far from any fire there is nothing to work out
+	if not _near(man): return
 	var p := man.body.points; var any := false; var fan := 1.0 + .25 * clampf(man.go.length() - 1.5, 0.0, 1.5)
 	for q in 18:
 		var l := line(p, q); middle[q] = l[0].lerp(l[1], WHERE[q][3]); any = any or burn[q] > 0.0
@@ -125,6 +127,13 @@ func tick(man: LivingMover, dt: float) -> void:
 			harm[q] = minf(1.0, harm[q] + HARMS * burn[q] * dt)
 			if burn[q] < LEAST: burn[q] = 0.0; heat[q] = minf(heat[q], .35)
 		elif heat[q] > 1.0 and not wet: burn[q] = .08
+
+
+func _near(man: LivingMover) -> bool:
+	for q in 18: if burn[q] > 0.0 or absf(heat[q]) > .005 or middle[q] == Vector3.ZERO: return true
+	if water.is_valid() and man.at.y < float(water.call(man.at.x, man.at.z)): return true
+	for s in sources: if (s.at as Vector3).distance_to(man.at) < 4.0 + float(s.get("size", .3)) * 4.0: return true
+	return false
 
 
 func _towards(man: LivingMover, q: int, d: Vector3) -> void: if burn[q] <= 0.0 and d.length() > .02: side[q] = man.parts[q].basis.inverse() * d.normalized()

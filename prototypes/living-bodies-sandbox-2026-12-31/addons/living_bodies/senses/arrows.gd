@@ -446,6 +446,8 @@ func shape(man: LivingMover, dt: float, firm: PackedFloat32Array) -> void:
 	if wounds.is_empty() and threat.is_empty() and startle.t > 3.0 and not _turned: return
 	if not man.state in [LivingMover.State.ON, LivingMover.State.RISE]: _back = {}; _face_to(man, _aside(man), dt, .12); return
 	var bend := Vector3.ZERO; var dip := 0.0; var beside := 0.0; var lift := [0.0, 0.0]; var f := man._facing(); var l := man._left(); var up := man.posture == LivingMover.Posture.UPRIGHT
+	# with a hand on something that sticks in him he goes carefully
+	for w in wounds: if not w.done: man.spry = 0.0
 	for w in wounds:
 		var k: Dictionary = learned[w.group]; var s: float = _swell(w.t, k.onset, k.rise, k.fade) * lerpf(.35, 1.0, w.bad)
 		if s <= 0.0: continue

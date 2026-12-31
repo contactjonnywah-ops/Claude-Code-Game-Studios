@@ -39,6 +39,7 @@ var _to := Vector3.INF
 var _step := 0                          # of the course
 var _stuck := 0.0
 var _there := false
+var _since_looked := 1.0
 var _missed := 0.0                      # seconds he is not on the platform he wants to be on
 var _hurt_by := {}                      # what hit him a moment ago -> seconds
 var _t := 0.0
@@ -117,6 +118,8 @@ func thought() -> String:
 
 func tick(dt: float) -> void:
 	_t += dt; _near.clear()
+	_since_looked += dt
+	if _since_looked > .15: _since_looked = 0.0; branches.things = yard.things.filter(_by)
 	for o in others: if o != self and o.man.at.distance_squared_to(man.at) < 16.0 and absf(o.man.at.y - man.at.y) < 1.2: _near.append(o)
 	_own = true; var h := hips(); var loose := man.state in [S.FALL, S.LIE]
 	if climb.doing != ClimbSense.Do.NOTHING: _up = h.y - .5
@@ -128,6 +131,13 @@ func tick(dt: float) -> void:
 	_follow(dt); _edges(); man.tick(dt)
 	for o in limbs.loose: if not o.asks_from.is_valid(): o.asks_from = level
 	_own = true; _up = man.at.y; _shots(); _knocks(dt); _apart(dt); _drag(dt)
+
+
+## Branches farther than he can see a twig cost time and change nothing
+func _by(t: BendyThing) -> bool:
+	if branches.hand_for(t) >= 0: return true
+	for r in t.rods: for q: Vector3 in [r.points[0], r.points[-1]]: if q.distance_squared_to(man.at) < 49.0: return true
+	return false
 
 
 ## Stands on something that moves: all of him goes with it
