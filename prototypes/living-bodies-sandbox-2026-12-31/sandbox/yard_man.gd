@@ -48,7 +48,7 @@ func _init(yard_: Yard, at: Vector3, build_: Array = [1.0, 1.0, 1.0, 1.0], name_
 	yard = yard_; name = name_; build = build_; home = at; _up = at.y; var body: Array[Transform3D] = TrainingTrial.built.callv(build)
 	for q in body.size(): body[q].origin += Vector3(at.x, yard.ground(at.x, at.z, at.y), at.z)
 	man = LivingMover.new(body, ground, wall, learned); man.hold = func(x: float, z: float) -> float: return yard.kind(x, z).grip
-	man.body.asks_from = level; water = WaterSense.new(yard.surface); fire.flames.sources = yard.fires; fire.flames.water = yard.surface; fight = FightSense.new(seed_); branches.things = yard.things
+	man.body.asks_from = level; water = WaterSense.new(yard.surface); fire.flames.sources = yard.fires; fire.flames.water = yard.surface; fight = FightSense.new(seed_); branches.things = yard.things; man.walks_like(seed_)
 	for q in yard.pools: if (q.rect as Rect2).size.x > 7.0: var r: Rect2 = q.rect; fire.waters.append({ at = Vector3(r.position.x + 3.0, 0, r.get_center().y), radius = 2.4 })
 	man.senses = [climb, water, limbs, fire, arrows, branches, balance, fight]; man._settle()
 

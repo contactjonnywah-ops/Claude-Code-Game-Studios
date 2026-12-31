@@ -130,3 +130,30 @@ func test_does_not_fall_over_when_he_turns_at_a_run() -> String:
 			m.steer = Vector3(sin(by), 0, cos(by)) * 3.0; _run(yard, [m], 2, func() -> bool: return false)
 			if m.man.log_.falls: bad += "%.1f radians after %.2f s: falls; " % [by, 1.6 + more * .15]
 	return bad
+
+
+## How he walks, in the numbers gait books use
+func test_walks_like_a_person() -> String:
+	var bad := ""
+	for who in [1, 2, 3]:
+		var m := _one(Yard.new(), Vector3(-9, 0, 3), who); m.man.yaw = PI / 2; m.man._settle(); m.steer = Vector3(1.3, 0, 0); var hip := [9.0, -9.0]; var thigh := [9.0, -9.0]; var knee := [9.0, -9.0]; var steps := 0
+		for q in 420:
+			m.tick(DT)
+			if q < 120: continue
+			if q == 120: steps = m.man.log_.steps
+			var p := m.man.body.points; var y := m.hips().y; var up: Vector3 = p[LivingBody.KNE_L] - p[LivingBody.HIP_L]; var low: Vector3 = p[LivingBody.ANK_L] - p[LivingBody.KNE_L]
+			for o: Array in [[hip, y], [thigh, rad_to_deg(atan2(up.x, -up.y))], [knee, rad_to_deg(up.angle_to(low))]]: o[0][0] = minf(o[0][0], o[1]); o[0][1] = maxf(o[0][1], o[1])
+		var a_minute: float = (m.man.log_.steps - steps) * 12.0; var rise: float = (hip[1] - hip[0]) * 100
+		if rise < 2.0 or rise > 6.0 or thigh[0] > -7.0 or knee[1] < 50.0 or a_minute < 95 or a_minute > 130 or m.man.log_.falls: bad += "%d: hips %.1f cm, thigh from %.0f, knee to %.0f, %d steps a minute; " % [who, rise, thigh[0], knee[1], a_minute]
+	return bad
+
+
+## Two people have two ways of walking, and the same person always the same
+func test_everybody_walks_in_their_own_way() -> String:
+	var yard := Yard.new(); var a := _one(yard, Vector3.ZERO, 1).man.style; return "" if a == _one(yard, Vector3.ZERO, 1).man.style and a != _one(yard, Vector3.ZERO, 2).man.style else "all alike"
+
+
+func test_starts_within_a_second() -> String:
+	var m := _one(Yard.new(), Vector3(-9, 0, 3)); m.man.yaw = PI / 2; m.man._settle(); m.steer = Vector3(1.3, 0, 0); var t := 0.0
+	while m.man.go.length() < 1.0 and t < 3.0: m.tick(DT); t += DT
+	return "" if t < 1.1 else "%.2f s until he walks" % t

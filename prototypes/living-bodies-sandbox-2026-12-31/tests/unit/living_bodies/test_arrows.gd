@@ -137,8 +137,8 @@ func test_he_ducks_one_he_sees_coming_in_time() -> String:
 
 
 func test_one_that_just_misses_makes_him_start() -> String:
-	var o := _shot("head", BEHIND, { sure = false, off = Vector2(.28, 0) }); _wait(o, 2.15); var low := o.man._p[B.HEAD].y; for n in 40: o.tick(); low = minf(low, o.man._p[B.HEAD].y)
-	return "" if o.sense.log_.starts == 1 and o.sense.wounds.is_empty() and low < o.man.at.y + 1.6 else "%d starts" % o.sense.log_.starts
+	var o := _shot("head", BEHIND, { sure = false, off = Vector2(.28, 0) }); _wait(o, 2.0); var tall := o.man._p[B.HEAD].y; _wait(o, .15); var low := o.man._p[B.HEAD].y; for n in 40: o.tick(); low = minf(low, o.man._p[B.HEAD].y)
+	return "" if o.sense.log_.starts == 1 and o.sense.wounds.is_empty() and low < tall - .06 else "%d starts, ducks %.3f m" % [o.sense.log_.starts, tall - low]
 
 
 func test_with_nothing_in_the_air_he_is_as_he_was() -> String:

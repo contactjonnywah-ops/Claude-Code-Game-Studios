@@ -300,6 +300,8 @@ func _choose(man: LivingMover, dt: float) -> void:
 			if _probed <= 0.0: notes.probes += 1
 			_probed += dt; fast = minf(fast, .28)
 	elif r < .02 and ahead > 3.0: _probed = 0.0
+	# nothing to change: not even the last digit
+	if _turn == 0.0 and fast == _asked.length() and _asked.y == 0.0: return
 	man.want = v.normalized() * fast
 
 
