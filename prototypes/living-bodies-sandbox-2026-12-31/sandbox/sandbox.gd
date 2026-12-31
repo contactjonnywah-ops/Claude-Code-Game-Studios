@@ -49,6 +49,7 @@ var _on_stick := -1
 var _thumb := Vector2.ZERO              # the stick on the screen
 var _tapped := 0.0                      # when the finger came down
 var _last_tap := [null, -9.0]           # [whom, when]
+var _pan := Vector2.ZERO                # how fast the view slides, metres a second
 var _spin := Vector2.ZERO               # goes on turning a little after the finger is gone
 var _touch: SandboxTouch                # null: played with a mouse or a controller
 var _dragged: YardMan
@@ -153,7 +154,10 @@ func _process(dt: float) -> void:
 
 func look(much: float) -> void:
 	if follows and chosen: target = target.lerp(chosen[0].hips(), much)
-	var at := target + Vector3(sin(turn) * cos(tilt), sin(tilt), cos(turn) * cos(tilt)) * far; at = _free(at); at.y = maxf(at.y, yard.low(at.x, at.z) + .25); camera.position = at; camera.look_at(target)
+	var at := target + Vector3(sin(turn) * cos(tilt), sin(tilt), cos(turn) * cos(tilt)) * far
+	# only while it goes with somebody does it come nearer to keep them in sight; the stick just slides it along
+	if follows and chosen: at = _free(at)
+	at.y = maxf(at.y, yard.low(at.x, at.z) + .25); camera.position = at; camera.look_at(target)
 
 
 ## Not behind or inside the tower or a wall
@@ -183,15 +187,15 @@ func _keys(dt: float) -> void:
 	if pad.length() > .18: turn -= pad.x * dt * 2.4; tilt = clampf(tilt + pad.y * dt * 1.8, .05, 1.5)
 	if _finger < 0: orbit(_spin * dt); _spin *= exp(-dt * 7.0)
 	var leads := follows and not chosen.is_empty(); var go := _held(KEY_A, KEY_D, KEY_W, KEY_S) + (Vector2.ZERO if leads else _thumb)
-	if go: follows = false; _press_state(); target += Vector3(go.x, 0, go.y).rotated(Vector3.UP, turn) * dt * (2.0 + far * .7)
+	if go and follows: follows = false; _press_state()
+	_pan = _pan.lerp(go.limit_length(1.0) * (1.5 + far * .5), 1.0 - exp(-dt * 12.0)) if go or _pan.length() > .02 else Vector2.ZERO
+	if not follows: target += Vector3(_pan.x, 0, _pan.y).rotated(Vector3.UP, turn) * dt
 	# not to the very edge: behind it is only sky
 	target.x = clampf(target.x, 3.0 - Yard.HALF_X, Yard.HALF_X - 3.0); target.z = clampf(target.z, 3.0 - Yard.HALF_Z, Yard.HALF_Z - 3.0)
 	# the left stick or the arrow keys lead the one who is chosen
 	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
 	if stick.length() < .2: stick = Vector2.ZERO
 	stick += _held(KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN) + (_thumb if leads else Vector2.ZERO)
-	# the view comes round behind them by itself
-	if leads and _thumb and _finger < 0: turn += sin(angle_difference(turn, chosen[0].man.yaw + PI)) * dt * .9 * _thumb.length()
 	if _led and (not stick or not chosen or _led != chosen[0]): _led.steer = Vector3.INF; _led = null
 	if stick and chosen:
 		if not _led: _led = chosen[0]; _led.orders.clear(); _led.foe = null
