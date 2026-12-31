@@ -102,6 +102,7 @@ var _before := Vector3.ZERO            # how far his hips are ahead of where he 
 var _sure := 9.0                       # seconds he has had even ground around him
 var _glides := false                    # nothing disturbs him: his weight goes where he plans, and his feet follow. Otherwise he balances
 var _acc := Vector3.ZERO
+var _low_to := 0.0                      # how high his hips were meant to be a tick ago
 var _first := false                     # the first step from standing is a short one
 var _fore := 1.0                        # 1: he walks the way he faces
 var _still := 0.0                       # how much he just stands there
@@ -327,10 +328,13 @@ func _walk(dt: float) -> void:
 		var y := _y(at); _sure = maxf(_sure, 0.0) + 4.0 / 60.0; var on_ := _v.normalized() if _v.length() > .2 else _facing()
 		for q: Vector3 in [_left() * .35, _left() * -.35, on_ * .5, on_ * .9, on_ * .7 + _left() * .3, on_ * .7 - _left() * .3]:
 			if absf(_y(at + q * _size) - y) > .24 * _size: _sure = 0.0
-	calm *= float(_sure > 2.5)
+	# the step he is taking he finishes first
+	calm *= float(_sure > 2.5 or _glides and _stepping and not _running and _t > dt)
 	var off_plan := (go - _v).length() / _beat; var on_plan := _glides
 	_glides = calm > .5 and (off_plan < .7 if _glides else _danger < .2 and (off_plan < .35 or go.length() < _v.length() + .1 and absf(go.dot(_left())) < .35))
 	if _glides and not on_plan: _v = go; _acc = Vector3.ZERO # from how he really moves now
+	# out of his stride: the foot in the air goes on from where it is, as a step of its own
+	if on_plan and not _glides and _stepping and _t > _both and not _running: _off[1 - _stand] = _foot[1 - _stand]; _t = minf(_t, k.both * k.time * _beat); _lock = false; _clear = 0.0
 	_calm = move_toward(_calm, calm, dt * (2.5 if calm > _calm else 9.0)); _runs_ = move_toward(_runs_, float(_running), dt * 3.5)
 	var tall := (_leg[0] + _leg[1]) * 1.12; var w := sqrt(G * heavy / tall); var f := _facing()
 	# how fast he may go with what hurts him; he does not start or stop at once
@@ -347,9 +351,10 @@ func _walk(dt: float) -> void:
 	if is_nan(face): aim *= 1.0 - .9 * free * smoothstep(.6, 1.4, absf(go.dot(_left())) / _beat)
 	var more := aim - _v; var across := _left() * more.dot(_left()); var hasty := maxf(aim.length(), _v.length()) > 1.8 * _beat; var rush := lerpf(lerpf(2.4 if hasty else 1.4, n.start_run if hasty else n.start, _calm), 4.2, free * smoothstep(.6, 1.2, off))
 	_gains = _gains.lerp((more - across).limit_length(rush * _beat * .12) / .12, 1.0 - exp(-dt * 7.0))
+	if _glides and (is_nan(face) or absf(wrapf(atan2(aim.x, aim.z) - look, -PI, PI)) < .4 and aim.length() > .1):
+		# he goes the way he faces, slower the more he still has to come round: a curve, not a slide
+		more = f * aim.length() * maxf(lerpf(.12, .30, free), pow(maxf(cos(off * .5), 0.0), 2.5)) - _v
 	if _glides:
-		# who turns slowly comes round first
-		if is_nan(face): more -= aim * .85 * (1.0 - free) * smoothstep(.9, 1.8, off)
 		# up to speed and down again along a smooth curve
 		var brakes := aim.length() < _v.length(); var hard: float = (n.brake_run if brakes else n.start_run) if hasty else (n.brake if brakes else n.start)
 		_acc = _acc.move_toward((more * 9.0).limit_length(maxf(hard, 4.2 * smoothstep(.6, 1.2, off)) * _beat), float(n.jerk) * dt); _v += _acc * dt
@@ -392,17 +397,20 @@ func _walk(dt: float) -> void:
 		_long = maxf((1.0 / (float(n.run_steps) + .08 * quick) if runs else 1.0 / (float(n.steps) + float(n.steps_more) * quick + maxf(quick - 1.2, 0.0) * .7)) * style.time * k.time / _own_time * _beat * limp * (1.0 + .02 * _uneven(1)) * (.78 if _first else 1.0), _t)
 		# the leg he stands on trails too far: down with the other
 		if not runs and (_flat_(at) - stance).length() > .42 * (_leg[0] + _leg[1]) and (_flat_(at) - stance).dot(go) > 0.0: _long = clampf(_long, _t, _t + .10)
-		both = 0.0 if runs else minf(n.both * _long, maxf(_both, _t)) if _t > _both and _both > 0.0 else n.both * _long; bears = _long * .62; _both = both
+		both = 0.0 if runs else minf(n.both * _long, maxf(_both, _t)) if _t > _both and _both > 0.0 else n.both * _long; bears = _long * float(n.bears); _both = both
 	var left_ := maxf(_long - _t, 0.0)
 	if _glides:
 		var on := not runs or _t < bears; _on = [_stand == 0 and on or _t < both, _stand == 1 and on or _t < both, false, false]
 		go = go.move_toward(_v, dt * 7.0); at = _keep_out(at + go * dt); _tilt_with(_acc * .5, dt); _danger = move_toward(_danger, 0.0, dt * 6.0)
-		if not on: _foot[_stand] += go * dt * .55 + Vector3.UP * dt * .9 * _size; _air[_stand] = _foot[_stand].y - _y(_foot[_stand])
+		if not on:
+			# in the air the foot he pushed off with comes up behind him
+			var q := _where(_stand); _foot[_stand] += go * dt + f * (_stride("back", q) - _stride("back", q - dt / _long * .5)) * _size
+			_foot[_stand].y = _y(_foot[_stand]) + _stride("lift", q) * .01 * _size; _air[_stand] = _foot[_stand].y - _y(_foot[_stand])
 		# the foot comes down where his weight passes over it halfway through its time on the ground
 		var then := _v + _acc * left_
 		if then.dot(_v) < 0.0 and aim.length() < .1: then = Vector3.ZERO
 		if _acc.dot(_v) > 0.0: then = then.limit_length(maxf(aim.length(), _v.length()))
-		target = _flat_(at) + (_v + then) * .5 * left_ + then * (bears if runs else _long + both) * .5 + l * side * (.03 if runs else float(n.width) * .5 + _more("width") * .3) * _size + l * side * _hip * .25 * float(aim.length() < .1)
+		var bends := clampf(_spin * left_, -1.2, 1.2); then = then.rotated(Vector3.UP, bends); target = _flat_(at) + (_v + then) * .5 * left_ + then * (bears if runs else _long + both) * .5 + l.rotated(Vector3.UP, bends) * side * (.03 if runs else float(n.width) * .5 + _more("width") * .3) * _size + l * side * _hip * .25 * float(aim.length() < .1)
 	elif runs:
 		var on := _t < bears; _on = [_stand == 0 and on, _stand == 1 and on, false, false]
 		if on: _drive(stance + _sole_shift(xi - stance, .03), w, dt, [_stand])
@@ -560,13 +568,14 @@ func _foothold(p: Vector3, ahead: Vector3) -> Vector3:
 ## The foot in the air
 func _swing(e: int, both: float, runs: bool, _dt: float) -> void:
 	var lame := wounds[4 + e]; var s := clampf((_t - both) / maxf(_long - both, .05), 0.0, 1.0); var on := s * s * (3.0 - 2.0 * s); on = lerpf(on, s, .35)
+	if _glides: var x := s * 20.0; var q := mini(int(x), 19); on = lerpf(on, lerpf(lerpf(GAIT.walk.go[q], GAIT.walk.go[q + 1], x - q), lerpf(GAIT.run.go[q], GAIT.run.go[q + 1], x - q), float(runs)), _calm * _fore * minf(1.0, _v.length() / (.9 * _beat)))
 	var a := _off[e]; var b := _to[e]; var p := a.lerp(b, on)
 	if s > .0 and not _lock or _clear == 0.0:
 		var need := 0.0
 		for q in range(1, 9): var c := a.lerp(b, q / 9.0); need = maxf(need, (_sees(c) - lerpf(a.y, b.y, q / 9.0)) / sin(PI * pow(q / 9.0, .8)))
 		_clear = maxf(_clear, need)
 	var lift: float = (k.lift * (1.0 - k.drag * lame) + (.10 if runs else 0.0)) * _size + _clear + (.12 * _size if _tripped > 0.0 else 0.0)
-	var own := _calm * _fore * minf(1.0, _v.length() / (.9 * _beat)); p.y = lerpf(a.y, b.y, on) + lerpf(lift * sin(PI * pow(s, .8)), _stride("lift", .5 + clampf(_t / maxf(_long, .05), 0.0, 1.0) * .5) * .01 * _size * (1.0 - .6 * lame) + _clear * sin(PI * pow(s, .8)), own); var low := maxf(_sees(p), _sees(p + _facing() * .13 * _size)) + (.02 * _size if s > .1 and s < .9 else 0.0); p.y = maxf(p.y, low if s > 0.0 else p.y)
+	var own := _calm * _fore * minf(1.0, _v.length() / (.9 * _beat)); p.y = lerpf(a.y, b.y, clampf(on, 0.0, 1.0)) + lerpf(lift * sin(PI * pow(s, .8)), _stride("lift", .5 + clampf(_t / maxf(_long, .05), 0.0, 1.0) * .5) * .01 * _size * (1.0 - .6 * lame) + _clear * sin(PI * pow(s, .8)), own); var low := maxf(_sees(p), _sees(p + _facing() * .13 * _size)) + (.02 * _size if s > .1 and s < .9 else 0.0); p.y = maxf(p.y, low if s > 0.0 else p.y)
 	_foot[e] = p; _air[e] = p.y - _y(p)
 	# something he did not see holds the foot back
 	var tip := p + _facing() * .15 * _size
@@ -620,7 +629,7 @@ func _upright(dt: float) -> void:
 		# highest over the leg he stands on, lowest between two steps
 		if _stepping and not runs: tall -= float(n.bob) * float(style.bob) * _size * own * minf(1.6, pow(_v.length() / (1.3 * _beat), 2.0)) * (.5 + .5 * cos(TAU * (_t - _both * .5) / maxf(_long, .05)))
 		var best: float = tall - _crouch * _size - (.045 * _size * sin(clampf(s / .62, 0.0, 1.0) * PI) if runs else 0.0) + (.05 * _size * sin(clampf((s - .62) / .38, 0.0, 1.0) * PI) if runs else 0.0) - .035 * _size * lame * k.lurch * 3.0 * beat
-		var ground := 1e9; var legs := (_leg[0] + _leg[1]) * .992
+		var ground := 1e9; var legs := (_leg[0] + _leg[1]) * (.998 if _glides and _stepping else .992)
 		for e in 2:
 			if _air[e] > 0.0 and (runs or e != w and _stepping and s < .75 and _air[e] > .03): continue
 			var away := _flat_(_foot[e] - at - _before - l * (1.0 - 2.0 * e) * _hip).length(); var rise := lerpf(.09 * smoothstep(.12, .42, away / legs), .13 * sin(absf(_tip_to[e])) * (1.0 if _tip_to[e] > 0.0 else .4), own) * _size; away -= .13 * _size * own * (1.0 - cos(_tip_to[e]))
@@ -628,12 +637,20 @@ func _upright(dt: float) -> void:
 			var under := _foot[e].y - _air[e]
 			if e != w and _stepping: under = maxf(under, minf(_to[e].y, _foot[w].y))
 			ground = minf(ground, under + _sole + rise + sqrt(maxf(legs * legs - away * away, .04)))
+		if _glides and _stepping:
+			var q := s * 10.0; var i := int(q) % 10; var j := (i + 1) % 10; var high := lerpf(lerpf(GAIT.walk.hips[i], GAIT.walk.hips[j], q - int(q)), lerpf(GAIT.run.hips[i], GAIT.run.hips[j], q - int(q)), _runs_)
+			best = lerpf(best, high * _size - _more("bend") * .5 * (_leg[0] + _leg[1]) - _crouch * _size - .035 * _size * lame * k.lurch * 3.0 * beat, own)
 		_floor = lerpf(_floor, _foot[w].y if _stepping else minf(_foot[0].y, _foot[1].y), 1.0 - exp(-dt * 9.0))
 		var to := minf(_floor + best, ground) - at.y; at.y = _y(at); to = minf(_floor + best, ground) - at.y
-		var firm := lerpf(420.0 if to < _low else 160.0, 900.0, own); _low_v += ((to - _low) * firm - _low_v * 2.0 * sqrt(firm) * .9) * dt; _low += _low_v * dt; _low = minf(_low, ground - at.y + .02)
+		if _glides and _stepping:
+			# as planned at once; only what comes suddenly is evened out
+			var slip := _low - _low_to; var step := clampf(to - _low_to, -1.6 * dt, 1.6 * dt); slip -= to - _low_to - step; slip *= exp(-dt * 16.0); _low_v = step / dt; _low = to + slip
+		else:
+			var firm := lerpf(420.0 if to < _low else 160.0, 900.0, own); _low_v += ((to - _low) * firm - _low_v * 2.0 * sqrt(firm) * .9) * dt; _low += _low_v * dt
+		_low_to = to; _low = minf(_low, ground - at.y + .02)
 	else: at.y = _floor
 	var hips := at + _before + Vector3.UP * _low; var turn := 0.0
-	if _stepping: turn = clampf((_foot[0] - _foot[1]).dot(f) / _size, -.8, .8) * .22
+	if _stepping: turn = lerpf(clampf((_foot[0] - _foot[1]).dot(f) / _size, -.8, .8) * .22, cos(TAU * _where(0)) * lerpf(n.pelvis, n.pelvis_run, _runs_) * walk, _calm)
 	var side := 1.0 - 2.0 * w; var bad := wounds[5] - wounds[4]; var tilt: float = -k.tilt * _sided() + k.lurch * lame * beat * -side
 	hips += l * side * .018 * _size * beat * walk
 	# standing, he breathes, shifts from one leg to the other and looks about a little
@@ -641,7 +658,7 @@ func _upright(dt: float) -> void:
 	var over := smoothstep(-.35, .35, sin(c * .42) + .3 * sin(c * .17)) * 2.0 - 1.0; hips += (l * over * .022 - Vector3.UP * absf(over) * .004) * _size * _still; var air := sin(c * 1.5) * .014 * _still
 	var pel := Basis(Vector3.UP, yaw - turn) * Basis(Vector3.BACK, .05 * side * beat * walk * -1.0 - .035 * over * _still + tilt * -.25 - _roll * .4) * Basis(Vector3.RIGHT, _pitch * .35)
 	var bow: float = k.sway * sin(_clock * 2.1 + 1.0) * .8
-	var rib := Basis(Vector3.UP, yaw + turn * .7 + _ahead * .40) * Basis(Vector3.BACK, tilt - _roll + bow + float(n.rock) * float(style.rock) * side * beat * own + .03 * over * _still) * Basis(Vector3.RIGHT, _pitch - air + _danger * .10 + _crouch * .9)
+	var rib := Basis(Vector3.UP, yaw + turn * lerpf(.7, lerpf(n.chest, n.chest_run, _runs_), _calm) + _ahead * .40) * Basis(Vector3.BACK, tilt - _roll + bow + float(n.rock) * float(style.rock) * side * beat * own + .03 * over * _still) * Basis(Vector3.RIGHT, _pitch - air + _danger * .10 + _crouch * .9)
 	var head := Basis(Vector3.UP, yaw + _ahead * .8 + (.16 * smoothstep(-.3, .3, sin(c * .31)) - .08 + .05 * sin(c * .73)) * _still) * Basis(Vector3.BACK, (tilt + bow) * .3 + wounds[2] * .25 * k.hold) * Basis(Vector3.RIGHT, k.bow + _pitch * .4 + _crouch * .3)
 	_trunk(hips, pel, rib, head)
 	for e in 2:

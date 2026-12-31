@@ -235,12 +235,19 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 	var way := LivingMover._flat_(_path[0] - man.at); if beam and _path.size() == 1: way.z *= 4.0
 	# the last bit he goes sideways or backwards if he has to: turning, he would walk round and round it
 	if d < .75 and _path.size() == 1:
-		if is_nan(_still): _still = man.yaw
+		# but not when he is still coming round: then he finishes his turn
+		if is_nan(_still): var to_it := atan2(way.x, way.z); _still = man.yaw if d < .4 or absf(angle_difference(man.yaw, to_it)) < .5 else to_it
 		if _host: var h := LivingMover._flat_(_host.man.at - man.at); _still = atan2(h.x, h.z)
-		man.face = _still; man.want = way.normalized() * _stops_in(d, speed); return _slow_to_come(dt, d)
+		# still going another way: he loses that first, or he would go round it
+		var astray := LivingMover._flat_(man.go); var straight := 1.0 if astray.length() < .25 else clampf(astray.normalized().dot(way.normalized()) * 1.4 - .3, 0.0, 1.0)
+		man.face = _still; man.want = way.normalized() * _stops_in(d, speed) * straight; return _slow_to_come(dt, d)
 	_still = NAN
 	var turned := cos(angle_difference(man.yaw, atan2(way.x, way.z))) if d < 1.6 else 1.0
 	man.face = NAN if turned > .6 else atan2(way.x, way.z)
+	# coming round he looks a little past it, and goes no faster than the bend allows
+	if man.go.length() > .8:
+		var by := angle_difference(atan2(man.go.x, man.go.z), atan2(way.x, way.z)); var far_ := way.length()
+		if absf(by) > .05 and absf(by) < 1.4: speed = minf(speed, maxf(2.2 * far_ / (2.0 * sin(absf(by))), .9)); way = way.rotated(Vector3.UP, clampf(by, -.5, .5))
 	man.want = way.normalized() * _stops_in(d, speed) * _pace() * clampf(turned * 1.3, .12, 1.0)
 	return _slow_to_come(dt, d)
 

@@ -62,3 +62,10 @@ Orders go to those who are chosen, or to everybody if nobody is. "Limbs off" and
 - Fire: rolls too fast; sometimes stuck for 2 to 3 seconds on a slope.
 - Lost foot or lower leg: a push usually fells him. The smallest body falls every 9 seconds or so on one leg.
 - Reeds and curtain: not better than just walking through.
+
+## Stride from joint angles
+
+`addons/living_bodies/people.json` holds thigh, knee and foot angles for a walk and a run. They were written
+down from memory of textbook curves, not looked up and not taken from a recording. `tests/tools/make_gait.py`
+turns them into the hip height and foot path in `gait.json`; `tests/tools/people_try.gd` measures how far he is
+from them (its last line is the sum of the errors: 61.7 before, 49.1 now).
