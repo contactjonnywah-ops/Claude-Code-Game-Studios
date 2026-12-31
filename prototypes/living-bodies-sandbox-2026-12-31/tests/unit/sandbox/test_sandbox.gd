@@ -137,6 +137,20 @@ func test_goes_where_he_is_sent_without_surging() -> String:
 	return bad
 
 
+## Past somebody or right up to them: no lunges, no walking round and round them
+func test_goes_upright_near_somebody_and_stops_before_them() -> String:
+	var bad := ""
+	for job: Array in [[Vector3(1.5, 0, 3), false], [Vector3(1.5, 0, 3), true], [Vector3(4, 0, 3.6), false], [Vector3(4, 0, 3.6), true]]:
+		var yard := Yard.new(); var m := _one(yard, Vector3(-1.5, 0, 3)); var o := _one(yard, Vector3(1.5, 0, 3), 2); var both: Array[YardMan] = [m, o]; m.others = both; o.others = both; m.man.yaw = PI / 2; m.man._settle()
+		for q in 60: m.tick(DT); o.tick(DT)
+		var tall := m.hips().y; var low := 9.0; var slow := 9.0; var late := 0; m.order({ do = "go", at = job[0], run = job[1] })
+		for q in 520:
+			m.tick(DT); o.tick(DT); low = minf(low, m.hips().y); if absf(m.man.at.x - 1.0) < 1.0 and job[0].x > 3.0: slow = minf(slow, m.man.go.length())
+			if q == 400: late = m.man.log_.steps
+		if tall - low > .09 or m.man.log_.steps > late + 1 or job[1] and slow < 2.3 or m.man.log_.falls or m.man.at.distance_to(o.man.at) < .6: bad += "%s: hips %.2f lower, slowest %.1f, %d steps when he should stand, %.2f m apart; " % [job, tall - low, slow, m.man.log_.steps - late, m.man.at.distance_to(o.man.at)]
+	return bad
+
+
 func test_does_not_fall_over_when_he_turns_at_a_run() -> String:
 	var bad := ""
 	for by: float in [1.0, -1.6, 2.2, -3.1]:

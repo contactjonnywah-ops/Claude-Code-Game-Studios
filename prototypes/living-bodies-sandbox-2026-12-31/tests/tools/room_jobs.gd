@@ -26,3 +26,5 @@ func hurt(r: Sandbox, which: int, bad := 1.0) -> void:
 func taps(r: Sandbox, at: Vector3, ways: Array) -> Callable:
 	var m := r.spawn(at); var n := [0]
 	return func(t: float) -> void: if n[0] < ways.size() and t >= float(ways[n[0]][0]): m.order(ways[n[0]][1]); n[0] += 1
+## Ada and Bo as the sandbox begins, and Ada sent about
+func both(r: Sandbox, ways: Array) -> Callable: var f := taps(r, Vector3(-1, 0, 2), ways); r.spawn(Vector3(1.4, 0, 1.2)); return f

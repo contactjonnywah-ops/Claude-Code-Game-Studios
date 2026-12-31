@@ -102,6 +102,7 @@ var _before := Vector3.ZERO            # how far his hips are ahead of where he 
 var _sure := 9.0                       # seconds he has had even ground around him
 var _glides := false                    # nothing disturbs him: his weight goes where he plans, and his feet follow. Otherwise he balances
 var _acc := Vector3.ZERO
+var _first := false                     # the first step from standing is a short one
 var _fore := 1.0                        # 1: he walks the way he faces
 var _still := 0.0                       # how much he just stands there
 var _healthy := {}                      # his numbers when nothing hurts
@@ -359,7 +360,7 @@ func _walk(dt: float) -> void:
 	_turn_to(look, lerpf(minf(1.6, (2.4 if _running else 1.0) / pace), minf(4.4, 4.6 / pace) * (1.0 - .8 * smoothstep(1.7, 2.2, off) * smoothstep(1.3, 2.2, pace)), free), dt)
 	# between walking and running he changes at a landing, and not back at once
 	if not _stepping or _t <= dt: _running = _stepping and (_v.length() > (1.45 if _running else 1.75) * _beat or _running and free > .5 and (go.length() > 1.4 * _beat or (_flat_(at) - _flat_(_foot[_stand])).length() > .55 * (_leg[0] + _leg[1]))) and maxf(wounds[4], wounds[5]) < .3
-	if _glides and _stepping: _running = maxf(aim.length(), _v.length()) > (1.6 if _running else 1.9) * _beat and _v.length() > .7 * _beat and maxf(wounds[4], wounds[5]) < .3 if _t <= dt else _running
+	if _glides and _stepping: _running = maxf(aim.length(), _v.length()) > (1.45 if _running else 1.7) * _beat and _v.length() > .7 * _beat and maxf(wounds[4], wounds[5]) < .3 if _t <= dt else _running
 	var runs := _running; var other := 1 - _stand
 	var xi := at + go / w; xi.y = 0.0
 	if _leap >= 0.0:
@@ -372,7 +373,7 @@ func _walk(dt: float) -> void:
 		var mid := (_foot[0] + _foot[1]) * .5; mid.y = 0.0; var p := _within(xi + (xi - mid) * .9); _drive(p, w, dt, [0, 1])
 		var out := _flat_(xi - _within(xi)).length(); _danger = move_toward(_danger, clampf(out / .12, 0.0, 1.0), dt * 6.0)
 		var askew := absf((_foot[0] - _foot[1]).dot(_left())) < _hip or absf((_foot[0] - _foot[1]).dot(f)) > .2 * _size
-		if _v.length() > .06 or out > .015 or askew and go.length() < .1 and _since > .6 or maxf(absf(_toes[0]), absf(_toes[1])) > .45: _stepping = true; _stand = 0 if _choose(xi) == 1 else 1; _begin_step(1 - _stand)
+		if _v.length() > .06 or out > .015 or askew and go.length() < .1 and _since > .6 or maxf(absf(_toes[0]), absf(_toes[1])) > .45: _stepping = true; _first = true; _stand = 0 if _choose(xi) == 1 else 1; _begin_step(1 - _stand)
 		return
 	_t += dt
 	# a leg that hurts bears him for a shorter time
@@ -388,7 +389,7 @@ func _walk(dt: float) -> void:
 	if _glides and not _lock:
 		# how many steps a second go with this speed
 		var quick := maxf(maxf(_v.length(), aim.length() * .8) / _beat, 1.2 * float(aim.length() < .3)); # the last step, and one that only puts his feet right, is a quick one
-		_long = maxf((1.0 / (float(n.run_steps) + .08 * quick) if runs else 1.0 / (float(n.steps) + float(n.steps_more) * quick)) * style.time * k.time / _own_time * _beat * limp * (1.0 + .02 * _uneven(1)), _t)
+		_long = maxf((1.0 / (float(n.run_steps) + .08 * quick) if runs else 1.0 / (float(n.steps) + float(n.steps_more) * quick + maxf(quick - 1.2, 0.0) * .7)) * style.time * k.time / _own_time * _beat * limp * (1.0 + .02 * _uneven(1)) * (.78 if _first else 1.0), _t)
 		# the leg he stands on trails too far: down with the other
 		if not runs and (_flat_(at) - stance).length() > .42 * (_leg[0] + _leg[1]) and (_flat_(at) - stance).dot(go) > 0.0: _long = clampf(_long, _t, _t + .10)
 		both = 0.0 if runs else minf(n.both * _long, maxf(_both, _t)) if _t > _both and _both > 0.0 else n.both * _long; bears = _long * .62; _both = both
@@ -472,7 +473,7 @@ func _land(e: int) -> void:
 	var w := sqrt(G * heavy / ((_leg[0] + _leg[1]) * 1.12)); var xi := _flat_(at + go / w)
 	# nothing more to do: he stands
 	if _v.length() < .05 and go.length() < .22 and (xi - _within(xi)).length() < .02 and absf((_foot[0] - _foot[1]).dot(_facing())) < .18 * _size: _stepping = false; _on = [true, true, false, false]; _since = 0.0; return
-	_begin_step(1 - e)
+	_first = false; _begin_step(1 - e)
 
 
 ## The sole reaches a little further than the ankle
@@ -523,13 +524,16 @@ func _steer(aim: Vector3) -> Vector3:
 	for s in 3: steep = maxf(steep, absf(_sees(at + d * (.25 + .22 * s) * _size) - y) / (.8 + .2 * s))
 	v *= 1.0 - k.get("care", .5) * smoothstep(.10, .34, steep / _size)
 	if _wall.call(at.x, at.z) > far + .5: _turned_by = 0.0; return d * v
-	var most := -99.0; var by := 0.0; v = minf(v, 1.5 * _beat)
+	var most := -99.0; var by := 0.0; var tight := 0.0
 	for turn: float in [0.0, .2, -.2, .4, -.4, .65, -.65, .95, -.95, 1.3, -1.3]:
 		var q := d.rotated(Vector3.UP, turn); var bad := 0.0
 		for s in 6: var x := .2 + far * s / 6.0; var a := at + q * x; bad += maxf(0.0, .40 * _size - _wall.call(a.x, a.z)) * (1.6 - x / far)
 		var good := -bad * 6.0 - absf(turn) * .5 - absf(turn - _turned_by) * .35
-		if good > most: most = good; by = turn
-	_turned_by = by; return d.rotated(Vector3.UP, by) * v * (1.0 - .45 * absf(by))
+		if good > most: most = good; by = turn; tight = bad
+		# what is only beside his way does not concern him
+		if turn == 0.0 and bad <= 0.0: break
+	# he slows down for what he has to go round or squeeze past
+	_turned_by = by; v = minf(v, lerpf(maxf(v, 1.5 * _beat), 1.5 * _beat, clampf(tight * 3.0 + absf(by) * 1.6, 0.0, 1.0))); return d.rotated(Vector3.UP, by) * v * (1.0 - .45 * absf(by))
 
 
 ## Trunk and hips swing with what drives him

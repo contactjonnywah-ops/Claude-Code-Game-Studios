@@ -20,6 +20,7 @@ var balance := BalanceSense.new()
 var fight: FightSense
 var orders: Array[Dictionary] = []      ## { do, ... }: go, climb, course, posture, jump, swim, stay. The first is what he does
 var foe: YardMan                        ## he goes and fights this one
+const TALKS := .85                      ## metres between two who stand together
 var others: Array[YardMan] = []         ## everybody in the yard
 var steer := Vector3.INF                ## somebody leads him by hand: where to, metres a second; INF: nobody
 var carried := -1                       ## of LivingBody's points: somebody drags him by it
@@ -31,6 +32,7 @@ var _up := 0.0                          # the height he asks from
 var _own := true                        # it is he who asks, not a point of his body
 var _still := NAN                       # looks there for the last steps
 var _near: Array[YardMan] = []
+var _host: YardMan                      # who stands where he was sent
 var _on: Yard.Solid                     # stands on it
 var _bold := false                      # goes over an edge on purpose
 var _close: Yard.Solid                  # goes right up to this
@@ -179,7 +181,7 @@ func _follow(dt: float) -> void:
 	if orders.is_empty(): return
 	var o := orders[0]; var done := false
 	match o.do:
-		"go": done = _go(o.at, 3.1 if o.get("run", false) else 1.3, dt)
+		"go": done = _go(_beside(o.at), 3.1 if o.get("run", false) else 1.3, dt)
 		"cross":
 			var b: Array = yard.beams[o.beam]
 			if not o.has("from"): o.from = b[0] if man.at.distance_to(b[0]) < man.at.distance_to(b[1]) else b[1]; o.to = b[1] if o.from == b[0] else b[0]
@@ -234,6 +236,7 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 	# the last bit he goes sideways or backwards if he has to: turning, he would walk round and round it
 	if d < .75 and _path.size() == 1:
 		if is_nan(_still): _still = man.yaw
+		if _host: var h := LivingMover._flat_(_host.man.at - man.at); _still = atan2(h.x, h.z)
 		man.face = _still; man.want = way.normalized() * _stops_in(d, speed); return _slow_to_come(dt, d)
 	_still = NAN
 	var turned := cos(angle_difference(man.yaw, atan2(way.x, way.z))) if d < 1.6 else 1.0
@@ -242,8 +245,18 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 	return _slow_to_come(dt, d)
 
 
+## Where somebody stands he cannot stand too: he stops before them, near enough to talk
+func _beside(to: Vector3) -> Vector3:
+	_host = null
+	for o in _near:
+		if o.man.state != S.ON or LivingMover._flat_(o.man.at - to).length() > TALKS * .9: continue
+		var from := LivingMover._flat_(to - o.man.at); if from.length() < .3: from = LivingMover._flat_(man.at - o.man.at)
+		_host = o; var at := o.man.at + from.normalized() * TALKS; at.y = to.y; return at
+	return to
+
+
 ## As fast as he can go and still come to rest there
-func _stops_in(d: float, speed: float) -> float: return minf(speed, maxf(sqrt(2.0 * (1.9 if speed < 2.0 else 3.2) * maxf(d - .04, 0.0)), .12))
+func _stops_in(d: float, speed: float) -> float: return minf(speed, maxf(sqrt(2.0 * (1.9 if speed < 2.0 else 2.6) * maxf(d - .04, 0.0)), .12))
 
 
 ## Somebody stands there already, or he cannot get any nearer
