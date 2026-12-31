@@ -122,6 +122,21 @@ func test_turns_like_somebody_young_unless_hurt() -> String:
 	return bad
 
 
+## Told to go somewhere he is soon at speed, keeps it, and stops there: also when the pictures come unevenly
+func test_goes_where_he_is_sent_without_surging() -> String:
+	var bad := ""
+	for job: Array in [[Vector3(4, 0, 3), false, DT], [Vector3(-4, 0, 3), true, DT], [Vector3(4, 0, 3), true, 1.0 / 25], [Vector3(-4, 0, 3), false, 1.0 / 18]]:
+		var m := _one(Yard.new(), Vector3(0, 0, 3)); m.man.yaw = 0.0; m.man._settle(); m.order({ do = "go", at = job[0], run = job[1] }); var top := 3.1 if job[1] else 1.3
+		var soon := -1.0; var surge := 0.0; var was := 0.0; var t := 0.0; var over := 0.0; var steps := 0
+		while t < 7.0:
+			m.tick(job[2]); t += job[2]; var v := m.man.go.length(); over = maxf(over, absf(m.man.at.x) - 4.0)
+			if soon < 0.0 and v > top * .8: soon = t
+			if soon >= 0.0 and v > was and absf(m.man.at.x) < 3.0 and t > soon + .5: surge += v - was
+			was = v; if t < 5.0: steps = m.man.log_.steps
+		if soon < 0.0 or soon > 1.1 or surge > .35 or over > .3 or m.man.at.distance_to(job[0]) > .3 or m.man.log_.steps != steps or m.man.log_.falls: bad += "%s: at speed after %.2f s, surges %.2f m/s, %.2f m too far, ends %.2f m off, steps %d then %d; " % [job, soon, surge, over, m.man.at.distance_to(job[0]), steps, m.man.log_.steps]
+	return bad
+
+
 func test_does_not_fall_over_when_he_turns_at_a_run() -> String:
 	var bad := ""
 	for by: float in [1.0, -1.6, 2.2, -3.1]:

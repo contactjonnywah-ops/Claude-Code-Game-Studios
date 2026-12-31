@@ -16,6 +16,6 @@ func _go() -> void:
 		while shots < int(a[5]):
 			r.step(1.0 / 60); t += 1.0 / 60
 			if does is Callable: does.call(t)
-			if t >= next: next += float(a[4]); r.look(1.0); r._status(); await process_frame; await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s/s_%02d%s_%02d %s.png" % [out, n, a[0], shots, r.men[0].thought().replace("/", " ").replace(":", "")]); shots += 1
+			if t >= next: next += float(a[4]); r.look(1.0); r._status(); await process_frame; await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png("%s/s_%02d%s_%04d %s.png" % [out, n, a[0], shots, r.men[0].thought().replace("/", " ").replace(":", "")]); shots += 1
 		r.queue_free(); await process_frame; n += 1
 	quit()

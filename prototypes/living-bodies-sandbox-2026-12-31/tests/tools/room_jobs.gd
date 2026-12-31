@@ -20,5 +20,9 @@ func bar(r: Sandbox) -> void: at_step(r, Vector3(-17.4, 0, 13.5), "low bar")
 
 
 ## Somebody with that wound (LivingMover.WOUNDS) walks along the yard
-func hurt(r: Sandbox, which: int, bad := 1.0) -> Variant:
-	var o: Variant = order(r, Vector3(-6, 0, 3), [{ do = "go", at = Vector3(6, 0, 3) }]); r.men[0].man.wounds[which] = bad; return o
+func hurt(r: Sandbox, which: int, bad := 1.0) -> void:
+	order(r, Vector3(-6, 0, 3), [{ do = "go", at = Vector3(6, 0, 3) }]); r.men[0].man.wounds[which] = bad
+## `ways`: [seconds, what] one after the other, as a player taps them
+func taps(r: Sandbox, at: Vector3, ways: Array) -> Callable:
+	var m := r.spawn(at); var n := [0]
+	return func(t: float) -> void: if n[0] < ways.size() and t >= float(ways[n[0]][0]): m.order(ways[n[0]][1]); n[0] += 1

@@ -48,7 +48,8 @@ Orders go to those who are chosen, or to everybody if nobody is. "Limbs off" and
 
 - Speed: about 1 ms a frame for each person, 1.5 to 2 ms in a fight, on the cloud machine. Ten people fighting took 12 to 16 ms.
 - Hard turns at a run right after the start: 16 falls in 480 tries (61 before the new stride), nearly all at 2.6 m/s or more.
-- A stored stride (`addons/living_bodies/gait.json`) and physics go together: the healthy body follows the stride, and goes back to what it learned when it is shoved, hurt, near an edge or in water. At 1.3 m/s the hips rise 3.6 cm (0.3 before), 120 steps a minute (140), the thigh goes 12 degrees back (0), the knee bends 61 (48). `tests/tools/gait_try.gd` measures it, `steady_try.gd` counts falls.
+- A stored stride (`addons/living_bodies/gait.json`) and physics go together: undisturbed, his weight follows a planned path and the feet are placed to suit it; shoved, near an edge or in water he balances as he learned. A wound changes the stride
+- The yard goes on by whole ticks of 1/60 s and the picture is blended between them, so a slow phone does not change how people move (below 15 pictures a second it all goes slower). `tests/tools/tap_try.gd` prints how he answers to taps, `phone_try.gd` how rough it looks at a phone's frame rates. At 1.3 m/s the hips rise 3.6 cm (0.3 before), 120 steps a minute (140), the thigh goes 12 degrees back (0), the knee bends 61 (48). `tests/tools/gait_try.gd` measures it, `steady_try.gd` counts falls.
 - Climbing, balancing and fighting are set by hand and tested, not trained. The older skills are trained.
 
 ## Not good enough yet

@@ -225,7 +225,7 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 		if best.is_empty() or not ClimbSense.can(man): return true
 		_climb(best, true, dt); return false
 	var d := Vector2(to.x - man.at.x, to.z - man.at.z).length()
-	if d < near: return true
+	if d < minf(near, .07 + man.go.length() * .2): return true
 	if on: man.want = LivingMover._flat_(to - man.at).normalized() * minf(speed, .4 + d); return _slow_to_come(dt, d)
 	if _to.distance_to(to) > .4 or _path.is_empty(): _to = to; _path = yard.path(man.at, to); _stuck = 0.0
 	var beam := false; for q in yard.beams: beam = beam or absf(to.z - q[0].z) < .30 and to.x > q[0].x + .6 and to.x < q[1].x - .6
@@ -234,12 +234,16 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 	# the last bit he goes sideways or backwards if he has to: turning, he would walk round and round it
 	if d < .75 and _path.size() == 1:
 		if is_nan(_still): _still = man.yaw
-		man.face = _still; man.want = way.normalized() * minf(speed, .2 + d * 1.5); return _slow_to_come(dt, d)
+		man.face = _still; man.want = way.normalized() * _stops_in(d, speed); return _slow_to_come(dt, d)
 	_still = NAN
 	var turned := cos(angle_difference(man.yaw, atan2(way.x, way.z))) if d < 1.6 else 1.0
 	man.face = NAN if turned > .6 else atan2(way.x, way.z)
-	man.want = way.normalized() * minf(speed, .35 + d * 1.6) * _pace() * clampf(turned * 1.3, .12, 1.0)
+	man.want = way.normalized() * _stops_in(d, speed) * _pace() * clampf(turned * 1.3, .12, 1.0)
 	return _slow_to_come(dt, d)
+
+
+## As fast as he can go and still come to rest there
+func _stops_in(d: float, speed: float) -> float: return minf(speed, maxf(sqrt(2.0 * (1.9 if speed < 2.0 else 3.2) * maxf(d - .04, 0.0)), .12))
 
 
 ## Somebody stands there already, or he cannot get any nearer
