@@ -1,0 +1,73 @@
+# Animations in moves_cloud.res
+
+Metres a second is the speed to move the figure at while it plays.
+
+| Name | Seconds | Metres a second | Loops |
+|---|---|---|---|
+| `crawling_knocked_over_and_up` | 3.07 | 0.0 | no |
+| `crawling_move` | 0.97 | 0.5 | yes |
+| `crawling_move_hurt_arm_l` | 1.45 | 0.43 | yes |
+| `crawling_move_hurt_arm_r` | 1.45 | 0.43 | yes |
+| `crawling_move_hurt_head` | 1.27 | 0.45 | yes |
+| `crawling_move_hurt_leg_l` | 1.38 | 0.45 | yes |
+| `crawling_move_hurt_leg_r` | 1.38 | 0.45 | yes |
+| `crawling_move_hurt_torso` | 1.50 | 0.44 | yes |
+| `crawling_still` | 2.98 | 0.0 | yes |
+| `crawling_still_hurt_arm_l` | 2.98 | 0.0 | yes |
+| `crawling_still_hurt_arm_r` | 2.98 | 0.0 | yes |
+| `crawling_still_hurt_head` | 2.98 | 0.0 | yes |
+| `crawling_still_hurt_leg_l` | 2.98 | 0.0 | yes |
+| `crawling_still_hurt_leg_r` | 2.98 | 0.0 | yes |
+| `crawling_still_hurt_torso` | 2.98 | 0.0 | yes |
+| `crawling_to_sitting` | 1.50 | 0.0 | no |
+| `crawling_to_upright` | 1.50 | 0.0 | no |
+| `jump` | 2.08 | 0.0 | no |
+| `jump_walking` | 1.68 | 0.0 | no |
+| `knocked_over_from_back_and_up` | 4.93 | 0.0 | no |
+| `knocked_over_from_front_and_up` | 4.70 | 0.0 | no |
+| `knocked_over_from_left_and_up` | 5.05 | 0.0 | no |
+| `knocked_over_from_right_and_up` | 5.28 | 0.0 | no |
+| `pushed_from_back` | 1.98 | 0.0 | no |
+| `pushed_from_front` | 1.98 | 0.0 | no |
+| `pushed_from_left` | 1.98 | 0.0 | no |
+| `pushed_from_right` | 1.98 | 0.0 | no |
+| `sitting_knocked_over_and_up` | 3.02 | 0.0 | no |
+| `sitting_move` | 1.18 | 0.3 | yes |
+| `sitting_move_hurt_arm_l` | 1.35 | 0.28 | yes |
+| `sitting_move_hurt_arm_r` | 1.35 | 0.28 | yes |
+| `sitting_move_hurt_head` | 1.35 | 0.28 | yes |
+| `sitting_move_hurt_leg_l` | 1.12 | 0.3 | yes |
+| `sitting_move_hurt_leg_r` | 1.12 | 0.3 | yes |
+| `sitting_move_hurt_torso` | 1.30 | 0.29 | yes |
+| `sitting_still` | 2.98 | 0.0 | yes |
+| `sitting_still_hurt_arm_l` | 2.98 | 0.0 | yes |
+| `sitting_still_hurt_arm_r` | 2.98 | 0.0 | yes |
+| `sitting_still_hurt_head` | 2.98 | 0.0 | yes |
+| `sitting_still_hurt_leg_l` | 2.98 | 0.0 | yes |
+| `sitting_still_hurt_leg_r` | 2.98 | 0.0 | yes |
+| `sitting_still_hurt_torso` | 2.98 | 0.0 | yes |
+| `sitting_to_crawling` | 3.00 | 0.0 | no |
+| `sitting_to_upright` | 3.20 | 0.0 | no |
+| `trip_caught` | 1.78 | 0.0 | no |
+| `trip_stumble` | 1.78 | 0.0 | no |
+| `upright_move` | 0.72 | 1.36 | yes |
+| `upright_move_hurt_arm_l` | 0.72 | 0.84 | yes |
+| `upright_move_hurt_arm_r` | 0.72 | 0.84 | yes |
+| `upright_move_hurt_head` | 0.75 | 0.82 | yes |
+| `upright_move_hurt_leg_l` | 0.80 | 0.7 | yes |
+| `upright_move_hurt_leg_r` | 0.80 | 0.7 | yes |
+| `upright_move_hurt_torso` | 0.75 | 0.77 | yes |
+| `upright_run` | 0.55 | 2.94 | yes |
+| `upright_still` | 2.98 | 0.0 | yes |
+| `upright_still_hurt_arm_l` | 2.98 | 0.0 | yes |
+| `upright_still_hurt_arm_r` | 2.98 | 0.0 | yes |
+| `upright_still_hurt_head` | 2.98 | 0.0 | yes |
+| `upright_still_hurt_leg_l` | 2.98 | 0.0 | yes |
+| `upright_still_hurt_leg_r` | 2.98 | 0.0 | yes |
+| `upright_still_hurt_torso` | 2.98 | 0.0 | yes |
+| `upright_to_crawling` | 2.20 | 0.0 | no |
+| `upright_to_sitting` | 2.20 | 0.0 | no |
+| `walk_pushed_from_back` | 1.78 | 0.0 | no |
+| `walk_pushed_from_front` | 1.78 | 0.0 | no |
+| `walk_pushed_from_left` | 1.78 | 0.0 | no |
+| `walk_pushed_from_right` | 1.78 | 0.0 | no |

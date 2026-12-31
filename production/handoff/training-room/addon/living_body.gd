@@ -1,0 +1,339 @@
+class_name LivingBody
+extends LoosePoints
+## A body with weight, muscles and joints that stop where joints stop.
+## Alive, his muscles follow a pose given with follow(): a blow numbs them, he sways, steps to keep his
+## balance, holds the wound, or goes down on a knee and gets up. Dead, they let go, and he comes to rest
+## on whatever is there: a slope, a wall, somebody else.
+
+enum Part { PELVIS, CHEST, HEAD, ARM_L, ARM_R, FOREARM_L, FOREARM_R, THIGH_L, THIGH_R, SHIN_L, SHIN_R, SLEEVE_L, SLEEVE_R, HAND_L, HAND_R, FOOT_L, FOOT_R, CLOTH }
+enum { HIP_L, HIP_R, SHO_L, SHO_R, HEAD, ELB_L, ELB_R, HAN_L, HAN_R, KNE_L, KNE_R, ANK_L, ANK_R, TOE_L, TOE_R, TIP, COUNT }
+
+const ROLL := 1.2                       ## how far the thigh rolls in the hip once he has let go: the tangent of it
+const HELD := .17                       ## and as long as his muscles hold it
+const TOE := Vector3(0, -.06, .15)      ## of the foot, from the ankle
+const HEFT: Array[float] = [11, 11, 11, 11, 5, 2.4, 2.4, 1.3, 1.3, 5, 5, 2.2, 2.2, .8, .8, .9]
+const THICK: Array[float] = [.12, .12, .10, .10, .12, .05, .05, .045, .045, .07, .07, .06, .06, .035, .035, .012]
+## How firmly each point follows the pose
+const FIRM: Array[float] = [34, 34, 30, 30, 30, 26, 26, 30, 34, 20, 20, 60, 60, 50, 50, 34]
+## What of him somebody else can lie on: from, to, how thick
+const LIMBS: Array = [[HIP_L, SHO_L, .11], [HIP_R, SHO_R, .11], [HIP_L, SHO_R, .11], [SHO_L, HEAD, .09], [HIP_L, KNE_L, .085], [HIP_R, KNE_R, .085], [KNE_L, ANK_L, .06], [KNE_R, ANK_R, .06]]
+## part, the part it hangs on, the point it starts at and the point it reaches for
+const CHAIN: Array = [[Part.HEAD, Part.CHEST, -1, HEAD], [Part.ARM_L, Part.CHEST, SHO_L, ELB_L], [Part.ARM_R, Part.CHEST, SHO_R, ELB_R], [Part.FOREARM_L, Part.ARM_L, ELB_L, HAN_L], [Part.FOREARM_R, Part.ARM_R, ELB_R, HAN_R], [Part.THIGH_L, Part.PELVIS, HIP_L, KNE_L], [Part.THIGH_R, Part.PELVIS, HIP_R, KNE_R], [Part.SHIN_L, Part.THIGH_L, KNE_L, ANK_L], [Part.SHIN_R, Part.THIGH_R, KNE_R, ANK_R], [Part.FOOT_L, Part.SHIN_L, ANK_L, TOE_L], [Part.FOOT_R, Part.SHIN_R, ANK_R, TOE_R], [Part.HAND_R, Part.FOREARM_R, HAN_R, TIP]]
+
+var parts: Array[Transform3D] = []      ## where he is as transforms, ready to draw
+var heap: Array[PackedVector3Array] = [] ## those who lie there already
+var alive := false                      ## follows a pose
+var age := 0.0                          ## seconds since he died
+var kneel := 0.0                        ## 1: down on one knee
+var sore := 0.0                         ## seconds for which he still holds the wound
+var steps := 0                          ## how many he took to keep his balance
+var led := false                        ## a LivingMover puts his feet and keeps his balance: see lead()
+
+var _tune := { "hold": .28, "grip": 1.1, "brake": 1.2, "calm": .09, "longest": 9.0, "wake": 3.2, "stride": .15, "dying": .7 }
+var _down := false
+var _seat: Basis
+var _ribs: Basis
+var _hang: Vector3
+var _reach: Array[Vector3] = []
+var _pose := PackedVector3Array()       # as given
+var _aim := PackedVector3Array()        # and what he makes of it
+var _aim_v := PackedVector3Array()
+var _firm := PackedFloat32Array()       # led: how much of each muscle is asked for
+var _will := PackedFloat32Array()       # what each muscle does right now, 0 to 1
+var _numb := PackedFloat32Array()
+var _wound := Vector3(0, .25, .15)      # as his chest sees it
+var _held := 0.0
+var _brace := false
+var _going := 0.0                       # what is left of a dying man, 1 to 0
+var _plant: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _swing: Array[float] = [1.0, 1.0]
+var _knee := -1
+
+
+## `now` and `before`: his parts in the world, now and a thirtieth of a second ago
+func _init(now: Array[Transform3D], before: Array[Transform3D], tip: Vector3, tune: Dictionary, ground: Callable, wall: Callable) -> void:
+	_tune.merge(tune, true); grip = _tune.grip; _heft = PackedFloat32Array(HEFT); _thick = PackedFloat32Array(THICK)
+	parts = now.duplicate(); points = outline(now, tip); _set_out(ground, wall)
+	var was := outline(before, tip); was[TIP] = points[TIP] + was[HAN_R] - points[HAN_R]
+	for k in COUNT: _v[k] = ((points[k] - was[k]) * 30.0).limit_length(5.0)
+	_will.resize(COUNT); _numb.resize(COUNT); _aim = points.duplicate(); _aim_v.resize(COUNT)
+	for e in 2: _plant[e] = points[ANK_L + e]
+	_tie()
+	_ribs = _torso(points, false).inverse() * parts[Part.CHEST].basis; _seat = _torso(points, true).inverse() * parts[Part.PELVIS].basis
+	_hang = parts[Part.PELVIS].basis.inverse() * (parts[Part.PELVIS].origin - (points[HIP_L] + points[HIP_R]) * .5)
+	for c: Array in CHAIN: _reach.append((parts[c[0]].basis.inverse() * (points[c[3]] - _root(points, c))).normalized())
+
+
+## The points of somebody in this pose
+static func outline(q: Array[Transform3D], tip: Vector3) -> PackedVector3Array:
+	var o := PackedVector3Array()
+	for k: int in [Part.THIGH_L, Part.THIGH_R, Part.ARM_L, Part.ARM_R, Part.HEAD, Part.FOREARM_L, Part.FOREARM_R, Part.HAND_L, Part.HAND_R, Part.SHIN_L, Part.SHIN_R, Part.FOOT_L, Part.FOOT_R]: o.append(q[k].origin)
+	o.append(q[Part.FOOT_L] * TOE); o.append(q[Part.FOOT_R] * TOE); o.append(tip)
+	return o
+
+
+## A blow. `push`: metres a second for what is hit; the rest of him feels less of it.
+## `hold`: seconds for which he holds the wound, if he can reach it
+func hit(where: Vector3, push: Vector3, hold := 0.0) -> void:
+	resting = false; _still = 0.0
+	for k in TIP:
+		var near := exp(-points[k].distance_squared_to(where) / .12)
+		_v[k] += push * lerpf(.12, 1.0, near)
+		if k < KNE_L: _numb[k] = maxf(_numb[k], minf(.95, push.length() * .30) * lerpf(.8, 1.0, near))
+	if hold <= 0.0: return
+	var w := parts[Part.CHEST].affine_inverse() * where
+	_wound = Vector3(clampf(w.x, -.12, .14), clampf(w.y, .06, .36), .15); sore = hold; _held = 0.0
+
+
+## All of him is thrown at once: powder, or a horse. `spin`: the head goes faster than the feet by that part
+func fling(push: Vector3, spin := .25) -> void:
+	resting = false; _still = 0.0
+	for k in COUNT: _v[k] += push * (1.0 + spin * clampf((points[k].y - points[HIP_L].y) * 1.6, -1.0, 1.0)); _numb[k] = .95
+
+
+## Alive: this is what he wants to look like by now. Call it before tick, once a picture
+func follow(now: Array[Transform3D], tip: Vector3, dt: float) -> void:
+	var o := outline(now, tip)
+	for k in COUNT: _aim_v[k] = ((o[k] - _pose[k]) / dt).limit_length(6.0) if alive and dt > 0.0 else Vector3.ZERO
+	if not alive: for e in 2: _plant[e] = points[ANK_L + e]
+	_pose = o; _aim = o.duplicate(); alive = true; resting = false
+
+
+## Alive and led: where each of his points should be by now, and how firmly he goes there, 0 to 1.
+## `fast`: how fast these places move, if that is not what lies between the last two
+func lead(to: PackedVector3Array, firm: PackedFloat32Array, dt: float, fast := PackedVector3Array()) -> void:
+	for k in COUNT: _aim_v[k] = fast[k] if fast else ((to[k] - _pose[k]) / dt).limit_length(9.0) if led and dt > 0.0 else Vector3.ZERO
+	_pose = to.duplicate(); _aim = to.duplicate(); _firm = firm; alive = true; led = true; resting = false
+
+
+## How fast he goes as a whole
+func going() -> Vector3:
+	var o := Vector3.ZERO; var all := 0.0
+	for k in COUNT: o += _v[k] * HEFT[k]; all += HEFT[k]
+	return o / all
+
+
+## His muscles let go: the legs first, then the back, the arms last
+func die(brace := false) -> void:
+	if alive: _going = 1.0; for k in COUNT: _aim_v[k] = Vector3.ZERO
+	alive = false; led = false; age = 0.0; _brace = brace; _still = 0.0; _down = false; kneel = 0.0; sore = maxf(sore, 1.5) if sore > 0.0 else 0.0
+	for c in _a.size(): if _soft[c] > 0.0: _long[c] = points[_a[c]].distance_to(points[_b[c]])
+
+
+## Nothing of the blow is left to see
+func calm() -> bool:
+	return alive and sore <= 0.0 and kneel < .02 and _shock() < .06 and _swing[0] >= 1.0 and _swing[1] >= 1.0
+
+
+func _shock() -> float:
+	return maxf(maxf(_numb[HIP_L], _numb[HIP_R]), maxf(_numb[SHO_L], _numb[SHO_R]))
+
+
+func _tie() -> void:
+	var far := func(a: int, b: int, c: int) -> float: return points[a].distance_to(points[b]) + points[b].distance_to(points[c])
+	for q: Array in [[HIP_L, HIP_R], [SHO_L, SHO_R], [HEAD, SHO_L], [HEAD, SHO_R], [SHO_L, ELB_L], [SHO_R, ELB_R], [ELB_L, HAN_L], [ELB_R, HAN_R], [HIP_L, KNE_L], [HIP_R, KNE_R], [KNE_L, ANK_L], [KNE_R, ANK_R], [ANK_L, TOE_L], [ANK_R, TOE_R], [HAN_R, TIP]]: _link(q[0], q[1])
+	# the trunk turns and bends a little, and no more
+	var back := ((points[SHO_L] + points[SHO_R]) * .5).distance_to((points[HIP_L] + points[HIP_R]) * .5)
+	for q: Array in [[SHO_L, HIP_L, .96, 1.12], [SHO_R, HIP_R, .96, 1.12], [SHO_L, HIP_R, 1.04, 1.18], [SHO_R, HIP_L, 1.04, 1.18]]:
+		_link(q[0], q[1], LEAST, back * q[2]); _link(q[0], q[1], MOST, back * q[3])
+	for q: int in [HIP_L, HIP_R]: _link(HEAD, q, LEAST, back * 1.22)
+	for e: int in 2:
+		# joints fold only so far
+		_link(HIP_L + e, ANK_L + e, LEAST, far.call(HIP_L + e, KNE_L + e, ANK_L + e) * .42); _link(SHO_L + e, HAN_L + e, LEAST, far.call(SHO_L + e, ELB_L + e, HAN_L + e) * .34)
+		_link(SHO_L + e, KNE_L + e, LEAST, back * .72); _link(KNE_L + e, TOE_L + e, LEAST, points[KNE_L + e].distance_to(points[ANK_L + e]) * .95); _link(KNE_L + e, TOE_L + e, MOST, points[KNE_L + e].distance_to(points[ANK_L + e]) * 1.25)
+		# nor do his limbs go through him
+		_link(ELB_L + e, SHO_R - e, LEAST, back * .5); _link(HAN_L + e, HIP_R - e, LEAST, .17); _link(HAN_L + e, HIP_L + e, LEAST, .15); _link(HAN_L + e, SHO_R - e, LEAST, .15); _link(HAN_L + e, HEAD, LEAST, .19); _link(ELB_L + e, HIP_L + e, LEAST, .16)
+		# what is left in the muscles
+		_link(HIP_L + e, ANK_L + e, SAME, -1.0, 34.0); _link(SHO_L + e, KNE_L + e, SAME, -1.0, 26.0); _link(SHO_L + e, HAN_L + e, SAME, -1.0, 16.0); _link(ELB_L + e, HIP_L + e, SAME, -1.0, 12.0)
+	for q: Array in [[KNE_L, KNE_R, .13], [ANK_L, ANK_R, .11], [KNE_L, ANK_R, .12], [KNE_R, ANK_L, .12], [HAN_L, HAN_R, .07]]: _link(q[0], q[1], LEAST, q[2])
+	_link(ELB_R, TIP, LEAST, points[HAN_R].distance_to(points[TIP]) * .85)
+
+
+## Goes on by `dt` seconds. Slow motion stays smooth: what lies between two steps is drawn between them
+func tick(dt: float) -> void:
+	if resting or dt <= 0.0: return
+	_left = minf(_left + dt, .1); _feel(); _want(dt)
+	while _left >= STEP: _left -= STEP; _step()
+	_draw(_left / STEP)
+
+
+## What his muscles try to do in this picture
+func _want(dt: float) -> void:
+	if not alive:
+		if _going <= 0.0: return
+		_going = maxf(0.0, _going - dt / _tune.dying)
+	var fresh := exp(-dt * _tune.wake); sore = maxf(0.0, sore - dt); _held += dt
+	for k in COUNT: _numb[k] *= fresh; _will[k] = (1.0 - _numb[k]) * (1.0 - _numb[k])
+	if alive and led:
+		for k in COUNT: _will[k] *= _firm[k]
+		return
+	if alive: _balance(dt)
+	else:
+		# the legs give first, so he sinks before he falls
+		var legs := smoothstep(.45, 1.0, _going); var back := smoothstep(.1, .8, _going)
+		for k in COUNT: _will[k] *= legs * legs if k < SHO_L or k >= KNE_L and k < TIP else back * .5
+	var chest := parts[Part.CHEST]; var hold := smoothstep(.05, .30, _held) * smoothstep(0.0, .5, sore)
+	if hold > 0.0:
+		var shift := _shift()
+		_aim[HAN_L] = _aim[HAN_L].lerp(chest * _wound - shift, hold); _will[HAN_L] = lerpf(_will[HAN_L], 1.0 if alive else _going, hold); _will[ELB_L] *= 1.0 - .8 * hold
+		var ahead := chest.basis.z; ahead.y = 0.0
+		for k: int in [SHO_L, SHO_R, HEAD]: _aim[k] += (ahead * .07 + Vector3(0, -.03, 0)) * hold
+	if _brace and _going > .1 and not _down:
+		# going down, he puts out the free hand
+		var go := (_v[SHO_L] + _v[SHO_R]) * .5
+		if go.y < -.9: var to := points[SHO_L] + Vector3(go.x, 0, go.z).normalized() * .22; to.y = _ground.call(to.x, to.z) + .05; _aim[HAN_L] = to - _shift(); _will[HAN_L] = .7
+
+
+## How far his hips are from where the pose has them: the rest of him goes with them
+func _shift() -> Vector3:
+	return (points[HIP_L] + points[HIP_R] - _aim[HIP_L] - _aim[HIP_R]) * .5
+
+
+## Feet stay where they are until his weight has left them; then one of them goes after it
+func _balance(dt: float) -> void:
+	var away := _shift(); away.y = 0.0
+	var go := (_v[HIP_L] + _v[HIP_R] + _v[SHO_L] + _v[SHO_R]) * .25; go.y = 0.0
+	var f := _torso(_aim, true); var ahead := Vector3(f.z.x, 0, f.z.z).normalized(); var reels := _shock() > .06
+	if kneel < .02: _knee = -1
+	elif _knee < 0: _knee = 0 if (_aim[ANK_L] - _aim[ANK_R]).dot(ahead) < 0.0 else 1
+	# once the blow is over and he walks, his feet walk with him
+	var pace := _aim_v[HIP_L] + _aim_v[HIP_R]; pace.y = 0.0; var walks := not reels and kneel < .02 and pace.length() > .8
+	var to: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]; var worst := -1; var most: float = _tune.stride
+	for e in 2:
+		var a := _aim[ANK_L + e]; var up: float = a.y - _ground.call(a.x, a.z)
+		var w := a + (away + go * .16 if reels else Vector3.ZERO)
+		if e == _knee: w = (_aim[HIP_L + e] + away) - ahead * .40 * kneel; up = lerpf(up, .09, kneel)
+		w.y = _ground.call(w.x, w.z) + up; to[e] = w
+		var off := Vector2(w.x - _plant[e].x, w.z - _plant[e].z).length()
+		if walks: _swing[e] = 1.0; _plant[e] = _plant[e].move_toward(w, (_aim_v[ANK_L + e].length() + 2.0) * dt); continue
+		if _swing[e] >= 1.0 and off > most: most = off; worst = e
+		# when all is quiet his feet do what the pose does
+		if not reels and off < .09 and _swing[e] >= 1.0: _plant[e] = w
+	if worst >= 0 and _swing[1 - worst] >= 1.0: _swing[worst] = 0.0; _from[worst] = _plant[worst]; steps += 1
+	for e in 2:
+		var lift := Vector3.ZERO
+		if _swing[e] < 1.0:
+			_swing[e] = minf(1.0, _swing[e] + dt / .22); _plant[e] = _from[e].lerp(to[e], smoothstep(0.0, 1.0, _swing[e])); lift.y = sin(_swing[e] * PI) * .09
+		var toe := _aim[TOE_L + e] - _aim[ANK_L + e]; _aim[ANK_L + e] = _plant[e] + lift; _aim[TOE_L + e] = _aim[ANK_L + e] + toe
+		_will[KNE_L + e] *= .35 * (1.0 - kneel)
+		if e == _knee:
+			var k := _plant[e] + ahead * .38; k.y = _ground.call(k.x, k.z) + THICK[KNE_L]
+			_aim[KNE_L + e] = _aim[KNE_L + e].lerp(k - _shift(), kneel); _will[KNE_L + e] = maxf(_will[KNE_L + e], kneel * .5)
+			_aim[TOE_L + e] = _aim[TOE_L + e].lerp(_plant[e] + ahead * .10 + Vector3(0, -.05, 0), kneel)
+	if kneel > 0.0:
+		var low := maxf(minf(_plant[0].y, _plant[1].y), (_plant[0].y + _plant[1].y) * .5 - .06) - .08 + .50
+		for k: int in [HIP_L, HIP_R]:
+			var drop := maxf(0.0, _aim[k].y - low) * kneel
+			for q: int in ([k, SHO_L + k, ELB_L + k, HAN_L + k] + ([HEAD, TIP] if k == HIP_R else [])): _aim[q].y -= drop
+		for k: int in [SHO_L, SHO_R, HEAD]: _aim[k] += (ahead * .16 + Vector3(0, -.04, 0)) * kneel
+
+
+func _step() -> void:
+	var h := STEP; var p := points; var v := _v
+	if not alive: age += h
+	var mean := Vector3.ZERO; var all := 0.0
+	for k in COUNT: mean += v[k] * HEFT[k]; all += HEFT[k]
+	mean /= all
+	var brake := 1.0 - exp(-_tune.brake * (3.0 if _down else 1.0) * h)
+	_last = p.duplicate(); var was := p.duplicate(); var moved := alive or _going > 0.0; var shift := _shift() if moved and not led else Vector3.ZERO
+	for k in COUNT:
+		var u := mean + (v[k] - mean).limit_length(13.0) * (1.0 - brake); var will := _will[k] if moved else 0.0
+		if will > .001:
+			var w := FIRM[k] * will; var to := _aim[k]
+			if k >= SHO_L and k < ANK_L or k == TIP: to += shift
+			u += (((to - p[k]) * w + (_aim_v[k] - v[k]) * 1.8) * w).limit_length(260.0) * h
+		u.y -= 9.81 * (1.0 - will) * h; p[k] += u * h
+	_hold(p, 0.0 if moved else exp(-pow(age / _tune.hold, 2.0))); _joints(p)
+	if _touch(p, was) < HEAD: _down = true
+	_lie_on(p, was)
+	var fast := 0.0
+	for k in COUNT:
+		v[k] = (p[k] - was[k]) / h
+		if k != TIP: fast = maxf(fast, v[k].length_squared())
+	if alive: _down = false; return
+	_still = _still + h if fast < _tune.calm * _tune.calm * (1.0 + maxf(0.0, age - 3.0) * 4.0) and _down else 0.0
+	if _still > .25 or age > _tune.longest and _down: resting = true
+
+
+## Two points put right, never at a jump: a joint is a stop, not a spring
+static func _part(p: PackedVector3Array, a: int, b: int, by: Vector3, most := .006) -> void:
+	var s := HEFT[b] / (HEFT[a] + HEFT[b]); by = by.limit_length(most)
+	p[a] -= by * s; p[b] += by * (1.0 - s)
+
+
+## Knees bend one way, legs spread only so far, arms do not go round the back
+func _joints(p: PackedVector3Array) -> void:
+	var f := _torso(p, true); var g := _torso(p, false)
+	for e in 2:
+		var side := 1.0 - 2.0 * e
+		var d := p[KNE_L + e] - p[HIP_L + e]; var l := d.length(); d /= maxf(l, 1e-4); var by := Vector3.ZERO
+		var z := d.dot(f.z); var x := d.dot(f.x) * side; var y := d.dot(f.y)
+		if z < -.34: by += f.z * (-.34 - z)
+		if x < -.30: by += f.x * (-.30 - x) * side
+		elif x > .72: by += f.x * (.72 - x) * side
+		if y > .12: by += f.y * (.12 - y)
+		if by != Vector3.ZERO: _part(p, HIP_L + e, KNE_L + e, by * l * .3); d = (p[KNE_L + e] - p[HIP_L + e]).normalized()
+		# where the knee looks, once the thigh has swung from hanging down to where it is
+		var turn := (d - f.y) / maxf(1.0 - f.y.dot(d), .05)
+		var ahead := f.z - turn * f.z.dot(d); var out := f.x - turn * f.x.dot(d)
+		# the shin folds back, and to the side as far as the hip lets the thigh roll
+		var s := p[ANK_L + e] - p[KNE_L + e]; var bend := -s.dot(ahead); var wry := s.dot(out)
+		var roll := HELD if alive else lerpf(ROLL, HELD, _going)
+		if absf(wry) > maxf(bend, 0.0) * roll:
+			var edge := (out * signf(wry) * roll - ahead).normalized(); by = edge * maxf(0.0, s.dot(edge)) - out * wry + ahead * bend
+			var much := by.length()
+			if much > .02: _part(p, KNE_L + e, ANK_L + e, by * (1.0 - .02 / much) * .5, .02) # quicker than a leg swings, or it is past the stop
+		d = p[ELB_L + e] - p[SHO_L + e]; l = maxf(d.length(), 1e-4); z = d.dot(g.z) / l
+		if z < -.6: _part(p, SHO_L + e, ELB_L + e, g.z * (-.6 - z) * l * .3)
+	# a head goes back and to the side as far as a neck lets it
+	var n := p[HEAD] - (p[SHO_L] + p[SHO_R]) * .5; var tall := maxf(n.length(), 1e-4); var up := n.dot(g.y) / tall
+	if up < .6:
+		var by := g.y * (.6 - up) * tall * .3
+		_part(p, SHO_L, HEAD, by * .5); _part(p, SHO_R, HEAD, by * .5)
+
+
+## Those who lie there
+func _lie_on(p: PackedVector3Array, was: PackedVector3Array) -> void:
+	for o in heap:
+		if o[HIP_L].distance_squared_to(p[HIP_L]) > 7.0: continue
+		for limb: Array in LIMBS:
+			var a := o[limb[0]]; var d := o[limb[1]] - a; var long := maxf(d.length_squared(), 1e-6)
+			for k in TIP:
+				var off := p[k] - a; off -= d * clampf(off.dot(d) / long, 0.0, 1.0)
+				var room: float = limb[2] + THICK[k]; var l := off.length()
+				if l >= room: continue
+				# up rather than sideways, and never at a jump
+				_press(p, was, k, (off / maxf(l, .01) + Vector3.UP * .6).normalized(), minf((room - l) * .5, .006))
+				if k < HEAD: _down = true
+
+
+## Which way his chest looks, or his hips, which go half with the legs
+static func _torso(p: PackedVector3Array, hips: bool) -> Basis:
+	var y := (p[SHO_L] + p[SHO_R] - p[HIP_L] - p[HIP_R]).normalized()
+	if hips: y = (y + ((p[HIP_L] - p[KNE_L]).normalized() + (p[HIP_R] - p[KNE_R]).normalized()) * .2).normalized()
+	var x := p[HIP_L] - p[HIP_R] if hips else p[SHO_L] - p[SHO_R]
+	x = (x - y * x.dot(y)).normalized()
+	return Basis(x, y, x.cross(y))
+
+
+static func _root(p: PackedVector3Array, c: Array) -> Vector3:
+	return (p[SHO_L] + p[SHO_R]) * .5 if c[2] < 0 else p[c[2]]
+
+
+## From points to parts. A limb goes with what it hangs on and then swings to where it points
+func _draw(on: float) -> void:
+	var p := points.duplicate()
+	for k in COUNT: p[k] = _last[k].lerp(points[k], on)
+	var turned: Array[Basis] = []; turned.resize(parts.size())
+	for q: Array in [[Part.PELVIS, _torso(p, true) * _seat], [Part.CHEST, _torso(p, false) * _ribs]]:
+		turned[q[0]] = q[1] * parts[q[0]].basis.inverse(); parts[q[0]].basis = q[1]
+	var middle := (p[HIP_L] + p[HIP_R]) * .5 + parts[Part.PELVIS].basis * _hang
+	parts[Part.PELVIS].origin = middle; parts[Part.CHEST].origin = middle
+	for k in CHAIN.size():
+		var c: Array = CHAIN[k]; var i: int = c[0]; var was := parts[i].basis; var b := turned[c[1]] * was
+		b = Basis(Quaternion((b * _reach[k]).normalized(), (p[c[3]] - _root(p, c)).normalized())) * b
+		b = b.orthonormalized(); turned[i] = b * was.inverse()
+		parts[i] = Transform3D(b, p[HEAD] if i == Part.HEAD else p[c[2]])
+	for q: Array in [[Part.HAND_L, Part.FOREARM_L, HAN_L], [Part.SLEEVE_L, Part.FOREARM_L, ELB_L], [Part.SLEEVE_R, Part.FOREARM_R, ELB_R]]:
+		parts[q[0]] = Transform3D((turned[q[1]] * parts[q[0]].basis).orthonormalized(), p[q[2]])
