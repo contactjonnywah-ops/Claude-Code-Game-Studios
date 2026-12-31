@@ -69,3 +69,5 @@ Orders go to those who are chosen, or to everybody if nobody is. "Limbs off" and
 down from memory of textbook curves, not looked up and not taken from a recording. `tests/tools/make_gait.py`
 turns them into the hip height and foot path in `gait.json`; `tests/tools/people_try.gd` measures how far he is
 from them (its last line is the sum of the errors: 61.7 before, 49.1 now).
+
+`tests/tools/legs_try.gd` turns him 90 times (standing, walking, running) and measures the smallest gap between his legs as drawn.

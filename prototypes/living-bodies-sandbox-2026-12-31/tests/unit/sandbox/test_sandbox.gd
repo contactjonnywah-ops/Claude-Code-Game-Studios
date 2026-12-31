@@ -151,6 +151,15 @@ func test_goes_upright_near_somebody_and_stops_before_them() -> String:
 	return bad
 
 
+## More than 1.5 cm for a moment is what one sees
+func test_legs_stay_clear_of_each_other_when_he_turns() -> String:
+	var bad := ""; var tool: GDScript = load("res://tests/tools/legs_try.gd")
+	for job: Array in [[90, false, 1.5], [-135, false, 1.63], [178, false, 1.76], [-90, true, 1.3], [135, true, 1.43]]:
+		var g: Array = tool.call("turn_gap", job[0], job[1], job[2])
+		if g[0] < (-.015 if job[1] else -.003) or g[4]: bad += "%s: %.1f cm %s, falls %d; " % [job, g[0] * 100, g[1], g[4]]
+	return bad
+
+
 func test_does_not_fall_over_when_he_turns_at_a_run() -> String:
 	var bad := ""
 	for by: float in [1.0, -1.6, 2.2, -3.1]:

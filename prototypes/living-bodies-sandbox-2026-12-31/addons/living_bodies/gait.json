@@ -322,6 +322,7 @@
   "chest_run": 1.5,
   "bears": 0.72,
   "side_pull": 3.4,
-  "side_pull_run": 6.0
+  "side_pull_run": 6.0,
+  "gap": 0.12
  }
 }
