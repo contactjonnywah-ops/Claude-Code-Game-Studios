@@ -213,3 +213,56 @@ func test_a_man_with_spread_legs_falls_with_sound_knees() -> String:
 			var d := (o.points[B.KNE_L + e] - o.points[B.HIP_L + e]).normalized(); var turn := (d - f.y) / maxf(1.0 - f.y.dot(d), .05); var bend := (o.points[B.ANK_L + e] - o.points[B.KNE_L + e]).dot(f.z - turn * f.z.dot(d))
 			if bend > .08: return "pushed from side %d a knee ends %.2f m the wrong way" % [way, bend]
 	return ""
+
+
+## However far a knee folds, the front of the shin stays on the side of the knee: past a right angle it was once drawn back to front
+func test_a_folded_shin_is_not_drawn_back_to_front() -> String:
+	const L := preload("res://addons/living_bodies/living_body.gd"); var pose := TrainingTrial.built(); var p := L.outline(pose, pose[L.Part.HAND_R].origin); var bad := ""
+	for fold: float in [20.0, 80.0, 100.0, 130.0]:
+		for e in 2:
+			p[L.KNE_L + e] = p[L.HIP_L + e] + Vector3(0, 0, .42); p[L.ANK_L + e] = p[L.KNE_L + e] + Vector3(0, 0, .42).rotated(Vector3.RIGHT, deg_to_rad(fold)); p[L.TOE_L + e] = p[L.ANK_L + e] + Vector3(0, 0, .16).rotated(Vector3.RIGHT, deg_to_rad(fold - 70.0))
+		var flex: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]; var o := L.limbs(p, flex); var front := Vector3.UP.rotated(Vector3.RIGHT, deg_to_rad(fold))
+		for q: int in [L.Part.SHIN_L, L.Part.SHIN_R]: if (o[q] as Basis).z.dot(front) < .9: bad += "folded %d: off by %d degrees; " % [fold, rad_to_deg((o[q] as Basis).z.angle_to(front))]
+	return bad
+
+
+## A forearm turns the palm up by 85 degrees and down by 75, and no wrist bends further than a wrist does, whatever is asked of it
+func test_a_hand_turns_no_further_than_a_forearm_lets_it() -> String:
+	for e in 2:
+		var out := 1.0 - 2.0 * e; var along := (B.ARM * Vector3(out, 1, 1)).normalized()
+		for by in range(-170, 180, 20):
+			for axis: Vector3 in [Vector3.BACK, Vector3.BACK.cross(along), Vector3(.5, .6, .62).normalized()]:
+				for bend: int in [0, 30, 120]:
+					var q := B.wrist(Quaternion(along, deg_to_rad(by)) * Quaternion(axis, deg_to_rad(bend)), e); var turn := rad_to_deg(wrapf(2.0 * atan2(Vector3(q.x, q.y, q.z).dot(along), q.w), -PI, PI)) * out
+					if turn < -86.0 or turn > 76.0: return "arm %d, asked for %d and %d: the palm turned %.0f degrees" % [e, by, bend, turn]
+					var off := rad_to_deg((Basis(q) * along).angle_to(along))
+					if off > 66.0: return "arm %d, asked for %d and %d: the wrist bent %.0f degrees" % [e, by, bend, off]
+		var kept := B.wrist(Quaternion(along, .5) * Quaternion(Vector3.BACK, .4), e)
+		if kept.angle_to(Quaternion(along, .5) * Quaternion(Vector3.BACK, .4)) > .01: return "a hand that is fine was changed"
+	return ""
+
+
+## Whichever way he is thrown, his arms do not stay rolled further than a shoulder rolls, nor behind his back
+func test_arms_of_a_falling_man_stay_sound() -> String:
+	for n in 8:
+		var o := _man(_flat, _open); var long := [0, 0, 0, 0]; o.hit(o.points[B.SHO_L], Vector3(0, 0, 3).rotated(Vector3.UP, n * PI / 4.0))
+		for k in 240:
+			o.tick(1.0 / 60); var p := o.points; var g := B._torso(p, false)
+			for e in 2:
+				var out := g.x * (1.0 - 2.0 * e); var u := (p[B.ELB_L + e] - p[B.SHO_L + e]).normalized(); var w := (p[B.HAN_L + e] - p[B.ELB_L + e]).normalized(); var c := B.crease(g, u, e); var s := w - u * w.dot(u); var h := p[B.HAN_L + e] - p[B.SHO_L + e]
+				long[e] = long[e] + 1 if s.length() > .35 and absf(atan2(s.dot(c[1]), s.dot(c[0]))) > 1.75 else 0
+				long[2 + e] = long[2 + e] + 1 if h.dot(g.z) < -.12 and h.dot(out) < -.10 else 0
+				if long[e] > 15: return "thrown %d: arm %d rolled too far for a quarter of a second" % [n * 45, e]
+				if long[2 + e] > 15: return "thrown %d: hand %d behind his back" % [n * 45, e]
+	return ""
+
+
+## His trunk does not stand on hips that are already down
+func test_his_trunk_goes_down_with_him() -> String:
+	for way: float in [0.0, PI / 2, PI]:
+		var a := _alive(); var o: LivingBody = a[0]; _stand(o, a[1], .3); o.hit(o.points[B.SHO_L].lerp(o.points[B.SHO_R], .5), Vector3(0, 0, 2).rotated(Vector3.UP, way)); o.die(); var late := 0
+		for k in 180:
+			o.tick(1.0 / 60); var p := o.points; var hips := (p[B.HIP_L] + p[B.HIP_R]) * .5
+			if hips.y < .35 and Vector3.UP.angle_to((p[B.SHO_L] + p[B.SHO_R]) * .5 - hips) < deg_to_rad(60): late += 1
+		if late > 18: return "thrown %.1f: upright for %.2f s on hips that are down" % [way, late / 60.0]
+	return ""

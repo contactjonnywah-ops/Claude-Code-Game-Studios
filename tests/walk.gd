@@ -101,7 +101,7 @@ func steer(to: Vector3, fast: bool, dt: float, again: bool, goal: Array) -> void
 	var H: Hero = g.hero
 	if again: route(goal)
 	while path.size() > 1 and path[0].distance_to(Vector2(H.position.x, H.position.z)) < .9: path.remove_at(0)
-	var next := Vector2(to.x, to.z) if path.is_empty() or H.state == "glide" else path[mini(1, path.size() - 1)]
+	var next := Vector2(to.x, to.z) if path.size() < 2 or H.state == "glide" else path[1] # no way found, or nearly there: straight at it
 	var d := next - Vector2(H.position.x, H.position.z); var yaw := atan2(d.x, d.y)
 	g.look.x = lerp_angle(g.look.x, yaw, minf(1.0, dt * 8.0)); var off := wrapf(yaw - g.look.x, -PI, PI)
 	g.controls.stick = Vector2(-sin(off), cos(off)); g.controls.hurry = fast and H.stamina > 20.0

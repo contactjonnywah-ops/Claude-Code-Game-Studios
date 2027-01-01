@@ -123,8 +123,8 @@ func struck(by: Hero, move: String) -> void:
 	var heavy: bool = m.get("heavy", false)
 	if state == "wait": wake(false)
 	# nobody lets himself be cut to pieces: after two he has his blade in the way again
-	if state == "reel" and not heavy and _taken >= (1 if kind == "duelist" else 2): guard = true; state = "clash"; _taken = 0
-	if guard and state in ["stalk", "clash"] and absf(_off()) < 1.3 and (not heavy or _boards > 0):
+	if up() and state == "reel" and not heavy and _taken >= (1 if kind == "duelist" else 2): guard = true; state = "clash"; _taken = 0
+	if guard and up() and state in ["stalk", "clash"] and absf(_off()) < 1.3 and (not heavy or _boards > 0):
 		var at := blade()[0].lerp(blade()[1], .5) if _boards == 0 else position + Vector3(0, 1.1, 0) - n * .5
 		if heavy:
 			_boards -= 1; fx.sound("heavy", -2.0); Settings.rumble(.6, .8, .15)
@@ -137,6 +137,7 @@ func struck(by: Hero, move: String) -> void:
 	# cut down in the last moment before his own blow: it counts double
 	var late: bool = mine and rules.foe_contact(cut) - t < rules.data.counter_time * rules.data.modes[rules.mode].time
 	health -= m.damage * (2 if late else 1)
+	if full: _wound(_place(by.blade()[0], by.blade()[1]), rules.data.full["heavy" if heavy else "light"])
 	_soak = minf(.8, _soak + .3 + .1 * m.damage)
 	var side := n + Vector3.UP * .35 + Basis(Vector3.UP, by.yaw) * Vector3(1 if move in ["l1", "pass", "riposte"] else -1, 0, 0) * .7
 	fx.blood(position + Vector3(0, 1.25, 0), side, (1.6 if health <= 0 else 1.0) * (1.3 if heavy else 1.0))
@@ -181,15 +182,18 @@ func flung(push: Vector3, damage: float) -> void:
 		if _loose(): _ache(position + Vector3(0, 1.2, 0), off.limit_length(rules.data.body.heavy), true)
 		fx.sound("hurt", -6.0); _opened(rules.data.open_time, Vector3.ZERO); _push = off * .7; return
 	state = "dead"; _push = Vector3.ZERO; fx.sound("die", -5.0)
-	_embody(); body.die(true); body.fling(push)
+	_embody(); man = null; body.die(true); body.fling(push)
 	if pack: pack.mourn(self)
 	fell.emit()
 
 
-## Every ronin, on foot or out of the saddle, has weight and muscles.
-## shortcut: the other manners of men still play their recordings; add them here with their own bodies
+## Whoever has a body of his own, on foot or out of the saddle, has weight and muscles; only Raizo still plays his recordings
 func _loose() -> bool:
-	return _who == "ronin"
+	return _who in MADE
+
+
+func _rival() -> Figure: return hero
+func _speed() -> Vector3: return _vel if state == "stalk" else Vector3.ZERO
 
 
 func lies() -> bool:
@@ -202,12 +206,15 @@ func outline() -> PackedVector3Array:
 
 
 func _opened(seconds: float, n: Vector3) -> void:
-	if n and _loose(): _jar(blade()[0], n)
+	if n and full: _stagger(position + Vector3(0, 1.25, 0) * _size, n * rules.data.full.opened)
+	elif n and _loose(): _jar(blade()[0], n)
 	state = "open"; t = 0.0; _open = seconds; _push = n * 2.4; guard = false; play("e_open", .05, 1.0, 0.0, true)
 
 
 func tick(dt: float) -> void:
-	t += dt
+	# an arm that hurts is a slow arm
+	var slow: float = 1.0 - rules.data.full.slow * maxf(wounds[0], wounds[1]) if state == "attack" else 1.0
+	t += dt * slow
 	var to := hero.position - position; to.y = 0
 	var l := to.length(); var face := atan2(to.x, to.z)
 	var go := Vector3.ZERO
@@ -215,16 +222,16 @@ func tick(dt: float) -> void:
 	match state:
 		"wait": _wait(dt, l)
 		"stalk": turn.call(6.0); go = _shoot(dt, l) if kind == "archer" else _stalk(dt, l)
-		"attack": go = _attack(dt, l, turn)
+		"attack": go = _attack(dt * slow, l, turn)
 		"clash":
 			turn.call(5.0)
-			if t > .22:
+			if t > .22 and up():
 				if l < 3.0 and randf() < .55 and "back" in [cuts[0], cuts[-1]] + (["back"] if kind == "ronin" else []) and _may(): _begin("back")
 				else: _settle()
 		"reel":
-			if t > .5: _settle()
+			if t > .5 and up(): _settle()
 		"open":
-			if t > _open: _settle()
+			if t > _open and up(): _settle()
 		"dead":
 			if not body: go = carried(time, time + dt) / maxf(dt, .0001)
 			# what runs out of him
@@ -232,11 +239,14 @@ func tick(dt: float) -> void:
 				_pool += dt * .5
 				if fmod(_pool, .12) < dt * .5: fx.blot(position.x + randf_range(-.35, .35), position.z + randf_range(-.35, .35), .3 + _pool * .7)
 	_push *= exp(-dt * 6.0)
-	if state != "wait" and not (body and state == "dead"): position = world.slide(position, (go + _push + (pack.apart(self) if pack and alive() else Vector3.ZERO)) * dt, .3)
+	if state == "stalk" and lame(): _let_go(_vel)
+	_aims = go if state == "stalk" else Vector3.ZERO
+	if state != "wait" and not (body and state == "dead") and (man == null or _ease > 0.0): position = world.slide(position, (go + _push + (pack.apart(self) if pack and alive() else Vector3.ZERO)) * dt, .3)
 	mat.set_shader_parameter("soak", _soak)
-	_tread(dt); advance(dt)
+	_tread(dt); advance(dt * slow)
 	if _size != 1.0: scale = Vector3.ONE * _size
 	if body: _flesh(dt, state == "dead", state == "attack", pack.men if pack else [])
+	if state == "attack" and not up(): state = "reel"; t = 0.0 # he fell in the middle of it
 	if hat: _hat(dt, state == "dead")
 
 
@@ -276,7 +286,7 @@ func _may() -> bool:
 func _settle() -> void:
 	state = "stalk"; t = 0.0
 	_think = randf_range(.9, 1.9) * rules.data.modes[rules.mode].think; _lax = 0.0
-	guard = randf() < .5
+	guard = randf() < .5 * (1.0 - maxf(wounds[0], wounds[1]))
 	if pack: pack.done(self)
 
 
@@ -298,7 +308,7 @@ func _stalk(dt: float, l: float) -> Vector3:
 	elif _side != 0.0: want = Basis(Vector3.UP, yaw) * Vector3(_side * (1.1 if turn_ else 1.5), 0, 0); clip_ = "e_walk_l" if _side > 0 else "e_walk_r"
 	_vel = _vel.lerp(want, 1.0 - exp(-dt * 7.0))
 	play(clip_ if _vel.length() > .25 else "e_stance", .25, clampf(_vel.length() / R.foe_walk[clip_], .4, 1.9) if clip_ != "e_stance" else 1.0)
-	if _think < 0.0 and turn_ and l < keep[1] + .8 and hero.state != "dead" and hero.high < 1.0 and absf(hero.position.y - position.y) < 1.8:
+	if _think < 0.0 and turn_ and up() and l < keep[1] + .8 and hero.state != "dead" and hero.up() and hero.high < 1.0 and absf(hero.position.y - position.y) < 1.8:
 		_begin("butt" if shaft > 0.0 and l < shaft else cuts[_count % cuts.size()]); _count += 1
 	return _vel
 
@@ -312,13 +322,35 @@ func _way() -> Vector3:
 	return f
 
 
-## The archer keeps away, draws, holds his breath and looses
+## Where to get further off from the hero: straight back or aslant, whatever has room
+## and still lets him shoot. Nothing when he is cornered
+func _off_from() -> Vector3:
+	var b := -forward()
+	for a: float in [0.0, .6, -.6, 1.2, -1.2]:
+		var d := b.rotated(Vector3.UP, a * (1.0 if nth % 2 else -1.0)); var half := position + d * .55; var p := position + d * 1.1
+		if world.wall(p.x, p.z) > .4 and world.wall(half.x, half.z) > .3 and _aims_free(p) and _aims_free(half): return d
+	return Vector3.ZERO
+
+
+## Whether an arrow gets to the hero. What he only leans against does not stop it
+func _aims_free(from := position) -> bool:
+	var to := hero.position - from; to.y = 0.0; var lean := minf(to.length(), rules.data.lean); var way := to.normalized()
+	for k in 3:
+		var p := from + way * lean * (k + 1) / 3.0
+		if world.wall(p.x, p.z) < 0.0: return false
+	return world.clear(from + way * lean, hero.position)
+
+
+## The archer keeps away, draws, holds his breath and looses. With no way back left he looses at whatever distance it is
 func _shoot(dt: float, l: float) -> Vector3:
-	var R := rules.data; var want := Vector3.ZERO; var clip_ := "e_walk_f"; var free := world.clear(position, hero.position)
+	var R := rules.data; var want := Vector3.ZERO; var clip_ := "e_walk_f"; var free := _aims_free()
 	if hero.state == "dead": draw = 0.0; play("e_stance", .3); return Vector3.ZERO
 	if draw <= 0.0:
 		_rest -= dt
-		if l < known.keep[0] and free: want = forward() * -2.6; clip_ = "e_walk_b"
+		var back := _off_from() if l < known.keep[0] and free else Vector3.ZERO
+		if back:
+			want = back * 2.6; var side := back.dot(Vector3(forward().z, 0, -forward().x))
+			clip_ = "e_walk_b" if absf(side) < .75 else "e_walk_l" if side > 0.0 else "e_walk_r"
 		elif l > known.keep[1] or not free: want = _way() * 2.8
 		elif _rest <= 0.0 and _may(): draw = .001; fx.sound("draw", -12.0, 1.3); play("e_aim", .2, 1.0, 0.0, true)
 		_vel = _vel.lerp(want, 1.0 - exp(-dt * 7.0))

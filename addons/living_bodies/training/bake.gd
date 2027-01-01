@@ -15,11 +15,7 @@ var _tall := 1.0
 var _worst := 0.0
 
 
-func _initialize() -> void: _all()
-
-
-func _all() -> void:
-	await process_frame             # outside a scene a skeleton does not tell where its bones are
+func _initialize() -> void:
 	var lib := AnimationLibrary.new()
 	for posture: String in SHOW:
 		for wound: String in [""] + LivingMover.WOUNDS:
@@ -41,7 +37,7 @@ func _all() -> void:
 
 func _new(posture: String, wound: String, speed: float) -> void:
 	if _s: _s.free()
-	_s = Skeleton3D.new(); root.add_child(_s); var h := SkeletonProfileHumanoid.new()
+	_s = Skeleton3D.new(); var h := SkeletonProfileHumanoid.new()
 	for k in h.bone_size: _s.add_bone(h.get_bone_name(k))
 	for k in h.bone_size: _s.set_bone_parent(k, h.find_bone(h.get_bone_parent(k))); _s.set_bone_rest(k, h.get_reference_pose(k)); _s.reset_bone_pose(k)
 	_r = LivingRig.new(_s, func(_x: float, _z: float) -> float: return 0.0, func(_x: float, _z: float) -> float: return 99.0)

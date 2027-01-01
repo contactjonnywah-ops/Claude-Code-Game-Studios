@@ -16,6 +16,7 @@ uniform vec3 scarf = vec3(.47, .45, .42);
 uniform sampler2D skin_color : filter_linear_mipmap_anisotropic; // a body made with Meshy brings its own cloth
 uniform sampler2D skin_normal : hint_normal, filter_linear_mipmap;
 uniform sampler2D skin_rough : filter_linear_mipmap;
+uniform bool masked = false;   // his model covers his face already
 uniform float skin_light = 0.; // above 0: his dark cloth is lifted, by the shade of his robe, so that a cut can be seen coming
 uniform bool loose = false;    // he falls by his own weight: his parts come from `live` instead
 uniform vec4 live[288];
@@ -27,6 +28,8 @@ uniform float seed = 9.;
 uniform float soak = 0.;       // blood from his own wound
 uniform float gore = 0.;       // blood of others, thrown over him
 uniform int grip = -1;         // the carried part his hands close round
+uniform float reach = .2;      // and how far from the middle of it they may be
+uniform vec2 fists = vec2(0.); // left, right: closed round something else
 uniform int hidden = -1;       // a carried part that is put away
 uniform float bare = 0.;       // 1: no straw on his head
 uniform float rim = 5.;        // how strong the lamp behind him is
@@ -56,19 +59,18 @@ vec3 turned(vec3 v, vec3 a, float by) { return v * cos(by) + cross(a, v) * sin(b
 void vertex() {
 	B = VERTEX;
 	mat = UV.x;
-	// The recordings turn a hand by up to half a circle against its forearm. In a body made with Meshy the whole arm
+	// A forearm turns a hand palm up and palm down. In a body made with Meshy the whole arm
 	// takes part in that turn, COLOR.b of it, or the wrist would be wrung like a cloth. An empty hand opens.
 	int hand = -1; float roll = 0.; vec3 root = vec3(0.), arm = vec3(0.);
 	if (abs(mat - 50.) < .5 && COLOR.b > 0.) {
 		int e = VERTEX.x > 0. ? 0 : 1; hand = 13 + e; root = J[3 + e]; arm = normalize(J[hand] - root);
 		mat4 f = part_at(5 + e), h = part_at(hand); mat3 F = mat3(f[0].xyz, f[1].xyz, f[2].xyz), H = mat3(h[0].xyz, h[1].xyz, h[2].xyz);
 		vec3 to = normalize(F * (arm * H)), z = F * (vec3(0., 0., 1.) * H), c = cross(to, arm); z += cross(c, z) + cross(c, cross(c, z)) / (1.001 + dot(to, arm));
-		// which way round: so that hardly any movement jumps from one way to the other
-		float mid = e == 0 ? -1.05 : 2.09; roll = mid + mod(atan(dot(cross(vec3(0., 0., 1.), z), arm), z.z) - mid + PI, TAU) - PI;
-		float held = 0.;
+		roll = atan(dot(cross(vec3(0., 0., 1.), z), arm), z.z);
+		float held = fists[e];
 		if (grip >= 0) {
 			mat4 g = part_at(grip); vec3 d = vec3(h[0].w - g[0].w, h[1].w - g[1].w, h[2].w - g[2].w), y = normalize(vec3(g[0].y, g[1].y, g[2].y)); float up = dot(d, y);
-			held = (1. - smoothstep(.06, .14, length(d - y * up))) * (1. - smoothstep(.16, .24, abs(up)));
+			held = max(held, (1. - smoothstep(.06, .14, length(d - y * up))) * (1. - smoothstep(reach - .04, reach + .04, abs(up))));
 		}
 		VERTEX = root + turned(VERTEX + CUSTOM2.xyz * (1. - held) - root, arm, roll * COLOR.b); NORMAL = turned(NORMAL + CUSTOM3.xyz * (1. - held), arm, roll * COLOR.b);
 	}
@@ -118,7 +120,7 @@ void fragment() {
 	} else if (k == 50) {
 		c = texture(skin_color, UV2).rgb; layer = -1.;
 		// nobody in this story shows a face: what the cloth leaves free of his is only darkness
-		if (own.w > .5 && B.y > .60 && c.r > c.b * 1.25 + .02) c = vec3(.013);
+		if (!masked && own.w > .5 && B.y > .60 && c.r > c.b * 1.25 + .02) c = vec3(.013);
 		c = mix(vec3(dot(c, vec3(.33))), c, .9) * .74; if (skin_light > 0.) { float up = skin_light * robe.g; c *= up / (1. + up * dot(c, vec3(.33))); } rough = max(texture(skin_rough, UV2).g, .72);
 		vec3 px = dFdx(VERTEX), py = dFdy(VERTEX), r1 = cross(py, n), r2 = cross(n, px); vec2 ux = dFdx(UV2), uy = dFdy(UV2);
 		vec3 T = r1 * ux.x + r2 * uy.x, L = r1 * ux.y + r2 * uy.y; float most = max(dot(T, T), dot(L, L));

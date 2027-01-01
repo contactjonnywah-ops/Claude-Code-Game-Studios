@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert, specular_disabled;
+render_mode cull_disabled, diffuse_lambert, specular_disabled, world_vertex_coords;
 #include "res://src/shaders/common.gdshaderinc"
 uniform sampler2D tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -28,12 +28,11 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz;
 	float far = distance(at, CAMERA_POSITION_WORLD), D = clamp(thin / max(far, .01), least, 1.);
 	float s = (COLOR.a < .002 ? 1. : smoothstep(COLOR.a, COLOR.a + .1, D * 1.1)) * (1. + CUSTOM0.w * (1. / D - 1.));
-	vec3 v = CUSTOM0.xyz + (VERTEX - CUSTOM0.xyz) * s;
+	vec3 foot = (MODEL_MATRIX * vec4(CUSTOM0.xyz, 1.)).xyz, p = foot + (VERTEX - foot) * s;
 	if (stone < .5) {
 		vec2 q = at.xz * .0174 - vec2(TIME * .055, TIME * .02);
 		gust = smoothstep(.3, .8, textureLod(noise, q, 0.).r * .72 + textureLod(noise, q * 3.1 + .4, 0.).a * .28);
 	}
-	vec3 p = (MODEL_MATRIX * vec4(v, 1.)).xyz;
 	if (low > .5 && stone < .5) {
 		float w = COLOR.g * (.35 + .65 * COLOR.g);
 		vec2 o = vec2(.94, .34) * wind * (gust * .95 + .1 + .13 * sin(TIME * 4. + at.x * 5. + at.z * 7. + INSTANCE_CUSTOM.x * 6.) * (.4 + gust)) * height * w * .7;
@@ -46,10 +45,12 @@ void vertex() {
 		p = mix(at, p, smoothstep(reach, reach * .85, far) * smoothstep(1., 4.5, distance(at + vec3(0, .5, 0), CAMERA_POSITION_WORLD)));
 	} else if (stone < .5) {
 		p.xz += vec2(.94, .34) * wind * COLOR.g * (gust * 2.2 + sin(TIME * 1.1 + at.x) * .5) * height * .05;
-		float f = TIME * 2.6 + dot(VERTEX, vec3(1.7, 2.3, 1.1)) + at.x;
+		float f = TIME * 2.6 + dot(VERTEX - at, vec3(5., 7., 3.3)) + at.x;
 		p += vec3(sin(f), sin(f * 1.31 + 1.), cos(f * .83)) * COLOR.b * wind * (.02 + .05 * gust);
 	}
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(p, 1.)).xyz;
+	VERTEX = p;
+	// a few corners lean nowhere: in the world's own measure that makes the shadow there no number, and one such dot blinds the film
+	NORMAL = dot(NORMAL, NORMAL) > 1e-6 ? normalize(NORMAL) : vec3(0., 1., 0.);
 	leaf = vec4(COLOR.rgb, INSTANCE_CUSTOM.x); spot = p;
 }
 

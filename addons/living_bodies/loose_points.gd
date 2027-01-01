@@ -10,6 +10,10 @@ const STEP := 1.0 / 180.0
 var points := PackedVector3Array()      ## where they are, in the world
 var resting := false
 var grip := 1.1                         ## 1: slides on slopes of more than 45 degrees
+var slides := 1.0                       ## below 1: limp, and sliding further than his grip has it
+var bounce := 0.0                       ## how much of its speed a point keeps that hits something hard
+
+var asks_from := Callable()             ## asks_from(y): told before it asks for the ground and walls of a point at that height, where one place lies over another
 
 var _heft := PackedFloat32Array()
 var _thick := PackedFloat32Array()
@@ -46,13 +50,23 @@ func _link(a: int, b: int, how := SAME, long := -1.0, soft := 0.0) -> void:
 ## Where the ground and the walls are around each point, once a picture
 func _feel() -> void:
 	for k in points.size():
-		var p := points[k]; var y: float = _ground.call(p.x, p.z)
+		var p := points[k]
+		if asks_from.is_valid(): asks_from.call(p.y)
+		var y: float = _ground.call(p.x, p.z)
 		_floor_at[k] = Vector3(p.x, y, p.z)
-		_floor_up[k] = Vector3(y - _ground.call(p.x + .12, p.z), .12, y - _ground.call(p.x, p.z + .12)).normalized()
+		# which way the ground leans matters only to what is near it
+		_floor_up[k] = Vector3(_falls(y, p, .12, 0), .12, _falls(y, p, 0, .12)).normalized() if p.y - y < .45 else Vector3.UP
 		var w: float = _wall.call(p.x, p.z); _side_up[k] = Vector3.ZERO
 		if w > .8: continue
 		var n := Vector3(_wall.call(p.x + .1, p.z) - _wall.call(p.x - .1, p.z), 0, _wall.call(p.x, p.z + .1) - _wall.call(p.x, p.z - .1))
 		if n.length_squared() > 1e-6: _side_up[k] = n.normalized(); _side_at[k] = p - _side_up[k] * w
+
+
+## How much lower the ground is over there. The edge of a step is not a slope: it holds him up, it does not push him off
+func _falls(y: float, p: Vector3, x: float, z: float) -> float:
+	var by: float = y - _ground.call(p.x + x, p.z + z)
+	if absf(by) > .15: by = _ground.call(p.x - x, p.z - z) - y
+	return by if absf(by) <= .15 else 0.0
 
 
 ## How deep a point is in the ground (or the wall), below zero when it is not
@@ -77,9 +91,10 @@ func _hold(p: PackedVector3Array, tone := 0.0) -> void:
 
 ## Out of what he sank into, without a bounce; the harder it presses, the less he slides
 func _press(p: PackedVector3Array, was: PackedVector3Array, k: int, n: Vector3, deep: float) -> void:
-	p[k] += n * deep
+	var hard := -(p[k] - was[k]).dot(n); p[k] += n * deep
 	var go := p[k] - was[k]; go -= n * go.dot(n)
-	was[k] = p[k] - go * (1.0 - minf(1.0, grip * deep / maxf(go.length(), 1e-7)))
+	was[k] = p[k] - go * (1.0 - minf(1.0, grip * slides * deep / maxf(go.length(), 1e-7)))
+	if bounce > 0.0 and hard > STEP: was[k] -= n * hard * bounce
 
 
 ## Ground and walls. Gives back the first of the points that touched, or their number

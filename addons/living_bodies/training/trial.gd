@@ -87,26 +87,22 @@ func _measure(dt: float) -> void:
 	if time > 1.3:
 		m.jerk += a_all / 83.0 * dt; m.effort += work / 83.0 * dt
 		# knees bent all the time are hard work, too
-		if up:
-			# leaning away from the leg that bears him pulls at that hip
-			m.effort += maxf(0.0, (p[B.HIP_L].lerp(p[B.HIP_R], .5) - p[B.SHO_L].lerp(p[B.SHO_R], .5)).dot(man._left()) * (1.0 - 2.0 * man._stand) / man._back) * 15.0 * dt
-			m.effort += maxf(0.0, .96 - (p[B.HIP_L].distance_to(p[B.ANK_L + man._stand]) / (man._leg[0] + man._leg[1]))) * 4.0 * dt
+		if up: m.effort += maxf(0.0, .96 - (p[B.HIP_L].distance_to(p[B.ANK_L + man._stand]) / (man._leg[0] + man._leg[1]))) * 4.0 * dt
 		for e in 2:
 			if w[4 + e] > 0.0:
 				var bears := 0.0
 				if on: bears = float(man._on[e]) * (.5 if man._on[1 - e] else 1.0) * (1.0 if up else .35)
 				# leaning over the leg takes load off the hip; a hand on the thigh helps a little
 				var over := (p[B.SHO_L].lerp(p[B.SHO_R], .5) - p[B.HIP_L].lerp(p[B.HIP_R], .5)).dot(man._left()) * (1.0 - 2.0 * e); bears *= 1.0 - .40 * clampf(over / .09, 0.0, 1.0)
-				var bent := PI - _angle(p[B.HIP_L + e], p[B.KNE_L + e], p[B.ANK_L + e])
 				var held := 1.0 if minf(p[B.HAN_L].distance_to(p[B.HIP_L + e].lerp(p[B.KNE_L + e], .6)), p[B.HAN_R].distance_to(p[B.HIP_L + e].lerp(p[B.KNE_L + e], .6))) < .17 else 0.0
-				hurt += w[4 + e] * (1.0 - .22 * held) * (.12 + bears * (2.2 + bent * .9) + (0.0 if up else bent * .2) + a_of.call(B.KNE_L + e) * .008)
+				hurt += w[4 + e] * (1.0 - .22 * held) * (.12 + bears * (1.0 + absf(PI - _angle(p[B.HIP_L + e], p[B.KNE_L + e], p[B.ANK_L + e])) * .9) + a_of.call(B.KNE_L + e) * .008)
 			if w[e] > 0.0:
 				var hang := (p[B.SHO_L + e] - p[B.HAN_L + e]).normalized().y; var bent := _angle(p[B.SHO_L + e], p[B.ELB_L + e], p[B.HAN_L + e])
 				hurt += w[e] * (maxf(hang, 0.0) * .5 + absf(bent - 1.6) * .25 + a_of.call(B.HAN_L + e) * .012 + (1.6 if on and man._on[2 + e] and not up else 0.0))
 		if w[2] > 0.0: hurt += w[2] * (a_of.call(B.HEAD) * .045 + (0.35 if p[B.HEAD].distance_to(p[B.HAN_L]) > .30 and p[B.HEAD].distance_to(p[B.HAN_R]) > .30 else 0.0))
 		if w[3] > 0.0:
 			var t := B._torso(p, false); var long := maxf(0.0, t.z.angle_to(B._torso(p, true).z)); var belly := (p[B.SHO_L] + p[B.SHO_R]) * .5 - t.y * man._back * .66 + t.z * .1
-			hurt += w[3] * ((a_of.call(B.SHO_L) + a_of.call(B.SHO_R)) * .028 + long * .6 + absf(t.y.y - .88) * (5.0 if up else .3) + minf(belly.distance_to(p[B.HAN_L]), belly.distance_to(p[B.HAN_R])) * 1.2)
+			hurt += w[3] * ((a_of.call(B.SHO_L) + a_of.call(B.SHO_R)) * .028 + long * .6 + absf(t.y.y - .88) * (1.2 if up else .3) + minf(belly.distance_to(p[B.HAN_L]), belly.distance_to(p[B.HAN_R])) * 1.2)
 		m.pain += hurt * dt
 	if on:
 		# a limb that bears him must not slide

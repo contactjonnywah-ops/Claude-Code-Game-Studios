@@ -21,10 +21,14 @@ func _paint(m: MeshInstance3D, w: int) -> void:
 	var s := StandardMaterial3D.new(); s.albedo_color = Color(.85, .85, .85) if w in [0, 4] else Color(.30, .32, .36) if w in [1, 5] else Color(.58, .58, .6); m.material_override = s; m.set_meta("plain", s.albedo_color); m.set_meta("wound", w)
 
 
+## A new length means a new mesh, which is dear: not for a hair's breadth
+static func _long(m: CapsuleMesh, long: float) -> void: if absf(m.height - long) > .008: m.height = long
+
+
 ## Where he is now
 func show_man(man: LivingMover) -> void:
 	var p := man.body.points
 	for k in LIMBS.size():
-		var a := p[LIMBS[k][0]]; var b := p[LIMBS[k][1]] if LIMBS[k][1] >= 0 else (p[2] + p[3]) * .5; var y := b - a; var long := y.length(); (_rods[k].mesh as CapsuleMesh).height = long + float(LIMBS[k][2]) * 2.0; y /= long; var x := y.cross(Vector3.RIGHT if absf(y.x) < .9 else Vector3.UP).normalized(); _rods[k].transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * .5)
+		var a := p[LIMBS[k][0]]; var b := p[LIMBS[k][1]] if LIMBS[k][1] >= 0 else (p[2] + p[3]) * .5; var y := b - a; var long := y.length(); _long(_rods[k].mesh, long + float(LIMBS[k][2]) * 2.0); y /= long; var x := y.cross(Vector3.RIGHT if absf(y.x) < .9 else Vector3.UP).normalized(); _rods[k].transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * .5)
 	for k in BOXES.size(): var m := man.parts[BOXES[k][0]]; _bits[k].transform = Transform3D(m.basis, m * (BOXES[k][2] * man._size))
 	for m: MeshInstance3D in _rods + _bits: (m.material_override as StandardMaterial3D).albedo_color = (m.get_meta("plain") as Color).lerp(Color(.85, .1, .08), man.wounds[m.get_meta("wound")])

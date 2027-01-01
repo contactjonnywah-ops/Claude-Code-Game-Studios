@@ -21,6 +21,7 @@ var film := ColorRect.new()
 var look := Vector2.ZERO    ## yaw and pitch
 var manual := false         ## a test moves the clock itself
 var story: Dictionary
+var against := "ronin"      ## and who he practises with: a name from `kinds` in assets/data/fight.json
 var at_part := -1           ## which part of the story; -1: practice or the title page
 var here: Dictionary        ## that part
 var cranes: Array[int] = []
@@ -162,6 +163,7 @@ func enter(k: int, on: bool) -> void:
 		_empty(); fx.clear()
 		hero.ready_at(rules, world, fx, world.inside(Vector3(from[0], 0, from[1])), from[2]); hero.state = "ground"; hero.soak = 0.0; hero.gore = 0.0; hero.high = 0.0; hero.low = false; hero.guard = -1.0; hero.step = -1.0; hero._vel = Vector3.ZERO; hero._kite.visible = false
 		look = Vector2(from[2], .12); _at = hero.position + Vector3(0, 1.45, 0); hero.safe = hero.position
+	hero.full = false
 	hero.most = rules.data.hero_health + prayed.size(); hero.health = hero.most; hero.has_kite = k > 1; hero.weak = here.get("slow", false); hero.kneeling = false
 	if hero.weak: hero.health = 1.0; hero.gore = .6
 	_over = -1.0; _next = -1.0; _found = 0; _down = 0; _wait = 2.0; _nearest = INF; _idle = 0.0; _stood = 0.0; _more = here.get("more", []).duplicate(); _drown = -1.0; shots = []; _rode = false
@@ -252,7 +254,7 @@ func practice() -> void:
 	at_part = -1; here = {}; _land(0); _empty(); fx.clear(); _people_none(); world.part(0, "Night", story.fires); _count = 0; _over = -1.0; _wait = 0.0; shots = []
 	var way := 2.2
 	hero.ready_at(rules, world, fx, world.slide(Vector3(48, 0, 9), Vector3.ZERO), way)
-	hero.state = "ground"; hero.soak = 0.0; hero.gore = 0.0; hero.guard = -1.0; hero.step = -1.0; hero.high = 0.0; hero.weak = false; hero.low = false; hero.kneeling = false; hero.has_kite = false
+	hero.state = "ground"; hero.soak = 0.0; hero.gore = 0.0; hero.guard = -1.0; hero.step = -1.0; hero.high = 0.0; hero.weak = false; hero.low = false; hero.kneeling = false; hero.has_kite = false; hero.full = rules.data.full.practice
 	look = Vector2(way, .12); _at = hero.position + Vector3(0, 1.45, 0)
 	_come(6.5)
 	_camera(1.0)
@@ -271,7 +273,7 @@ func _come(far: float) -> void:
 		var a := look.x + (k % 24 + 1) / 2 * (1 if k % 2 else -1) * TAU / 24
 		var p: Vector3 = hero.position + Vector3(sin(a), 0, cos(a)) * far * (1.0 - .3 * (k / 24))
 		if world.wall(p.x, p.z) > .8 and world.clear(p, hero.position): at = p; break
-	foe = Ronin.new(); add_child(foe); foe.ready_at(rules, world, fx, hero, world.inside(at, .3), _count); _count += 1
+	foe = Ronin.new(against); add_child(foe); foe.full = rules.data.full.practice; foe.ready_at(rules, world, fx, hero, world.inside(at, .3), _count); _count += 1
 	foe.fell.connect(func() -> void: _wait = rules.data.next_foe)
 	_men.append(foe)
 	if _men.size() > 4: _men.pop_front().queue_free()

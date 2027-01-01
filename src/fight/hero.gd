@@ -59,7 +59,7 @@ var _hop := Vector3.ZERO   # from where he got on
 
 func _init() -> void:
 	super("hero")
-	if _made.is_empty(): _made = MadeMoves.with(_info, load("res://assets/common/hero_moves.res"), [["ride", "stance"], ["ride_guard", "guard"], ["ride_right", "l1"], ["ride_left", "l2"]], "stance")
+	if _made.is_empty(): _made = MadeMoves.with(_info, load("res://assets/common/hero_moves.res"), [["ride", "walk_f"], ["ride_guard", "guard"], ["ride_right", "l1"], ["ride_left", "l2"]], "stance")
 	_info = _made.info; mat.set_shader_parameter("moves", _made.moves)
 	mat.set_shader_parameter("scarf", Vector3(.74, .71, .65)) # its loose ends are what one sees of him in the dark
 	_kite.mesh = load("res://assets/common/kite.res"); var m := ShaderMaterial.new(); m.shader = load("res://src/shaders/thing.gdshader"); _kite.material_override = m; _kite.visible = false; add_child(_kite)
@@ -95,7 +95,7 @@ func heavy() -> void:
 
 
 func dodge() -> void:
-	if state in ["climb", "glide"]: _let_go(); return
+	if state in ["climb", "glide"]: _lose_hold(); return
 	if state == "ride": get_off(); return
 	if weak: return
 	if state == "attack" and t < rules.contact(move) + .06: _queue = "dodge"
@@ -106,11 +106,11 @@ func dodge() -> void:
 func jump() -> void:
 	match state:
 		"ground":
-			if weak: return
+			if weak or not up(): return
 			kneeling = false; state = "air"; t = 0.0; high = .02; _fall = rules.data.jump; low = false; guard = -1.0; play("air", .1); fx.sound("dodge", -14.0)
 		"air":
 			if has_kite and t > .22: state = "glide"; t = 0.0; play("glide", .22); fx.sound("draw", -10.0, .6); _fall = maxf(_fall, -1.0)
-		"glide": _let_go()
+		"glide": _lose_hold()
 		"ride":
 			_vel = forward() * horse.speed * .72; get_off(); state = "air"; t = 0.0; position.y += 1.0; high = 1.0; _fall = rules.data.horse.leap; play("air", .1); fx.sound("dodge", -10.0)
 		"climb":
@@ -121,7 +121,7 @@ func sneak() -> void:
 	if state == "ground" and not weak: low = not low; kneeling = false
 
 
-func _let_go() -> void:
+func _lose_hold() -> void:
 	if state == "climb":
 		var g := world.slope(position.x, position.z); var n := Vector3(-g.x, 0, -g.y).normalized()
 		_vel = n * 3.0; high = .4; _fall = 1.0
@@ -144,7 +144,7 @@ func _to_foe() -> float:
 
 func _begin(m: String) -> void:
 	var c: Dictionary = rules.data.hero[m]
-	if stamina <= 0.0 or weak: return
+	if stamina <= 0.0 or weak or not up(): return
 	low = false; kneeling = false; calm = false
 	stamina -= c.cost; _rest = 0.0; state = "attack"; move = m; t = 0.0; _hit = false; _queue = ""; guard = -1.0; step = -1.0
 	_aim = atan2(stick.x, stick.z) if stick.length() > .3 else yaw
@@ -157,7 +157,7 @@ func _begin(m: String) -> void:
 
 
 func _dodge() -> void:
-	if stamina <= 0.0: return
+	if stamina <= 0.0 or not up(): return
 	low = false; kneeling = false
 	stamina -= rules.data.dodge_cost; _rest = 0.0; state = "dodge"; t = 0.0; step = 0.0; _queue = ""; guard = -1.0
 	var way := yaw + PI if stick.length() < .2 else atan2(stick.x, stick.z)
@@ -200,11 +200,16 @@ func hurt(damage: float, n: Vector3, where := Vector3.INF) -> void:
 	health -= damage; soak = minf(.7, soak + .3); guard = -1.0; _push = n * 5.5; _queue = ""
 	fx.sound("ouch", -5.0); fx.hold(.08, .25, .5); Settings.rumble(.7, 1.0, .25)
 	t = 0.0; step = -1.0; low = false; kneeling = false
-	if state in ["climb", "glide", "air"] and health > 0.0: _let_go(); return
+	if state in ["climb", "glide", "air"] and health > 0.0: _lose_hold(); return
 	if where == Vector3.INF: where = position + Vector3(0, 1.25, 0) - n * .15
+	if full: _wound(_place(where - n * .4, where + n * .4), rules.data.full["heavy" if damage > 1.0 else "light"] * .5)
 	var push: Vector3 = n * rules.data.body["heavy" if damage > 1.0 else "light"]
 	if health <= 0.0: state = "dead"; hat = null; _drop(where, push); died.emit()
 	else: state = "hurt"; mat.set_shader_parameter("hidden", -1); play("hurt", .05, 1.0, 0.0, true); _ache(where, push, damage > 1.0)
+
+
+func _rival() -> Figure: return foe if is_instance_valid(foe) and foe.alive() else null
+func _speed() -> Vector3: return _vel
 
 
 func _away_from(by: Ronin) -> float:
@@ -216,6 +221,7 @@ func tick(dt: float) -> void:
 	if state == "dead" and body: mat.set_shader_parameter("soak", soak); _live(dt); return
 	var R := rules.data
 	if step >= 0.0: step += dt
+	if state in ["attack", "dodge"] and not up(): state = "hurt"; t = 0.0; step = -1.0; _queue = "" # he fell in the middle of it
 	var go := Vector3.ZERO
 	match state:
 		"ground": go = _walk(dt)
@@ -225,7 +231,7 @@ func tick(dt: float) -> void:
 			if t > .3 and _queue == "pass": _begin("pass")
 			elif t > .42: _settle()
 		"hurt":
-			if t > .36: _settle()
+			if t > .36 and up(): _settle()
 		"air", "glide": _fly(dt); _live(dt); return
 		"climb": _climb(dt); _live(dt); return
 		"ride": _ride(dt); return
@@ -245,7 +251,7 @@ func tick(dt: float) -> void:
 		else: _reach = 0.0
 		if _reach > .16 and stamina > 10.0: _grab(p); advance(dt); return
 	if state == "ground" and world.wall(to.x, to.z) > .3: safe = to
-	position = to
+	if man == null or _ease > 0.0: position = to
 	mat.set_shader_parameter("soak", soak); mat.set_shader_parameter("gore", gore)
 	advance(dt); _live(dt); _through(dt)
 
@@ -292,12 +298,12 @@ func _climb(dt: float) -> void:
 		Valley.Kind.THING: to = position
 		Valley.Kind.WATER: drowned.emit(); return
 		Valley.Kind.FREE:
-			to = world.inside(to, .4); position = position.lerp(Vector3(to.x, world.height(to.x, to.z), to.z), .5); state = "ground"; t = 0.0; _vel = up * 1.5; play("stance", .25); advance(dt); return
+			to = world.inside(to, .4); position = position.lerp(to, .5); position.y = world.height(position.x, position.z); state = "ground"; t = 0.0; _vel = up * 1.5; play("stance", .25); advance(dt); return
 	position = Vector3(to.x, world.height(to.x, to.z), to.z)
 	play("climb" if moving else "cling", .2, clampf(stick.length() * 1.1 * (2.0 if _spurt > 0.0 else 1.0), .3, 2.2) if moving else 1.0)
 	_foot += dt * float(moving)
 	if _foot > .55: _foot = 0.0; fx.sound("step", -15.0, 1.2)
-	if stamina <= 0.0: _let_go()
+	if stamina <= 0.0: _lose_hold()
 	advance(dt)
 
 

@@ -22,7 +22,7 @@ All other recordings are CC0
 
 Made with Godot Engine, godotengine.org/license"""
 const ROWS: Array[Array] = [
-	["Fight", "mode", ["easy", "normal", "hard"]], ["Picture", "quality", ["low", "medium", "high"]], ["Sharpness", "scale", [50, 67, 75, 85, 100]],
+	["Fight", "mode", ["easy", "normal", "hard"]], ["Graphics", "quality", ["low", "medium", "high"]], ["Sharpness", "scale", [50, 67, 75, 85, 100]],
 	["Frame limit", "limit", [0, 30, 60, 120]], ["Vertical sync", "vsync", [false, true]], ["Full screen", "fullscreen", [false, true]], ["Frame rate shown", "fps", [false, true]],
 	["Look speed", "look", [40, 60, 80, 100, 130, 160, 200]], ["Look upside down", "invert", [false, true]], ["Vibration", "rumble", [false, true]],
 	["All sound", "sound", [0, 20, 40, 60, 80, 100]], ["Music", "music", [0, 20, 40, 60, 80, 100]],

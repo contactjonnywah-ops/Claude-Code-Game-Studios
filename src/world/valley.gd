@@ -7,6 +7,8 @@ enum Kind { FREE, ROCK, WATER, THING }
 const DIR := "res://assets/common/"
 const LIGHT := 4.0   ## everything is lit this much too brightly and the film takes it back: dark tones keep their steps
 const CELL := 12.0
+const SHADOWED := .45  ## of the leaves cast a shadow, each of them a larger one
+const SOME := .7       ## of the leaves: a shape between the full one and the simple one
 ## metres: seen up to, fine shape up to; share of leaves that is left from there on (the files for far away hold no more)
 const RANGE := {
 	"meadow": [22.0, 5.0, .45], "tall": [38.0, 6.0, .45], "fringe": [18.0, 5.0, .45], "mushroom": [12.0, 6.0, .45], "fern": [26.0, 7.0, .45],
@@ -26,15 +28,12 @@ var _step := .5
 var _height: PackedFloat32Array
 var _wall: PackedFloat32Array
 var _kind: PackedByteArray
-var _cells: Array[Dictionary] = []
-var _next := 0
-var _detail := 1.0
-var _paints: Array[Array] = []
+var grove := Grove.new()   ## all plants
 var _moon := DirectionalLight3D.new()
 var _air := Environment.new()
 var _mist := FogVolume.new()
 var _dust := GPUParticles3D.new()
-var _stems: Array[Dictionary] = []  # bamboo: where each stands, and in which field
+var _stems: Array[Dictionary] = []  # bamboo: where each stands, and which plant of the grove it is
 var _falling: Array[Dictionary] = []
 var _curtains: Array[Curtain] = []
 var _lamps: Array[OmniLight3D] = []
@@ -55,8 +54,10 @@ func _ready() -> void:
 	_wall = (load(_dir + "wall.res") as Texture2D).get_image().get_data().to_float32_array()
 	_kind = (load(_dir + "kind.res") as Texture2D).get_image().get_data()
 	_ground(info)
+	grove.height = height; add_child(grove)
 	_plants()
 	_bamboo()
+	grove.shadows()
 	_light(info)
 	quality()
 
@@ -197,19 +198,21 @@ func _plants() -> void:
 		for k in it.parts.size():
 			var part_: Dictionary = it.parts[k]
 			var m := _paint("plant", { tex = load(DIR + "tex/%s.png" % part_.tex), noise = noise, height = it.height, low = float(low), reach = r[0], thin = r[1] * r[2], least = r[2], stone = float(part_.stone), shade = .75 if low else 1.0 })
-			_paints.append([m, r])
-			for d: String in ["near", "far"]:
-				var shape: Mesh = load(DIR + "%s%d_%s.res" % [kind_, k, d])
+			var near: Mesh = load(DIR + "%s%d_near.res" % [kind_, k]); var far: Mesh = load(DIR + "%s%d_far.res" % [kind_, k]); var stone: bool = it.group == "rock"
+			var shapes: Array[Mesh] = [near, far]; var shares := PackedFloat32Array([1.0, r[2]])
+			if not stone: shapes.insert(1, Grove.fewer(near, SOME)); shares.insert(1, SOME)
+			var casts: bool = it.group in ["tree", "rock", "bush"]; var dark := _paint("shade", { height = it.height, low = float(low), stone = float(part_.stone), least = SHADOWED }) if casts else null
+			var g := grove.kind(shapes, shares, m, Grove.fewer(far, SHADOWED) if casts else null, dark, r[0], r[1], r[1] * r[2], it.group == "grass"); g.name = kind_ + str(k)
+			if it.group in ["grass", "small"]:
+				var squares := {}
+				for c: Array in where[kind_]: Grove.sorted(all, int(c[2]), int(c[2] + c[3]), squares)
+				for q: Vector2i in squares: g.place(squares[q], it.height * .5, it.height)
+			else:
+				var size := near.get_aabb().merge(far.get_aabb())
 				for c: Array in where[kind_]:
-					var mm := MultiMesh.new()
-					mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shape
-					mm.instance_count = int(c[3]); mm.buffer = all.slice(int(c[2]) * 16, int(c[2] + c[3]) * 16)
-					var node := MultiMeshInstance3D.new()
-					node.multimesh = mm; node.material_override = m; node.visible = false
-					var shadow: bool = it.group in ["tree", "rock"] and d == "far" or it.group == "bush"
-					node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					add_child(node)
-					_cells.append({ node = node, at = Vector2((c[0] + .5) * CELL, (c[1] + .5) * CELL), n = mm.instance_count, far = d == "far", split = r[1], reach = r[0], grass = it.group == "grass" })
+					for i in range(int(c[2]), int(c[2] + c[3])):
+						var one := all.slice(i * 16, i * 16 + 16); var b := Basis(Vector3(one[0], one[4], one[8]), Vector3(one[1], one[5], one[9]), Vector3(one[2], one[6], one[10]))
+						var box := Transform3D(b, Vector3(one[3], one[7], one[11])) * size; g.place(one, maxf(box.size.x, box.size.z) * .5, box.size.y)
 
 
 ## Stems with leaves, each a little different. Where each stands: foot, and from there to its tip (metres)
@@ -226,11 +229,20 @@ func _bamboo() -> void:
 		for v in range(j - 2, j + 3):
 			for u in range(i - 2, i + 3):
 				var o := v * _n + u; _wall[o] = minf(_wall[o], Vector2((u - _n * .5) * _step - q[0], (v - _n * .5) * _step - q[2]).length() - .08)
+	var kinds: Array[Grove.Kind] = []
+	for k in 4: kinds.append(grove.kind([shapes[k]] as Array[Mesh], PackedFloat32Array([1.0]), paint, shapes[k], paint, 75.0, 75.0, 75.0, false))
 	for key: Vector3i in cells:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = shapes[key.z]; mm.instance_count = cells[key].size()
-		for k in cells[key].size(): mm.set_instance_transform(k, cells[key][k]); mm.set_instance_custom_data(k, Color(99, 0, 0)); _stems.append({ field = mm, n = k, stands = cells[key][k], paint = paint, cut = false })
-		var node := MultiMeshInstance3D.new(); node.multimesh = mm; node.material_override = paint; node.visible = false; add_child(node)
-		_cells.append({ node = node, at = Vector2((key.x + .5) * CELL, (key.y + .5) * CELL), n = mm.instance_count, far = false, split = 75.0, reach = 75.0, grass = false })
+		var k := kinds[key.z]; var plants := PackedFloat32Array(); var tall := 0.0
+		for w: Transform3D in cells[key]:
+			var b := w.basis; var o := w.origin; tall = maxf(tall, b.y.length() * 7.0)
+			_stems.append({ kind = k, place = k.n.size(), n = plants.size() / 16, mesh = shapes[key.z], stands = w, paint = paint, cut = false })
+			plants.append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z, 99.0, 0.0, 0.0, 0.0])
+		k.place(plants, 3.0, tall)
+
+
+## Cuts a stem at this height of its own, or lets it stand again
+func _shorten(s: Dictionary, y: float) -> void:
+	s.cut = y < 99.0; grove.alter(s.kind, s.place, s.n, y)
 
 
 ## One stem of 7 m
@@ -263,8 +275,8 @@ func cut(was: PackedVector3Array, now: PackedVector3Array) -> Array[Dictionary]:
 			var p := back * (was[0].lerp(now[0], f)).lerp(was[1].lerp(now[1], f), u)
 			# a hand's breadth beside the stem counts; it leaves a stump a man can see
 			if Vector2(p.x, p.z).length() * tall > .24 or p.y * tall < .6 or p.y > 5.0: continue
-			var y := clampf(p.y, .9 / tall, 1.5 / tall); s.cut = true; s.field.set_instance_custom_data(s.n, Color(y, 0, 0))
-			var top := MeshInstance3D.new(); top.mesh = s.field.mesh; top.material_override = s.paint.duplicate(); top.material_override.set_shader_parameter("from", y); top.transform = s.stands; add_child(top)
+			var y := clampf(p.y, .9 / tall, 1.5 / tall); _shorten(s, y)
+			var top := MeshInstance3D.new(); top.mesh = s.mesh; top.material_override = s.paint.duplicate(); top.material_override.set_shader_parameter("from", y); top.transform = s.stands; add_child(top)
 			var at: Vector3 = s.stands * Vector3(0, y, 0); var to := way.normalized() if way.length() > .01 else Vector3.RIGHT
 			_falling.append({ node = top, stands = s.stands, at = at, axis = Vector3.UP.cross(to).normalized(), to = to, a = .05, v = .35, t = 0.0, down = at.y - height(at.x, at.z), still = false })
 			if _falling.size() > 14: _falling.pop_front().node.queue_free()
@@ -291,7 +303,7 @@ func _mend(k: int) -> void:
 	for f in _falling: f.node.queue_free()
 	_falling.clear()
 	for s in _stems:
-		if s.cut: s.cut = false; s.field.set_instance_custom_data(s.n, Color(99, 0, 0))
+		if s.cut: _shorten(s, 99.0)
 	for c in _curtains: c.queue_free()
 	_curtains.clear(); var book: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(_dir + "curtains.json"))
 	if k < book.from or k > book.to: return
@@ -312,30 +324,25 @@ func _blows() -> void:
 	var quad := QuadMesh.new(); quad.size = Vector2(3.6, 1.0); quad.material = m; _dust.process_material = p; _dust.draw_pass_1 = quad; _dust.amount = 26; _dust.lifetime = 6.0; _dust.preprocess = 4.0; _dust.visibility_aabb = AABB(Vector3(-30, -8, -30), Vector3(60, 16, 60)); _dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_dust)
 
 
-## Which cells show, and how many of their plants: called every picture, a part of them each time
+## Called every picture: what is around him, and the plants that are in sight. `all`: he is suddenly somewhere else
 func look(eye: Vector3, all := false) -> void:
-	var e := Vector2(eye.x, eye.z)
 	_falls.position = eye + Vector3(0, 6, 0); _mist.position = eye; _dust.position = Vector3(eye.x, height(eye.x, eye.z) + .5, eye.z)
-	for k in (_cells.size() if all else mini(_cells.size(), 500)):
-		_next = (_next + 1) % _cells.size()
-		var c: Dictionary = _cells[_next]
-		var d := maxf(0.0, e.distance_to(c.at) - CELL * .5)
-		var reach: float = c.reach * _detail; var split: float = c.split * _detail
-		var show: bool = d < reach and (d >= split if c.far else d < split)
-		c.node.visible = show
-		if show and c.grass:
-			c.node.multimesh.visible_instance_count = ceili(c.n * clampf((reach - d) / (reach * .6), .1, 1.0))
+	if all: grove.again()
+	var c := get_viewport().get_camera_3d() if is_inside_tree() else null
+	grove.look(Transform3D(c.global_basis if c else Basis.IDENTITY, eye), c.get_frustum().slice(2) if c else [] as Array[Plane])
 
 
 ## Takes over what the settings say: how far plants show, shadows, shade in corners, mist in the light
 func quality() -> void:
 	var l := Settings.level()
-	_detail = l.detail
-	for p in _paints:
-		p[0].set_shader_parameter("reach", p[1][0] * _detail); p[0].set_shader_parameter("thin", p[1][1] * p[1][2] * _detail)
+	grove.detail = l.detail; grove.again()
+	for k in grove.kinds:
+		if k.name.is_empty(): continue
+		for o in k.sets: o.material_override.set_shader_parameter("reach", k.reach * l.detail); o.material_override.set_shader_parameter("thin", k.thin * l.detail)
 	_moon.directional_shadow_mode = { 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS }[l.splits] if not Settings.phone() else DirectionalLight3D.SHADOW_ORTHOGONAL
 	_moon.directional_shadow_max_distance = l.far if not Settings.phone() else 28.0
-	_moon.directional_shadow_blend_splits = l.splits > 2
+	_moon.directional_shadow_split_1 = .25 if l.splits == 2 else .1   # sharp near him, coarse far off
+	_moon.directional_shadow_blend_splits = true
 	for o in _lamps: o.shadow_enabled = l.ao
 	_air.ssao_enabled = l.ao; _air.ssao_radius = .8; _air.ssao_intensity = 1.5; _air.ssao_light_affect = .25
 	_air.ssr_enabled = l.mirror; _air.ssr_max_steps = 64; _air.ssr_fade_in = .1; _air.ssr_fade_out = .2; _air.ssr_depth_tolerance = .3

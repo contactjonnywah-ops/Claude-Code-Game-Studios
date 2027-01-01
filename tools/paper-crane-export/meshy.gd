@@ -2,6 +2,7 @@ extends SceneTree
 ## Puts a person made with Meshy (a GLB with a Mixamo skeleton) into the body of one of the game's figures, so that every recorded
 ## movement works on him. What the old figure carries, and his hat, stay.
 ## godot --headless --path . -s tools/paper-crane-export/meshy.gd -- assets/models/isaku.glb hero lying
+## "hatless" after the GLB: what he has on his head is his own, and the straw hat of the old figure goes
 
 ## where the joints of the game's figures are in their rest pose, by part: the same list as J in figure.gdshader
 const J: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3(0, .71, .02), Vector3(.19, .46, 0), Vector3(-.19, .46, 0), Vector3(.422, .286, 0), Vector3(-.422, .286, 0), Vector3(.10, -.03, 0), Vector3(-.10, -.03, 0), Vector3(.128, -.459, .012), Vector3(-.128, -.459, .012), Vector3.ZERO, Vector3.ZERO, Vector3(.638, .124, 0), Vector3(-.638, .124, 0), Vector3(.150, -.888, 0), Vector3(-.150, -.888, 0)]
@@ -19,7 +20,7 @@ func _initialize() -> void:
 	if doc.append_from_file(args[0], st) != OK: printerr("cannot read ", args[0]); quit(1); return
 	var scene := doc.generate_scene(st); var him: MeshInstance3D = scene.find_children("*", "MeshInstance3D", true, false)[0]; var bones: Skeleton3D = scene.find_children("*", "Skeleton3D", true, false)[0]
 	var body := _fit(him, bones)
-	for who in args.slice(1): _dress(body, who)
+	for who in args.slice(1): if who != "hatless": _dress(body, who, "hatless" in args)
 	scene.free(); quit()
 
 
@@ -128,13 +129,13 @@ static func _find(s: Skeleton3D, n: String) -> int:
 
 
 ## The new body and the things the old one carries, as one mesh; and a simple one for shadows and for far away
-func _dress(body: Dictionary, who: String) -> void:
+func _dress(body: Dictionary, who: String, hatless := false) -> void:
 	var old: ArrayMesh = load("res://assets/common/%s.res" % who); var low: ArrayMesh = load("res://assets/common/%s_shade.res" % who); var a := old.surface_get_arrays(0); var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]; var bones: PackedByteArray = a[Mesh.ARRAY_CUSTOM0]
 	if uv.has(Vector2(TEXTURED, 0)): printerr(who, " has a new body already: take the old file from git first"); return
 	var P := PackedVector3Array(body.p); var N := PackedVector3Array(body.n); var U := PackedVector2Array(body.uv); var U2 := PackedVector2Array(body.uv2); var C := PackedColorArray(body.c); var B := PackedByteArray(body.b); var W := PackedByteArray(body.w); var D := PackedFloat32Array(body.d); var DN := PackedFloat32Array(body.dn); var now := {}
 	for v in uv.size():
 		var k := int(uv[v].x + .5)
-		if k < 99 and not (bones[v * 4] == 2 and k == 4): continue # the cord of the hat would look out of his scarf
+		if k < 99 and (hatless or not (bones[v * 4] == 2 and k == 4)): continue # the cord of the hat would look out of his scarf
 		now[v] = P.size(); P.append(a[Mesh.ARRAY_VERTEX][v]); N.append(a[Mesh.ARRAY_NORMAL][v]); U.append(uv[v]); U2.append(Vector2.ZERO); C.append(a[Mesh.ARRAY_COLOR][v]); B.append_array(bones.slice(v * 4, v * 4 + 4)); W.append_array(a[Mesh.ARRAY_CUSTOM1].slice(v * 4, v * 4 + 4)); D.append_array([0.0, 0.0, 0.0]); DN.append_array([0.0, 0.0, 0.0])
 	var things := func(i: PackedInt32Array) -> PackedInt32Array:
 		var o := PackedInt32Array()

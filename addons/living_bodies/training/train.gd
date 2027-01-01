@@ -7,16 +7,18 @@ extends SceneTree
 ## learns to walk and not to walk one course. merge.gd puts the results into reactions.json.
 
 ## number: [least, most]. What is not here is not learned
+## Crawling, `lean` is kept small: nose to the ground scores well for a hurt arm, and nobody crawls like that
 const RANGE := {
-	upright = { pace = [.45, 1.35], time = [.38, .80], both = [.08, .42], width = [.08, .26], bend = [.012, .10], lift = [.03, .14], lean = [-.02, .52], swing = [.02, .55], bow = [0.0, .5], limp = [0.0, .5], lurch = [0.0, .24], tilt = [-.06, .22], hold = [0.0, 1.0], drag = [0.0, .8], flail = [.3, 1.3], crouch = [.05, .5], reach = [.75, .98], quick = [.17, .32], care = [.1, .75], hurry = [.1, .6], land = [.10, .40], brace = [.3, 1.0] },
+	upright = { pace = [.45, 1.35], time = [.38, .80], both = [.08, .42], width = [.08, .26], bend = [.012, .10], lift = [.03, .14], lean = [-.02, .42], swing = [.02, .55], bow = [0.0, .5], limp = [0.0, .5], lurch = [0.0, .24], tilt = [-.06, .22], hold = [0.0, 1.0], drag = [0.0, .8], flail = [.3, 1.3], crouch = [.05, .5], reach = [.75, .98], quick = [.17, .32], care = [.1, .75], hurry = [.1, .6], land = [.10, .40], brace = [.3, 1.0] },
 	sitting = { pace = [.12, .36], time = [.8, 1.9], width = [.12, .34], lift = [.035, .13], lean = [-.60, .25], bow = [0.0, .5], tilt = [-.05, .30], hold = [0.0, 1.0], drag = [0.0, 1.0], push = [0.0, 1.0], tuck = [.22, .46] },
-	crawling = { pace = [.18, .65], time = [.7, 1.8], both = [.52, .80], width = [.10, .24], lift = [.025, .11], lean = [-.5, .5], bow = [-.1, .7], tilt = [-.08, .25], hold = [0.0, 1.0], drag = [0.0, 1.0], reach = [0.0, .25], dip = [0.0, .12] },
+	crawling = { pace = [.18, .65], time = [.7, 1.8], both = [.52, .80], width = [.10, .24], lift = [.025, .11], lean = [-.15, .15], bow = [-.1, .7], tilt = [-.08, .25], hold = [0.0, 1.0], drag = [0.0, 1.0], reach = [0.0, .25], dip = [0.0, .12] },
 }
 const WHOLE := { upright = ["time", "both", "width", "bend", "lift", "lean", "swing", "flail", "crouch", "reach", "quick", "care", "hurry", "land", "brace"], sitting = ["time", "width", "lift", "lean", "push", "tuck", "bow"], crawling = ["time", "both", "width", "lift", "lean", "reach", "dip", "bow"] }
 const HURT := { upright = ["pace", "time", "both", "width", "bend", "lift", "lean", "swing", "bow", "limp", "lurch", "tilt", "hold", "drag", "crouch"], sitting = ["pace", "time", "width", "lift", "lean", "bow", "tilt", "hold", "drag", "push", "tuck"], crawling = ["pace", "time", "both", "width", "lift", "lean", "bow", "tilt", "hold", "drag", "dip"] }
 ## A knock on the head makes him sway. Nobody chooses that, so it is given, not learned
 const GIVEN := { upright = { head = { sway = .22 } }, sitting = { head = { sway = .07 } }, crawling = { head = { sway = .06 } } }
 const TRIES := 10
+const SHOVES := .6                      ## how much being knocked over by a shove counts
 const FALL := { brace = [0.0, 1.0], rise = [.6, 1.8] }
 
 var _courses := {}
@@ -26,11 +28,9 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); var posture := a[0]; var wound := a[1]; var until := Time.get_ticks_msec() + int(float(a[2]) * 1000.0); var r := RandomNumberGenerator.new(); r.seed = int(a[4]) if a.size() > 4 else 1
 	var known := LivingMover.known(); var whole: Dictionary = LivingMover.START[posture].duplicate(); whole.merge(known[posture].get("whole", {}), true)
 	var names: Array = FALL.keys() if wound == "fall" else WHOLE[posture] if wound == "whole" else HURT[posture]; var n := names.size(); var start := whole.duplicate(); start.merge(GIVEN[posture].get(wound, {}), true)
-	# goes on from what was learned before, if there is something
-	var old: Dictionary = known[posture].get(wound + "_l" if wound in ["arm", "leg"] else wound, {}) if wound != "whole" else {}; start.merge(old, true)
 	var mid := PackedFloat64Array(); var wide := PackedFloat64Array(); var home := PackedFloat64Array()
 	var free := wound in ["whole", "fall"]
-	for q: String in names: var l: Array = _range(posture, wound, q); var x := clampf((start[q] - l[0]) / (l[1] - l[0]), .02, .98); home.append(x); mid.append(x if free or old else lerpf(x, .5, .15 if q != "hold" else 1.0)); wide.append(.13 if free else .12 if old else .20)
+	for q: String in names: var l: Array = _range(posture, wound, q); var x := clampf((start[q] - l[0]) / (l[1] - l[0]), .02, .98); home.append(x); mid.append(x if free else lerpf(x, .5, .15 if q != "hold" else 1.0)); wide.append(.13 if free else .20)
 	var put := func(x: PackedFloat64Array) -> Dictionary:
 		var o := start.duplicate()
 		for q in n: var l: Array = _range(posture, wound, names[q]); o[names[q]] = snappedf(lerpf(l[0], l[1], clampf(x[q], 0.0, 1.0)), .0001)
@@ -55,7 +55,7 @@ func _initialize() -> void:
 		round_ += 1
 	var out := { posture = posture, wound = wound, rounds = round_, first = first, trail = trail, learned = {} }; var o: Dictionary = put.call(mid)
 	for q: String in names + GIVEN[posture].get(wound, {}).keys(): out.learned[q] = o[q]
-	out.before = cost(known, posture, wound, start, 991, 12); out.after = cost(known, posture, wound, o, 991, 12)
+	out.before = cost(known, posture, wound, start, 991, 36); out.after = cost(known, posture, wound, o, 991, 36)
 	var f := FileAccess.open(a[3], FileAccess.WRITE); f.store_string(JSON.stringify(out)); f.close()
 	print("| %s %s: %d rounds, on courses he never saw %.3f before, %.3f after" % [posture, wound, round_, out.before, out.after]); quit()
 
@@ -71,7 +71,17 @@ func cost(known: Dictionary, posture: String, wound: String, numbers: Dictionary
 	if wound == "fall": return falls(way, round_, many)
 	for t in many:
 		var p := plan(posture, wound, t, round_ * 2 + t if round_ < 900 else 5000 + t); var o := TrainingTrial.new(p, way).run(); all += score(o, p)
-	return all / many
+	return all / many + (SHOVES * shoved(way, round_, many * 2) if wound == "whole" and posture == "upright" else 0.0)
+
+
+## Share of hard shoves that knock him over: standing, walking and running, from every side
+func shoved(way: Dictionary, round_: int, many: int) -> float:
+	var r := RandomNumberGenerator.new(); r.seed = 3000 + round_; var fell := 0; var where := TrainingCourse.new(1, .3, ["flat", "flat", "flat", "flat"])
+	for t in many:
+		var man := TrainingTrial.new({ course = where, speed = [0.0, 1.2, 1.2, 3.0][t % 4], seconds = 60.0 }, way); for q in int(60 * r.randf_range(3.0, 4.0)): man.tick()
+		var a := (t + r.randf()) / many * TAU * 5.0; man.man.push(man.man.body.points[2].lerp(man.man.body.points[3], .5), Vector3(cos(a), 0, sin(a)) * r.randf_range(2.5, 4.0)); for q in 100: man.tick()
+		fell += int(man.man.log_.falls > 0)
+	return float(fell) / many
 
 
 ## Knocked over from every side, whole and hurt: how hard head and trunk hit, how rough and how long it is until he stands
