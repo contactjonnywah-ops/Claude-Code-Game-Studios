@@ -333,6 +333,10 @@
   "rise_into": 0.7,
   "rise_rate": 0.95,
   "jump_deep": 0.27,
-  "jump_down": 0.38
+  "jump_down": 0.38,
+  "turn": 3.1,
+  "turn_run": 4.0,
+  "turn_quick": 18,
+  "turn_toe": 0.15
  }
 }

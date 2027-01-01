@@ -48,6 +48,7 @@ var surface: Callable
 var flow := Callable()
 var clear := .7                         ## how well one sees the bottom: 0 mud, 1 a mountain stream
 var dares := true                       ## goes into deep water if that is where he wants to go
+var given := false                      ## his way is over the water, not through it: he does not look for another
 var under := 0.0                        ## he dives: how deep he wants his head, metres. He comes up when he needs air
 var tired := 0.0                        ## 0 to 1: the more, the more he paddles
 var tune: Dictionary
@@ -290,7 +291,7 @@ func _see(man: LivingMover, dt: float) -> void:
 ## Slower before water, a foot first where he cannot tell how deep it is, and round the deep part if he sees one
 func _choose(man: LivingMover, dt: float) -> void:
 	var v := _asked; v.y = 0.0; var fast := v.length(); var r := depth / man._size
-	if fast < .05: return
+	if fast < .05 or given: _turn = 0.0; return
 	_turn = lerpf(_turn, _heads, minf(1.0, dt * 3.0)); v = v.rotated(Vector3.UP, _turn)
 	fast = minf(fast, lerpf(9.0, 1.15, smoothstep(.10, .42, maxf(_next, r))) * man._beat)
 	if ahead < 5.0 and r < .2 and deepest > .18:
@@ -320,9 +321,9 @@ func _drop(man: LivingMover) -> void:
 				_edge = 0.0; notes.plunges += 1; man.go = dir * 1.75 * man._beat; man._leap_up = 1.9 * man._beat; man._floor = here; man._launch(); _level_air(man); return
 			man.want = Vector3.ZERO if x < .3 or _edge > 1.0 and not dares else dir * (.45 if x < 1.0 else .9); return
 	_edge = 0.0
-	# nothing under him any more
-	var next := man.at + on
-	if man._y(next) < here - .5 and _deep(next, man) > .3: man._floor = here; man._leap_up = 0.0; man._launch(); man.at = next; _level_air(man)
+	# nothing under him any more, nor where his foot comes down: a gap he steps over does not count
+	var next := man.at + on; var steps := man._stepping and man._y(man._to[1 - man._stand]) > here - .5
+	if not steps and man._y(next) < here - .5 and _deep(next, man) > .3: man._floor = here; man._leap_up = 0.0; man._launch(); man.at = next; _level_air(man)
 
 
 ## In the air over water: how high he is, counted from the ground now under him

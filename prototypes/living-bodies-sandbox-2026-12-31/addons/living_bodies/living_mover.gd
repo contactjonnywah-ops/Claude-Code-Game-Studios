@@ -241,6 +241,10 @@ func _turn_to(look: float, most: float, dt: float) -> void:
 	if _glides and posture == Posture.UPRIGHT:
 		# his hips turn no further than his feet let them: the leg that is in the way has to come round first
 		var apart := (_foot[0] - _foot[1]) / _size; var ahead := apart.dot(_facing())
+		# right about he goes the way his legs already open
+		if absf(off) > 2.6 and absf(_spin) < .4 and ahead * off > .06: off -= signf(off) * TAU; _round = off
+		elif absf(off) > 2.2 and off * _spin < 0.0 and absf(_spin) > .4: off -= signf(off) * TAU; _round = off
+		if _stepping and _v.length() > .4 * _beat: most = minf(most, lerpf(float(GAIT.numbers.turn), float(GAIT.numbers.turn_run), _runs_)); quick = minf(quick, float(GAIT.numbers.turn_quick))
 		if ahead * off > 0.0: most *= lerpf(.06, 1.0, smoothstep(float(GAIT.numbers.gap) * .5, float(GAIT.numbers.gap) * 1.5, apart.dot(_left()) - absf(ahead) * .12))
 	# as fast as he can still stop in time
 	_spin = move_toward(_spin, signf(off) * minf(minf(most, absf(off) * 9.0), sqrt(1.4 * quick * absf(off))), quick * dt); yaw += _spin * dt; _turns = maxf(_turns, smoothstep(.6, 1.6, absf(_spin)) * _nimble())
@@ -502,7 +506,7 @@ func _walk(dt: float) -> void:
 		_to[other] = _foothold(target, ahead)
 		if soon.is_valid() and _flat_(_to[other] - target).length() > .02: soon.call(_to[other])
 		if _t > _long * .85 and _danger < .3: _lock = true
-	_swing(other, both, runs, dt); _toes[other] = lerpf(_toes[other], clampf(_spin * left_, -.5, .5), 1.0 - exp(-dt * lerpf(16.0, 4.0 + 20.0 * smoothstep(.3, .9, _t / maxf(_long, .05)), _calm))) if _t > both else _toes[other]
+	_swing(other, both, runs, dt); _toes[other] = lerpf(_toes[other], clampf(_spin * (left_ + float(n.turn_toe) * _calm * smoothstep(.3, .8, _v.length())), -.6, .6), 1.0 - exp(-dt * lerpf(16.0, 4.0 + 20.0 * smoothstep(.3, .9, _t / maxf(_long, .05)), _calm))) if _t > both else _toes[other]
 	if (_flat_(at) - stance).length() > .78 * (_leg[0] + _leg[1]) and not runs or _low < .45 * _tall(): _fall("too far over his foot"); return
 	if absf(_pitch) > 1.15 or absf(_roll) > 1.0: _fall("thrown over"); return
 	if _t >= _long: _land(other)
@@ -606,7 +610,8 @@ func _tilt_with(a: Vector3, dt: float) -> void:
 ## Near where the foot should go he looks for a place where it stands well
 func _foothold(p: Vector3, ahead: Vector3) -> Vector3:
 	var best := p; var least := 1e9; var here := _foot[_stand].y; var busy := _danger > .6
-	for q: float in ([0.0] if busy else [0.0, .07, -.07, .14, -.14, .21, -.22, -.31]):
+	for q: float in [0.0, .07, -.07, .14, -.14, .21, -.22, -.31, .30, .38, .46]:
+		if (busy or q >= .30) and least < 1.0: break # in a hurry the first that holds him will do, and only over a gap does he reach far
 		var c := p + ahead * q * _size; var y := _sees(c); var toe := _sees(c + _facing() * .14 * _size); var heel := _sees(c - _facing() * .06 * _size)
 		var bad := absf(q) * (.8 if q > 0.0 else 1.6) + maxf(absf(toe - y), absf(heel - y)) * 6.0 + minf(maxf(0.0, absf(y - here) - .21 * _size) * (9.0 if _glides and not _running else 3.0), .30 if not _glides or _running else .9) + maxf(0.0, .2 - _wall.call(c.x, c.z)) * 6.0
 		if y < here - .45 * _size: bad += 1.0 # not into a hole when there is anything else
@@ -727,7 +732,9 @@ func _upright(dt: float) -> void:
 			var on := _foot[w].y - _air[w]; var back := _y(_off[1 - w]); var next := _to[1 - w].y; _floor = lerpf(_floor, lerpf((back + on) * .5, on, s * 2.0) if s < .5 else lerpf(on, (on + next) * .5, s * 2.0 - 1.0), 1.0 - exp(-dt * 30.0))
 		else: _floor = lerpf(_floor, _foot[w].y - _air[w] if _stepping else minf(_foot[0].y, _foot[1].y), 1.0 - exp(-dt * 9.0))
 		# the edge of a step under him is no jump for his hips
-		var was := at.y; at.y = _y(at); was = at.y - was if _glides else 0.0; _low -= was; _low_to -= was; var to := minf(_floor + best, ground) - at.y
+		var was := at.y; at.y = _y(at); var bears := _foot[w].y - _air[w]
+		if _stepping and at.y < bears - .45 * _size: at.y = bears # over a gap he is carried by the foot he stands on
+		was = at.y - was if _glides else 0.0; _low -= was; _low_to -= was; var to := minf(_floor + best, ground) - at.y
 		if _glides and _stepping:
 			# as planned at once; only what comes suddenly is evened out
 			var slip := _low - _low_to; var most := lerpf(.7, 1.6, _runs_) * dt; var step := clampf(to - _low_to, -most, most); slip -= to - _low_to - step; slip *= exp(-dt * (16.0 if slip > 0.0 or _runs_ > .5 else 8.0)); _low_v = step / dt; _low = to + slip
@@ -1055,6 +1062,7 @@ func _begin() -> void:
 ## Whoever is whole gets up in one go, as a recorded person did, from the moment that is most like the way he is now
 func _as_recorded() -> void:
 	if _way[-1][0] != "upright" or maxf(maxf(wounds[0], wounds[1]), maxf(wounds[4], wounds[5])) > .25 or maxf(wounds[2], wounds[3]) > .5: return
+	for q in 8: if absf(_y(at + _facing().rotated(Vector3.UP, q * PI / 4.0) * .75 * _size) - _y(at)) > .25 * _size: return # the recorded one had level ground all round
 	var p := body.points; var f := B._torso(p, false); var x := Basis(_left(), Vector3.UP, _facing()); var hips := (p[B.HIP_L] + p[B.HIP_R]) * .5; var least := 1e9
 	for n: String in ["belly"] if f.z.y < -.1 or posture == Posture.CRAWLING else ["back"]:
 		var rows: Array = RISES[n]

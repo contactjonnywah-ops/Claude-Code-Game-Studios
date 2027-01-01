@@ -56,9 +56,12 @@ func test_swims_in_the_pool() -> String:
 
 
 func test_rides_the_platforms() -> String:
-	var yard := Yard.new(); var m := _one(yard, Vector3(-9, 0, 13.5)); m.order({ do = "course" }); m._step = m._named("waits for the platform"); var wet := [false]
-	var there := _run(yard, [m], 45, func() -> bool: wet[0] = wet[0] or m.hips().y < .1; return m.man.at.x > .0)
-	return "" if there and not wet[0] else "is at %.1v, fell in: %s" % [m.man.at, wet[0]]
+	for late in [0, 130, 320, 560]:
+		var yard := Yard.new(); var m := _one(yard, Vector3(-9, 0, 13.5)); for q in late: yard.tick(DT, [])
+		m.order({ do = "course" }); m._step = m._named("waits for the platform"); var wet := [false]
+		var there := _run(yard, [m], 45, func() -> bool: wet[0] = wet[0] or m.hips().y < .1; return m.man.at.x > .0)
+		if not there or wet[0]: return "%d ticks later: is at %.1v, fell in: %s" % [late, m.man.at, wet[0]]
+	return ""
 
 
 func test_comes_through_the_whole_course() -> String:
@@ -249,3 +252,11 @@ func test_jumps_standing_walking_and_running() -> String:
 		_run(yard, [m], 2.0, func() -> bool: low[0] = minf(low[0], m.hips().y); low[1] = maxf(low[1], m.hips().y); low[2] = maxf(low[2], minf(m.man.body.points[LivingBody.TOE_L].y, m.man.body.points[LivingBody.TOE_R].y)); return false)
 		if low[0] > .88 or low[1] < 1.02 or low[2] < .12 or m.man.log_.falls: return "way %d: hips %.2f to %.2f m, feet %.2f m up, falls %d" % [how, low[0], low[1], low[2], m.man.log_.falls]
 	return ""
+
+
+## At a walk he comes round a corner head first, without swinging past it
+func test_turns_a_corner_head_first() -> String:
+	var yard := Yard.new(); var m := _one(yard, Vector3(0, 0, -4)); m.order({ do = "go", at = Vector3(0, 0, 9) }); _run(yard, [m], 2.5, func() -> bool: return false); m.order({ do = "go", at = m.man.at + Vector3(8, 0, 0) }); var far := [0.0, 0.0, 0.0]
+	_run(yard, [m], 2.5, func() -> bool:
+		far[2] += DT; var p := m.man.body.points; var h := p[LivingBody.HIP_L] - p[LivingBody.HIP_R]; var hips := atan2(-h.z, h.x); far[0] = maxf(far[0], hips); far[1] = maxf(far[1], m.man.yaw + m.man._ahead * .8 - hips); return false)
+	return "" if far[0] < deg_to_rad(120) and far[0] > deg_to_rad(85) and far[1] > deg_to_rad(18) else "hips as far as %.0f, head ahead by %.0f degrees" % [rad_to_deg(far[0]), rad_to_deg(far[1])]

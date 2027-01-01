@@ -171,7 +171,7 @@ func _edges() -> void:
 # ---------------------------------------------------------------- what he does
 
 func _follow(dt: float) -> void:
-	man.want = Vector3.ZERO; man.face = NAN; _close = null; fight.foe = foe.man if foe and not foe.man.dead and foe.fight.out <= 0.0 else null
+	man.want = Vector3.ZERO; man.face = NAN; water.given = false; _close = null; fight.foe = foe.man if foe and not foe.man.dead and foe.fight.out <= 0.0 else null
 	if man.dead or climb.doing != ClimbSense.Do.NOTHING: return
 	if steer != Vector3.INF: man.want = steer * _pace(); return
 	if man.state == S.LIE or man.state == S.FALL: _path = PackedVector3Array(); _to = Vector3.INF; return
@@ -308,7 +308,7 @@ func _drop(out: Vector3) -> void:
 ## The assault course, one thing after the other
 func _course(dt: float) -> bool:
 	if _step >= yard.course.size(): return true
-	var c: Dictionary = yard.course[_step]; var at: Vector3 = c.at
+	var c: Dictionary = yard.course[_step]; var at: Vector3 = c.at; water.given = c.has("board") or c.has("ride")
 	if man.state != S.ON: return false
 	# he fell into the pit: up the slope at its side, and on from there
 	if hips().y < .1 and man.at.x > -8.0 and man.at.x < -.5: _step = _named("platforms")
