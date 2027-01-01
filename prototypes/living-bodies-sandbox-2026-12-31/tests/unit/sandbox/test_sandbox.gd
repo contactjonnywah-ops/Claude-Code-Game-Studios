@@ -218,3 +218,12 @@ func test_legs_stay_clear_of_each_other_when_he_is_shoved() -> String:
 			return false)
 		if least[0] < -.01 or m.man.log_.falls: bad += "from %d: %.1f cm, falls %d; " % [a, least[0] * 100, m.man.log_.falls]
 	return bad
+
+
+## Up and down the steps in his own stride, without a jerk
+func test_takes_steps_in_his_stride() -> String:
+	var yard := Yard.new(); var m := _one(yard, Vector3(-12, 0, -14.7)); m.man.yaw = PI / 2; m.man._settle(); m.order({ do = "go", at = Vector3(-1.5, 0, -14.7) }); var own := [0, 0]; var worst := [0.0, m.hips().y, 0.0]; var high := [0.0]
+	var there := _run(yard, [m], 20, func() -> bool:
+		own[1] += 1; own[0] += int(m.man._glides); var v: float = (m.hips().y - worst[1]) / DT; if own[1] > 30: worst[0] = maxf(worst[0], absf(v - worst[2]) / DT)
+		worst[1] = m.hips().y; worst[2] = v; high[0] = maxf(high[0], m.man.at.y); return m.orders.is_empty())
+	return "" if there and high[0] > .9 and own[0] > own[1] * .9 and worst[0] < 130.0 and m.man.log_.trips == 0 else "there %s, %.2f m up, own stride %d of %d, %.0f m/s2, trips %d" % [there, high[0], own[0], own[1], worst[0], m.man.log_.trips]

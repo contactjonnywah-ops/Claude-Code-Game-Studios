@@ -327,6 +327,8 @@
   "ahead_run": 0.02,
   "brace": 1.2,
   "thrown": 0.9,
-  "thrown_turn": 5
+  "thrown_turn": 5,
+  "climb": 0.6,
+  "climb_steps": 0.2
  }
 }

@@ -40,12 +40,12 @@ func _others(what: String, show: bool) -> void:
 		"fight": for w in 4: jobs.append([w < 2, w % 2 == 1])
 	for j: Array in jobs:
 		var y := Yard.new(); var men: Array[YardMan] = []
-		for k in (4 if what == "fight" and j[1] else 2 if what == "fight" else 1): var o := YardMan.new(y, Vector3(-4 + k * 1.8, 0, 3), [1.0, 1.0, 1.0, 1.0], "ABCD"[k], LivingMover.known(), k + 1); o.others = men; o.man.yaw = PI / 2; o.man._settle(); men.append(o)
+		for k in (4 if what == "fight" and j[1] else 2 if what == "fight" else 1): var o := YardMan.new(y, Vector3(y.course[j[0]].at) if what == "course" and y.course[j[0]].has("at") else Vector3(-4 + k * 1.8, 0, 3), [1.0, 1.0, 1.0, 1.0], "ABCD"[k], LivingMover.known(), k + 1); o.others = men; o.man.yaw = PI / 2; o.man._settle(); men.append(o)
 		var m := men[0]; var worst := 9.0; var bad := 0; var of := ""; var long := 420
 		match what:
 			"hurt": m.man.wounds[j[0]] = 1.0; m.order({ do = "go", at = Vector3(2, 0, 3) })
 			"shoved": if j[1]: m.steer = Vector3(j[1], 0, 0)
-			"course": m.order({ do = "course" }); m._step = j[0]; long = 480; m.man.at = y.course[j[0]].at if y.course[j[0]].has("at") else m.man.at; m.man._settle()
+			"course": m.order({ do = "course" }); m._step = j[0]; long = 480
 			"fight": long = 900; for a in men: a.fight.sword = j[0]; a.attack(men[(men.find(a) + 1) % men.size()])
 		for q in long:
 			if what == "hurt" and q == 150: var a := PI / 2 + deg_to_rad(j[1]); m.order({ do = "go", at = m.man.at + Vector3(sin(a), 0, cos(a)) * 3.0 })
