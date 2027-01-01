@@ -1,0 +1,6 @@
+.godot/
+build/
+*.uid
+# the rules of the whole project leave these out
+!sandbox/
+!export_presets.cfg

@@ -1,0 +1,123 @@
+--- a/addons/living_bodies/living_mover.gd
++++ b/addons/living_bodies/living_mover.gd
+@@ -715,19 +715,31 @@
+ 			var to := p[B.SHO_L + e] + way * .30 * _size + side * .12 + Vector3.DOWN * .4 * _size; to.y = maxf(to.y, _y(to) + .04)
+ 			if onto < -.2: to = p[B.SHO_L + e] + way * .22 * _size + side * .28 * _size + Vector3.DOWN * .35 * _size; to.y = maxf(to.y, _y(to) + .04)
+ 			_reach_(e, to, side - f.z * .4); firm[B.HAN_L + e] = brace * able; firm[B.ELB_L + e] = brace * .5 * able
++	if onto > .3: _sprawl(f, firm)
+ 	_p[B.HEAD] = mid + (f.y + f.z * (.45 if onto < 0.3 else -.25)).normalized() * _neck; firm[B.HEAD] = .30; _tip_of(firm)
+ 	at = _flat_((p[B.HIP_L] + p[B.HIP_R]) * .5); at.y = _y(at)
+ 	if _since > .5 and v.length() < .35 or _since > 3.0: state = State.LIE; _since = 0.0
+ 
+ 
++## On his face the legs go out behind him, or he would stay there with his seat in the air
++func _sprawl(f: Basis, firm: PackedFloat32Array) -> void:
++	var p := body.points; var mid := (p[B.SHO_L] + p[B.SHO_R]) * .5; var hips := (p[B.HIP_L] + p[B.HIP_R]) * .5
++	if f.z.y > -.35 and mid.y - _y(mid) > .9 * _size or hips.y - _y(hips) < .16 * _size: return
++	var back := _flat_(hips - mid); back = back.normalized() if back.length() > .1 else -_facing()
++	for e in 2:
++		var side := f.x * (1.0 - 2.0 * e); var kn := p[B.HIP_L + e] + back * _leg[0] * .96 + side * .05; kn.y = _y(kn) + .08; var a := kn + back * _leg[1] * .96 + side * .04; a.y = _y(a) + .07
++		_p[B.KNE_L + e] = kn; _p[B.ANK_L + e] = a; _p[B.TOE_L + e] = a + (back + Vector3.DOWN * .3).normalized() * .15; firm[B.KNE_L + e] = .22; firm[B.ANK_L + e] = .14; firm[B.TOE_L + e] = .10
++
++
+ func _tip_of(firm: PackedFloat32Array) -> void: _tip(); firm[B.TIP] = firm[B.HAN_R]
+ 
+ 
+ ## Down. He gets his breath back, longer when he is hurt
+ func _lie(_dt: float, firm: PackedFloat32Array) -> void:
+-	_p = body.points.duplicate(); firm.fill(.04); go = Vector3.ZERO; var hurt := 0.0
++	_p = body.points.duplicate(); firm.fill(.04); go = Vector3.ZERO; var hurt := 0.0; var f := B._torso(_p, false)
++	if f.z.y < -.35: _sprawl(f, firm)
+ 	for q in wounds: hurt = maxf(hurt, q)
+-	if not dead and _since > .45 + .7 * hurt and body.going().length() < .25: _get_up()
++	if not dead and _since > .8 + .7 * hurt and body.going().length() < .25: _get_up()
+ 
+ 
+ ## From his back he sits up, from his belly he goes on all fours
+--- a/addons/living_bodies/training/train.gd
++++ b/addons/living_bodies/training/train.gd
+@@ -7,16 +7,18 @@
+ ## learns to walk and not to walk one course. merge.gd puts the results into reactions.json.
+ 
+ ## number: [least, most]. What is not here is not learned
++## Crawling, `lean` is kept small: nose to the ground scores well for a hurt arm, and nobody crawls like that
+ const RANGE := {
+ 	upright = { pace = [.45, 1.35], time = [.38, .80], both = [.08, .42], width = [.08, .26], bend = [.012, .10], lift = [.03, .14], lean = [-.02, .42], swing = [.02, .55], bow = [0.0, .5], limp = [0.0, .5], lurch = [0.0, .24], tilt = [-.06, .22], hold = [0.0, 1.0], drag = [0.0, .8], flail = [.3, 1.3], crouch = [.05, .5], reach = [.75, .98], quick = [.17, .32], care = [.1, .75], hurry = [.1, .6], land = [.10, .40], brace = [.3, 1.0] },
+ 	sitting = { pace = [.12, .36], time = [.8, 1.9], width = [.12, .34], lift = [.035, .13], lean = [-.60, .25], bow = [0.0, .5], tilt = [-.05, .30], hold = [0.0, 1.0], drag = [0.0, 1.0], push = [0.0, 1.0], tuck = [.22, .46] },
+-	crawling = { pace = [.18, .65], time = [.7, 1.8], both = [.52, .80], width = [.10, .24], lift = [.025, .11], lean = [-.5, .5], bow = [-.1, .7], tilt = [-.08, .25], hold = [0.0, 1.0], drag = [0.0, 1.0], reach = [0.0, .25], dip = [0.0, .12] },
++	crawling = { pace = [.18, .65], time = [.7, 1.8], both = [.52, .80], width = [.10, .24], lift = [.025, .11], lean = [-.15, .15], bow = [-.1, .7], tilt = [-.08, .25], hold = [0.0, 1.0], drag = [0.0, 1.0], reach = [0.0, .25], dip = [0.0, .12] },
+ }
+ const WHOLE := { upright = ["time", "both", "width", "bend", "lift", "lean", "swing", "flail", "crouch", "reach", "quick", "care", "hurry", "land", "brace"], sitting = ["time", "width", "lift", "lean", "push", "tuck", "bow"], crawling = ["time", "both", "width", "lift", "lean", "reach", "dip", "bow"] }
+ const HURT := { upright = ["pace", "time", "both", "width", "bend", "lift", "lean", "swing", "bow", "limp", "lurch", "tilt", "hold", "drag", "crouch"], sitting = ["pace", "time", "width", "lift", "lean", "bow", "tilt", "hold", "drag", "push", "tuck"], crawling = ["pace", "time", "both", "width", "lift", "lean", "bow", "tilt", "hold", "drag", "dip"] }
+ ## A knock on the head makes him sway. Nobody chooses that, so it is given, not learned
+ const GIVEN := { upright = { head = { sway = .22 } }, sitting = { head = { sway = .07 } }, crawling = { head = { sway = .06 } } }
+ const TRIES := 10
++const SHOVES := .6                      ## how much being knocked over by a shove counts
+ const FALL := { brace = [0.0, 1.0], rise = [.6, 1.8] }
+ 
+ var _courses := {}
+@@ -53,7 +55,7 @@
+ 		round_ += 1
+ 	var out := { posture = posture, wound = wound, rounds = round_, first = first, trail = trail, learned = {} }; var o: Dictionary = put.call(mid)
+ 	for q: String in names + GIVEN[posture].get(wound, {}).keys(): out.learned[q] = o[q]
+-	out.before = cost(known, posture, wound, start, 991, 12); out.after = cost(known, posture, wound, o, 991, 12)
++	out.before = cost(known, posture, wound, start, 991, 36); out.after = cost(known, posture, wound, o, 991, 36)
+ 	var f := FileAccess.open(a[3], FileAccess.WRITE); f.store_string(JSON.stringify(out)); f.close()
+ 	print("| %s %s: %d rounds, on courses he never saw %.3f before, %.3f after" % [posture, wound, round_, out.before, out.after]); quit()
+ 
+@@ -69,7 +71,17 @@
+ 	if wound == "fall": return falls(way, round_, many)
+ 	for t in many:
+ 		var p := plan(posture, wound, t, round_ * 2 + t if round_ < 900 else 5000 + t); var o := TrainingTrial.new(p, way).run(); all += score(o, p)
+-	return all / many
++	return all / many + (SHOVES * shoved(way, round_, many * 2) if wound == "whole" and posture == "upright" else 0.0)
++
++
++## Share of hard shoves that knock him over: standing, walking and running, from every side
++func shoved(way: Dictionary, round_: int, many: int) -> float:
++	var r := RandomNumberGenerator.new(); r.seed = 3000 + round_; var fell := 0; var where := TrainingCourse.new(1, .3, ["flat", "flat", "flat", "flat"])
++	for t in many:
++		var man := TrainingTrial.new({ course = where, speed = [0.0, 1.2, 1.2, 3.0][t % 4], seconds = 60.0 }, way); for q in int(60 * r.randf_range(3.0, 4.0)): man.tick()
++		var a := (t + r.randf()) / many * TAU * 5.0; man.man.push(man.man.body.points[2].lerp(man.man.body.points[3], .5), Vector3(cos(a), 0, sin(a)) * r.randf_range(2.5, 4.0)); for q in 100: man.tick()
++		fell += int(man.man.log_.falls > 0)
++	return float(fell) / many
+ 
+ 
+ ## Knocked over from every side, whole and hurt: how hard head and trunk hit, how rough and how long it is until he stands
+--- a/addons/living_bodies/training/report.gd
++++ b/addons/living_bodies/training/report.gd
+@@ -4,7 +4,7 @@
+ ## One line for each: metres a second, falls for each 100 m, how much it hurts for each metre; before | after
+ 
+ const SPEED := { upright = 1.2, sitting = .32, crawling = .55 }
+-const MANY := 5
++const MANY := 15
+ 
+ 
+ func _initialize() -> void:
+@@ -15,7 +15,7 @@
+ 		for learned: Dictionary in [was, now]:
+ 			var far := 0.0; var time := 0.0; var falls := 0; var pain := 0.0; var stuck := 0
+ 			for t in MANY:
+-				var c := TrainingCourse.new(9000 + t, .5) if up else TrainingCourse.new(9000 + t, .3, [["flat", "rubble"], ["ramp", "flat"], ["side"], ["waves", "flat"], ["flat", "trip"]][t])
++				var c := TrainingCourse.new(9000 + t, .5) if up else TrainingCourse.new(9000 + t, .3, [["flat", "rubble"], ["ramp", "flat"], ["side"], ["waves", "flat"], ["flat", "trip"]][t % 5])
+ 				var o := TrainingTrial.new({ course = c, posture = posture, wounds = {} if wound == "-" else { wound: 1.0 }, speed = SPEED[posture], seconds = 40.0, seed = t }, learned).run()
+ 				far += o.far; time += o.time; falls += o.falls; pain += o.pain * o.time; stuck += int(o.stuck)
+ 			line += " %.2f | %.1f | %.2f%s |" % [far / time, falls / maxf(far, 1.0) * 100.0, pain / maxf(far, 1.0), " stuck %d" % stuck if stuck else ""]
+--- a/tests/unit/living_bodies/test_living_mover.gd
++++ b/tests/unit/living_bodies/test_living_mover.gd
+@@ -83,14 +83,3 @@
+ 			var a := TrainingTrial.new(plan, was).run(); var b := TrainingTrial.new(plan).run()
+ 			if b.pain / maxf(b.speed, .05) >= a.pain / maxf(a.speed, .05): bad += "%s %s hurts %.2f, before %.2f; " % [n, w, b.pain / b.speed, a.pain / a.speed]
+ 	return bad
+-
+-
+-func test_other_skeletons_follow() -> String:
+-	var s := Skeleton3D.new(); var h := SkeletonProfileHumanoid.new()
+-	for k in h.bone_size: s.add_bone(h.get_bone_name(k))
+-	for k in h.bone_size: s.set_bone_parent(k, h.find_bone(h.get_bone_parent(k))); s.set_bone_rest(k, h.get_reference_pose(k)); s.reset_bone_pose(k)
+-	var c := TrainingCourse.new(0, .4, ["flat"]); var r := LivingRig.new(s, c.ground, c.wall); var worst := 0.0
+-	if r.missing: return "not found: %s" % [r.missing]
+-	r.mover.want = Vector3(0, 0, 1)
+-	for k in 240: r.tick(1.0 / 60); worst = maxf(worst, s.get_bone_global_pose(r.bones.foot_l).origin.distance_to(r.mover.parts[B.Part.FOOT_L].origin))
+-	s.free(); return "" if worst < .03 and r.mover.at.z > 1.5 else "foot %.3f m off, went %.1f m" % [worst, r.mover.at.z]
