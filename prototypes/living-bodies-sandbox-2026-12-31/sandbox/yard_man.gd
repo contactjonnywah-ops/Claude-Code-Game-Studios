@@ -263,7 +263,7 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 	var on := _on if _on and _on.top > .5 else null
 	if on and on != top:
 		var best := {}; var least := 1e9
-		for c in yard.climbs_to(on): var d: float = c.foot.distance_to(to); if d < least: least = d; best = c
+		for c in yard.climbs_to(on): var d: float = c.foot.distance_to(to) + (9.0 if yard.pendulums.any(func(p: Yard.Pendulum) -> bool: return absf(p.pivot.x - c.foot.x) < 2.2 and absf(p.pivot.z - c.foot.z) < 3.5) else 0.0); if d < least: least = d; best = c
 		if best: _climb(best, false, dt)
 		return false
 	if top and on != top:

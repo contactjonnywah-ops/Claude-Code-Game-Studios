@@ -200,7 +200,7 @@ func _assault() -> void:
 	_go(-12.6, Z, { name = "gets down", posture = 2 }); for k in 3: bars.append(BendyThing.beam(Vector3(-11.8 + k * .8, .98, Z - 1.6), Vector3(-11.8 + k * .8, .98, Z + 1.6), .03))
 	_go(-9.3, Z, { name = "crawls" }); _go(-9.0, Z, { name = "gets up", posture = 0 })
 	# a pit with platforms that go to and fro
-	var pit := Rect2(-7.6, Z - 1.6, 6.8, 3.2); _flat(pit, -PIT); _zone("pit", pit, "mud"); pools.append({ rect = pit, level = -PIT + .30 }); _sides(pit, true, "nwe", 0.0)
+	var pit := Rect2(-7.6, Z - 1.6, 6.8, 3.2); _flat(pit, -PIT); _zone("pit", pit, "mud"); pools.append({ rect = pit, level = -PIT + .30 }); _sides(pit, true, "nwe", 0.0); _sides(Rect2(-7.6, Z + 1.6, 6.8, 1.6), true, "sw", 0.0)
 	# out of the pit: a slope on the south side
 	_lay(Rect2(-7.6, Z + 1.6, 6.8, 1.6), func(x: float, _z: float, _y: float) -> float: return minf(0.0, -PIT + PIT * clampf((x + 6.6) / 4.4, 0.0, 1.0)))
 	for k in 2:
@@ -314,6 +314,7 @@ func _find_ways() -> void:
 		if wall(p.x, p.y, y) < .30 or steep > .36: _way.set_point_solid(Vector2i(i, j))
 		elif surface(p.x, p.y) > y: _way.set_point_weight_scale(Vector2i(i, j), 2.5)
 		for f in fires: if Vector2(f.at.x, f.at.z).distance_to(p) < .9: _way.set_point_solid(Vector2i(i, j))
+		for o in pendulums: if absf(p.x - o.pivot.x) < .75 and absf(p.y - o.pivot.z) < 3.3: _way.set_point_solid(Vector2i(i, j)) # nobody walks under it who can go round
 
 
 ## Corners on the way from one place to another, both on the lowest ground
@@ -342,7 +343,7 @@ func beside(p: Vector3) -> Vector3:
 ## Not in a tower or a post, not on the rim of a drop, not where a pendulum comes by
 func _can_stand(p: Vector3) -> bool:
 	for o in solids: if o.top > .5 and o.path.is_empty() and o.far(p.x, p.z) < .30: return false
-	for o in pendulums: if absf(p.x - o.pivot.x) < .7 and absf(p.z - o.pivot.z) < 2.7: return false
+	for o in pendulums: if absf(p.x - o.pivot.x) < .7 and absf(p.z - o.pivot.z) < 3.0: return false
 	var y := low(p.x, p.z)
 	for d: Vector2 in [Vector2(.35, 0), Vector2(-.35, 0), Vector2(0, .35), Vector2(0, -.35)]: if absf(low(p.x + d.x, p.z + d.y) - y) > .5: return false
 	return true

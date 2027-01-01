@@ -363,7 +363,7 @@ func _walk(dt: float) -> void:
 	if int(_clock * 60.0) % 4 == 0:
 		_sure = maxf(_sure, 0.0) + 4.0 / 60.0 if _goes_on(_v.normalized() if _v.length() > .2 else _facing()) else 0.0
 	# the step he is taking he finishes first
-	calm *= float(_sure > 0.3 or _glides and _stepping and not _running and _t > dt)
+	calm *= float(_sure > 0.3 or _glides and _stepping and (_running or _t > dt))
 	var off_plan := (go - _v).length() / _beat; var on_plan := _glides
 	_glides = calm > .5 and (off_plan < .7 if _glides else _danger < .2 and (off_plan < (1.6 if _running and _shaken <= 0.0 else .35) or go.length() < _v.length() + .1 and absf(go.dot(_left())) < .35))
 	if _glides and not on_plan: _v = go; _acc = Vector3.ZERO # from how he really moves now
@@ -688,6 +688,7 @@ func _fly(dt: float) -> void:
 	if _high: _push = smoothstep(.10, .25, fall); _throw = lerpf(_throw, .55, dt * 5.0)
 	_pitch += (k.lean + .12 - _pitch) * dt * 5.0; _roll -= _roll * dt * 5.0
 	var near: Array[float] = [_air[0] if _y(_foot[0]) < _floor + .45 else 9.0, _air[1] if _y(_foot[1]) < _floor + .45 else 9.0] # the ledge behind him is no landing
+	if minf(near[0], near[1]) > 8.0 and _since > .4 and _y(at) > _floor + .45: near = [_air[0], _air[1]] # along the rim he comes down on it again
 	if _up < 0.0 and minf(near[0], near[1]) < .012:
 		state = State.ON; _since = 0.0; _crouch = clampf(-_up * k.land * .22, .05, .34); _low_v = _up * (.8 if _high else lerpf(.35, .85, smoothstep(2.0, 3.5, -_up / _beat))); _stepping = true; _stand = 0 if near[0] < near[1] else 1
 		for e in 2: _foot[e].y = _y(_foot[e]); _air[e] = 0.0
