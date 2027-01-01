@@ -616,7 +616,13 @@ func _foothold(p: Vector3, ahead: Vector3) -> Vector3:
 		var bad := absf(q) * (.8 if q > 0.0 else 1.6) + maxf(absf(toe - y), absf(heel - y)) * 6.0 + minf(maxf(0.0, absf(y - here) - .21 * _size) * (9.0 if _glides and not _running else 3.0), .30 if not _glides or _running else .9) + maxf(0.0, .2 - _wall.call(c.x, c.z)) * 6.0
 		if y < here - .45 * _size: bad += 1.0 # not into a hole when there is anything else
 		if bad < least: least = bad; best = c
-	best.y = _y(best); return best
+	best.y = _y(best)
+	# deeper than his leg is long: no foothold at all. Then as far that way as there is ground
+	here -= _air[_stand]
+	if best.y < here - .75 * _size:
+		for q: float in [.85, .7, .55, .4, .25]:
+			var c := _flat_(_foot[_stand]).lerp(p, q); c.y = _y(c); if c.y > here - .45 * _size: return c
+	return best
 
 
 ## The foot in the air
@@ -729,7 +735,11 @@ func _upright(dt: float) -> void:
 			ground = minf(ground, under + _sole + rise + sqrt(maxf(legs * legs - away * away, .04)))
 		if _glides and _stepping:
 			# up and down steps his hips go evenly: halfway between his feet as one comes down, over the one he stands on in between
-			var on := _foot[w].y - _air[w]; var back := _y(_off[1 - w]); var next := _to[1 - w].y; _floor = lerpf(_floor, lerpf((back + on) * .5, on, s * 2.0) if s < .5 else lerpf(on, (on + next) * .5, s * 2.0 - 1.0), 1.0 - exp(-dt * 30.0))
+			var on := _foot[w].y - _air[w]; var back := _y(_off[1 - w]); var next := _to[1 - w].y
+			# running downhill he is down at the height of the lower foot before it lands
+			var a_ := back if s < .5 else on; var b_ := on if s < .5 else next; var u := s + .5 if s < .5 else s - .5
+			if b_ < a_: u = lerpf(u, smoothstep(0.0, n.sinks, u), _runs_)
+			_floor = lerpf(_floor, lerpf(a_, b_, u), 1.0 - exp(-dt * 30.0))
 		else: _floor = lerpf(_floor, _foot[w].y - _air[w] if _stepping else minf(_foot[0].y, _foot[1].y), 1.0 - exp(-dt * 9.0))
 		# the edge of a step under him is no jump for his hips
 		var was := at.y; at.y = _y(at); var bears := _foot[w].y - _air[w]

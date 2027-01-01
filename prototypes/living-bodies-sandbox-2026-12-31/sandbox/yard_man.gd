@@ -84,6 +84,7 @@ func wall(x: float, z: float) -> float:
 ## A new order in place of the old ones; `more`: after them
 func order(what: Dictionary, more := false) -> void:
 	if not more: orders.clear(); foe = null; _reset()
+	if what.has("at"): what.at.x = clampf(what.at.x, .8 - Yard.HALF_X, Yard.HALF_X - .8); what.at.z = clampf(what.at.z, .8 - Yard.HALF_Z, Yard.HALF_Z - .8)
 	orders.append(what)
 
 
@@ -230,6 +231,8 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 		_climb(best, true, dt); return false
 	var d := Vector2(to.x - man.at.x, to.z - man.at.z).length()
 	if d < minf(near, .07 + man.go.length() * .2): return true
+	# beside a deep drop nobody runs
+	if speed > 1.2: for e: float in [-.45, .45]: if yard.ground(man.at.x, man.at.z, _up) - minf(yard.low(man.at.x + e, man.at.z), yard.low(man.at.x, man.at.z + e)) > .8: speed = 1.2
 	if on: man.want = LivingMover._flat_(to - man.at).normalized() * minf(speed, .4 + d); return _slow_to_come(dt, d)
 	if _to.distance_to(to) > .4 or _path.is_empty(): _to = to; _path = yard.path(man.at, to); _stuck = 0.0
 	var beam := false; for q in yard.beams: beam = beam or absf(to.z - q[0].z) < .30 and to.x > q[0].x + .6 and to.x < q[1].x - .6

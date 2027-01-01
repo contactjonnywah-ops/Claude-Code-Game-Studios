@@ -337,6 +337,7 @@
   "turn": 3.1,
   "turn_run": 4.0,
   "turn_quick": 18,
-  "turn_toe": 0.15
+  "turn_toe": 0.15,
+  "sinks": 0.3
  }
 }
