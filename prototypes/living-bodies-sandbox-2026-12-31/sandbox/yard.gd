@@ -200,7 +200,7 @@ func _assault() -> void:
 	_go(-12.6, Z, { name = "gets down", posture = 2 }); for k in 3: bars.append(BendyThing.beam(Vector3(-11.8 + k * .8, .98, Z - 1.6), Vector3(-11.8 + k * .8, .98, Z + 1.6), .03))
 	_go(-9.3, Z, { name = "crawls" }); _go(-9.0, Z, { name = "gets up", posture = 0 })
 	# a pit with platforms that go to and fro
-	var pit := Rect2(-7.6, Z - 1.6, 6.8, 3.2); _flat(pit, -PIT); _zone("pit", pit, "mud"); pools.append({ rect = pit, level = -PIT + .30 }); _sides(pit, true, "nwe", 0.0); _sides(Rect2(-7.6, Z + 1.6, 6.8, 1.6), true, "sw", 0.0)
+	var pit := Rect2(-7.6, Z - 1.6, 6.8, 3.2); _flat(pit, -PIT); _zone("pit", pit, "mud"); pools.append({ rect = pit, level = -PIT + .30 }); _sides(pit, true, "nwes", 0.0); _sides(Rect2(-7.6, Z + 1.6, 6.8, 1.6), true, "sw", 0.0)
 	# out of the pit: a slope on the south side
 	_lay(Rect2(-7.6, Z + 1.6, 6.8, 1.6), func(x: float, _z: float, _y: float) -> float: return minf(0.0, -PIT + PIT * clampf((x + 6.6) / 4.4, 0.0, 1.0)))
 	for k in 2:
@@ -313,7 +313,7 @@ func _find_ways() -> void:
 		for d: Vector2 in [Vector2(.5, 0), Vector2(-.5, 0), Vector2(0, .5), Vector2(0, -.5)]: for s: float in [.5, 1.0]: steep = maxf(steep, absf(low(p.x + d.x * s, p.y + d.y * s) - y))
 		if wall(p.x, p.y, y) < .30 or steep > .36: _way.set_point_solid(Vector2i(i, j))
 		elif surface(p.x, p.y) > y: _way.set_point_weight_scale(Vector2i(i, j), 2.5)
-		for c in cliffs: if p.distance_to(Geometry2D.get_closest_point_to_segment(p, c[0], c[1])) < .4: _way.set_point_solid(Vector2i(i, j)) # not along an edge
+		for c in cliffs: var e := Geometry2D.get_closest_point_to_segment(p, c[0], c[1]); var n: Vector2 = c[2] * .1; if p.distance_to(e) < .4 and absf(low(e.x + n.x, e.y + n.y) - low(e.x - n.x, e.y - n.y)) > STEP_UP: _way.set_point_solid(Vector2i(i, j)) # not along an edge
 		for f in fires: if Vector2(f.at.x, f.at.z).distance_to(p) < .9: _way.set_point_solid(Vector2i(i, j))
 		for o in movers: if y < o.base - .3 and absf(p.y - o.path[0].y) < o.half.y + .35 and p.x > o.path[0].x - o.half.x - .35 and p.x < o.path[1].x + o.half.x + .35: _way.set_point_weight_scale(Vector2i(i, j), 5.0) # nor in the pit where the platforms come by
 		for o in pendulums: if absf(p.x - o.pivot.x) < .75 and absf(p.y - o.pivot.z) < 3.3: _way.set_point_solid(Vector2i(i, j)) # nobody walks under it who can go round
