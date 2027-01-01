@@ -313,6 +313,7 @@ func _find_ways() -> void:
 		for d: Vector2 in [Vector2(.5, 0), Vector2(-.5, 0), Vector2(0, .5), Vector2(0, -.5)]: for s: float in [.5, 1.0]: steep = maxf(steep, absf(low(p.x + d.x * s, p.y + d.y * s) - y))
 		if wall(p.x, p.y, y) < .30 or steep > .36: _way.set_point_solid(Vector2i(i, j))
 		elif surface(p.x, p.y) > y: _way.set_point_weight_scale(Vector2i(i, j), 2.5)
+		for c in cliffs: if p.distance_to(Geometry2D.get_closest_point_to_segment(p, c[0], c[1])) < .4: _way.set_point_solid(Vector2i(i, j)) # not along an edge
 		for f in fires: if Vector2(f.at.x, f.at.z).distance_to(p) < .9: _way.set_point_solid(Vector2i(i, j))
 		for o in pendulums: if absf(p.x - o.pivot.x) < .75 and absf(p.y - o.pivot.z) < 3.3: _way.set_point_solid(Vector2i(i, j)) # nobody walks under it who can go round
 

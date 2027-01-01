@@ -380,7 +380,7 @@ func _walk(dt: float) -> void:
 	if k.sway > 0.0: aim += _left() * sin(_clock * 2.1) * k.sway * minf(1.0, aim.length())
 	aim = _steer(aim); var look := face if not is_nan(face) else atan2(aim.x, aim.z) if aim.length() > .2 else yaw; var off := absf(wrapf(look - yaw, -PI, PI))
 	# thrown harder than a step or two can catch, he turns that way and runs it off
-	var thrown := not _glides and _danger > .4 and free > .5 and maxf(absf(go.dot(_left())), (go - _v).dot(f)) > float(n.thrown) * _beat
+	var thrown := not _glides and (_danger > .4 or (go - _v).length() > 1.4 * _beat) and free > .5 and maxf(absf(go.dot(_left())), (go - _v).dot(f)) > float(n.thrown) * _beat
 	if thrown: look = atan2(go.x, go.z); off = absf(wrapf(look - yaw, -PI, PI)); _v = _v.move_toward(go, dt * 9.0)
 	# he slows down for a sharp turn
 	if is_nan(face): aim *= lerpf(1.0, .30, free * smoothstep(.7, 2.0, off) * smoothstep(.5, 1.5, go.length() / _beat))

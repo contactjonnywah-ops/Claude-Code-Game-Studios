@@ -365,6 +365,8 @@ func _drop(out: Vector3) -> void:
 		# not down in front of a ball: it must not come by where he lands until he is on his way again
 		for p in yard.pendulums:
 			for k in 12: var b := p.place(yard.clock + .5 + .1 * k); var q := man.at + out * minf(1.0 + .08 * k, 1.6); if Vector2(b.x - q.x, b.z - q.z).length() < p.ball + .45: return
+		# nor on top of somebody
+		for o: YardMan in others: if o != self and LivingMover._flat_(o.hips() - man.at - out * .7).length() < .75 and o.man.at.y < man.at.y + .5 and o.man.state != S.LIE: return
 		man._leap_up = 1.1; man._launch(); man.go = out * 1.7
 
 

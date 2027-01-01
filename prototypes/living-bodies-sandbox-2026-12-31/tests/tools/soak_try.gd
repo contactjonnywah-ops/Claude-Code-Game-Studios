@@ -14,7 +14,8 @@ func _init() -> void:
 			for n in 8:
 				var m := men[n]; var t: Dictionary = tries[n]; t.since += 1.0 / 60
 				if m.orders.is_empty() or t.since > 45.0:
-					if t.since > 45.0 and t.order.do == "go": stuck += 1; print("STUCK %d.%d %s at %.1v %s order %s path %s" % [q, n, m.name, m.man.at, m.thought(), t.order, m._path])
+					if t.since > 45.0 and t.order.do == "go": stuck += 1; if "%d.%d" % [q, n] == trace: for x in range(0, t.was.size(), 12): print(t.was[x])
+					if t.since > 45.0 and t.order.do == "go": print("STUCK %d.%d %s at %.1v %s order %s path %s" % [q, n, m.name, m.man.at, m.thought(), t.order, m._path])
 					elif not t.order.is_empty(): done += 1
 					var at := Vector3(rng.randf_range(-21, 21), 0, rng.randf_range(-16, 16)); var r := rng.randf(); var o := { do = "go", at = at, run = rng.randf() < .5 }
 					if r > .88: o = { do = "climb", climb = rng.randi() % yard.climbs.size() }
