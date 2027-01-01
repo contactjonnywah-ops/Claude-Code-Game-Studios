@@ -342,3 +342,15 @@ func test_changes_his_mind_in_the_middle_of_a_step() -> String:
 			_run(yard, [m], 2.5, func() -> bool: low[0] = minf(low[0], m.hips().y); return false)
 			if m.man.log_.falls or low[0] < .70: bad += "run %s, moment %d: falls %d, hips down to %.2f; " % [run, s, m.man.log_.falls, low[0]]
 	return bad
+
+
+## Sent somewhere while he sits he gets up and walks; only bad legs keep him on his seat
+func test_gets_up_from_his_seat_to_go() -> String:
+	var bad := ""
+	for hurt: float in [0.0, .9]:
+		var yard := Yard.new(); var m := _one(yard, Vector3(-4, 0, 3), 1); m.man.wounds[4] = hurt; m.man.wounds[5] = hurt
+		m.order({ do = "posture", posture = LivingMover.Posture.SITTING }); _run(yard, [m], 4.0, func() -> bool: return m.orders.is_empty())
+		if m.man.posture != LivingMover.Posture.SITTING: bad += "wounds %.1f: does not sit; " % hurt
+		m.order({ do = "go", at = Vector3(0, 0, 3) }); _run(yard, [m], 3.0, func() -> bool: return false)
+		if (m.man.posture == LivingMover.Posture.SITTING) != (hurt > .5) or m.man.log_.falls: bad += "wounds %.1f: posture %d, falls %d; " % [hurt, m.man.posture, m.man.log_.falls]
+	return bad

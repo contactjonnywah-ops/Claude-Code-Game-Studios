@@ -574,7 +574,7 @@ func _keep_out(p: Vector3) -> Vector3:
 	if into < 0.0:
 		go -= n * into * 1.1
 		if into < -1.0: _shaken = 1.0; _pitch_v += -into * .8 * signf(-n.dot(_facing()))
-	return p + n * (room - d)
+	return p + n * (room - d if room - d < .08 else .03) # got up right at a wall: he comes away from it, not in one go
 
 
 ## Looks ahead: goes round what stands in his way, and slower where the ground rises or falls

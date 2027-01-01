@@ -1,7 +1,7 @@
 extends SceneTree
 ## PROTOTYPE - NOT FOR PRODUCTION
 ## Random orders all over the room for eight people, one minute at a time: who falls without being hit, who gets
-## stuck, where a body jerks. SEED=1 MINUTES=3 [HURT=1] [TRACE=0.3] $GD --headless --path . -s tests/tools/soak_try.gd
+## stuck, where a body jerks. SEED=1 MINUTES=3 [HURT=1] [MIX=1] [TRACE=0.3] $GD --headless --path . -s tests/tools/soak_try.gd
 const S := LivingMover.State
 func _init() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = int(OS.get_environment("SEED")); var mins := maxi(1, int(OS.get_environment("MINUTES"))); var falls := 0; var stuck := 0; var jerks := 0; var done := 0; var whys := {}; var trace := OS.get_environment("TRACE")
@@ -13,15 +13,23 @@ func _init() -> void:
 		for k in 3600:
 			for n in 8:
 				var m := men[n]; var t: Dictionary = tries[n]; t.since += 1.0 / 60
-				if m.orders.is_empty() or t.since > 45.0:
+				if m.orders.is_empty() and (m.foe == null or t.since > 8.0) or t.since > (10.0 if t.order.get("do", "") in ["stay", "swim", "posture"] else 45.0):
 					if t.since > 45.0 and t.order.do == "go": stuck += 1; if "%d.%d" % [q, n] == trace: for x in range(0, t.was.size(), 12): print(t.was[x])
 					if t.since > 45.0 and t.order.do == "go": print("STUCK %d.%d %s at %.1v %s order %s path %s" % [q, n, m.name, m.man.at, m.thought(), t.order, m._path])
 					elif not t.order.is_empty(): done += 1
-					var at := Vector3(rng.randf_range(-21, 21), 0, rng.randf_range(-16, 16)); var r := rng.randf(); var o := { do = "go", at = at, run = rng.randf() < .5 }
+					var whom: YardMan = null; var then := {}; var at := Vector3(rng.randf_range(-21, 21), 0, rng.randf_range(-16, 16)); var r := rng.randf(); var o := { do = "go", at = at, run = rng.randf() < .5 }
 					if r > .88: o = { do = "climb", climb = rng.randi() % yard.climbs.size() }
 					elif r > .82: o = { do = "jump" }
 					elif r > .78: o = { do = "course" }
+					elif OS.get_environment("MIX") and r > .30:
+						# anything else the buttons can do; whoever he attacks lets go of him after a while
+						var pick := rng.randi() % 7; o = [{ do = "posture", posture = 1 }, { do = "posture", posture = 2 }, { do = "posture", posture = 0 }, { do = "cross", beam = 0 }, { do = "swim" }, { do = "stay" }, { do = "stay" }][pick]
+						if pick < 2: then = { do = "go", at = at, run = o.posture == 1 }
+						if pick == 5: whom = men[(n + 1 + rng.randi() % 7) % 8]
 					t.order = o; t.since = 0.0; m.order(o)
+					if then: m.order(then, true); t.order = then
+					if whom: m.attack(whom); t.order = { do = "attack" }
+				if rng.randf() < .0008 and OS.get_environment("MIX") and not OS.get_environment("CALM"): m.man.push(m.hips() + Vector3.UP * .35, Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3)))
 			for m in men: m.tick(1.0 / 60)
 			yard.tick(1.0 / 60)
 			for n in 8:

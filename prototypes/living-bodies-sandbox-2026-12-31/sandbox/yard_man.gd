@@ -195,10 +195,12 @@ func _edges() -> void:
 func _follow(dt: float) -> void:
 	man.want = Vector3.ZERO; man.face = NAN; water.given = false; _close = null; fight.foe = foe.man if foe and not foe.man.dead and foe.fight.out <= 0.0 else null
 	if man.dead or climb.doing != ClimbSense.Do.NOTHING: return
+	# nobody whose legs carry him goes anywhere on his seat
+	if man.posture == P.SITTING and limbs.lost == [0, 0, 0, 0] and maxf(man.wounds[4], man.wounds[5]) < .7 and (steer != Vector3.INF and steer.length() > .1 or foe or not orders.is_empty() and orders[0].do in ["go", "cross", "climb", "course", "swim", "jump"]): _take(P.UPRIGHT); return
 	if steer != Vector3.INF: man.want = steer * _pace(); return
 	if man.state == S.LIE or man.state == S.FALL: _path = PackedVector3Array(); _to = Vector3.INF; return
 	if foe and fight.foe:
-		if foe.man.at.distance_to(man.at) > 3.0 or absf(foe.man.at.y - man.at.y) > 1.0: _go(foe.man.at, 2.6, dt, 2.6)
+		if foe.man.at.distance_to(man.at) > 3.0 or absf(foe.man.at.y - man.at.y) > 1.0: _go(foe.man.at, 2.6, dt, 2.6); _minds_the_balls()
 		return
 	if orders.is_empty(): return
 	var o := orders[0]; var done := false
@@ -361,13 +363,13 @@ func _to_foot(at: Vector3, dt: float) -> void:
 ## Off something low: he turns that way and hops down
 func _drop(out: Vector3) -> void:
 	_bold = true; man.face = atan2(out.x, out.z); man.want = out * .15
-	if absf(angle_difference(man.yaw, man.face)) < .4 and man.state == S.ON:
+	if absf(angle_difference(man.yaw, man.face)) < .4 and man.state == S.ON and man._crouch < .05: # upright first
 		# not down in front of a ball: it must not come by where he lands until he is on his way again
 		for p in yard.pendulums:
 			for k in 12: var b := p.place(yard.clock + .5 + .1 * k); var q := man.at + out * minf(1.0 + .08 * k, 1.6); if Vector2(b.x - q.x, b.z - q.z).length() < p.ball + .45: return
 		# nor on top of somebody
 		for o: YardMan in others: if o != self and LivingMover._flat_(o.hips() - man.at - out * .7).length() < .75 and o.man.at.y < man.at.y + .5 and o.man.state != S.LIE: return
-		man._leap_up = 1.1; man._launch(); man.go = out * 1.7
+		man._leap_up = 1.1; man._launch(); man.go = out * 1.7; _down_to = yard.ground(man.at.x + out.x * .8, man.at.z + out.z * .8, _up)
 
 
 ## The assault course, one thing after the other

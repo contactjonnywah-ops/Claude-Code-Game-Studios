@@ -140,7 +140,8 @@ func think(man: LivingMover, dt: float) -> void:
 	# a push goes into his arms; too hard, and he is off
 	if man._shaken > _shook + .3 or man.go.length() > .05:
 		var hard := man.go.length(); _sway += man.go.dot(_across()) * .12; _rest = maxf(_rest, .7); var good := 0; for q in 4: if _s[q] >= 1.0 and able(man)[q]: good += 1
-		if hard > STRONG * good / 4.0 * .55: drop(man, "torn off"); return
+		if good == 0 and doing in [Do.UP, Do.OVER] and minf(man.body.points[B.ANK_L].y, man.body.points[B.ANK_R].y) < _base().y + .3: doing = Do.NOTHING; on = {}; return # jostled before he has a hold: he still stands
+		if hard > maxf(.4, STRONG * good / 4.0 * .55): drop(man, "torn off"); return
 	man.go = Vector3.ZERO; _shook = man._shaken
 	if not can(man): drop(man, "cannot hold on"); return
 
