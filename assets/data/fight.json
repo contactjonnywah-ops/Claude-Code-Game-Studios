@@ -44,7 +44,7 @@
 	"brute": {"body": "brute", "health": 6, "keep": [2.4, 3.8], "firm": true, "cuts": ["smash", "sweep", "smash"], "robe": [0.33, 0.3, 0.26], "size": 1.12}, 
 	"chain": {"body": "chain", "health": 3, "keep": [2.2, 3.6], "cuts": ["side", "over"], "robe": [0.2, 0.2, 0.22]}, 
 	"rider": {"body": "ronin", "health": 2, "keep": [2.3, 3.8], "cuts": ["side", "over"], "robe": [0.3, 0.29, 0.28]}, 
-	"raizo": {"body": "raizo", "health": 14, "keep": [2.6, 4.4], "firm": true, "guard": 0.4, "cuts": ["r_sweep", "r_jab", "r_slam", "r_around", "r_charge", "r_back"], "robe": [0.3, 0.09, 0.08], "size": 1.1}}, "jump": 5.4, "gravity": 14.0, "climb": 2.3, "climb_cost": 7.5, "second_wind": 4, "cling_back": 14, "glide": 7.5, "glide_sink": 1.35, "sneak": 2.0, "arrow_speed": 26.0, "lean": 1.2, "blood": {"light": [1.1, 5.2], "heavy": [2.0, 7.4], "quiet": [0.8, 3.4], "pool": [1.0, 1.2, 1.9, 9.0]}, "draw_time": 1.5, 
+	"raizo": {"body": "raizo", "health": 14, "keep": [2.6, 4.4], "firm": true, "guard": 0.4, "cuts": ["r_sweep", "r_jab", "r_slam", "r_around", "r_charge", "r_back"], "robe": [0.3, 0.09, 0.08], "size": 1.1}}, "jump": 5.4, "gravity": 14.0, "climb": 1.25, "scramble": 1.8, "leap": 5.0, "climb_cost": 4.4, "second_wind": 4, "cling_back": 14, "glide": 7.5, "glide_sink": 1.35, "sneak": 2.0, "arrow_speed": 26.0, "lean": 1.2, "blood": {"light": [1.1, 5.2], "heavy": [2.0, 7.4], "quiet": [0.8, 3.4], "pool": [1.0, 1.2, 1.9, 9.0]}, "draw_time": 1.5, 
 	"sees": {"sneak": 5.5, "walk": 12.0, "cone": 1.05}, 
 	"hears": {"walk": 4.2, "run": 9.0, "loud": 4.3}, "drum_gap": 1.24, "early": 0.14, "late": 0.17, 
 	"raizo": {"quiet": 26, "end": 95}, 

@@ -13,6 +13,7 @@ var grip := 1.1                         ## 1: slides on slopes of more than 45 d
 var slides := 1.0                       ## below 1: limp, and sliding further than his grip has it
 var bounce := 0.0                       ## how much of its speed a point keeps that hits something hard
 
+var step := .15                        ## metres: what rises more than that within twelve centimetres is a step, and no slope; on a cliff nothing is
 var asks_from := Callable()             ## asks_from(y): told before it asks for the ground and walls of a point at that height, where one place lies over another
 
 var _heft := PackedFloat32Array()
@@ -65,8 +66,8 @@ func _feel() -> void:
 ## How much lower the ground is over there. The edge of a step is not a slope: it holds him up, it does not push him off
 func _falls(y: float, p: Vector3, x: float, z: float) -> float:
 	var by: float = y - _ground.call(p.x + x, p.z + z)
-	if absf(by) > .15: by = _ground.call(p.x - x, p.z - z) - y
-	return by if absf(by) <= .15 else 0.0
+	if absf(by) > step: by = _ground.call(p.x - x, p.z - z) - y
+	return by if absf(by) <= step else 0.0
 
 
 ## How deep a point is in the ground (or the wall), below zero when it is not

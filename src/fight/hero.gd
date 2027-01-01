@@ -57,6 +57,8 @@ var _hand := 1.0           # and on which side
 var _met: Array[Ronin] = []
 var _trod := {}            # whom the horse has just run into, and when
 var _lean := 0.0
+var _rock: Climb           # his hands and feet on it
+var _steps: Footwork       # his feet while he blocks
 var _hop := Vector3.ZERO   # from where he got on
 
 
@@ -117,7 +119,7 @@ func jump() -> void:
 		"ride":
 			_vel = forward() * horse.speed * .72; get_off(); state = "air"; t = 0.0; position.y += 1.0; high = 1.0; _fall = rules.data.horse.leap; play("air", .1); fx.sound("dodge", -10.0)
 		"climb":
-			if stamina > 12.0 and _spurt <= 0.0: stamina -= 12.0; _spurt = .34; fx.sound("grunt", -16.0)
+			if stamina > 12.0 and _spurt <= 0.0: stamina -= 12.0; _spurt = Climb.LEAP; fx.sound("grunt", -16.0)
 
 
 func sneak() -> void:
@@ -127,7 +129,7 @@ func sneak() -> void:
 func _lose_hold() -> void:
 	if state == "climb":
 		var g := world.slope(position.x, position.z); var n := Vector3(-g.x, 0, -g.y).normalized()
-		_vel = n * 3.0; high = .4; _fall = 1.0
+		_vel = n * 3.0; high = .4; _fall = 1.0; _rock = null; mat.set_shader_parameter("fists", Vector2.ZERO)
 	state = "air"; t = 0.0; play("air", .15)
 
 
@@ -203,12 +205,12 @@ func hurt(damage: float, n: Vector3, where := Vector3.INF) -> void:
 	if _quiet: _stab() # hurt in the middle of it: the man he holds still falls
 	health -= damage; soak = minf(.7, soak + .3); guard = -1.0; _push = n * 5.5; _queue = ""
 	fx.sound("ouch", -5.0); fx.hold(.08, .25, .5); Settings.rumble(.7, 1.0, .25)
-	t = 0.0; step = -1.0; low = false; kneeling = false
+	t = 0.0; step = -1.0; low = false; kneeling = false; var had := state
 	if state in ["climb", "glide", "air"] and health > 0.0: _lose_hold(); return
 	if where == Vector3.INF: where = position + Vector3(0, 1.25, 0) - n * .15
 	if full: _wound(_place(where - n * .4, where + n * .4), rules.data.full["heavy" if damage > 1.0 else "light"] * .5)
 	var push: Vector3 = n * rules.data.body["heavy" if damage > 1.0 else "light"]
-	if health <= 0.0: state = "dead"; hat = null; _drop(where, push); died.emit()
+	if health <= 0.0: _cliff = had == "climb"; state = "dead"; hat = null; _drop(where, push); died.emit()
 	else: state = "hurt"; mat.set_shader_parameter("hidden", -1); play("hurt", .05, 1.0, 0.0, true); _ache(where, push, damage > 1.0)
 
 
@@ -256,9 +258,20 @@ func tick(dt: float) -> void:
 		else: _reach = 0.0
 		if _reach > .16 and stamina > 10.0: _grab(p); advance(dt); return
 	if state == "ground" and world.wall(to.x, to.z) > .3: safe = to
+	var went := (to - position) / maxf(dt, .0001)
 	if man == null or _ease > 0.0: position = to
 	mat.set_shader_parameter("soak", soak * Effects.bloody()); mat.set_shader_parameter("gore", gore * Effects.bloody())
-	advance(dt); _live(dt); _through(dt)
+	advance(dt); _plant(dt, went); _live(dt); _through(dt)
+
+
+## While he blocks his feet are put down one by one, whichever way he goes or turns
+func _plant(dt: float, went: Vector3) -> void:
+	if state != "ground" or clip != "guard" or man:
+		_steps = null; if clip == "guard": _placed = []
+		return
+	if _steps == null: _steps = Footwork.new(pose(), world.height)
+	place(_steps.tick(dt, recorded(), went))
+	for k in _steps.touched: fx.sound("step", -19.0)
 
 
 ## The blow he feels, and his fall. What he is told to do always comes before the pain
@@ -281,14 +294,24 @@ func _through(dt: float) -> void:
 
 
 func _grab(p: Vector3) -> void:
-	_reach = 0.0; state = "climb"; t = 0.0; high = 0.0; low = false; _spurt = 0.0; position = Vector3(p.x, world.height(p.x, p.z), p.z); play("climb", .18); fx.sound("step", -8.0)
+	_reach = 0.0; state = "climb"; t = 0.0; high = 0.0; low = false; _spurt = 0.0; _vel = Vector3.ZERO
+	# as he is drawn now, whatever had him; from here on the rock has him
+	var now := pose(); if body: for q in LivingBody.Part.CLOTH: now[q] = body.parts[q]
+	body = null; man = null; _steps = null; play("cling", 0.0); position = Vector3(p.x, world.height(p.x, p.z), p.z); _rock = Climb.new(now, _made.rest, _made.on, world.height, position)
+	mat.set_shader_parameter("hidden", _slots() - 1); mat.set_shader_parameter("fists", Vector2(.45, .45)); _cling(0.0); fx.sound("step", -8.0)
+
+
+func _cling(dt: float, leap := Vector3.ZERO) -> void:
+	advance(dt); place(_rock.tick(dt, position, _vel, leap))
+	for k in _rock.touched: fx.sound("step", -17.0, randf_range(1.1, 1.35))
 
 
 ## On the rock: the stick goes up, down and across, and it costs strength
 func _climb(dt: float) -> void:
 	var g := world.slope(position.x, position.z); var steep := g.length(); var up := Vector3(g.x, 0, g.y).normalized() if steep > .01 else forward()
 	yaw += clampf(wrapf(atan2(up.x, up.z) - yaw, -PI, PI), -7.0 * dt, 7.0 * dt)
-	_spurt -= dt; var v: float = rules.data.climb * (3.4 if _spurt > 0.0 else 1.0)
+	# where it is less steep he goes faster, and he starts from nothing
+	_spurt -= dt; var R := rules.data; var v: float = R.leap if _spurt > 0.0 else lerpf(R.scramble, R.climb, smoothstep(1.0, 2.4, steep)) * smoothstep(.05, .40, _rock.age)
 	# up is towards the rock, whichever way the picture looks; across is across
 	var side := Vector3(-up.z, 0, up.x); var rise := stick.dot(up); var across := stick.dot(side)
 	if _spurt > 0.0 and absf(across) < .6: rise = 1.0 # a leap goes up, or to the side when he is told
@@ -298,18 +321,16 @@ func _climb(dt: float) -> void:
 	# hanging still he gets his breath back, slowly
 	else: stamina = minf(rules.data.stamina, stamina + rules.data.cling_back * dt)
 	_rest = 0.0
-	var to := position + go * dt
+	go.y = 0.0; var flat := Vector3(_vel.x, 0, _vel.z).lerp(go, 1.0 - exp(-dt * (30.0 if _spurt > 0.0 else 9.0)))
+	var to := position + flat * dt
 	match world.kind(to.x, to.z):
 		Valley.Kind.THING: to = position
 		Valley.Kind.WATER: drowned.emit(); return
 		Valley.Kind.FREE:
-			to = world.inside(to, .4); position = position.lerp(to, .5); position.y = world.height(position.x, position.z); state = "ground"; t = 0.0; _vel = up * 1.5; play("stance", .25); advance(dt); return
-	position = Vector3(to.x, world.height(to.x, to.z), to.z)
-	play("climb" if moving else "cling", .2, clampf(stick.length() * 1.1 * (2.0 if _spurt > 0.0 else 1.0), .3, 2.2) if moving else 1.0)
-	_foot += dt * float(moving)
-	if _foot > .55: _foot = 0.0; fx.sound("step", -15.0, 1.2)
+			to = world.inside(to, .4); position = position.lerp(to, .5); position.y = world.height(position.x, position.z); state = "ground"; t = 0.0; _vel = up * 1.5 * signf(rise); _rock = null; mat.set_shader_parameter("fists", Vector2.ZERO); play("sheathed" if calm else "stance", .34); advance(dt); return
+	to.y = world.height(to.x, to.z); _vel = (to - position) / maxf(dt, .0001); position = to
+	_cling(dt, go + Vector3.UP * (go.x * g.x + go.z * g.y) if _spurt > 0.0 else Vector3.ZERO)
 	if stamina <= 0.0: _lose_hold()
-	advance(dt)
 
 
 ## In the air, falling or under the kite
@@ -396,7 +417,7 @@ func _walk(dt: float) -> Vector3:
 	# a step is heard when a heel comes down; the softer movements have none that can be told
 	var going := _gait != ""; var at := time * FPS / Gait.PICTURES * 2.0 if going else _foot / .78
 	_foot += s * dt
-	if s > .8 and floorf(at) != _heel: fx.sound("step", -26.0 if low else -17.0 if s < 2.35 else -14.0 if s < 4.3 else -11.0)
+	if s > .8 and guard < 0.0 and floorf(at) != _heel: fx.sound("step", -26.0 if low else -17.0 if s < 2.35 else -14.0 if s < 4.3 else -11.0)
 	_heel = floorf(at); _gait = ""
 	return _vel
 

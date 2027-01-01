@@ -19,16 +19,20 @@ const PACES := {
 	"run": { pace = 5.5, time = .66, down = .28, ahead = .33, low = .905, bob = .036, sway = .008, turn = 9.0, lean = 15.0, lift = [[.34, .60], [.68, .42], [.90, .20]], heel = 4.0, push = 62.0, swing = 44.0, bend = [74.0, 104.0] },
 }
 const P := LivingBody.Part
+## Parts of his limbs (the left one of each) and the point each starts at
+const HANGS := [[P.THIGH_L, LivingBody.HIP_L], [P.SHIN_L, LivingBody.KNE_L], [P.FOOT_L, LivingBody.ANK_L], [P.ARM_L, LivingBody.SHO_L], [P.FOREARM_L, LivingBody.ELB_L], [P.SLEEVE_L, LivingBody.ELB_L], [P.HAND_L, LivingBody.HAN_L]]
 
 
 ## Adds `walk`, `jog` and `run` to what MadeMoves.with gives, once with the sword in his hand (from the movement `drawn`) and once
-## with it away (`walk_calm` and so on, from `away`). `hung`: which carried things hang on which part, as in Figure.HUNG
+## with it away (`walk_calm` and so on, from `away`; that pose comes back as `rest`, and `on` says what each thing hangs on). `hung`: which carried things hang on which part, as in Figure.HUNG
 static func add(made: Dictionary, drawn: String, away: String, hung: Array) -> Dictionary:
 	var info: Dictionary = made.info; var old: Image = (made.moves as Texture2D).get_image(); var to := old.get_height()
 	var im := Image.create_empty(old.get_width(), to + PACES.size() * 2 * (PICTURES + 1), false, old.get_format()); im.blit_rect(old, Rect2i(Vector2i.ZERO, old.get_size()), Vector2i.ZERO)
+	var rest: Array[Transform3D] = []
 	for calm: bool in [false, true]:
 		var from: String = away if calm else drawn; var row := int(info.clips[from][0]); var base: Array[Transform3D] = []
 		for q in int(info.slots): base.append(_read(old, row, q))
+		if calm: rest = base
 		var tip := Vector3.ZERO; var hilt := Vector3.ZERO; var hand := base[P.HAND_R].affine_inverse()
 		if not calm: var b: Array = info.blade[from][0]; hilt = hand * Vector3(b[0], b[1], b[2]); tip = hand * Vector3(b[3], b[4], b[5])
 		var on := _hangs(base, hung)
@@ -42,7 +46,7 @@ static func add(made: Dictionary, drawn: String, away: String, hung: Array) -> D
 				if not calm: var h := now[P.HAND_R] * hilt; var t := now[P.HAND_R] * tip; points.append([h.x, h.y, h.z, t.x, t.y, t.z])
 			var name := n + ("_calm" if calm else ""); info.clips[name] = [to, PICTURES + 1, [[0, 0]], PICTURES]; to += PICTURES + 1
 			if points: info.blade[name] = points
-	return { info = info, moves = ImageTexture.create_from_image(im) }
+	return { info = info, moves = ImageTexture.create_from_image(im), rest = rest, on = _hangs(rest, hung) }
 
 
 ## Which pace belongs to a speed
@@ -90,7 +94,7 @@ static func pose(g: Dictionary, u: float, base: Array[Transform3D], calm: bool, 
 		p[LivingBody.SHO_L + e] = home + chest * sho; p[LivingBody.ELB_L + e] = home + chest * elbow; p[LivingBody.HAN_L + e] = home + chest * hand
 	var was := LivingBody.limbs(LivingBody.outline(base, Vector3.ZERO), [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO] as Array[Vector3]); var plain := LivingBody.limbs(p, flex)
 	for q: int in plain: o[q].basis = plain[q] * (was[q] as Basis).inverse() * base[q].basis.orthonormalized()
-	for q: Array in [[P.THIGH_L, LivingBody.HIP_L], [P.SHIN_L, LivingBody.KNE_L], [P.FOOT_L, LivingBody.ANK_L], [P.ARM_L, LivingBody.SHO_L], [P.FOREARM_L, LivingBody.ELB_L], [P.SLEEVE_L, LivingBody.ELB_L], [P.HAND_L, LivingBody.HAN_L]]:
+	for q: Array in HANGS:
 		for e in 2: o[q[0] + e].origin = p[q[1] + e]
 	for e in 2: o[P.FOOT_L + e].basis = plain[P.FOOT_L + e]
 	# a hand that swings hangs loose from its wrist, and is not held as it was when he stood

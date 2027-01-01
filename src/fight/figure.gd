@@ -59,6 +59,8 @@ var _tail := Vector3.INF               # the end of his scabbard, once he has le
 var _swings := Vector3.ZERO
 var _held: Array[Transform3D] = []     # where he was when a blend was cut short, seen from himself
 var _blend := .12
+var _cliff := false                    # he was on a rock when he died
+var _placed: Array[Transform3D] = []   # where his parts were put last, in the world, while he is neither recorded nor has a body: see place()
 static var _learned := {}
 static var _books := {}
 static var _sheets := {}           # the recorded movements once more, for the processor
@@ -94,7 +96,12 @@ func play(n: String, blend := .12, how_fast := 1.0, at := 0.0, again := false) -
 	if clip:
 		# cut short on the way from one movement to another, he goes on from where he is
 		var here: Array[Transform3D] = []
-		if _fresh < 1.0 and blend > 0.0: here = _seen()
+		if _placed:
+			# he was not recorded until now: the recording takes him from where he is
+			rotation.y = yaw; var home := global_transform.affine_inverse()
+			if blend > 0.0: for m in _placed: here.append(home * m)
+			_placed = []; mat.set_shader_parameter("loose", body != null)
+		elif _fresh < 1.0 and blend > 0.0: here = _seen()
 		_held = here
 		if _held and not mat.get_shader_parameter("loose"): _send(_held)
 		mat.set_shader_parameter("broken", not _held.is_empty()); _was = _row(); _fresh = 0.0 if blend > 0.0 else 1.0
@@ -156,6 +163,11 @@ func forward() -> Vector3:
 
 ## Where every part of him is in the world, `back` seconds ago
 func pose(back := 0.0) -> Array[Transform3D]:
+	return _placed.duplicate() if _placed else recorded(back)
+
+
+## The same as the recording has it, also when he is somewhere else by now
+func recorded(back := 0.0) -> Array[Transform3D]:
 	var o := _seen(back)
 	for q in o.size():
 		o[q].origin.y += _rise(o[q].origin); o[q] = global_transform * o[q]
@@ -191,6 +203,11 @@ func put(parts: Array[Transform3D]) -> void:
 	var home := global_transform.affine_inverse(); var o: Array[Transform3D] = []
 	for m in parts: o.append(home * m)
 	_send(o); mat.set_shader_parameter("loose", true)
+
+
+## The same for a movement that is worked out picture by picture, until the next play(). A blow he feels goes on top of it
+func place(parts: Array[Transform3D]) -> void:
+	_placed = parts; put(parts)
 
 
 func _send(parts: Array[Transform3D]) -> void:
@@ -239,6 +256,11 @@ func _room(x: float, z: float) -> float:
 func _rival() -> Figure: return null
 
 
+## Metres to the next wall for somebody who falls. Who falls off a rock has none in it: he goes down it
+func _beside(x: float, z: float) -> float:
+	return 9.0 if _cliff and world.kind(x, z) != Valley.Kind.THING else world.wall(x, z)
+
+
 ## Stands by himself, or as recorded: not on his way down, lying, or getting up
 func up() -> bool:
 	return man == null or man.state == LivingMover.State.ON
@@ -276,9 +298,10 @@ func _alone(now: Array[Transform3D], look: float, dt: float) -> void:
 ## From here on he has weight and muscles, and starts in the pose he is in
 func _embody() -> void:
 	var now := pose(); var info: Dictionary = rules.data.body
-	if hat == null: hat = WornHat.new(now[LivingBody.Part.HEAD], info.hat[0], info.hat[1], info.hat[2], world.height, world.wall)
+	if hat == null: hat = WornHat.new(now[LivingBody.Part.HEAD], info.hat[0], info.hat[1], info.hat[2], world.height, _beside)
 	if body: return
-	body = LivingBody.new(now.slice(0, 18), pose(1.0 / FPS).slice(0, 18), blade()[1], { hold = info.hold, grip = info.grip, wake = info.wake, dying = info.dying }, world.height, world.wall)
+	body = LivingBody.new(now.slice(0, 18), pose(1.0 / FPS).slice(0, 18), blade()[1], { hold = info.hold, grip = info.grip, wake = info.wake, dying = info.dying }, world.height, _beside)
+	if _cliff: body.step = 9.0; hat.step = 9.0
 	# as he holds it in this movement, not halfway there from the last one
 	var keep := _fresh; _fresh = 1.0; now = pose(); _fresh = keep; _gear.clear(); _on.clear(); _ease = 0.0; _lay = Quaternion.IDENTITY; _rests = _lay; _slack = 0.0; _aside = 0.0; _turns_out = 0.0; _point = now[LivingBody.Part.HAND_R].affine_inverse() * blade()[1]
 	var sword := -1
@@ -310,7 +333,7 @@ func _drop(where: Vector3, push: Vector3, quiet := false) -> void:
 	_embody()
 	if man: man.die(); man = null
 	elif not quiet: body.follow(pose().slice(0, 18), blade()[1], 0.0)
-	body.hit(where, push, 0.0 if quiet or push.length() > 3.0 else 2.0); body.die(push.length() > 3.0)
+	_placed = []; body.hit(where, push, 0.0 if quiet or push.length() > 3.0 else 2.0); body.die(push.length() > 3.0)
 
 
 ## One picture of him while he has a body. `busy`: he is about something, and the recording takes him back.
@@ -334,7 +357,8 @@ func _flesh(dt: float, dead: bool, busy: bool, others: Array) -> void:
 		elif man and not up(): _ease = maxf(0.0, _ease - dt / .1)
 		if _ease >= 1.0:
 			body = null; man = null; mat.set_shader_parameter("loose", false)
-			if _held: _send(_held)
+			if _placed: put(_placed)
+			elif _held: _send(_held)
 			return
 		if _ease > 0.0: for q in LivingBody.Part.CLOTH: all[q] = _between(all[q], now[q], smoothstep(0.0, 1.0, _ease))
 	if man or dead: _rest_blade(all[LivingBody.Part.HAND_R], dt); _slack = move_toward(_slack, float(dead or not up()), dt * 3.0)
@@ -422,7 +446,7 @@ func _hat(dt: float, dead: bool) -> void:
 
 ## Whole again, with his hat on: nothing of a blow or a fall is left
 func mend() -> void:
-	_tail = Vector3.INF; body = null; man = null; wounds.fill(0.0); hat = null; mat.set_shader_parameter("loose", false); mat.set_shader_parameter("lost", false); mesh.custom_aabb = AABB(Vector3(-3, -.5, -3), Vector3(6, 4, 6))
+	_placed = []; _cliff = false; _tail = Vector3.INF; body = null; man = null; wounds.fill(0.0); hat = null; mat.set_shader_parameter("loose", false); mat.set_shader_parameter("lost", false); mesh.custom_aabb = AABB(Vector3(-3, -.5, -3), Vector3(6, 4, 6))
 
 
 func _frame() -> float:
