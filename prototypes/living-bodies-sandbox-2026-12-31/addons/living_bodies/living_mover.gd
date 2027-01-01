@@ -734,7 +734,7 @@ func _upright(dt: float) -> void:
 		# the edge of a step under him is no jump for his hips
 		var was := at.y; at.y = _y(at); var bears := _foot[w].y - _air[w]
 		if _stepping and at.y < bears - .45 * _size: at.y = bears # over a gap he is carried by the foot he stands on
-		was = at.y - was if _glides else 0.0; _low -= was; _low_to -= was; var to := minf(_floor + best, ground) - at.y
+		was = at.y - was if _stepping else 0.0; _low -= was; _low_to -= was; var to := minf(_floor + best, ground) - at.y
 		if _glides and _stepping:
 			# as planned at once; only what comes suddenly is evened out
 			var slip := _low - _low_to; var most := lerpf(.7, 1.6, _runs_) * dt; var step := clampf(to - _low_to, -most, most); slip -= to - _low_to - step; slip *= exp(-dt * (16.0 if slip > 0.0 or _runs_ > .5 else 8.0)); _low_v = step / dt; _low = to + slip
