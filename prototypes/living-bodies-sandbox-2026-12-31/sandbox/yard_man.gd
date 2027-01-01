@@ -39,6 +39,8 @@ var _close: Yard.Solid                  # goes right up to this
 var _path := PackedVector3Array()
 var _to := Vector3.INF
 var _step := 0                          # of the course
+var _nearest := INF; var _no_nearer := 0.0  ## how close he has come, and how long ago
+var _side := 1.0
 var _stuck := 0.0
 var _there := false
 var _since_looked := 1.0
@@ -90,7 +92,7 @@ func order(what: Dictionary, more := false) -> void:
 	orders.append(what)
 
 
-func _reset() -> void: _path = PackedVector3Array(); _to = Vector3.INF; _step = 0; _bold = false; _stuck = 0.0
+func _reset() -> void: _path = PackedVector3Array(); _to = Vector3.INF; _step = 0; _bold = false; _stuck = 0.0; _nearest = INF; _no_nearer = 0.0
 
 
 func attack(who: YardMan) -> void: if who != self: order({ do = "stay" }); foe = who
@@ -275,6 +277,9 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 		_climb(best, true, dt); return false
 	var d := Vector2(to.x - man.at.x, to.z - man.at.z).length()
 	if d < minf(near, .07 + man.go.length() * .2): return true
+	# something is in the way right there: near enough
+	if d < _nearest - .05: _nearest = d; _no_nearer = 0.0
+	_no_nearer += dt; if _no_nearer > 4.0 and d < 1.3: return true
 	# beside a deep drop nobody runs
 	if speed > 1.2: for e: float in [-.45, .45]: if yard.ground(man.at.x, man.at.z, _up) - minf(yard.low(man.at.x + e, man.at.z), yard.low(man.at.x, man.at.z + e)) > .8: speed = 1.2
 	# and towards one only as fast as he can stop
@@ -323,7 +328,10 @@ func _stops_in(d: float, speed: float) -> float: return minf(speed, maxf(sqrt(2.
 func _slow_to_come(dt: float, d: float) -> bool:
 	_stuck = _stuck + dt if man.go.length() < .15 and man.state == S.ON else 0.0
 	if _stuck > 1.2 and d < 1.3: return true
-	if _stuck > 2.5: _path = PackedVector3Array(); _stuck = 0.0
+	if _stuck > 2.5:
+		# held up by something that is not on his map: past it on one side, next time on the other
+		_stuck = 0.0; _side = -_side; var aside := man._left() * _side * 1.6; var on := man._facing() * 1.8
+		var then := yard.beside(man.at + aside + on); _path = PackedVector3Array([yard.beside(man.at + aside), then]) + yard.path(then, _to)
 	return false
 
 

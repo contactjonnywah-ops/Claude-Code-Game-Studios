@@ -116,7 +116,7 @@ func think(man: LivingMover, dt: float) -> void:
 		if c == Vector3.INF: m.way = Way.NONE; continue
 		if c.z < -.9 * man._size and hand_for(t) < 0: m.way = Way.NONE; m.past = true; continue
 		match m.way:
-			Way.STOP: if c.z < .55 * man._size + v * .5: slow = 0.0
+			Way.STOP: if c.z < .55 * man._size + v * .5 and _asked.dot(man._facing()) > .5 * _asked.length(): slow = 0.0 # away from it he may go
 			Way.AROUND: side = _round(man, m, signf(m.shift)); slow = minf(slow, .85 if absf(side) < .10 or c.z > .8 else .4)
 			Way.DUCK, Way.TURN, Way.UP: down = maxf(down, _duck(man, m, c, v) * (smoothstep(.15, .45, m.knew) if m.firm else 1.0)); if m.way == Way.TURN and c.z > -.2 and c.z < .8: away = m.from; slow = minf(slow, .7)
 			Way.GUARD: if c.z > -.1: away = m.from * .4; down = maxf(down, clampf((_tall - m.low + float(n.under)) / man._size - LIFTS, n.tuck, .30) * man._size * smoothstep(.45 + v * .30, .35, c.z) * smoothstep(-.50, -.25, c.z)) if m.high else down

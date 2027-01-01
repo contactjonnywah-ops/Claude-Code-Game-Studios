@@ -39,3 +39,9 @@ func ledge(r: Sandbox, fast: float, high := 1.0) -> Callable:
 	r.yard._flat(Rect2(-5, 1, 5, 2), high); var box := MeshInstance3D.new(); box.mesh = BoxMesh.new(); box.mesh.size = Vector3(5, high, 2); box.position = Vector3(-2.5, high * .5, 2); r.add_child(box)
 	var m: YardMan = r.spawn(Vector3(-3.0, high, 2)); m.man.yaw = PI * .5; m.man._settle()
 	return func(_t: float) -> void: m.steer = Vector3(fast, 0, 0)
+
+
+## Shoved on the chest at .5 s and again every two seconds, each time from another side, walking (x) or standing
+func shoved(r: Sandbox, hard: float, on := Vector3.INF) -> Callable:
+	var m := r.spawn(Vector3(-2, 0, 3)); var n := [0]; if on != Vector3.INF: m.order({ do = "go", at = on })
+	return func(t: float) -> void: if t > .5 + n[0] * 2.0: n[0] += 1; m.man.push(m.hips() + Vector3.UP * .4, Vector3(0, 0, hard).rotated(Vector3.UP, n[0] * 1.9))
