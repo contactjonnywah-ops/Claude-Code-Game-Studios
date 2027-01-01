@@ -6,7 +6,7 @@ For a new Claude session on another account. Read this first, then `prototypes/l
 
 - All work is on branch `claude/amazing-franklin-rfjctp`. `main` is 286 commits behind it and has none of this. No pull request, by choice.
 - **Paper Crane** is the game: a mature samurai story with sword combat, for PC and console first. The browser version, `prototypes/paper-crane-black-and-white-2026-12-29/`, is the reference and must not change. The Godot 4.7.2 port of chapter 1 is at the repo root (`project.godot`, `src/`).
-- **Living bodies** is the physics people engine, with a sandbox to play with it: `prototypes/living-bodies-sandbox-2026-12-31/`. This is what was being worked on. 115 of 115 tests pass (1 January 2027).
+- **Living bodies** is the physics people engine, with a sandbox to play with it: `prototypes/living-bodies-sandbox-2026-12-31/`. This is what was being worked on. 116 of 116 tests pass (1 January 2027).
 - **Roblox tools** are in `tools/`. Finished for now.
 
 ## What the user asked for last
@@ -53,7 +53,7 @@ For a new Claude session on another account. Read this first, then `prototypes/l
 ```bash
 cd prototypes/living-bodies-sandbox-2026-12-31
 source tests/tools/setup.sh             # gets Godot 4.7.2 and sets $GD; tried on a fresh clone
-bash tests/tools/all.sh                 # every test, about a minute: 115, and nothing listed below it
+bash tests/tools/all.sh                 # every test, about a minute: 116, and nothing listed below it
 PART=walk SHOW=1 $GD --headless --path . -s tests/tools/legs_try.gd    # also: run, "stand walk", "stand run"
 PART=0 $GD --headless --path . -s tests/tools/steady_try.gd            # falls; PART 0 to 3, run them side by side
 FULL=1 $GD --headless --path . -s tests/tools/people_try.gd            # his stride against people.json

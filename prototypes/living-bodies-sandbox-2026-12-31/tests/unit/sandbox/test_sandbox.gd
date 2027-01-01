@@ -354,3 +354,11 @@ func test_gets_up_from_his_seat_to_go() -> String:
 		m.order({ do = "go", at = Vector3(0, 0, 3) }); _run(yard, [m], 3.0, func() -> bool: return false)
 		if (m.man.posture == LivingMover.Posture.SITTING) != (hurt > .5) or m.man.log_.falls: bad += "wounds %.1f: posture %d, falls %d; " % [hurt, m.man.posture, m.man.log_.falls]
 	return bad
+
+
+## Crawling is slow, not stuck: he keeps to his way
+func test_crawls_straight_to_where_he_is_sent() -> String:
+	var yard := Yard.new(); var m := _one(yard, Vector3(-3, 0, 3), 1); var off := [0.0]
+	m.order({ do = "posture", posture = LivingMover.Posture.CRAWLING }); m.order({ do = "go", at = Vector3(0, 0, 3) }, true)
+	_run(yard, [m], 25.0, func() -> bool: off[0] = maxf(off[0], absf(m.man.at.z - 3.0)); return m.orders.is_empty())
+	return "" if m.orders.is_empty() and off[0] < .6 else "is at %.1v, %.1f m off his way" % [m.man.at, off[0]]

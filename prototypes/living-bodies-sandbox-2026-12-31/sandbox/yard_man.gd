@@ -330,6 +330,7 @@ func _stops_in(d: float, speed: float) -> float: return minf(speed, maxf(sqrt(2.
 func _slow_to_come(dt: float, d: float) -> bool:
 	_stuck = _stuck + dt if man.go.length() < .15 and man.state == S.ON else 0.0
 	if _stuck > 1.2 and d < 1.3: return true
+	if _stuck > 2.5 and man.posture != P.UPRIGHT: _path = PackedVector3Array(); _stuck = 0.0
 	if _stuck > 2.5:
 		# held up by something that is not on his map: past it on one side, next time on the other
 		_stuck = 0.0; _side = -_side; var aside := man._left() * _side * 1.6; var on := man._facing() * 1.8
