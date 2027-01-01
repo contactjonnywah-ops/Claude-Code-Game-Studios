@@ -239,3 +239,13 @@ func test_gets_up_in_one_go() -> String:
 			began[3] = v; return began[0] > 0.0 and m.man.state == LivingMover.State.ON)
 		if not up or began[0] > 3.6 or began[1] > 70.0 or m.man.log_.falls > 1: return "%s: up %s after %.1f s, jolt %.0f m/s2, falls %d" % ["belly" if way > 0.0 else "back", up, began[0], began[1], m.man.log_.falls]
 	return ""
+
+
+## Jumps from standing, walking and running: bends first, both feet clear of the ground, and stays on his feet
+func test_jumps_standing_walking_and_running() -> String:
+	for how in 3:
+		var yard := Yard.new(); var m := _one(yard, Vector3(-9, 0, 3)); if how: m.order({ do = "go", at = Vector3(9, 0, 3), run = how == 2 })
+		_run(yard, [m], 1.8, func() -> bool: return false); m.man.jump(.35); var low := [9.0, 0.0, 0.0]
+		_run(yard, [m], 2.0, func() -> bool: low[0] = minf(low[0], m.hips().y); low[1] = maxf(low[1], m.hips().y); low[2] = maxf(low[2], minf(m.man.body.points[LivingBody.TOE_L].y, m.man.body.points[LivingBody.TOE_R].y)); return false)
+		if low[0] > .88 or low[1] < 1.02 or low[2] < .12 or m.man.log_.falls: return "way %d: hips %.2f to %.2f m, feet %.2f m up, falls %d" % [how, low[0], low[1], low[2], m.man.log_.falls]
+	return ""

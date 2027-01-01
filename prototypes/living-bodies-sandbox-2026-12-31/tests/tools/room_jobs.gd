@@ -30,3 +30,5 @@ func taps(r: Sandbox, at: Vector3, ways: Array) -> Callable:
 func both(r: Sandbox, ways: Array) -> Callable: var f := taps(r, Vector3(-1, 0, 2), ways); r.spawn(Vector3(1.4, 0, 1.2)); return f
 ## Knocked over by a blow `push` on the chest, and up again
 func felled(r: Sandbox, push: Vector3) -> Callable: var m := r.spawn(Vector3(0, 0, 3)); var n := [0]; return func(t: float) -> void: if n[0] == 0 and t > .3: n[0] = 1; m.man._fall("test"); m.man.push(m.man.body.points[2], push)
+## Jumps while he goes to `to`
+func hop(r: Sandbox, from: Vector3, to: Vector3, run: bool) -> Callable: var m := r.spawn(from); m.order({ do = "go", at = to, run = run }); var n := [0]; return func(t: float) -> void: if n[0] == 0 and t > 1.8: n[0] = 1; m.man.jump(.35)

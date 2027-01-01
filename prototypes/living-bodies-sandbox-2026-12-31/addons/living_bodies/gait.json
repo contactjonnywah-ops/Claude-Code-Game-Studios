@@ -331,6 +331,8 @@
   "climb": 0.6,
   "climb_steps": 0.2,
   "rise_into": 0.7,
-  "rise_rate": 0.95
+  "rise_rate": 0.95,
+  "jump_deep": 0.27,
+  "jump_down": 0.38
  }
 }
