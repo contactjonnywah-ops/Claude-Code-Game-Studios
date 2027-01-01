@@ -49,6 +49,7 @@ var _rest := 0.8
 var _size := 1.0
 var _steps: Footwork       # his feet while he is close to the hero
 var _went := Vector3.ZERO  # how fast he really goes, metres a second
+var _makes := false        # he is making room for somebody beside him
 var _round := 0.0          # which way he goes round what stands between them, as an angle
 static var _gaits := {}    # his stride, for each kind of body
 
@@ -354,22 +355,27 @@ func _stalk(dt: float, l: float) -> Vector3:
 	if _swap <= 0.0: _swap = randf_range(1.4, 3.4); _side = [1.0, -1.0, 0.0].pick_random()
 	# whoever has not the turn stays further out and goes round
 	var turn_ := _may(); var out := pack.out(self) if pack else 0.0; shy -= dt
-	var want := Vector3.ZERO; _round = 0.0
+	var want := Vector3.ZERO; _round = 0.0; var ring: Dictionary = R.ring; var room := pack.room(self) if pack and l < 12.0 else 0.0; var left := Basis(Vector3.UP, yaw).x
 	if hero.state == "dead": want = Vector3.ZERO
 	elif shy > 0.0 and l < 6.0: want = forward() * -2.6 * s
-	elif l > keep[1] + out: want = _way() * (2.4 if l < 6.0 + out else 4.3) * s
+	elif l > keep[1] + out: want = _way(-room * ring.turn) * (2.4 if l < 6.0 + out else 4.3) * s
 	elif l < keep[0] + out: want = forward() * (-1.7 if shaft == 0.0 else -2.8) * s
-	elif _side != 0.0: want = Basis(Vector3.UP, yaw) * Vector3(_side * (1.1 if turn_ else 1.5), 0, 0)
+	# he makes room for the others, and otherwise goes round as he likes, but not up to them
+	if hero.state != "dead" and l <= keep[1] + out:
+		_makes = absf(room) > (.05 if _makes else .25)
+		if _makes: want = want * .7 - left * signf(room) * lerpf(.9, ring.hurry, absf(room)) * s
+		elif want == Vector3.ZERO and _side * room <= 0.0: want = left * _side * (1.1 if turn_ else 1.5)
 	_vel = _vel.lerp(want, 1.0 - exp(-dt * 7.0))
 	_goes()
-	if _think < 0.0 and turn_ and up() and l < keep[1] + .8 and hero.state != "dead" and hero.up() and hero.high < 1.0 and absf(hero.position.y - position.y) < 1.8:
+	if _think < 0.0 and turn_ and up() and (pack == null or pack.open(self)) and l < keep[1] + .8 and hero.state != "dead" and hero.up() and hero.high < 1.0 and absf(hero.position.y - position.y) < 1.8:
 		_begin("butt" if shaft > 0.0 and l < shaft else cuts[_count % cuts.size()]); _count += 1
 	return _vel
 
 
-## Straight at him, or along the wall when something is in between: then he looks where he goes
-func _way() -> Vector3:
-	var f := hero.position - position; f.y = 0.0; f = f.normalized()
+## Straight at him, or along the wall when something is in between: then he looks where he goes. `aside`: the angle by which he comes round
+func _way(aside := 0.0) -> Vector3:
+	var f := hero.position - position; f.y = 0.0; f = f.normalized(); var to := f.rotated(Vector3.UP, aside); var q := position + to * 1.1
+	if aside and world.wall(q.x, q.z) > .4: _round = aside; return to
 	for a: float in [0.0, .6, -.6, 1.2, -1.2, 1.9, -1.9]:
 		var d := f.rotated(Vector3.UP, a * (1.0 if nth % 2 else -1.0)); var p := position + d * 1.1
 		if world.wall(p.x, p.z) > .4: _round = a * (1.0 if nth % 2 else -1.0); return d
