@@ -6,7 +6,7 @@ For a new Claude session on another account. Read this first, then `prototypes/l
 
 - All work is on branch `claude/amazing-franklin-rfjctp`. `main` is 286 commits behind it and has none of this. No pull request, by choice.
 - **Paper Crane** is the game: a mature samurai story with sword combat, for PC and console first. The browser version, `prototypes/paper-crane-black-and-white-2026-12-29/`, is the reference and must not change. The Godot 4.7.2 port of chapter 1 is at the repo root (`project.godot`, `src/`).
-- **Living bodies** is the physics people engine, with a sandbox to play with it: `prototypes/living-bodies-sandbox-2026-12-31/`. This is what was being worked on. 100 of 100 tests pass.
+- **Living bodies** is the physics people engine, with a sandbox to play with it: `prototypes/living-bodies-sandbox-2026-12-31/`. This is what was being worked on. 115 of 115 tests pass (1 January 2027).
 - **Roblox tools** are in `tools/`. Finished for now.
 
 ## What the user asked for last
@@ -25,8 +25,7 @@ For a new Claude session on another account. Read this first, then `prototypes/l
 
 ## Weak spots to know about
 
-- Hard shoves while moving: 17 of 768 end in a fall (118 before he learned to turn into the push and run it off).
-- Near steps, ledges, the beam and water people still use an older, more careful walk.
+- See "Measured" and "Not good enough yet" in the sandbox README: the night of 1 January 2027 went over steps, ledges, jumps, getting up, platforms, pendulums, ladders, the pit, passing people, shoves and fights. Check any change with `SEED=1 MINUTES=2 $GD --headless --path . -s tests/tools/soak_try.gd` as well as the tests.
 - Fighting is rough: no combinations, much circling, group fights take minutes.
 - An about-turn at a walk takes 0.8 s to get going (0.55 before the leg fix).
 - One person costs about 1.2 ms a tick on the cloud machine. The latest version is untested on a real phone.
@@ -54,7 +53,7 @@ For a new Claude session on another account. Read this first, then `prototypes/l
 ```bash
 cd prototypes/living-bodies-sandbox-2026-12-31
 source tests/tools/setup.sh             # gets Godot 4.7.2 and sets $GD; tried on a fresh clone
-bash tests/tools/all.sh                 # every test, about a minute: 100, and nothing listed below it
+bash tests/tools/all.sh                 # every test, about a minute: 115, and nothing listed below it
 PART=walk SHOW=1 $GD --headless --path . -s tests/tools/legs_try.gd    # also: run, "stand walk", "stand run"
 PART=0 $GD --headless --path . -s tests/tools/steady_try.gd            # falls; PART 0 to 3, run them side by side
 FULL=1 $GD --headless --path . -s tests/tools/people_try.gd            # his stride against people.json

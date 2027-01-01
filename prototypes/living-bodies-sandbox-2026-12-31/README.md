@@ -52,16 +52,32 @@ Orders go to those who are chosen, or to everybody if nobody is. "Limbs off" and
 - The yard goes on by whole ticks of 1/60 s and the picture is blended between them, so a slow phone does not change how people move (below 15 pictures a second it all goes slower). `tests/tools/tap_try.gd` prints how he answers to taps, `phone_try.gd` how rough it looks at a phone's frame rates. At 1.3 m/s the hips rise 3.6 cm (0.3 before), 120 steps a minute (140), the thigh goes 12 degrees back (0), the knee bends 61 (48). `tests/tools/gait_try.gd` measures it, `steady_try.gd` counts falls.
 - Climbing, balancing and fighting are set by hand and tested, not trained. The older skills are trained.
 
+## Measured on 1 January 2027
+
+`tests/tools/soak_try.gd` gives eight people random orders all over the yard (`SEED`, `MINUTES`; `HURT=1` wounded, `MIX=1` every button and shoves, `CALM=1` no shoves). In 64 minutes of one person's time:
+
+| | before | now |
+|---|---|---|
+| Falls nobody caused | 15 | about 2 |
+| Jerks of the hips | 61 | about 2 |
+| Stuck | 3 | 0 |
+
+Also: shoves of 5 m/s fell 1 of 192 (18 before), 72 ways past the pendulums 0 hits (54), 54 drops off ledges 0 falls (21), the whole course 12 times 0 falls, platforms 56 rides 0 falls.
+
+Other tools: `drop_try.gd` ledges, `ride_try.gd` platforms, `course_try.gd`, `stations_try.gd`, `shove_try.gd`, `meet_try.gd` passing somebody, `step_up_try.gd`, `rise_try.gd` getting up.
+
 ## Not good enough yet
 
-- Pendulums still knock most people over once or more on the way through (4 falls in one full run).
-- Fights are rough: no combinations, fighters circle a lot, a group fight takes minutes.
+- In a brawl all over the yard somebody still loses his balance by himself about once in ten minutes; most often on landing or near a wall.
+- Wounded or crawling people are slow over long ways; the course is not made for them.
+- The platforms pass through whoever wades under them in the pit: he goes out of their way, they do not push him.
+- Legs still touch in 3 of 7,200 ticks when running, a few more on the course and when shoved.
+- Fights: no combinations; a group fight takes minutes.
 - A stone at the hand usually misses when the hand moves.
 - Arrows: only 4 to 11% better than untrained; he cannot reach one in the foot.
-- Water: strong currents knock him over; he jerks a little at the bank.
-- Fire: rolls too fast; sometimes stuck for 2 to 3 seconds on a slope.
-- Lost foot or lower leg: a push usually fells him. The smallest body falls every 9 seconds or so on one leg.
+- Lost foot or lower leg: a push usually fells him.
 - Reeds and curtain: not better than just walking through.
+- Not tried on a real phone.
 
 ## Stride from joint angles
 
