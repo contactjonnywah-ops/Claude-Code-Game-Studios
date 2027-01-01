@@ -260,3 +260,15 @@ func test_turns_a_corner_head_first() -> String:
 	_run(yard, [m], 2.5, func() -> bool:
 		far[2] += DT; var p := m.man.body.points; var h := p[LivingBody.HIP_L] - p[LivingBody.HIP_R]; var hips := atan2(-h.z, h.x); far[0] = maxf(far[0], hips); far[1] = maxf(far[1], m.man.yaw + m.man._ahead * .8 - hips); return false)
 	return "" if far[0] < deg_to_rad(120) and far[0] > deg_to_rad(85) and far[1] > deg_to_rad(18) else "hips as far as %.0f, head ahead by %.0f degrees" % [rad_to_deg(far[0]), rad_to_deg(far[1])]
+
+
+## Two who box keep an arm's length, do not walk into each other, and some blows end on a guard
+func test_fights_at_arms_length() -> String:
+	var least := [9.0]; var struck := 0; var blocked := 0
+	for s in 3:
+		var yard := Yard.new(); var a := _one(yard, Vector3(0, 0, -4), s * 2 + 1); var b := _one(yard, Vector3(2.6, 0, -4), s * 2 + 2); a.others = [a, b]; b.others = a.others; a.attack(b); b.attack(a)
+		_run(yard, [a, b], 12.0, func() -> bool:
+			if a.man.state == LivingMover.State.ON and b.man.state == LivingMover.State.ON: least[0] = minf(least[0], Vector2(a.man.at.x - b.man.at.x, a.man.at.z - b.man.at.z).length())
+			return false)
+		for m: YardMan in [a, b]: struck += m.fight.log_.struck; blocked += m.fight.log_.blocked
+	return "" if least[0] > .5 and struck > 15 and blocked > 0 else "as close as %.2f m, %d blows, %d blocked" % [least[0], struck, blocked]
