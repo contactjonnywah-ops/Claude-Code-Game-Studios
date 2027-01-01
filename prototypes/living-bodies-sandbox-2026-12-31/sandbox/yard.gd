@@ -117,6 +117,7 @@ func _ground() -> void:
 	# steps up and down again
 	var up := Rect2(-10.0, -16.0, 6.4, 2.6); _zone("steps", up, "wood"); signs.append(["steps", Vector3(-6.8, 1.9, -16.2)])
 	_lay(up, func(x: float, _z: float, _y: float) -> float: return .16 * clampf(floorf(minf(x + 10.0, -3.6 - x) / .32) + 1.0, 0.0, 6.0))
+	_sides(up, false, "ns", .96)
 	# hurdles
 	signs.append(["hurdles", Vector3(1.2, 1.5, -16.2)])
 	for k in 4: _hurdle(-2.2 + k * 2.2, -16.0, 2.6, .18 + .07 * k)
@@ -130,6 +131,7 @@ func _ground() -> void:
 	# the pool: an easy slope at one end, over his head at the other
 	var pool := Rect2(12.0, -6.0, 9.0, 7.0); _zone("pool", Rect2(11.6, -6.4, 9.8, 7.8), "pool"); pools.append({ rect = pool, level = -.10 }); signs.append(["pool", Vector3(16.5, 1.4, -6.6)])
 	_lay(pool, func(x: float, _z: float, _y: float) -> float: return -2.2 * smoothstep(12.0, 18.0, x) - .06)
+	_sides(pool, true, "nse", 0.0)
 	# a fire near it
 	fires.append(LivingFlames.fire(Vector3(8.8, 0, 3.6), .45)); signs.append(["fire", Vector3(8.8, 1.7, 3.6)])
 
@@ -198,7 +200,7 @@ func _assault() -> void:
 	_go(-12.6, Z, { name = "gets down", posture = 2 }); for k in 3: bars.append(BendyThing.beam(Vector3(-11.8 + k * .8, .98, Z - 1.6), Vector3(-11.8 + k * .8, .98, Z + 1.6), .03))
 	_go(-9.3, Z, { name = "crawls" }); _go(-9.0, Z, { name = "gets up", posture = 0 })
 	# a pit with platforms that go to and fro
-	var pit := Rect2(-7.6, Z - 1.6, 6.8, 3.2); _flat(pit, -PIT); _zone("pit", pit, "mud"); pools.append({ rect = pit, level = -PIT + .30 })
+	var pit := Rect2(-7.6, Z - 1.6, 6.8, 3.2); _flat(pit, -PIT); _zone("pit", pit, "mud"); pools.append({ rect = pit, level = -PIT + .30 }); _sides(pit, true, "nwe", 0.0)
 	# out of the pit: a slope on the south side
 	_lay(Rect2(-7.6, Z + 1.6, 6.8, 1.6), func(x: float, _z: float, _y: float) -> float: return minf(0.0, -PIT + PIT * clampf((x + 6.6) / 4.4, 0.0, 1.0)))
 	for k in 2:
@@ -257,6 +259,25 @@ func wall(x: float, z: float, up: float, but: Solid = null) -> float:
 	return d
 
 
+## Where the ground itself stands up like a wall: the sides of a pool, a pit or the steps. [from, to, the way up, its highest]
+var cliffs: Array[Array] = []
+
+
+func _sides(r: Rect2, inside: bool, which: String, high: float) -> void:
+	var s := 1.0 if inside else -1.0; var a := r.position; var b := r.end
+	for c in which: cliffs.append({ "n": [a, Vector2(b.x, a.y), Vector2(0, -s), high], "s": [Vector2(a.x, b.y), b, Vector2(0, s), high], "w": [a, Vector2(a.x, b.y), Vector2(-s, 0), high], "e": [Vector2(b.x, a.y), b, Vector2(s, 0), high] }[c])
+
+
+## Metres to the nearest of them that is too high from `up`
+func cliff(x: float, z: float, up: float) -> float:
+	var d := NEAR; var p := Vector2(x, z)
+	for c in cliffs:
+		if up >= float(c[3]) - STEP_UP or (p - c[0]).dot(c[2]) > .2: continue
+		var q := Geometry2D.get_closest_point_to_segment(p, c[0], c[1]); var far_ := p.distance_to(q); if far_ > 1.2 or far_ >= d: continue
+		q += (c[2] as Vector2) * .08; if low(q.x, q.y) > up + STEP_UP: d = far_
+	return d
+
+
 func kind(x: float, z: float) -> Dictionary:
 	var o: Dictionary = KINDS.floor
 	for q in zones: if (q.rect as Rect2).has_point(Vector2(x, z)): o = KINDS[q.kind]
@@ -309,11 +330,31 @@ func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	o.append(to); return o
 
 
+## The nearest place to this one where somebody can stand
+func beside(p: Vector3) -> Vector3:
+	if _can_stand(p): return p
+	for k in 24 * 16:
+		var q := p + Vector3(sin(k * TAU / 24.0), 0, cos(k * TAU / 24.0)) * .25 * (1 + k / 24)
+		if absf(q.x) < HALF_X - .8 and absf(q.z) < HALF_Z - .8 and _can_stand(q): return q
+	return p
+
+
+## Not in a tower or a post, not on the rim of a drop, not where a pendulum comes by
+func _can_stand(p: Vector3) -> bool:
+	for o in solids: if o.top > .5 and o.path.is_empty() and o.far(p.x, p.z) < .30: return false
+	for o in pendulums: if absf(p.x - o.pivot.x) < .7 and absf(p.z - o.pivot.z) < 2.7: return false
+	var y := low(p.x, p.z)
+	for d: Vector2 in [Vector2(.35, 0), Vector2(-.35, 0), Vector2(0, .35), Vector2(0, -.35)]: if absf(low(p.x + d.x, p.z + d.y) - y) > .5: return false
+	return true
+
+
 func _cell(p: Vector3) -> Vector2i:
-	var c := Vector2i(int((p.x + HALF_X) * 2.0), int((p.z + HALF_Z) * 2.0)).clamp(Vector2i.ZERO, _way.region.size - Vector2i.ONE); var best := Vector2i(-1, -1); var least := 99.0
+	var c := Vector2i(int((p.x + HALF_X) * 2.0), int((p.z + HALF_Z) * 2.0)).clamp(Vector2i.ZERO, _way.region.size - Vector2i.ONE); var best := Vector2i(-1, -1); var least := 99.0; var y := low(p.x, p.z)
 	for i in range(-3, 4): for j in range(-3, 4):
 		var q := c + Vector2i(i, j)
-		if _way.is_in_boundsv(q) and not _way.is_point_solid(q): var d := Vector2(i, j).length(); if d < least: least = d; best = q
+		if not _way.is_in_boundsv(q) or _way.is_point_solid(q): continue
+		var at := _way.get_point_position(q); var d := Vector2(i, j).length() + (50.0 if absf(low(at.x, at.y) - y) > STEP_UP else 0.0) # not up on the rim when he is down there
+		if d < least: least = d; best = q
 	return best
 
 

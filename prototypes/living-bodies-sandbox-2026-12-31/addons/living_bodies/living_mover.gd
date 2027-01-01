@@ -615,6 +615,7 @@ func _foothold(p: Vector3, ahead: Vector3) -> Vector3:
 		var c := p + ahead * q * _size; var y := _sees(c); var toe := _sees(c + _facing() * .14 * _size); var heel := _sees(c - _facing() * .06 * _size)
 		var bad := absf(q) * (.8 if q > 0.0 else 1.6) + maxf(absf(toe - y), absf(heel - y)) * 6.0 + minf(maxf(0.0, absf(y - here) - .21 * _size) * (9.0 if _glides and not _running else 3.0), .30 if not _glides or _running else .9) + maxf(0.0, .2 - _wall.call(c.x, c.z)) * 6.0
 		if y < here - .45 * _size: bad += 1.0 # not into a hole when there is anything else
+		if y > here - _air[_stand] + .5 * _size: bad += 1.0 # nor onto what is higher than his knee
 		if bad < least: least = bad; best = c
 	best.y = _y(best)
 	# deeper than his leg is long: no foothold at all. Then as far that way as there is ground

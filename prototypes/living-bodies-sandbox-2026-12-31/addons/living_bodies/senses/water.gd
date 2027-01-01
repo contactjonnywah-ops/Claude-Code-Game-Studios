@@ -381,7 +381,7 @@ func _wade(man: LivingMover, r: float, dt: float) -> void:
 	# the numbers for this depth instead of those for dry land, on top of what his wounds make of them
 	var base: Dictionary = man.ability.upright.whole
 	for n: String in ["time", "both", "width", "bend", "lift"]: _tell(man, n, k[n] + (_at(n, r) - float(base.get(n, LivingMover.START.upright[n]))) * on)
-	if man._running: _tell(man, "time", lerpf(k.time, float(base.get("time", .5)) * 1.12, .85))
+	if man._running: _tell(man, "time", lerpf(k.time, float(base.get("time", .5)) * 1.12, .85 * on))
 	_tell(man, "swing", k.swing * (1.0 - .8 * smoothstep(.3, .9, r))); _tell(man, "care", k.care * (1.0 - .5 * on)); _tell(man, "quick", k.quick * (1.0 + 1.0 * smoothstep(.4, 1.1, r))); _tell(man, "limp", k.limp * man.heavy)
 	# soaked clothes
 	_tell(man, "time", k.time * (1.0 + .10 * wet * (1.0 - on))); _tell(man, "lean", k.lean + .05 * wet * (1.0 - on))

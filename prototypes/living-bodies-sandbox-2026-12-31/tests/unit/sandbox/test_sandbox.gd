@@ -313,3 +313,20 @@ func test_drops_off_a_ledge_onto_his_feet() -> String:
 				return m.man.at.x > 4.0)
 			if m.man.log_.falls or not low[1] or low[0] > .8 or m.man.at.x < 3.5: bad += "%.2f m at %.1f m/s: falls %d, flew %s, lowest %.2f, at %.1f; " % [high, fast, m.man.log_.falls, low[1], low[0], m.man.at.x]
 	return bad
+
+
+## A swinging ball is not run into: he waits for it, from either side and lengthways
+func test_minds_the_pendulums() -> String:
+	var bad := ""
+	for w: Array in [[Vector3(-.3, 0, 13.5), Vector3(7.6, 0, 13.5)], [Vector3(2.7, 0, 9.5), Vector3(5.2, 0, 17)]]:
+		for s in 3:
+			var yard := Yard.new(); yard.clock = s * 1.1; var m := _one(yard, w[0], s + 1); m.order({ do = "go", at = w[1], run = s % 2 == 0 })
+			if not _run(yard, [m], 25.0, func() -> bool: return m.orders.is_empty()) or m.man.log_.falls: bad += "%s at %.1f s: falls %d, at %.1v; " % [w[0], s * 1.1, m.man.log_.falls, m.man.at]
+	return bad
+
+
+## A place nobody can stand on is not where he is sent: inside the tower, in a post, on the rim of the pool
+func test_is_sent_where_he_can_stand() -> String:
+	var yard := Yard.new(); var bad := ""
+	for p: Vector3 in [Vector3(15, 0, -13.5), Vector3(2.6, 0, -11.55), Vector3(16, 0, 1.0), Vector3(6.4, 0, 13.5)]: var q := yard.beside(p); if q.distance_to(p) < .1 or not yard._can_stand(q): bad += "%s -> %s; " % [p, q]
+	return bad if yard.beside(Vector3(0, 0, 3)) == Vector3(0, 0, 3) else bad + "moved a good place"

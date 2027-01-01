@@ -70,6 +70,7 @@ func level(y: float) -> void: _own = false; _up = y - .30
 func wall(x: float, z: float) -> float:
 	if not _own: return yard.wall(x, z, _up) if climb.doing == ClimbSense.Do.NOTHING else Yard.NEAR
 	var d := yard.wall(x, z, _up, _close)
+	if not water.leads(man): d = minf(d, yard.cliff(x, z, _up))
 	if _on and not _bold and minf(_on.half.x, _on.half.y) > .5 and man.go.length() < 1.9: d = minf(d, .14 - _on.far(x, z))
 	for o in _near:
 		if foe == o and fight.foe: continue
@@ -85,6 +86,7 @@ func wall(x: float, z: float) -> float:
 func order(what: Dictionary, more := false) -> void:
 	if not more: orders.clear(); foe = null; _reset()
 	if what.has("at"): what.at.x = clampf(what.at.x, .8 - Yard.HALF_X, Yard.HALF_X - .8); what.at.z = clampf(what.at.z, .8 - Yard.HALF_Z, Yard.HALF_Z - .8)
+	if what.has("at") and what.do == "go" and what.at.y < .5: what.at = yard.beside(what.at)
 	orders.append(what)
 
 
@@ -209,7 +211,9 @@ func _follow(dt: float) -> void:
 				if _go(o.from, 1.0, dt, .35): o.began = true
 			else: var d: Vector3 = o.to - man.at; man.want = LivingMover._flat_(d + Vector3(0, 0, d.z * 3.0)).normalized(); done = d.length() < .4 or _slow_to_come(dt, 9.0)
 		"climb":
-			var c: Dictionary = yard.climbs[o.climb]; done = _climb(c, man.at.y < float(c.top) - .3, dt) if not o.has("began") else true
+			var c: Dictionary = yard.climbs[o.climb]
+			if _on and _on.top > .5 and _on != yard.solid_of(c): _go(c.foot + c.out, 1.3, dt); return # down from where he is first
+			done = _climb(c, man.at.y < float(c.top) - .3, dt) if not o.has("began") else true
 			if climb.doing != ClimbSense.Do.NOTHING: o.began = true
 		"course": done = _course(dt)
 		"swim":
@@ -219,7 +223,28 @@ func _follow(dt: float) -> void:
 			if not o.has("began"): o.began = man.jump(o.get("high", .35)); done = not o.began
 			else: done = man.state == S.ON and man._leap < 0.0
 		"stay": pass
+	if o.do != "course": _minds_the_balls()
 	if done: orders.pop_front(); _reset()
+
+
+## A ball that swings across his way: he waits until it has gone by, and steps out of its way
+func _minds_the_balls() -> void:
+	if man.state != S.ON: return
+	for p in yard.pendulums:
+		if absf(man.at.x - p.pivot.x) > 5.0 or absf(man.at.z - p.pivot.z) > 6.0: continue
+		var goes := _hit_in(p, man.want); if goes > 9.0: continue
+		var stays := _hit_in(p, Vector3.ZERO); var side := signf(man.at.x - p.pivot.x + .001)
+		if stays > 9.0: man.face = atan2(man.want.x, man.want.z); man.want = Vector3.ZERO
+		elif _hit_in(p, Vector3(side * 1.3, 0, 0)) > goes: man.face = man.yaw; man.want = Vector3(side * 1.3, 0, 0)
+
+
+## Seconds until this ball would hit him if he went on like that; 99: it does not
+func _hit_in(p: Yard.Pendulum, on: Vector3) -> float:
+	var at := man.at; var v := LivingMover._flat_(man.go)
+	for k in 15:
+		v = v.move_toward(on, .6); at += v * .1; var b := p.place(yard.clock + .1 * (k + 1))
+		if b.y < 2.0 * man._size and Vector2(b.x - at.x, b.z - at.z).length() < p.ball + .36: return .1 * (k + 1)
+	return 99.0
 
 
 func _take(p: int) -> void:
@@ -250,8 +275,12 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 	if d < minf(near, .07 + man.go.length() * .2): return true
 	# beside a deep drop nobody runs
 	if speed > 1.2: for e: float in [-.45, .45]: if yard.ground(man.at.x, man.at.z, _up) - minf(yard.low(man.at.x + e, man.at.z), yard.low(man.at.x, man.at.z + e)) > .8: speed = 1.2
+	# and towards one only as fast as he can stop
+	if speed > 1.2 and man.go.length() > 1.2: for e: float in [.5, .9, 1.3, 1.7]: var q := man.at + man.go.normalized() * e; if yard.ground(man.at.x, man.at.z, _up) - yard.low(q.x, q.z) > .8: speed = minf(speed, maxf(1.0, sqrt(4.0 * (e - .3)))); break
 	if on: man.want = LivingMover._flat_(to - man.at).normalized() * minf(speed, .4 + d); return _slow_to_come(dt, d)
-	if _to.distance_to(to) > .4 or _path.is_empty(): _to = to; _path = yard.path(man.at, to); _stuck = 0.0
+	# off his way, as after a fall into the pit: he looks for another
+	_looks += dt; if _looks > 1.0: _looks = 0.0; if absf(yard.low(man.at.x, man.at.z) - _from_low) > Yard.STEP_UP and man.at.y < .1 and _path.size() and not yard.clear(man.at, _path[0]): _to = Vector3.INF
+	if _to.distance_to(to) > .4 or _path.is_empty(): _to = to; _path = yard.path(man.at, to); _stuck = 0.0; _from_low = yard.low(man.at.x, man.at.z)
 	var beam := false; for q in yard.beams: beam = beam or absf(to.z - q[0].z) < .30 and to.x > q[0].x + .6 and to.x < q[1].x - .6
 	while _path.size() > 1 and Vector2(_path[0].x - man.at.x, _path[0].z - man.at.z).length() < (.12 if beam and _path.size() == 2 else .35): _path.remove_at(0)
 	var way := LivingMover._flat_(_path[0] - man.at); if beam and _path.size() == 1: way.z *= 4.0
@@ -307,12 +336,20 @@ func _climb(c: Dictionary, up: bool, dt: float) -> bool:
 	# from the narrow top of a wall he jumps down
 	if not up and c.kind == "edge" and float(c.top) < 1.7: _drop(out); return false
 	var d := LivingMover._flat_(at - man.at); man.face = atan2(-out.x, -out.z)
+	# one at a time: he waits a step away until it is free
+	if d.length() < 2.0: for o in others: if o != self and o.climb.doing != ClimbSense.Do.NOTHING and LivingMover._flat_(o.man.at - at).length() < (1.0 if c.kind == "ladder" else 1.5): man.want = (LivingMover._flat_(at + (out if up else -out) * .9 - man.at) * 1.5).limit_length(.8); return false
 	if d.length() > (.16 if up else .24):
 		_bold = not up
 		if up and d.length() > 1.0: man.face = NAN; _to_foot(at, dt); return false
+		# on the top he walks there well away from the edge, and only the last bit backwards
+		if not up and absf(d.dot(a)) > .45: var q := d - out * .6; man.face = NAN; _bold = false; man.want = q.normalized() * minf(1.2, .2 + q.length()); return false
 		man.want = d.normalized() * minf(.7, .15 + d.length() * 2.0); _stuck += dt; if _stuck < 4.0: return false
 	if man.go.length() > .30 or absf(angle_difference(man.yaw, man.face)) > .5 and up: return false
 	_stuck = 0.0; _bold = false; climb.start(man, c, up, side); return false
+
+
+var _looks := 0.0
+var _from_low := 0.0                    # how deep he stood when he last looked for his way
 
 
 func _to_foot(at: Vector3, dt: float) -> void:
@@ -324,7 +361,11 @@ func _to_foot(at: Vector3, dt: float) -> void:
 ## Off something low: he turns that way and hops down
 func _drop(out: Vector3) -> void:
 	_bold = true; man.face = atan2(out.x, out.z); man.want = out * .15
-	if absf(angle_difference(man.yaw, man.face)) < .4 and man.state == S.ON: man._leap_up = 1.1; man._launch(); man.go = out * 1.7
+	if absf(angle_difference(man.yaw, man.face)) < .4 and man.state == S.ON:
+		# not down in front of a ball: it must not come by where he lands until he is on his way again
+		for p in yard.pendulums:
+			for k in 12: var b := p.place(yard.clock + .5 + .1 * k); var q := man.at + out * minf(1.0 + .08 * k, 1.6); if Vector2(b.x - q.x, b.z - q.z).length() < p.ball + .45: return
+		man._leap_up = 1.1; man._launch(); man.go = out * 1.7
 
 
 ## The assault course, one thing after the other
