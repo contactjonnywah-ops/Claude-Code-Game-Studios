@@ -66,3 +66,26 @@ func test_it_begins_as_it_ends() -> String:
 		var c: Array = h.info.clips[n]
 		for q in P.CLOTH: if not Gait._read(h.sheet, int(c[0]), q).is_equal_approx(Gait._read(h.sheet, int(c[0]) + Gait.PICTURES, q)): return "%s jumps at part %d" % [n, q]
 	return ""
+
+
+func test_every_enemy_strides_without_sliding_and_keeps_hold_of_his_weapon() -> String:
+	for who: String in ["ronin", "duelist", "spear", "shield", "brute", "bow", "chain", "raizo"]:
+		var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/common/%s.json" % who))
+		var made := Gait.armed(info, load("res://assets/common/%s_moves.res" % who), "e_stance", Figure.HUNG.get(who, []), false); var im: Image = made.moves.get_image(); var rest: Array = made.rest
+		if info.clips.has("go_walk"): return "%s: the book itself was written in" % who
+		for n: String in ["walk", "jog"]:
+			var c: Array = made.info.clips["go_" + n]; var g: Dictionary = Gait.PACES[n]; var was: Array[Transform3D] = []
+			for r in Gait.PICTURES + 1:
+				var now: Array[Transform3D] = []
+				for q in P.CLOTH: now.append(Gait._read(im, int(c[0]) + r, q))
+				for e in 2:
+					var bone: float = now[P.THIGH_L + e].origin.distance_to(now[P.SHIN_L + e].origin)
+					if absf(bone - Gait.BONE * made.size) > .005: return "%s: a thigh of %.3f m" % [who, bone]
+				# flat on the ground all the while: in the first half of the time it is down
+				if was and float(r) / Gait.PICTURES > .25 * g.down and float(r) / Gait.PICTURES < .45 * g.down:
+					var slid: float = absf(now[P.FOOT_L].origin.z - was[P.FOOT_L].origin.z + g.pace * g.time / Gait.PICTURES * made.size)
+					if slid > .006: return "%s: a foot slides %.3f m in %s" % [who, slid, n]
+				var apart := now[P.HAND_L].origin.distance_to(now[P.HAND_R].origin); var should: float = rest[P.HAND_L].origin.distance_to(rest[P.HAND_R].origin)
+				if absf(apart - should) > .01: return "%s: his hands are %.2f m apart on it and not %.2f" % [who, apart, should]
+				was = now
+	return ""

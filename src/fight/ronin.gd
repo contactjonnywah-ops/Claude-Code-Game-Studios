@@ -47,11 +47,23 @@ var _face := 0.0
 var _boards := 0
 var _rest := 0.8
 var _size := 1.0
+var _steps: Footwork       # his feet while he is close to the hero
+var _went := Vector3.ZERO  # how fast he really goes, metres a second
+var _round := 0.0          # which way he goes round what stands between them, as an angle
+static var _gaits := {}    # his stride, for each kind of body
 
 
 func _init(what := "ronin") -> void:
 	kind = what
 	super(_body(what))
+	if not _gaits.has(_who): _gaits[_who] = Gait.armed(_info, load("res://assets/common/%s_moves.res" % _who), "e_stance", HUNG.get(_who, []), _who in ["ronin", "duelist"]); _gaits[_who].apart = _apart(_gaits[_who].rest, _gaits[_who].size)
+	_info = _gaits[_who].info; mat.set_shader_parameter("moves", _gaits[_who].moves)
+
+
+# How far to the side and ahead of the middle his left foot stands in his stance, for legs of BONE
+static func _apart(rest: Array[Transform3D], size: float) -> Vector2:
+	var d := (rest[LivingBody.Part.FOOT_L].origin - rest[LivingBody.Part.FOOT_R].origin) * .5; var x := rest[LivingBody.Part.CHEST].basis.x; x.y = 0.0; x = x.normalized()
+	return Vector2(maxf(.16, d.dot(x) / size), clampf(d.dot(x.cross(Vector3.UP)) / size, -.24, .24))
 
 
 static func _body(what: String) -> String:
@@ -203,6 +215,7 @@ func _loose() -> bool:
 
 
 func _rival() -> Figure: return hero
+func _afoot() -> bool: return not mounted
 func _speed() -> Vector3: return _vel if state == "stalk" else Vector3.ZERO
 
 
@@ -231,7 +244,7 @@ func tick(dt: float) -> void:
 	var turn := func(q: float) -> void: yaw += clampf(wrapf(face - yaw, -PI, PI), -q * dt, q * dt)
 	match state:
 		"wait": _wait(dt, l)
-		"stalk": turn.call(6.0); go = _shoot(dt, l) if kind == "archer" else _stalk(dt, l)
+		"stalk": face += _round; turn.call(6.0); go = _shoot(dt, l) if kind == "archer" else _stalk(dt, l)
 		"attack": go = _attack(dt * slow, l, turn)
 		"clash":
 			turn.call(5.0)
@@ -250,10 +263,13 @@ func tick(dt: float) -> void:
 	_push *= exp(-dt * 6.0)
 	if state == "stalk" and lame(): _let_go(_vel)
 	_aims = go if state == "stalk" else Vector3.ZERO
+	var was := position
 	if state != "wait" and not (body and state == "dead") and (man == null or _ease > 0.0): position = world.slide(position, (go + _push + (pack.apart(self) if pack and alive() else Vector3.ZERO)) * dt, .3)
+	_went = (position - was) / maxf(dt, .0001)
 	mat.set_shader_parameter("soak", _soak * Effects.bloody())
 	_tread(dt); advance(dt * slow)
 	if _size != 1.0: scale = Vector3.ONE * _size
+	_plant(dt)
 	if body: _flesh(dt, state == "dead", state == "attack", pack.men if pack else [])
 	if state == "attack" and not up(): state = "reel"; t = 0.0 # he fell in the middle of it
 	if hat: _hat(dt, state == "dead")
@@ -264,6 +280,35 @@ func _tread(dt: float) -> void:
 	var a := Basis(Vector3.UP, yaw) * Vector3(.3, 0, 0); var b := forward() * .3; var p := position
 	var to := Vector2(world.height(p.x + a.x, p.z + a.z) - world.height(p.x - a.x, p.z - a.z), world.height(p.x + b.x, p.z + b.z) - world.height(p.x - b.x, p.z - b.z)) / .6
 	slope = slope.lerp(to.limit_length(.5), 1.0 - exp(-dt * 14.0))
+
+
+## How he goes at `_vel`: with long strides where he is headed, and near the hero with short steps whichever way
+func _goes() -> void:
+	var s := _vel.length(); var along := _vel.dot(forward()); var going := clip.begins_with("go_"); var legs: float = _gaits[_who].size * _size; var R := rules.data
+	if s > (.7 if going else 1.2 if _near() else .25) and along > s * (.75 if going else .9):
+		var n := "walk" if Gait.pace(s / legs) == "walk" else "jog"; var left := pose()[LivingBody.Part.FOOT_L].origin - pose()[LivingBody.Part.FOOT_R].origin if not going else Vector3.ZERO
+		mat.set_shader_parameter("fists", Vector2(1, 0) if n != "walk" and _who in ["ronin", "duelist"] else FISTS.get(_who, Vector2.ZERO))
+		# he goes on with the foot that is behind
+		play("go_" + n, .25, Gait.rate(n, s / legs), fposmod(time, Gait.PICTURES / FPS) if going else 0.0 if left.dot(forward()) >= 0.0 else Gait.PICTURES / FPS * .5)
+		return
+	mat.set_shader_parameter("fists", FISTS.get(_who, Vector2.ZERO))
+	if s < .25 or _near(): play("e_stance", .25); return
+	var side := _vel.dot(Vector3(forward().z, 0, -forward().x)); var c := ("e_walk_f" if along > 0.0 else "e_walk_b") if absf(side) < absf(along) else "e_walk_l" if side > 0.0 else "e_walk_r"
+	play(c, .25, clampf(s / R.foe_walk[c], .4, 1.9))
+
+
+## Near enough that one looks at his feet
+func _near() -> bool:
+	return is_inside_tree() and position.distance_squared_to(hero.position) < rules.data.foe_steps * rules.data.foe_steps
+
+
+## In his stance his feet are put down one by one, whichever way he goes or turns
+func _plant(dt: float) -> void:
+	if state != "stalk" or clip != "e_stance" or man or not _near():
+		if _steps and _placed and clip == "e_stance": play(clip, .25, 1.0, time, true); advance(0.0)
+		_steps = null; return
+	if _steps == null: _steps = Footwork.new(pose(), world.height, _gaits[_who].apart, _gaits[_who].size * _size)
+	place(_steps.tick(dt, recorded(), _went))
 
 
 ## Sees in front of him, hears what runs, and is sure after a while
@@ -309,25 +354,25 @@ func _stalk(dt: float, l: float) -> Vector3:
 	if _swap <= 0.0: _swap = randf_range(1.4, 3.4); _side = [1.0, -1.0, 0.0].pick_random()
 	# whoever has not the turn stays further out and goes round
 	var turn_ := _may(); var out := pack.out(self) if pack else 0.0; shy -= dt
-	var want := Vector3.ZERO; var clip_ := "e_stance"
+	var want := Vector3.ZERO; _round = 0.0
 	if hero.state == "dead": want = Vector3.ZERO
-	elif shy > 0.0 and l < 6.0: want = forward() * -2.6 * s; clip_ = "e_walk_b"
-	elif l > keep[1] + out: want = _way() * (2.4 if l < 6.0 + out else 4.3) * s; clip_ = "e_walk_f"
-	elif l < keep[0] + out: want = forward() * (-1.7 if shaft == 0.0 else -2.8) * s; clip_ = "e_walk_b"
-	elif _side != 0.0: want = Basis(Vector3.UP, yaw) * Vector3(_side * (1.1 if turn_ else 1.5), 0, 0); clip_ = "e_walk_l" if _side > 0 else "e_walk_r"
+	elif shy > 0.0 and l < 6.0: want = forward() * -2.6 * s
+	elif l > keep[1] + out: want = _way() * (2.4 if l < 6.0 + out else 4.3) * s
+	elif l < keep[0] + out: want = forward() * (-1.7 if shaft == 0.0 else -2.8) * s
+	elif _side != 0.0: want = Basis(Vector3.UP, yaw) * Vector3(_side * (1.1 if turn_ else 1.5), 0, 0)
 	_vel = _vel.lerp(want, 1.0 - exp(-dt * 7.0))
-	play(clip_ if _vel.length() > .25 else "e_stance", .25, clampf(_vel.length() / R.foe_walk[clip_], .4, 1.9) if clip_ != "e_stance" else 1.0)
+	_goes()
 	if _think < 0.0 and turn_ and up() and l < keep[1] + .8 and hero.state != "dead" and hero.up() and hero.high < 1.0 and absf(hero.position.y - position.y) < 1.8:
 		_begin("butt" if shaft > 0.0 and l < shaft else cuts[_count % cuts.size()]); _count += 1
 	return _vel
 
 
-## Straight at him, or along the wall when something is in between
+## Straight at him, or along the wall when something is in between: then he looks where he goes
 func _way() -> Vector3:
-	var f := forward()
+	var f := hero.position - position; f.y = 0.0; f = f.normalized()
 	for a: float in [0.0, .6, -.6, 1.2, -1.2, 1.9, -1.9]:
 		var d := f.rotated(Vector3.UP, a * (1.0 if nth % 2 else -1.0)); var p := position + d * 1.1
-		if world.wall(p.x, p.z) > .4: return d
+		if world.wall(p.x, p.z) > .4: _round = a * (1.0 if nth % 2 else -1.0); return d
 	return f
 
 
@@ -352,18 +397,16 @@ func _aims_free(from := position) -> bool:
 
 ## The archer keeps away, draws, holds his breath and looses. With no way back left he looses at whatever distance it is
 func _shoot(dt: float, l: float) -> Vector3:
-	var R := rules.data; var want := Vector3.ZERO; var clip_ := "e_walk_f"; var free := _aims_free()
+	var R := rules.data; var want := Vector3.ZERO; var free := _aims_free(); _round = 0.0
 	if hero.state == "dead": draw = 0.0; play("e_stance", .3); return Vector3.ZERO
 	if draw <= 0.0:
 		_rest -= dt
 		var back := _off_from() if l < known.keep[0] and free else Vector3.ZERO
-		if back:
-			want = back * 2.6; var side := back.dot(Vector3(forward().z, 0, -forward().x))
-			clip_ = "e_walk_b" if absf(side) < .75 else "e_walk_l" if side > 0.0 else "e_walk_r"
+		if back: want = back * 2.6
 		elif l > known.keep[1] or not free: want = _way() * 2.8
 		elif _rest <= 0.0 and _may(): draw = .001; fx.sound("draw", -12.0, 1.3); play("e_aim", .2, 1.0, 0.0, true)
 		_vel = _vel.lerp(want, 1.0 - exp(-dt * 7.0))
-		if draw <= 0.0: play(clip_ if _vel.length() > .3 else "e_stance", .25, clampf(_vel.length() / R.foe_walk[clip_], .4, 1.7))
+		if draw <= 0.0: _goes()
 		return _vel
 	draw += dt / R.draw_time
 	if draw >= 1.0:

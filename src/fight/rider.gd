@@ -23,7 +23,7 @@ var _out := Vector3.ZERO  # and where to
 
 func _init() -> void:
 	super("rider"); mounted = true
-	if _seat.is_empty(): _seat = MadeMoves.with(_info, load("res://assets/common/ronin_moves.res"), [["e_ride", "e_idle"], ["e_ride_cut", "e_side"]])
+	if _seat.is_empty(): _seat = MadeMoves.with(_info, _gaits[_who].moves, [["e_ride", "e_idle"], ["e_ride_cut", "e_side"]])
 	_info = _seat.info; mat.set_shader_parameter("moves", _seat.moves); add_child(horse)
 
 

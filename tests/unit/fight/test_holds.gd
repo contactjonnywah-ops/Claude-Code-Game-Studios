@@ -82,3 +82,17 @@ func test_blocking_his_feet_stand_still_and_do_not_cross() -> String:
 				if p.distance_to(at) > .75: return "going %s a foot stays %.2f m behind" % [way, p.distance_to(at)]
 		if steps < 8: return "going %s he takes only %d steps" % [way, steps]
 	return ""
+
+
+func test_out_of_a_stride_the_foot_in_the_air_comes_down_and_does_not_jump() -> String:
+	var flat := func(_x: float, _z: float) -> float: return 0.0
+	var now := _stands(); now[P.FOOT_L].origin += Vector3(0, .18, -.15); now[P.FOOT_L].basis = Basis(Vector3.RIGHT, .9)
+	for e in 2: now[P.SHIN_L + e].origin = Gait._bend(now[P.THIGH_L + e].origin, now[P.FOOT_L + e].origin, Gait.BONE, Vector3.BACK)
+	var f := Footwork.new(now, flat); var was := now
+	for n in 30:
+		var o := f.tick(DT, now, Vector3.ZERO)
+		for q: int in [P.FOOT_L, P.FOOT_R, P.SHIN_L, P.SHIN_R]:
+			var much := o[q].origin.distance_to(was[q].origin)
+			if much > .06: return "picture %d: part %d jumps %.3f m" % [n, q, much]
+		was = o
+	return "" if absf(was[P.FOOT_L].origin.y - Footwork.ANKLE) < .01 else "it stays %.2f m up" % was[P.FOOT_L].origin.y

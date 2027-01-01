@@ -264,6 +264,9 @@ func tick(dt: float) -> void:
 	advance(dt); _plant(dt, went); _live(dt); _through(dt)
 
 
+func _afoot() -> bool: return horse == null and _rock == null
+
+
 ## While he blocks his feet are put down one by one, whichever way he goes or turns
 func _plant(dt: float, went: Vector3) -> void:
 	if state != "ground" or clip != "guard" or man:

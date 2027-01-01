@@ -49,6 +49,30 @@ static func add(made: Dictionary, drawn: String, away: String, hung: Array) -> D
 	return { info = info, moves = ImageTexture.create_from_image(im), rest = rest, on = _hangs(rest, hung) }
 
 
+## The same for somebody who comes with his weapon up: `go_walk` and `go_jog`, out of his stance `drawn`. He holds the weapon in front of
+## him as he does standing; `free`: from a jog on he carries it in his right hand alone and the other arm swings. Gives back too
+## the stance as `rest` and how much longer his legs are than BONE as `size`
+static func armed(info_: Dictionary, moves: Texture2D, drawn: String, hung: Array, free: bool) -> Dictionary:
+	var info := info_.duplicate(); info.clips = info_.clips.duplicate(); info.blade = info_.blade.duplicate(); var old := moves.get_image(); var to := old.get_height(); var row := int(info.clips[drawn][0])
+	var im := Image.create_empty(old.get_width(), to + 2 * (PICTURES + 1), false, old.get_format()); im.blit_rect(old, Rect2i(Vector2i.ZERO, old.get_size()), Vector2i.ZERO)
+	var base: Array[Transform3D] = []
+	for q in int(info.slots): base.append(_read(old, row, q))
+	var on := _hangs(base, hung, P.HAND_R); var size := base[P.THIGH_L].origin.distance_to(base[P.SHIN_L].origin) / BONE; var hand := base[P.HAND_R].affine_inverse(); var line: Array = info.blade.get(drawn, []); var b: Array = line[0] if line else []
+	var hilt := hand * Vector3(b[0], b[1], b[2]) if b else Vector3.ZERO; var tip := hand * Vector3(b[3], b[4], b[5]) if b else Vector3.ZERO; var back: Array[Transform3D] = []
+	for q in base.size(): back.append(Transform3D() if q == P.CLOTH else base[q].affine_inverse())
+	for n: String in ["walk", "jog"]:
+		var flex: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]; var points := []
+		for r in PICTURES + 1:
+			var now := pose(PACES[n], float(r % PICTURES) / PICTURES, base, false, flex, tip - hilt, not (free and n != "walk"), size)
+			for q in base.size():
+				if q == P.CLOTH: _write(im, to + r, q, _wind(PACES[n], float(r) / PICTURES))
+				else: _write(im, to + r, q, now[q] if q < P.CLOTH else now[on[q]] * back[on[q]] * base[q])
+			if b: var h := now[P.HAND_R] * hilt; var t := now[P.HAND_R] * tip; points.append([h.x, h.y, h.z, t.x, t.y, t.z])
+		info.clips["go_" + n] = [to, PICTURES + 1, [[0, 0]], PICTURES]; to += PICTURES + 1
+		if points: info.blade["go_" + n] = points
+	return { info = info, moves = ImageTexture.create_from_image(im), rest = base, size = size }
+
+
 ## Which pace belongs to a speed
 static func pace(speed: float) -> String:
 	return "walk" if speed < 2.35 else "jog" if speed < 4.3 else "run"
@@ -59,27 +83,32 @@ static func rate(n: String, speed: float) -> float:
 	var g: Dictionary = PACES[n]; return PICTURES / Figure.FPS / g.time * speed / g.pace
 
 
-## All seventeen parts of him at `u`, 0 to 1, of the two steps
-static func pose(g: Dictionary, u: float, base: Array[Transform3D], calm: bool, flex: Array[Vector3], blade: Vector3) -> Array[Transform3D]:
-	var o: Array[Transform3D] = base.slice(0, P.CLOTH + 1); var mid: float = g.down * .5; var c := cos(TAU * u); var hang := base[P.PELVIS].affine_inverse(); var ribs := base[P.CHEST].affine_inverse()
+## All seventeen parts of him at `u`, 0 to 1, of the two steps. `held`: both arms stay with his chest as in `base`, and he half turned as there; `size`: of his legs
+static func pose(g: Dictionary, u: float, base: Array[Transform3D], calm: bool, flex: Array[Vector3], blade: Vector3, held := false, size := 1.0) -> Array[Transform3D]:
+	var o: Array[Transform3D] = base.slice(0, P.CLOTH + 1); var bone := BONE * size; var mid: float = g.down * .5; var c := cos(TAU * u); var hang := _stiff(base[P.PELVIS]).affine_inverse(); var ribs := _stiff(base[P.CHEST]).affine_inverse()
 	# walking he is lowest with both feet down, running when he comes down on one
-	var low: float = (g.down - .5) * .5 if g.down > .5 else mid; var home := Vector3(g.sway * cos(TAU * (u - mid)), g.low - g.bob * cos(2.0 * TAU * (u - low)), 0)
+	var low: float = (g.down - .5) * .5 if g.down > .5 else mid; var home := Vector3(g.sway * cos(TAU * (u - mid)), g.low - g.bob * cos(2.0 * TAU * (u - low)), 0) * size
 	var turn := deg_to_rad(g.turn); var lean := deg_to_rad(g.lean)
 	var hips := Basis(Vector3.UP, -turn * c) * Basis(Vector3.RIGHT, lean * .45) * Basis(Vector3.BACK, .05 * cos(TAU * (u - mid)))
 	var chest := Basis(Vector3.UP, turn * .9 * c) * Basis(Vector3.RIGHT, lean + .02 * cos(2.0 * TAU * (u - low))) * Basis(Vector3.BACK, -.03 * cos(TAU * (u - mid)))
+	if held:
+		# what both hands hold stays pointed at the other man: his shoulders hardly turn, and his hips go half the way with them
+		var aside := base[P.CHEST].basis.orthonormalized(); var way := atan2(aside.z.x, aside.z.z)
+		chest = Basis(Vector3.UP, turn * .35 * c) * Basis(Vector3.RIGHT, lean * .6 + .02 * cos(2.0 * TAU * (u - low))) * aside; hips = Basis(Vector3.UP, way * .5) * hips
 	o[P.PELVIS] = Transform3D(hips, home); o[P.CHEST] = Transform3D(chest, home)
 	o[P.HEAD] = Transform3D(Basis(Vector3.RIGHT, lean * .35 + .03), home + chest * (ribs * base[P.HEAD].origin))
 	var p := PackedVector3Array(); p.resize(LivingBody.COUNT); p[LivingBody.HEAD] = o[P.HEAD].origin
 	for e in 2:
 		var out := 1.0 - 2.0 * e; var v := fposmod(u + .5 * e, 1.0)
 		# legs
-		var hip := home + hips * (hang * base[P.THIGH_L + e].origin); var foot := step(g, v); var ankle := Vector3(out * .085 * (1.0 if g.pace < 3.0 else .7) + home.x * .3, foot[0].y, foot[0].z)
-		ankle = hip + (ankle - hip).limit_length(BONE * 1.992)
-		p[LivingBody.HIP_L + e] = hip; p[LivingBody.ANK_L + e] = ankle; p[LivingBody.KNE_L + e] = _bend(hip, ankle, BONE, Vector3(out * .12, 0, 1))
+		var hip := home + hips * (hang * base[P.THIGH_L + e].origin); var foot := step(g, v); var ankle := Vector3(out * .085 * (1.0 if g.pace < 3.0 else .7) * size + home.x * .3, foot[0].y * size, foot[0].z * size)
+		ankle = hip + (ankle - hip).limit_length(bone * 1.992)
+		p[LivingBody.HIP_L + e] = hip; p[LivingBody.ANK_L + e] = ankle; p[LivingBody.KNE_L + e] = _bend(hip, ankle, bone, Vector3(out * .12, 0, 1))
 		p[LivingBody.TOE_L + e] = ankle + Basis(Vector3.UP, out * .10) * Basis(Vector3.RIGHT, foot[1]) * LivingBody.TOE
 		# arms, as the chest sees them
 		var sho: Vector3 = ribs * base[P.ARM_L + e].origin; var elbow: Vector3; var hand: Vector3; var back := cos(TAU * v)
-		if calm and e == 0:
+		if held: elbow = ribs * base[P.FOREARM_L + e].origin; hand = ribs * base[P.HAND_L + e].origin
+		elif calm and e == 0:
 			# on the scabbard, which goes with the hips
 			hand = chest.inverse() * (hips * (hang * base[P.HAND_L].origin)); elbow = _bend(sho, hand, ARM, (ribs * base[P.FOREARM_L].origin - sho) - (ribs * base[P.HAND_L].origin - sho) * .5)
 		elif calm or e == 0:
@@ -94,16 +123,29 @@ static func pose(g: Dictionary, u: float, base: Array[Transform3D], calm: bool, 
 		p[LivingBody.SHO_L + e] = home + chest * sho; p[LivingBody.ELB_L + e] = home + chest * elbow; p[LivingBody.HAN_L + e] = home + chest * hand
 	var was := LivingBody.limbs(LivingBody.outline(base, Vector3.ZERO), [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO] as Array[Vector3]); var plain := LivingBody.limbs(p, flex)
 	for q: int in plain: o[q].basis = plain[q] * (was[q] as Basis).inverse() * base[q].basis.orthonormalized()
+	# an arm that is only carried along is not worked out anew
+	if held: for k: int in [P.ARM_L, P.FOREARM_L, P.SLEEVE_L, P.HAND_L]: for e in 2: o[k + e].basis = chest * ribs.basis * base[k + e].basis.orthonormalized()
 	for q: Array in HANGS:
 		for e in 2: o[q[0] + e].origin = p[q[1] + e]
 	for e in 2: o[P.FOOT_L + e].basis = plain[P.FOOT_L + e]
+	if held: return _sized(o, base)
 	# a hand that swings hangs loose from its wrist, and is not held as it was when he stood
 	var loose: int = P.HAND_R if calm else P.HAND_L; o[loose].basis = Basis((o[loose].basis.orthonormalized().get_rotation_quaternion()).slerp((plain[loose] as Basis).get_rotation_quaternion(), .85))
 	if not calm:
 		# the point stays ahead of him, low when he walks and nearly level when he runs
 		var is_ := (o[P.HAND_R].basis * blade).normalized(); var goal := Vector3(-.16, lerpf(-.50, -.16, smoothstep(1.7, 5.0, g.pace)) + .03 * cos(2.0 * TAU * (u - low)), .85).normalized()
 		o[P.HAND_R].basis = Basis(Quaternion(is_, goal)) * o[P.HAND_R].basis
+	return _sized(o, base)
+
+
+# Somebody big has big parts
+static func _sized(o: Array[Transform3D], base: Array[Transform3D]) -> Array[Transform3D]:
+	for q in P.CLOTH: o[q].basis = o[q].basis.orthonormalized().scaled_local(base[q].basis.get_scale())
 	return o
+
+
+static func _stiff(m: Transform3D) -> Transform3D:
+	return Transform3D(m.basis.orthonormalized(), m.origin)
 
 
 ## Where the ankle is, seen from under his hips, and how far the toes point down, at `v` of its own two steps (0: it comes down)
@@ -142,8 +184,8 @@ static func _bend(a: Vector3, b: Vector3, bone: float, to: Vector3) -> Vector3:
 
 
 # The same rule as Figure._embody: what hangs on him, and the rest is the sword, in his hand or in his belt
-static func _hangs(base: Array[Transform3D], hung: Array) -> Dictionary:
-	var on := {}; var sword := -1
+static func _hangs(base: Array[Transform3D], hung: Array, sword := -1) -> Dictionary:
+	var on := {}
 	for q in range(P.CLOTH + 1, base.size()):
 		for h: Array in hung: if q >= h[0] and q <= h[1]: on[q] = h[2]
 		if on.has(q): continue

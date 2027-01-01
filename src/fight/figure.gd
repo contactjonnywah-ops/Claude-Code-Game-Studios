@@ -8,6 +8,7 @@ const SHEATH := { "ronin": 29, "duelist": 29, "shield": 37, "spear": 26, "brute"
 const LOOSE := 1.7            ## how far it turns in the belt
 const SINK := .18            ## on a slope he stands lower by that part of it, or the leg downhill would grow; the shader has it too
 const TRUNK := .17            ## metres from the middle of his trunk that his own blade keeps when he is down
+const SOLE := .035            ## metres his soles are thinner than the recordings take them to be: so much lower he is drawn while he stands
 const PLAIN := 16.0          ## metres from which on the simple shape does
 const MADE := { "hero": "isaku", "lying": "isaku", "ronin": "ronin", "duelist": "basket", "spear": "armor", "shield": "armor", "brute": "big", "bow": "archer", "chain": "ninja" } ## bodies that bring their own cloth: tools/paper-crane-export/meshy.gd
 ## What hangs on his body and not on his sword: from, to, and the part of LivingBody that carries it
@@ -52,6 +53,8 @@ var _ease := 0.0                       # 1: the recording has him back
 var _knees := 9.0                      # seconds since a blow that brings him to his knee
 var _info: Dictionary
 var _fine: Mesh
+var _shade: MeshInstance3D
+var _low := 1.0                        # 1: his soles are on the ground
 var _simple: Mesh
 var _was := Vector3.ZERO
 var _fresh := 1.0
@@ -81,7 +84,7 @@ func _init(who: String) -> void:
 	mesh.custom_aabb = AABB(Vector3(-3, -.5, -3), Vector3(6, 4, 6))
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
-	var shade := mesh.duplicate() as MeshInstance3D
+	var shade := mesh.duplicate() as MeshInstance3D; _shade = shade
 	shade.mesh = _simple
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	add_child(shade)
@@ -132,9 +135,19 @@ func advance(dt: float) -> void:
 	mat.set_shader_parameter("now", _row())
 	mat.set_shader_parameter("was", _was)
 	mat.set_shader_parameter("fresh", smoothstep(0.0, 1.0, _fresh)); mat.set_shader_parameter("slope", slope)
-	rotation.y = yaw
+	rotation.y = yaw; _stand()
 	var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if eye: mesh.mesh = _simple if eye.global_position.distance_squared_to(global_position) > PLAIN * PLAIN else _fine
+
+
+# Whoever stands or walks has his soles on the ground; lying, riding or on a rock he is where he is
+func _stand() -> void:
+	var high := 1.0 if body == null else smoothstep(.35, .75, body.parts[LivingBody.Part.PELVIS].origin.y - position.y)
+	_low = move_toward(_low, 1.0 if _afoot() and (_who in MADE or _who == "raizo") else 0.0, .1); var y := -SOLE * _low * high * (1.14 if _who == "raizo" else 1.0)
+	if not is_equal_approx(mesh.position.y, y): mesh.position.y = y; _shade.position.y = y
+
+
+func _afoot() -> bool: return true
 
 
 func done() -> bool:
@@ -168,9 +181,9 @@ func pose(back := 0.0) -> Array[Transform3D]:
 
 ## The same as the recording has it, also when he is somewhere else by now
 func recorded(back := 0.0) -> Array[Transform3D]:
-	var o := _seen(back)
+	var o := _seen(back); var home := global_transform
 	for q in o.size():
-		o[q].origin.y += _rise(o[q].origin); o[q] = global_transform * o[q]
+		o[q].origin.y += _rise(o[q].origin); o[q] = home * o[q]
 	return o
 
 
