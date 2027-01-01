@@ -272,3 +272,18 @@ func test_fights_at_arms_length() -> String:
 			return false)
 		for m: YardMan in [a, b]: struck += m.fight.log_.struck; blocked += m.fight.log_.blocked
 	return "" if least[0] > .5 and struck > 15 and blocked > 0 else "as close as %.2f m, %d blows, %d blocked" % [least[0], struck, blocked]
+
+
+## Out of a ditch as deep as his knee, at a slow walk: up, not down on his face
+func test_steps_up_as_high_as_his_knee() -> String:
+	var bad := ""
+	for high: float in [.38, -.38]:
+		var yard := Yard.new(); yard._flat(Rect2(2, -8, 5, 8), high); var m := _one(yard, Vector3(0, 0, -4)); m.man.yaw = PI * .5; m.man._settle(); m.steer = Vector3(.6, 0, 0)
+		if not _run(yard, [m], 9.0, func() -> bool: return m.man.at.x > 3.5) or m.man.log_.falls: bad += "%.2f m: got to %.1f, fell %d; " % [high, m.man.at.x, m.man.log_.falls]
+	return bad
+
+
+## Who fell into the pit gets up down there and goes on. He once fell over its edge again and again
+func test_gets_up_in_the_pit() -> String:
+	var yard := Yard.new(); var m := _one(yard, Vector3(-3, 0, 14.4)); m.order({ do = "course" }); m._step = m._named("rides"); m.man._fall("test")
+	return "" if _run(yard, [m], 40.0, func() -> bool: return m.man.at.x > .2) and m.man.log_.falls < 5 else "is at %.1v after %d falls" % [m.man.at, m.man.log_.falls]

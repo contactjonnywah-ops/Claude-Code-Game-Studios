@@ -161,6 +161,8 @@ func _edges() -> void:
 	if man.state == S.AIR:
 		if absf(y - man._floor) > .01: man._low += man._floor - y; man._floor = y; man.at.y = y
 	elif man.state == S.LIE: man._floor = man.at.y
+	# he fell down there and now gets up: that is his floor, he cannot fall off it again
+	elif man.state == S.RISE and man.at.y - y < .1: man._floor = man.at.y
 	elif man.state in [S.ON, S.RISE] and man._floor - y > .55:
 		var pool := yard.surface(man.at.x, man.at.z); if pool > y and man._floor - pool < .45: return
 		# a gap he can stand across is no edge
@@ -308,7 +310,7 @@ func _drop(out: Vector3) -> void:
 ## The assault course, one thing after the other
 func _course(dt: float) -> bool:
 	if _step >= yard.course.size(): return true
-	var c: Dictionary = yard.course[_step]; var at: Vector3 = c.at; water.given = c.has("board") or c.has("ride")
+	var c: Dictionary = yard.course[_step]; var at: Vector3 = c.at; water.given = true
 	if man.state != S.ON: return false
 	# he fell into the pit: up the slope at its side, and on from there
 	if hips().y < .1 and man.at.x > -8.0 and man.at.x < -.5: _step = _named("platforms")
@@ -340,7 +342,9 @@ func _course(dt: float) -> bool:
 	else:
 		var slow: float = .7 if c.has("slow") else 1.1 if man.posture == P.CRAWLING else 2.9 if c.has("run") else float(c.get("pace", 1.4)); var d := at - man.at
 		# straight ahead, or he would find a way round it all
-		man.want = LivingMover._flat_(d + Vector3(0, 0, d.z * 3.0)).normalized() * slow * _pace(); _slow_to_come(dt, 9.0); if d.x < .2 or _stuck > 2.2 and d.x < .6: _next()
+		if c.has("pace"): slow = minf(slow, 1.0 + 1.6 * maxf(0.0, d.x)) # behind it he has to stop again
+		var aside := 3.0 * maxf(0.0, absf(d.z) - .4) # farther off he first goes back to the middle
+		man.want = Vector3(maxf(d.x, 1.0), 0, clampf(d.z * 2.0, -.45 - aside, .45 + aside)).normalized() * slow * _pace(); _slow_to_come(dt, 9.0); if d.x < .2 or _stuck > 2.2 and d.x < .6: _next()
 	return _step >= yard.course.size()
 
 

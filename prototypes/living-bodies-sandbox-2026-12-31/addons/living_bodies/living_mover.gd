@@ -507,7 +507,7 @@ func _walk(dt: float) -> void:
 		if soon.is_valid() and _flat_(_to[other] - target).length() > .02: soon.call(_to[other])
 		if _t > _long * .85 and _danger < .3: _lock = true
 	_swing(other, both, runs, dt); _toes[other] = lerpf(_toes[other], clampf(_spin * (left_ + float(n.turn_toe) * _calm * smoothstep(.3, .8, _v.length())), -.6, .6), 1.0 - exp(-dt * lerpf(16.0, 4.0 + 20.0 * smoothstep(.3, .9, _t / maxf(_long, .05)), _calm))) if _t > both else _toes[other]
-	if (_flat_(at) - stance).length() > .78 * (_leg[0] + _leg[1]) and not runs or _low < .45 * _tall(): _fall("too far over his foot"); return
+	if (_flat_(at) - stance).length() > .78 * (_leg[0] + _leg[1]) and not runs or _low + at.y - minf(at.y, minf(_foot[0].y - _air[0], _foot[1].y - _air[1])) < .45 * _tall(): _fall("too far over his foot"); return
 	if absf(_pitch) > 1.15 or absf(_roll) > 1.0: _fall("thrown over"); return
 	if _t >= _long: _land(other)
 
