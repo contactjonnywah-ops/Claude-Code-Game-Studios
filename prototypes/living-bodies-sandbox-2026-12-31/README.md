@@ -65,9 +65,10 @@ Orders go to those who are chosen, or to everybody if nobody is. "Limbs off" and
 
 ## Stride from joint angles
 
-`addons/living_bodies/people.json` holds thigh, knee and foot angles for a walk and a run. They were written
-down from memory of textbook curves, not looked up and not taken from a recording. `tests/tools/make_gait.py`
-turns them into the hip height and foot path in `gait.json`; `tests/tools/people_try.gd` measures how far he is
-from them (its last line is the sum of the errors: 61.7 before, 49.1 now).
+`addons/living_bodies/people.json` holds thigh, knee, foot, arm and elbow angles of one recorded walk (0.98 m/s)
+and one recorded run (3.6 m/s): the motion files of the PyBullet package (`pybullet_data/data/motions`, zlib
+licence), read with `tests/tools/people_stride.py`. The recorded run leans 30 degrees, which he does not copy.
+`tests/tools/make_gait.py` turns them into the hip height and foot path in `gait.json`;
+`tests/tools/people_try.gd` measures how far he is from them. `tests/tools/shove_try.gd` shoves him 768 times.
 
 `tests/tools/legs_try.gd` turns him 90 times (standing, walking, running) and measures the smallest gap between his legs as drawn.

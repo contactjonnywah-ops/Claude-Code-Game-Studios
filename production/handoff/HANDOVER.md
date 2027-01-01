@@ -16,18 +16,16 @@ For a new Claude session on another account. Read this first, then `prototypes/l
 3. *Search for a reliable source of motion capture.* Found, not downloaded. This is the next step, below.
 4. *Is the engine good enough for Paper Crane?* The answer given: not as the whole movement system. Use it for hits, stumbles, falls, wounds and deaths; use recorded movement for walking, running, turning and sword strikes; try it in one duel with the real models first. The user has not decided.
 
-## Next step: replace the made-up curves with recorded ones
+## Where the stride comes from
 
-`addons/living_bodies/people.json` holds the joint angles that shape the stride. **They were written from memory, not measured.** The user knows this.
+`addons/living_bodies/people.json` now holds a **recorded** walk and run (PyBullet package, zlib licence; one stride each). Turning is still our own rules: the package also has walking turns (`walker/turn_*.txt`), not used yet.
 
-- Source: 100STYLE, https://zenodo.org/records/8127870. One actor walking, running and turning, BVH files. A search result says CC BY 4.0 (credit needed): **check the licence on the page before using it.**
-- Zenodo answered "429 too many requests" to about six tries from the old session. It may work from yours. One request at a time. Otherwise ask the user to download it and attach it.
+- 100STYLE (https://zenodo.org/records/8127870) has more speeds and turns, but Zenodo answers "429 too many requests". Check its licence before using it.
 - An attempt to attach the GitHub copy of the CMU recordings (`una-dinosauria/cmu-mocap`) was refused by the permission check. Do not work around that.
-- Then: read the neutral walk, run and turn clips with `tests/tools/bvh.py`; put 20 values a stride for thigh, knee and foot, and the ranges, into `people.json`; run `python3 -I tests/tools/make_gait.py`; compare with `tests/tools/people_try.gd` (sum of errors now 48.3). Arms are furthest off, and the run bounces 5.6 cm where 8.5 was aimed for.
 
 ## Weak spots to know about
 
-- 4 of 48 shoves at walking pace end in a fall.
+- Hard shoves while moving: 17 of 768 end in a fall (118 before he learned to turn into the push and run it off).
 - Near steps, ledges, the beam and water people still use an older, more careful walk.
 - Fighting is rough: no combinations, much circling, group fights take minutes.
 - An about-turn at a walk takes 0.8 s to get going (0.55 before the leg fix).

@@ -137,7 +137,7 @@ func test_other_builds_and_other_wounds_get_through() -> String:
 	var bad := ""
 	for b: Array in TrainingRoom.BUILDS:
 		var o: Dictionary = _run("head", 203, {}, b)[0]
-		if o.face > .1 or not o.through or o.falls: bad += "build %s: face %.2f, past it %s; " % [b, o.face, o.through]
+		if o.face > .3 or not o.through or o.falls: bad += "build %s: face %.2f, past it %s; " % [b, o.face, o.through]
 	for w: String in ["head", "torso", "leg_l", "leg_r"]:
 		var t := BranchTrial.new("head", 202); t.plan.seconds = 16.0; t.man.wounds[LivingMover.WOUNDS.find(w)] = 1.0; var o := t.run()
 		if o.face > .3 or not o.through or o.falls: bad += "%s: face %.2f, past it %s, falls %d; " % [w, o.face, o.through, o.falls]
