@@ -28,3 +28,5 @@ func taps(r: Sandbox, at: Vector3, ways: Array) -> Callable:
 	return func(t: float) -> void: if n[0] < ways.size() and t >= float(ways[n[0]][0]): m.order(ways[n[0]][1]); n[0] += 1
 ## Ada and Bo as the sandbox begins, and Ada sent about
 func both(r: Sandbox, ways: Array) -> Callable: var f := taps(r, Vector3(-1, 0, 2), ways); r.spawn(Vector3(1.4, 0, 1.2)); return f
+## Knocked over by a blow `push` on the chest, and up again
+func felled(r: Sandbox, push: Vector3) -> Callable: var m := r.spawn(Vector3(0, 0, 3)); var n := [0]; return func(t: float) -> void: if n[0] == 0 and t > .3: n[0] = 1; m.man._fall("test"); m.man.push(m.man.body.points[2], push)

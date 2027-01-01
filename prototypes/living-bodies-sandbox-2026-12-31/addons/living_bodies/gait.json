@@ -329,6 +329,8 @@
   "thrown": 0.9,
   "thrown_turn": 5,
   "climb": 0.6,
-  "climb_steps": 0.2
+  "climb_steps": 0.2,
+  "rise_into": 0.7,
+  "rise_rate": 0.95
  }
 }

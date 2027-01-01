@@ -227,3 +227,15 @@ func test_takes_steps_in_his_stride() -> String:
 		own[1] += 1; own[0] += int(m.man._glides); var v: float = (m.hips().y - worst[1]) / DT; if own[1] > 30: worst[0] = maxf(worst[0], absf(v - worst[2]) / DT)
 		worst[1] = m.hips().y; worst[2] = v; high[0] = maxf(high[0], m.man.at.y); return m.orders.is_empty())
 	return "" if there and high[0] > .9 and own[0] > own[1] * .9 and worst[0] < 130.0 and m.man.log_.trips == 0 else "there %s, %.2f m up, own stride %d of %d, %.0f m/s2, trips %d" % [there, high[0], own[0], own[1], worst[0], m.man.log_.trips]
+
+
+## Knocked onto his back or his face he is up again in one go: soon, without a jerk, without standing still on the way
+func test_gets_up_in_one_go() -> String:
+	for way in [1.0, -1.0]:
+		var yard := Yard.new(); var m := _one(yard, Vector3(0, 0, 3)); _run(yard, [m], .3, func() -> bool: return false); m.man._fall("test"); m.man.push(m.man.body.points[2], Vector3(0, 0, 4 * way))
+		var began := [-1.0, 0.0, m.hips(), Vector3.ZERO, 0.0]; var up := _run(yard, [m], 9, func() -> bool:
+			var v: Vector3 = (m.hips() - began[2]) / DT; began[2] = m.hips()
+			if m.man.state == LivingMover.State.RISE: began[0] = maxf(began[0], 0.0) + DT; began[1] = maxf(began[1], (v - began[3]).length() / DT if began[0] > .05 else 0.0)
+			began[3] = v; return began[0] > 0.0 and m.man.state == LivingMover.State.ON)
+		if not up or began[0] > 3.6 or began[1] > 70.0 or m.man.log_.falls > 1: return "%s: up %s after %.1f s, jolt %.0f m/s2, falls %d" % ["belly" if way > 0.0 else "back", up, began[0], began[1], m.man.log_.falls]
+	return ""

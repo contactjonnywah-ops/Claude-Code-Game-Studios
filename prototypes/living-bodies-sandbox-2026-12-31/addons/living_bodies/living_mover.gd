@@ -93,9 +93,15 @@ var _leap := -1.0                       # seconds into getting ready for a jump
 var _leap_up := 0.0
 var _clock := 0.0
 var _since := 0.0                       # seconds in this state
+var _rec := ""                          # the recording he gets up by, "" for none
+var _out := 0.0                         # seconds until he stands by himself again
+var _rec_t := 0.0                       # where in it he is, seconds
+var _rec_at := Vector3.ZERO             # where its ground is
 var _way: Array[Array] = []             # getting up or down: [what, seconds]
 var _was := PackedVector3Array()        # where a change of posture began
 static var GAIT: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://addons/living_bodies/gait.json"))
+## Recorded getting up, see tests/tools/make_rises.py
+static var RISES: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://addons/living_bodies/rises.json"))
 var style := { time = 1.0, arm = 1.0, left = 1.0, lean = 0.0, bob = 1.0, rock = 1.0, out = .12, odd = 0.0, who = 0.0 } ## see walks_like()
 var _calm := 0.0                        # 1: he walks as in gait.json; 0: something hurts or disturbs him, and he does as he learned
 var _before := Vector3.ZERO            # how far his hips are ahead of where he is reckoned to be
@@ -1020,11 +1026,59 @@ func _get_up() -> void:
 
 
 func _begin() -> void:
+	_rec = ""; _out = 0.0; _as_recorded()
 	state = State.RISE; _since = 0.0; _was = body.points.duplicate(); _stepping = false; _low_v = 0.0
+
+
+## Whoever is whole gets up in one go, as a recorded person did, from the moment that is most like the way he is now
+func _as_recorded() -> void:
+	if _way[-1][0] != "upright" or maxf(maxf(wounds[0], wounds[1]), maxf(wounds[4], wounds[5])) > .25 or maxf(wounds[2], wounds[3]) > .5: return
+	var p := body.points; var f := B._torso(p, false); var x := Basis(_left(), Vector3.UP, _facing()); var hips := (p[B.HIP_L] + p[B.HIP_R]) * .5; var least := 1e9
+	for n: String in ["belly"] if f.z.y < -.1 or posture == Posture.CRAWLING else ["back"]:
+		var rows: Array = RISES[n]
+		for q in int(rows.size() * .5):
+			var off := 0.0; var c: Array = rows[q]; var h := _of(c, 0) * LEG * _size
+			for w: Array in [[B.ANK_L, 18], [B.ANK_R, 33], [B.HAN_L, 27], [B.HAN_R, 42]]: off += (x.inverse() * (p[w[0]] - hips) - (_of(c, w[1]) * LEG * _size - h)).length()
+			off += 2.0 * absf(hips.y - _y(hips) - h.y) + 1.5 * (x.inverse() * f.y - _of(c, 9)).length()
+			if off < least: least = off; _rec = n; _rec_t = q * float(RISES.dt); _rec_at = hips - x * h
+	_rec_at.y = _y(hips); _way = [["upright", 1.0]]
+
+
+## Three numbers of a row, as left, up, ahead
+static func _of(c: Array, q: int) -> Vector3: return Vector3(c[q + 2], c[q + 1], c[q])
+
+
+## The pose of recording `_rec` at `_rec_t`, with his own lengths
+func _hold_recorded() -> void:
+	var rows: Array = RISES[_rec]; var z := LEG * _size; var t := clampf(_rec_t / float(RISES.dt), 0.0, rows.size() - 1.001); var a: Array = rows[int(t)]; var b: Array = rows[int(t) + 1]; var x := Basis(_left(), Vector3.UP, _facing())
+	var c := func(q: int) -> Vector3: return x * _of(a, q).lerp(_of(b, q), t - int(t))
+	var set_ := func(q: int) -> Vector3: var g: Vector3 = _rec_at + c.call(q) * z; g.y += _y(g) - _rec_at.y; return g
+	var turn := func(u: Vector3, f: Vector3) -> Basis: u = u.normalized(); var l := u.cross(f).normalized(); return Basis(l, u, l.cross(u))
+	var rib: Basis = turn.call(c.call(9), c.call(12)); var mid: Vector3 = (set_.call(18) + set_.call(33)) * .5; var hips: Vector3 = _rec_at + c.call(0) * z; hips.y += _y(mid) - _rec_at.y
+	_trunk(hips, turn.call(c.call(3), c.call(6)), rib, turn.call(c.call(15), rib.z))
+	for e in 2:
+		var q := 18 + 15 * e; var ank: Vector3 = set_.call(q); ank.y = maxf(ank.y, _y(ank) + .06 * _size); _shin(e, ank, c.call(q + 6)); _toe(e, c.call(q + 3), 0.0); _reach_(e, set_.call(q + 9), c.call(q + 12)); _flat[e] = 0.0
+	_nurse(rib, 1.0); _tip()
+
+
+## Up in one go: into the recording, along it, and out of it on his feet
+func _rise_recorded(dt: float, firm: PackedFloat32Array) -> void:
+	var n: Dictionary = GAIT.numbers; var long: float = (RISES[_rec].size() - 1) * float(RISES.dt); var into := smoothstep(0.0, float(n.rise_into), _since)
+	_rec_t = minf(_rec_t + dt * lerpf(.25, 1.0, into) / (_beat * (1.0 + maxf(wounds[2], wounds[3]))) * float(n.rise_rate), long); _hold_recorded()
+	for q in B.COUNT: _p[q] = _was[q].lerp(_p[q], into); _p[q].y = maxf(_p[q].y, _y(_p[q]) + B.THICK[q] * .8); firm[q] = lerpf(.1, 1.0, smoothstep(0.0, .35, _since))
+	if _rec_t < long - .05: at = _flat_((_p[B.HIP_L] + _p[B.HIP_R]) * .5); at.y = _y(at); return
+	if _out > 0.0:
+		_out -= dt; var from := _p.duplicate(); _upright(dt); var by := smoothstep(0.0, 1.0, 1.0 - _out / .4)
+		for q in B.COUNT: _p[q] = from[q].lerp(_p[q], by)
+		if _out <= 0.0: _rec = ""; _way = []; state = State.ON; _since = 0.0
+		return
+	_out = .4; posture = Posture.UPRIGHT; _mixed_for = []; _learn(); var feet := [_p[B.ANK_L], _p[B.ANK_R]]; at = _flat_((feet[0] + feet[1]) * .5); at.y = _y(at); _settle()
+	for e in 2: _foot[e] = feet[e]; _foot[e].y = _y(_foot[e]); _off[e] = _foot[e]; _to[e] = _foot[e]
 
 
 ## One pose after the other, with his weight kept over what bears him
 func _rise(dt: float, firm: PackedFloat32Array) -> void:
+	if _rec and _way.size() == 1: _rise_recorded(dt, firm); return # unless something else told him how
 	var what: String = _way[0][0]; var long: float = _way[0][1] * k.rise * _beat * (1.0 + .5 * maxf(wounds[3], maxf(wounds[4], wounds[5])))
 	if _since - dt <= 0.0: _was = body.points.duplicate(); _station(what)
 	_hold_pose(what, dt); var s := smoothstep(0.0, 1.0, clampf(_since / long, 0.0, 1.0)); var hips := (_was[B.HIP_L] + _was[B.HIP_R]) * .5; var to := (_p[B.HIP_L] + _p[B.HIP_R]) * .5
@@ -1034,7 +1088,7 @@ func _rise(dt: float, firm: PackedFloat32Array) -> void:
 		if q >= B.ANK_L and q <= B.TOE_R or q == B.HAN_L or q == B.HAN_R: a.y += sin(s * PI) * minf(moved * .22, .10)
 		a.y = maxf(a.y, _y(a) + B.THICK[q]); _p[q] = a
 	var soft := smoothstep(0.0, .35, _since); if _way.size() > 1 or hips.y < to.y: for q in B.COUNT: firm[q] = lerpf(.1, 1.0, soft)
-	if _since < long: return
+	if _since < long * (.8 if _way.size() > 1 else 1.0): return # already on to the next before he quite stops
 	_way.pop_front(); _since = 0.0
 	if _way: _was = body.points.duplicate(); return
 	state = State.ON; _since = 0.0
