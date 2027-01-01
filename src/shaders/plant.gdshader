@@ -29,6 +29,7 @@ void vertex() {
 	float far = distance(at, CAMERA_POSITION_WORLD), D = clamp(thin / max(far, .01), least, 1.);
 	float s = (COLOR.a < .002 ? 1. : smoothstep(COLOR.a, COLOR.a + .1, D * 1.1)) * (1. + CUSTOM0.w * (1. / D - 1.));
 	vec3 foot = (MODEL_MATRIX * vec4(CUSTOM0.xyz, 1.)).xyz, p = foot + (VERTEX - foot) * s;
+	gust = 0.; // a stone has none, and what is never written may be no number: one such dot blinds the film
 	if (stone < .5) {
 		vec2 q = at.xz * .0174 - vec2(TIME * .055, TIME * .02);
 		gust = smoothstep(.3, .8, textureLod(noise, q, 0.).r * .72 + textureLod(noise, q * 3.1 + .4, 0.).a * .28);

@@ -13,4 +13,5 @@ void fragment() {
 	NORMAL_MAP = texture(skin_normal, UV).rgb;
 	ROUGHNESS = max(texture(skin_rough, UV).g, .7);
 	SPECULAR = .25;
+	if (stark > .5) { ALBEDO = vec3(0.); SPECULAR = 0.; EMISSION = MARK * vec3(.55 * pow(1. - clamp(dot(NORMAL, VIEW), 0., 1.), 3.), 0., 1.); }
 }

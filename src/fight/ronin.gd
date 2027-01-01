@@ -113,6 +113,7 @@ func fall_quietly(by: Hero) -> void:
 	fx.blood(position + Vector3(0, 1.3, 0), by.forward(), .7); fx.sound("stab", -8.0); fx.hold(.05, .35, .5)
 	if _loose(): _drop(position + Vector3(0, 1.3, 0), by.forward() * rules.data.body.quiet, true)
 	else: play("e_die3", .08, 1.0, .35, true)
+	_gush(position + Vector3(0, 1.3, 0), by.forward() + Vector3.UP * .3, rules.data.blood.quiet)
 	fell.emit()
 
 
@@ -150,6 +151,8 @@ func struck(by: Hero, move: String) -> void:
 		fx.hold(rules.data.hit_stop * 2.0, .5 if heavy else .3, .35)
 		if _loose(): _drop(_cut_at(by), side.normalized() * rules.data.body["heavy" if heavy else "light"])
 		else: play(m.dies, .06, 1.0, rules.contact(move) if has(m.dies) else 0.0, true)
+		# out of his chest, towards whoever cut him, and a little the way the blade went
+		_gush(_cut_at(by) - n * .15, (side + n * -1.0).slide(n).normalized() * .45 - n * .75 + Vector3.UP * .55, rules.data.blood["heavy" if heavy else "light"])
 		if pack: pack.mourn(self)
 		fell.emit()
 		return
@@ -162,6 +165,13 @@ func struck(by: Hero, move: String) -> void:
 	guard = false; t = 0.0; _push = n * (3.6 if heavy else 2.2)
 	state = "open" if heavy or late else "reel"; _open = .8
 	play("e_open" if state == "open" else "e_reel", .05, 1.0, 0.0, true)
+
+
+## Blood shoots out of him at `at`, and the place goes with his chest as he falls. `how`: seconds, metres a second
+func _gush(at: Vector3, out: Vector3, how: Array) -> void:
+	var held := func() -> Transform3D: return body.parts[LivingBody.Part.CHEST] if body else Transform3D(Basis(Vector3.UP, yaw), position)
+	var chest: Transform3D = held.call(); var where := chest.affine_inverse() * at; var way := chest.basis.inverse() * out.normalized(); var q := randf_range(.8, 1.2)
+	fx.gush(func() -> Array: var now_: Transform3D = held.call(); return [now_ * where, now_.basis * way], how[0] * q, how[1] * q)
 
 
 ## Where on his trunk the blade goes through
@@ -235,14 +245,13 @@ func tick(dt: float) -> void:
 		"dead":
 			if not body: go = carried(time, time + dt) / maxf(dt, .0001)
 			# what runs out of him
-			if t > 1.2 and _pool < 1.0:
-				_pool += dt * .5
-				if fmod(_pool, .12) < dt * .5: fx.blot(position.x + randf_range(-.35, .35), position.z + randf_range(-.35, .35), .3 + _pool * .7)
+			if t > rules.data.blood.pool[0] and _pool == 0.0:
+				_pool = 1.0; var from := body.parts[LivingBody.Part.CHEST].origin if body else position; fx.pool(from.x, from.z, randf_range(rules.data.blood.pool[1], rules.data.blood.pool[2]), rules.data.blood.pool[3])
 	_push *= exp(-dt * 6.0)
 	if state == "stalk" and lame(): _let_go(_vel)
 	_aims = go if state == "stalk" else Vector3.ZERO
 	if state != "wait" and not (body and state == "dead") and (man == null or _ease > 0.0): position = world.slide(position, (go + _push + (pack.apart(self) if pack and alive() else Vector3.ZERO)) * dt, .3)
-	mat.set_shader_parameter("soak", _soak)
+	mat.set_shader_parameter("soak", _soak * Effects.bloody())
 	_tread(dt); advance(dt * slow)
 	if _size != 1.0: scale = Vector3.ONE * _size
 	if body: _flesh(dt, state == "dead", state == "attack", pack.men if pack else [])
@@ -269,9 +278,9 @@ func _wait(dt: float, l: float) -> void:
 	var level := absf(hero.position.y - position.y) < 3.0
 	var seen: bool = level and hero.state != "climb" and absf(_off()) < R.sees.cone and l < (R.sees.sneak if hero.low else R.sees.walk) and world.clear(position, hero.position)
 	var v := hero._vel.length()
-	var hears: bool = level and hero.state == "ground" and not hero.low and v > .8 and l < (R.hears.run if v > 5.0 else R.hears.walk)
+	var hears: bool = level and hero.state == "ground" and not hero.low and v > .8 and l < (R.hears.run if v > R.hears.loud else R.hears.walk)
 	var was := heard
-	heard = clampf(heard + dt * ((.75 if hero.low else 1.5) * (1.0 + maxf(0.0, 1.0 - l / 4.0) * 2.0) if seen else (1.5 if v > 5.0 else .55) if hears else -.4), 0.0, 1.0)
+	heard = clampf(heard + dt * ((.75 if hero.low else 1.5) * (1.0 + maxf(0.0, 1.0 - l / 4.0) * 2.0) if seen else (1.5 if v > R.hears.loud else .55) if hears else -.4), 0.0, 1.0)
 	if was < .35 and heard >= .35:
 		fx.sound("ka", -20.0); sits = false; looks = false
 		if has("e_idle"): play("e_idle", .5)

@@ -24,6 +24,7 @@ var guard := -1.0          ## seconds since the block was raised
 var step := -1.0           ## seconds since a step began
 var soak := 0.0
 var gore := 0.0
+var _quiet: Ronin          # whom he kills from behind, until the blade gets there
 var most := 5.0            ## how much he can bear; every shrine adds one
 var high := 0.0            ## metres above the ground
 var low := false           ## bent down, going softly
@@ -43,6 +44,8 @@ var _rest := 9.0
 var _turned := 9.0         ## seconds since he turned a cut aside
 var _aim := 0.0
 var _foot := 0.0
+var _heel := 0.0           # how many times one came down
+var _gait := ""            # walk, jog or run, while he goes by them
 var _fall := 0.0           # upwards, metres a second
 var _reach := 0.0
 var _spurt := 0.0          # a leap up the rock
@@ -59,7 +62,7 @@ var _hop := Vector3.ZERO   # from where he got on
 
 func _init() -> void:
 	super("hero")
-	if _made.is_empty(): _made = MadeMoves.with(_info, load("res://assets/common/hero_moves.res"), [["ride", "walk_f"], ["ride_guard", "guard"], ["ride_right", "l1"], ["ride_left", "l2"]], "stance")
+	if _made.is_empty(): _made = MadeMoves.with(_info, load("res://assets/common/hero_moves.res"), [["ride", "walk_f"], ["ride_guard", "guard"], ["ride_right", "l1"], ["ride_left", "l2"]], "stance"); _made = Gait.add(_made, "stance", "sheathed", HUNG.hero)
 	_info = _made.info; mat.set_shader_parameter("moves", _made.moves)
 	mat.set_shader_parameter("scarf", Vector3(.74, .71, .65)) # its loose ends are what one sees of him in the dark
 	_kite.mesh = load("res://assets/common/kite.res"); var m := ShaderMaterial.new(); m.shader = load("res://src/shaders/thing.gdshader"); _kite.material_override = m; _kite.visible = false; add_child(_kite)
@@ -130,7 +133,7 @@ func _lose_hold() -> void:
 
 func _opening() -> String:
 	if _turned < 1.0: return "riposte"
-	if hurry and _vel.length() > 5.5: return "lunge"
+	if hurry and _vel.length() > rules.data.rushes: return "lunge"
 	return "l1"
 
 
@@ -197,6 +200,7 @@ func struck(by: Ronin, cut_: String) -> FightRules.Answer:
 func hurt(damage: float, n: Vector3, where := Vector3.INF) -> void:
 	if state in ["dead", "gone"]: return
 	if horse: get_off()
+	if _quiet: _stab() # hurt in the middle of it: the man he holds still falls
 	health -= damage; soak = minf(.7, soak + .3); guard = -1.0; _push = n * 5.5; _queue = ""
 	fx.sound("ouch", -5.0); fx.hold(.08, .25, .5); Settings.rumble(.7, 1.0, .25)
 	t = 0.0; step = -1.0; low = false; kneeling = false
@@ -218,7 +222,7 @@ func _away_from(by: Ronin) -> float:
 
 func tick(dt: float) -> void:
 	t += dt; _rest += dt; _turned += dt
-	if state == "dead" and body: mat.set_shader_parameter("soak", soak); _live(dt); return
+	if state == "dead" and body: mat.set_shader_parameter("soak", soak * Effects.bloody()); _live(dt); return
 	var R := rules.data
 	if step >= 0.0: step += dt
 	if state in ["attack", "dodge"] and not up(): state = "hurt"; t = 0.0; step = -1.0; _queue = "" # he fell in the middle of it
@@ -236,6 +240,7 @@ func tick(dt: float) -> void:
 		"climb": _climb(dt); _live(dt); return
 		"ride": _ride(dt); return
 		"exec":
+			if t >= rules.contact("riposte"): _stab() # when the blade gets there, and not before
 			if t > .9: _settle()
 	if _rest > R.stamina_wait: stamina = minf(R.stamina, stamina + R.stamina_back * dt)
 	_push *= exp(-dt * 7.0)
@@ -252,7 +257,7 @@ func tick(dt: float) -> void:
 		if _reach > .16 and stamina > 10.0: _grab(p); advance(dt); return
 	if state == "ground" and world.wall(to.x, to.z) > .3: safe = to
 	if man == null or _ease > 0.0: position = to
-	mat.set_shader_parameter("soak", soak); mat.set_shader_parameter("gore", gore)
+	mat.set_shader_parameter("soak", soak * Effects.bloody()); mat.set_shader_parameter("gore", gore * Effects.bloody())
 	advance(dt); _live(dt); _through(dt)
 
 
@@ -342,10 +347,16 @@ func _slots() -> int:
 	return int(_info.slots)
 
 
+# the blade gets to the man he holds
+func _stab() -> void:
+	if is_instance_valid(_quiet) and _quiet.alive(): _quiet.fall_quietly(self)
+	_quiet = null
+
+
 ## Comes up behind somebody who does not know that he is there
 func quiet(f: Ronin) -> void:
 	state = "exec"; t = 0.0; low = false; yaw = atan2(f.position.x - position.x, f.position.z - position.z); position = world.slide(f.position - forward() * 1.15, Vector3.ZERO)
-	play("riposte", .1, 1.0, 0.0, true); f.fall_quietly(self)
+	play("riposte", .1, 1.0, 0.0, true); _quiet = f; f.state = "face"
 
 
 func _settle() -> void:
@@ -365,15 +376,14 @@ func _walk(dt: float) -> Vector3:
 	var run := hurry and l > .6 and stamina > 0.0 and guard < 0.0 and not weak
 	if run: low = false
 	if l > .15: kneeling = false
-	var ease_: float = R.calm if calm else 1.0
-	var v: float = 0.0 if l < .08 else R.guard_walk * l if guard >= 0.0 else 1.25 * l if weak else R.sneak * l if low else R.sprint * lerpf(1.0, ease_, .6) if run else lerpf(R.walk, R.run * ease_, smoothstep(.45, .95, l)) * minf(1.0, l * 2.2)
-	if run: stamina -= R.sprint_cost * dt; _rest = 0.0
-	_vel = _vel.lerp(stick.normalized() * v, 1.0 - exp(-dt * 10.0))
+	var v: float = 0.0 if l < .08 else R.guard_walk * l if guard >= 0.0 else 1.25 * l if weak else R.sneak * l if low else (R.calm_run if calm else R.sprint) if run else lerpf(R.walk, R.stroll if calm else R.run, smoothstep(.45, .95, l)) * minf(1.0, l * 2.2)
+	if run and not calm: stamina -= R.sprint_cost * dt; _rest = 0.0 # with nobody near he can run as far as he likes
+	_vel = _vel.lerp(stick.normalized() * v, 1.0 - exp(-dt * R.gathers))
 	var way := yaw
 	if guard >= 0.0 or l < .08:
 		if near: way = _to_foe()
 	else: way = atan2(stick.x, stick.z)
-	yaw += clampf(wrapf(way - yaw, -PI, PI), -11.0 * dt, 11.0 * dt)
+	yaw += clampf(wrapf(way - yaw, -PI, PI), -R.turns * dt, R.turns * dt)
 	if _turned < .32: return Vector3.ZERO
 	var s := _vel.length()
 	mat.set_shader_parameter("hidden", _slots() - 1 if (calm or low or weak) and guard < 0.0 else -1)
@@ -381,13 +391,21 @@ func _walk(dt: float) -> Vector3:
 	elif kneeling: play("kneel", .5)
 	elif low or weak: play("sneak_f" if s > .3 else "sneak", .25, clampf(s / 2.0, .5, 1.3) if s > .3 else 1.0)
 	elif s < .35: play("sheathed" if calm else "stance", .22)
-	elif s < 3.2: play("slow", .2, s / 2.23)
-	elif s < 6.3: play("walk_f", .16, s / 5.31)
-	else: play("run", .14, s / 8.1)
+	else: _pace(s)
+	if _gait == "": mat.set_shader_parameter("fists", Vector2.ZERO)
+	# a step is heard when a heel comes down; the softer movements have none that can be told
+	var going := _gait != ""; var at := time * FPS / Gait.PICTURES * 2.0 if going else _foot / .78
 	_foot += s * dt
-	if s > .8 and _foot > (.78 if s < 3.2 else 1.35):
-		_foot = 0.0; fx.sound("step", -26.0 if low else -17.0 if s < 3.2 else -11.0)
+	if s > .8 and floorf(at) != _heel: fx.sound("step", -26.0 if low else -17.0 if s < 2.35 else -14.0 if s < 4.3 else -11.0)
+	_heel = floorf(at); _gait = ""
 	return _vel
+
+
+# At `s` metres a second. From one pace into the next he goes on with the same foot
+func _pace(s: float) -> void:
+	_gait = Gait.pace(s); var n := _gait + ("_calm" if calm else ""); var was: bool = clip != "walk_f" and clip.get_slice("_", 0) in Gait.PACES
+	mat.set_shader_parameter("fists", Vector2.ZERO if _gait == "walk" else Vector2(0, 1) if calm else Vector2(1, 0))
+	play(n, .22, Gait.rate(_gait, s), fposmod(time, Gait.PICTURES / FPS) if was else 0.0)
 
 
 func _attack(dt: float) -> Vector3:
@@ -474,7 +492,7 @@ func _ride(dt: float) -> void:
 	if horse == null: return
 	var up := smoothstep(0.0, .28, t); _lift(_hop * (1.0 - up) + Vector3(0, horse.bob + .5 * sin(PI * up), 0))
 	if _swung > rules.length("saddle"): play("ride_guard" if guard >= 0.0 else "ride", .2)
-	mat.set_shader_parameter("soak", soak); mat.set_shader_parameter("gore", gore); advance(dt)
+	mat.set_shader_parameter("soak", soak * Effects.bloody()); mat.set_shader_parameter("gore", gore * Effects.bloody()); advance(dt)
 	if t > R.tired and _swung > .6: get_off()
 
 

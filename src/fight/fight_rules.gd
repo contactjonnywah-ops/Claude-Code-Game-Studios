@@ -5,6 +5,7 @@ extends RefCounted
 
 enum Answer { MISSED, PARRIED, PERFECT, BLOCKED, HIT }
 
+const RING := .75          ## seconds the ring round a blow takes to close
 const FILE := "res://assets/data/fight.json"
 
 var data: Dictionary
@@ -68,7 +69,7 @@ func answer(cut: String, away: float, guard: float, dodge: float, front: bool, s
 ## How far the closing ring still is from the circle: 1 when it appears, 0 when the blade arrives.
 ## Below zero there is none: too early, too late, or the mode does not show it.
 func ring(cut: String, t: float) -> float:
-	var due := (foe_contact(cut) - t) / .75
+	var due := (foe_contact(cut) - t) / RING
 	return due if data.modes[mode].ring and due >= 0.0 and due <= 1.0 else -1.0
 
 

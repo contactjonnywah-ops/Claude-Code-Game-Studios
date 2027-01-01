@@ -3,17 +3,31 @@ extends RefCounted
 ## What the player may set, kept between visits, and what it means for the machine.
 
 const FILE := "user://settings.cfg"
+## What each choice for the picture stands for. What they cost is measured by tests/speed.gd.
 ## shadow: size of the moon's shadow picture; splits: how many of them; far: metres they reach; soft: how well their edges are blurred;
-## detail: how many times as far plants show as on a phone; dots: share of the screen's dots across that are worked out, the rest is filled in; crisp: and sharpened, which costs a little;
-## ao: shade in corners; light: light thrown back by things; mist: mist in the light; mirror: things mirrored in water
-## What each of these costs is measured by tests/speed.gd.
-const LEVELS := {
-	"low": { shadow = 2048, splits = 2, far = 32.0, soft = RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, detail = 1.0, dots = .7, crisp = false, smooth = Viewport.SCREEN_SPACE_AA_FXAA, ao = false, light = false, mist = false, mirror = false },
-	"medium": { shadow = 4096, splits = 2, far = 45.0, soft = RenderingServer.SHADOW_QUALITY_SOFT_LOW, detail = 1.6, dots = .8, crisp = true, smooth = Viewport.SCREEN_SPACE_AA_SMAA, ao = false, light = false, mist = true, mirror = false },
-	"high": { shadow = 4096, splits = 4, far = 90.0, soft = RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, detail = 2.4, dots = 1.0, crisp = true, smooth = Viewport.SCREEN_SPACE_AA_SMAA, ao = true, light = true, mist = true, mirror = true },
+## detail: how many times as far plants show as on a phone; smooth: how edges are smoothed
+const PICKS := {
+	"shadows": {
+		"low": { shadow = 2048, splits = 2, far = 32.0, soft = RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW },
+		"medium": { shadow = 4096, splits = 2, far = 45.0, soft = RenderingServer.SHADOW_QUALITY_SOFT_LOW },
+		"high": { shadow = 4096, splits = 4, far = 90.0, soft = RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM } },
+	"plants": { "low": { detail = 1.0 }, "medium": { detail = 1.6 }, "high": { detail = 2.4 } },
+	"edges": { "off": { smooth = Viewport.SCREEN_SPACE_AA_DISABLED }, "fast": { smooth = Viewport.SCREEN_SPACE_AA_FXAA }, "fine": { smooth = Viewport.SCREEN_SPACE_AA_SMAA } },
 }
+## All of them at once. scale: share of the screen's dots across that are worked out, the rest is filled in;
+## ao: shade in corners; light: light thrown back by things; mist: mist in the light; mirror: things mirrored in water
+const LEVELS := {
+	"low": { scale = 70, shadows = "low", plants = "low", edges = "fast", ao = false, light = false, mist = false, mirror = false },
+	"medium": { scale = 80, shadows = "medium", plants = "medium", edges = "fine", ao = false, light = false, mist = true, mirror = false },
+	"high": { scale = 100, shadows = "high", plants = "high", edges = "fine", ao = true, light = true, mist = true, mirror = true },
+}
+const OWN := "own"         ## the level once something in it was changed by hand
+const CRISP := 75          ## from this scale on what is filled in is sharpened too, which costs a little
+const PLAIN_VIEW := 52     ## degrees from top to bottom: how the scenes and the killing blows are filmed
 
-static var values := { mode = "normal", quality = "medium", scale = 100, fullscreen = true, vsync = true, limit = 0, look = 100, invert = false, rumble = true, sound = 100, music = 100, fps = false }
+static var values := { mode = "normal", quality = "medium", scale = 80, shadows = "medium", plants = "medium", edges = "fine", ao = false, light = false, mist = true, mirror = false,
+	bright = 100, contrast = 100, grain = 100, rim = 100, bars = "fights", view = PLAIN_VIEW, blood = "full",
+	fullscreen = true, vsync = true, limit = 0, look = 100, invert = false, rumble = true, sound = 100, music = 100, fps = false }
 
 
 static func phone() -> bool:
@@ -21,14 +35,40 @@ static func phone() -> bool:
 
 
 static func read() -> void:
-	if phone(): values.merge({ quality = "low", scale = 75, fps = true }, true)
+	if phone(): choose("low"); values.merge({ scale = 75, fps = true }, true)
 	var f := ConfigFile.new()
 	if f.load(FILE) != OK: return
 	for k: String in values:
 		var v: Variant = f.get_value("settings", k, values[k])
 		# a file from another version, or one that was changed by hand
 		if typeof(v) == typeof(values[k]): values[k] = v
-	if not LEVELS.has(values.quality): values.quality = "medium"
+	_mend()
+	# a file from before the parts of a level could be chosen one by one
+	if not f.has_section_key("settings", "shadows") and not phone(): choose(values.quality)
+
+
+## Words nobody knows become the usual ones
+static func _mend() -> void:
+	if not LEVELS.has(values.quality) and values.quality != OWN: choose("medium")
+	for k: String in PICKS:
+		if not PICKS[k].has(values[k]): values[k] = LEVELS.medium[k]
+	if not values.bars in ["off", "fights", "always"]: values.bars = "fights"
+	if not values.blood in ["off", "less", "full"]: values.blood = "full"
+
+
+## One of the levels, with all that belongs to it
+static func choose(quality: String) -> void:
+	values.quality = quality; values.merge(LEVELS.get(quality, {}), true)
+
+
+## Sets one value. A part of a level that is changed by hand makes it his own
+static func put(k: String, v: Variant) -> void:
+	if k == "quality": choose(v); return
+	values[k] = v
+	if LEVELS.low.has(k):
+		values.quality = OWN
+		for q: String in LEVELS:
+			if LEVELS[q].keys().all(func(n: String) -> bool: return LEVELS[q][n] == values[n]): values.quality = q
 
 
 static func write() -> void:
@@ -38,7 +78,14 @@ static func write() -> void:
 
 
 static func level() -> Dictionary:
-	return LEVELS[values.quality]
+	var l := { ao = values.ao, light = values.light, mist = values.mist, mirror = values.mirror }
+	for k: String in PICKS: l.merge(PICKS[k][values[k]])
+	return l
+
+
+## How the film is developed: what the film shader takes
+static func film() -> Dictionary:
+	return { iris = .78 + (values.bright - 100) / 100.0 * 1.6, gamma = 1.42 * values.contrast / 100.0, grain = .035 * values.grain / 100.0, edge = .26 * values.rim / 100.0 }
 
 
 ## Everything that is not the world's own business; the world asks level() itself
@@ -47,9 +94,9 @@ static func apply(view: Viewport) -> void:
 	# leaves and blades are cut out dot by dot: smoothing by several samples does nothing for them and costs the most of all
 	view.msaa_3d = Viewport.MSAA_DISABLED
 	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if phone() else l.smooth
-	var dots := clampf(values.scale / 100.0 * (1.0 if phone() else l.dots), .5, 1.0)
+	var dots := clampf(values.scale / 100.0, .5, 1.0)
 	view.scaling_3d_scale = dots
-	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if dots < 1.0 and l.crisp and not phone() else Viewport.SCALING_3D_MODE_BILINEAR
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if dots < 1.0 and values.scale >= CRISP and not phone() else Viewport.SCALING_3D_MODE_BILINEAR
 	RenderingServer.directional_shadow_atlas_set_size(l.shadow, not phone())
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if phone() else l.soft)
 	RenderingServer.environment_set_ssr_half_size(true)

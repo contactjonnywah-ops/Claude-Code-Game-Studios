@@ -1,5 +1,9 @@
 // Shared by everything in the picture. `chroma` 0 = chapter 1, black and white; 1 = the world in colour.
 global uniform float chroma;
+// 1: a killing blow is shown as a print in three colours: red behind, people black, blood white. People and blood are then only
+// marked, people in blue (with red for a thin edge), blood in green, and the film makes the print of it
+global uniform float stark;
+const float MARK = 1.5;
 const vec3 STOCK = vec3(.34, .47, .19); // how the film sees colours
 
 vec3 stock(vec3 c) { return mix(vec3(dot(c, STOCK)), c, chroma); }

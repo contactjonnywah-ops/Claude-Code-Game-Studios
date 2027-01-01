@@ -104,6 +104,17 @@ void vertex() {
 	}
 }
 
+// small drops thrown over him, big and little ones: how much of a place is covered
+float flecks(vec2 p, float much) {
+	float on = 0.;
+	for (int o = 0; o < 2; o++) {
+		vec2 i = floor(p), f = fract(p) - .5; float h = hash2(i + 3.7);
+		vec2 c = (vec2(hash2(i), hash2(i + 9.1)) - .5) * .5, d = (f - c) * vec2(1.25, .75 + .3 * h); float big = .34 * h * h * step(1. - much, hash2(i + 5.3));
+		on = max(on, smoothstep(big, big * .6, length(d) + (grain2(p * 5.) - .5) * .10) * step(.02, big)); p = p * 2.7 + 17.;
+	}
+	return on;
+}
+
 float line(float d, float k) { float f = fwidth(d) + 1e-5; return 1. - smoothstep(k, k + f * 1.4, abs(d)); }
 
 void fragment() {
@@ -205,19 +216,23 @@ void fragment() {
 	c *= c;
 	if (k != 7 && k != 9 && k < 99) c *= .7; // the night is damp, and damp cloth is dark
 	c = stock(c);
-	float red = 0.;
+	float red = 0., wet = .5;
 	if (k < 99 && own.w < .5 && soak > .02) {
-		float d = length((B - vec3(0., .30, 0.)) * vec3(1., .75, .6));
-		red = smoothstep(.02, -.02, d + grain2(B.xy * 26. + B.z * 17.) * .10 - .06 - .24 * soak);
+		// it soaks into the cloth from the cut and runs down in streaks
+		vec3 q = B - vec3(0., .30, 0.); float down = max(0., -q.y), run = pow(grain2(vec2(B.x * 24. + B.z * 15., B.y * 1.7 + 4.)), 1.6);
+		float d = length(q * vec3(1., q.y < 0. ? .75 - .40 * run : 1., .6)) + (grain2(B.xy * 11. + B.z * 8.) - .5) * .13 + (grain2(B.xy * 37. + B.z * 24.) - .5) * .05;
+		float far = .03 + .25 * soak; red = smoothstep(far + .012, far - .035, d); wet = smoothstep(far, far * .35, d);
 	}
 	if (gore > .03) {
-		float s = grain2(B.xy * 34. + B.z * 21.) * .65 + grain2(B.xy * 95. + B.z * 60.) * .35, front = smoothstep(-.10, .08, B.z);
-		red = max(red, smoothstep(.80 - .30 * gore * front, .84 - .30 * gore * front, s));
+		float front = smoothstep(-.10, .08, B.z);
+		red = max(red, flecks(B.xy * 13. + B.z * 9., gore * (.15 + .75 * front)));
 	}
-	ALBEDO = mix(c, vec3(.19, .002, .004), red * .92);
+	// wet cloth is still cloth: weave and folds show through, and where most of it is it is darkest
+	float weave = clamp(dot(c, STOCK) / max(dot(stock(robe * robe), STOCK), .01), .40, 1.15);
+	ALBEDO = mix(c, mix(vec3(.115, .0015, .002), vec3(.040, .0004, .0007), wet) * weave, red * .95);
 	NORMAL = n;
 	METALLIC = gloss > .7 ? .7 : 0.;
-	ROUGHNESS = mix(rough, .28, max(gloss, red * .6));
+	ROUGHNESS = mix(rough, .28, max(gloss, red * (.35 + .4 * wet)));
 	SPECULAR = .35;
 	AO = smoothstep(.0, .75, open);
 	AO_LIGHT_AFFECT = .6;
@@ -227,5 +242,14 @@ void fragment() {
 	vec3 back = (c * 2.2 + .10 + gloss * .4) * smoothstep(-.05, .75, dot(n, lamp)) * thin * pow(turned, 1.7) * mix(.2, 1., deep);
 	// further off a man is a shape: a thin line all round
 	back += .18 * pow(turned, 2.4) * smoothstep(2.7, 8.7, -VERTEX.z) * (.55 + .45 * (INV_VIEW_MATRIX * vec4(n, 0.)).y);
+	back *= 1. - .75 * red;
 	EMISSION = back * rim * (k == 3 || k == 14 || k == 12 ? .12 : 1.);
+	if (stark > .5) {
+		ALBEDO = vec3(0.); SPECULAR = 0.; METALLIC = 0.; ROUGHNESS = 1.;
+		// only the cut itself is white, a slash across him, and what runs out of it: not all that is wet, nor every speck
+		vec2 w = B.xy - vec2(0., .27); float slash = abs(w.y * .80 - w.x * .60 + (grain2(B.xy * 23.) - .5) * .05), runs = smoothstep(.55, .75, grain2(vec2(B.x * 34., B.y * 1.5))) * step(w.y * .80 - w.x * .60, 0.) * smoothstep(.30, .05, -w.y);
+		float cut = own.w < .5 && k < 99 ? smoothstep(.1, .5, soak) * red * max(smoothstep(.040, .028, slash), runs * .9) : 0.; cut = smoothstep(.4, .6, cut);
+		float line = pow(turned, 3.) * smoothstep(-.2, .6, dot(n, lamp)) * thin;
+		EMISSION = MARK * mix(vec3(.55 * line, 0., 1.), vec3(0., 1., 0.), cut);
+	}
 }

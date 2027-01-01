@@ -16,14 +16,14 @@ var _yaw := 0.0
 func _initialize() -> void:
 	seed(5); g = load("res://src/story/chapter.tscn").instantiate(); g.manual = true; Save.path = "user://test.json"; root.add_child(g); await process_frame
 	g.start("practice"); await process_frame; g.controls.set_process(false); g.controls.dark = 0.0; g.controls.queue_redraw(); g.fx.set_process(false)
-	Settings.values.vsync = false; Settings.values.limit = 0; Settings.values.scale = 100
+	Settings.values.vsync = false; Settings.values.limit = 0
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	var env := func(n: String, other: String) -> String: return OS.get_environment(n) if OS.has_environment(n) else other
 	if env.call("SAME", ""): await _same(int(env.call("SAME", ""))); quit(); return
 	print(root.size, " ", RenderingServer.get_video_adapter_name()); var n := 0
 	for p: String in env.call("PLACES", "field,wood,pines").split(","):
 		for q: String in env.call("LEVELS", "low,medium,high").split(","):
-			Settings.values.quality = q; await _stand(PLACES[p]); Settings.apply(root); g.world.quality(); g.world.look(g.camera.position, true)
+			Settings.choose(q); await _stand(PLACES[p]); Settings.apply(root); g.world.quality(); g.world.look(g.camera.position, true)
 			for k in 30: await process_frame
 			await _say(p + " " + q)
 			if env.call("OUT", ""): await _keep("%s/%s_%s.jpg" % [env.call("OUT", ""), p, q])
@@ -35,7 +35,7 @@ func _initialize() -> void:
 
 ## From a few places all over both valleys: nobody must see that the rest is missing
 func _same(n: int) -> void:
-	Settings.values.quality = "medium"; Settings.apply(root); var worst := 0.0; root.scaling_3d_scale = 1.0; g.film.material.set_shader_parameter("raw", 1.0)
+	Settings.choose("medium"); Settings.apply(root); var worst := 0.0; root.scaling_3d_scale = 1.0; g.film.material.set_shader_parameter("raw", 1.0)
 	for k in n:
 		await _stand([k * 2 / n, randf_range(-60, 60), randf_range(-60, 60), randf() * TAU]); g.world.quality(); g.world.look(g.camera.position, true)
 		for j in 60:

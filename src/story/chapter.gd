@@ -68,6 +68,7 @@ var _next_rock := .6
 var _shake := 0.0
 var _clear := 1.0
 var _kill := KillCamera.new()
+var _stark := false         # the last blow is shown as a print
 var _bars := 0.0            # 1: the black bars of the film are in
 var _wear: Array
 
@@ -84,7 +85,7 @@ func _ready() -> void:
 	canvas.add_child(film); canvas.add_child(controls); canvas.add_child(menu)
 	m.set_shader_parameter("linear", float(get_viewport().use_hdr_2d))
 	controls.pause.connect(_halt); menu.restarted.connect(begin); menu.resumed.connect(_on); menu.begun.connect(start)
-	menu.changed.connect(func() -> void: rules.mode = Settings.values.mode; world.quality(); world.look(camera.position, true))
+	menu.changed.connect(func() -> void: rules.mode = Settings.values.mode; world.quality(); world.look(camera.position, true); _develop()); _develop()
 	Input.joy_connection_changed.connect(func(_d: int, there: bool) -> void: if not there: _halt())
 	controls.hero = hero; controls.rules = rules; controls.camera = camera
 	controls.cut.connect(_cut); controls.heavy.connect(func() -> void: if _free(): hero.heavy()); controls.dodge.connect(func() -> void: if _free(): hero.dodge())
@@ -94,9 +95,16 @@ func _ready() -> void:
 	start("title")
 
 
+## The film as he wants it: light, contrast, grain, dark edges
+func _develop() -> void:
+	var how := Settings.film()
+	for k: String in how: film.material.set_shader_parameter(k, how[k])
+	camera.fov = Settings.PLAIN_VIEW if _kill.on or shots or _title else Settings.values.view
+
+
 ## The title page, a game from the start or from where he was, or practice
 func start(what: String) -> void:
-	get_tree().paused = false; _title = what == "title"; controls.visible = not _title; hero.visible = not _title; menu._home = false; menu.hide()
+	_kill.stop(); _print(false); get_tree().paused = false; _title = what == "title"; controls.visible = not _title; hero.visible = not _title; menu._home = false; menu.hide()
 	match what:
 		"title":
 			_empty(); _land(0); at_part = -1; world.part(0, "Night", story.fires); menu.title(not Save.read().is_empty()); _black = 0.0; controls.dark = 1.0
@@ -190,8 +198,8 @@ func _man(q: Dictionary, at: Vector3) -> Ronin:
 
 ## In a battle he gets a second wind with every fourth man
 func _fell(f: Ronin) -> void:
-	if at_part < 0: return
 	_last_blow(f)
+	if at_part < 0: return
 	fallen += 1; _down += 1
 	if here.has("more") and _down % int(rules.data.second_wind) == 0 and hero.health < hero.most: hero.health += 1.0; fx.sound("don", -8.0)
 
@@ -274,7 +282,7 @@ func _come(far: float) -> void:
 		var p: Vector3 = hero.position + Vector3(sin(a), 0, cos(a)) * far * (1.0 - .3 * (k / 24))
 		if world.wall(p.x, p.z) > .8 and world.clear(p, hero.position): at = p; break
 	foe = Ronin.new(against); add_child(foe); foe.full = rules.data.full.practice; foe.ready_at(rules, world, fx, hero, world.inside(at, .3), _count); _count += 1
-	foe.fell.connect(func() -> void: _wait = rules.data.next_foe)
+	foe.fell.connect(func() -> void: _wait = rules.data.next_foe); foe.fell.connect(_fell.bind(foe))
 	_men.append(foe)
 	if _men.size() > 4: _men.pop_front().queue_free()
 	hero.foe = foe; controls.foe = foe
@@ -323,11 +331,18 @@ func tick(dt: float) -> void:
 	world.look(camera.position)
 
 
+## The last blow as a print: red, black people, white blood. The plants are left out of it, or they would cut up the black shapes
+func _print(on: bool) -> void:
+	if on == _stark: return
+	_stark = on; RenderingServer.global_shader_parameter_set("stark", float(on)); world.grove.visible = not on; controls.still = on
+
+
 ## The bars slide in for a fight, a killing blow and a scene, and out again when he walks on
 func _frame(real: float) -> void:
 	var fights := _men.any(func(f: Ronin) -> bool: return f.alive() and f.state != "wait" and f.position.distance_to(hero.position) < 14.0)
-	_bars = move_toward(_bars, float(fights or _kill.on or not shots.is_empty()), real * 1.6)
-	film.material.set_shader_parameter("bars", rules.data.film.bars * smoothstep(0.0, 1.0, _bars)); film.material.set_shader_parameter("death", float(_kill.on))
+	_bars = move_toward(_bars, float(Settings.values.bars == "always" or Settings.values.bars == "fights" and (fights or _kill.on or not shots.is_empty())), real * 1.6)
+	camera.fov = Settings.PLAIN_VIEW if _kill.on or not shots.is_empty() else Settings.values.view
+	film.material.set_shader_parameter("bars", rules.data.film.bars * smoothstep(0.0, 1.0, _bars)); film.material.set_shader_parameter("death", float(_kill.on)); _print(_kill.on)
 
 
 func _title_page(dt: float) -> void:

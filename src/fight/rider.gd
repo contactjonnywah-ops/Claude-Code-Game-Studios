@@ -81,7 +81,7 @@ func tick(dt: float) -> void:
 	if _free <= 0.0 and _stuck > R.held: _free = R.freeing; _out = world.inside(position, 1.3)
 	if _stuck > R.patience * .15 and state == "ride": _unseat(.4); return
 	for k in horse.gallop(dt, pace, _lean): if l < 30.0: fx.sound("thud", lerpf(-9.0, -26.0, l / 30.0), 1.3); fx.sound("step", lerpf(-7.0, -24.0, l / 30.0), .8)
-	_lift(horse.bob); mat.set_shader_parameter("soak", _soak); advance(dt)
+	_lift(horse.bob); mat.set_shader_parameter("soak", _soak * Effects.bloody()); advance(dt)
 
 
 func _turn(to: String) -> void:

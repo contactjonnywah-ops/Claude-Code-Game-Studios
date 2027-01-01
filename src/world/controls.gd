@@ -11,6 +11,8 @@ signal sneak
 signal let_loose             ## the sword was held, and is let go
 signal pause
 
+const GOLD := Color(1.0, .86, .36)
+
 var stick := Vector2.ZERO   ## right and forward
 var turn := Vector2.ZERO    ## how far to look round since last asked
 var hurry := false
@@ -21,6 +23,7 @@ var rules: FightRules
 var camera: Camera3D
 var patient := false        ## a held sword waits instead of striking heavily
 var busy := false           ## a picture is being shown: nothing but the skip mark
+var still := false          ## the last blow is shown: nothing is drawn over it
 var dark := 1.0             ## a black picture over everything: 1 is all black
 
 var _move := -1
@@ -162,9 +165,8 @@ func _process(dt: float) -> void:
 
 
 func _draw() -> void:
-	if size.y < 50.0: return
+	if size.y < 50.0 or still and dark <= 0.0: return
 	var u := size.y / 720.0
-	var ink := Color(1, 1, 1, .85)
 	var side := maxf(40 * u, size.x * .045) # inside the part every television shows
 	if _line_for > 0.0:
 		var w := minf(size.x * .8, 1100 * u); draw_multiline_string_outline(_font, Vector2((size.x - w) * .5, size.y - 92 * u), _line, HORIZONTAL_ALIGNMENT_CENTER, w, int(25 * u), 2, int(7 * u), Color(0, 0, 0, .8 * minf(1.0, _line_for * 2.0)))
@@ -179,7 +181,9 @@ func _draw() -> void:
 	# his strength: short strokes of a brush, and under them his breath
 	for k in int(hero.most):
 		var on := k < ceili(hero.health); var x := side + k * 26 * u
-		draw_line(Vector2(x, 72 * u), Vector2(x + 9 * u, 44 * u), ink if on else Color(1, 1, 1, .18), 6 * u, true)
+		# red as the blood in the film; a dark edge keeps it in sight on any ground
+		draw_line(Vector2(x - .6 * u, 74 * u), Vector2(x + 9.6 * u, 42 * u), Color(0, 0, 0, .55 if on else .25), 9 * u, true)
+		draw_line(Vector2(x, 72 * u), Vector2(x + 9 * u, 44 * u), Color(.95, .06, .045) if on else Color(.80, .25, .22, .22), 6 * u, true)
 	if hero.stamina < rules.data.stamina - 1.0:
 		draw_line(Vector2(side, 86 * u), Vector2(side + 122 * u, 86 * u), Color(1, 1, 1, .15), 2.5 * u)
 		draw_line(Vector2(side, 86 * u), Vector2(side + 122 * u * maxf(0.0, hero.stamina / rules.data.stamina), 86 * u), Color(1, 1, 1, .7), 2.5 * u)
@@ -187,10 +191,12 @@ func _draw() -> void:
 		var r := rules.ring(foe.cut, foe.cutting()); var at := foe.position + Vector3(0, 1.25, 0)
 		if r >= 0.0 and not camera.is_position_behind(at):
 			var p := camera.unproject_position(at); var small := 30.0 * u; var parry: bool = rules.data.foe[foe.cut].parry
-			draw_arc(p, small, 0, TAU, 40, Color(1, 1, 1, .55), 2.0 * u, true)
+			# it turns to gold as it closes; all gold: now a raised sword turns the blow aside
+			var gold := 1.0 - smoothstep(rules.data.parry_time / FightRules.RING, .85, r) if parry else 0.0
+			draw_arc(p, small, 0, TAU, 40, Color(Color.WHITE.lerp(GOLD, gold), .55 + .45 * gold), 2.0 * u, true)
 			# whole: it can be turned aside. Broken: get out of its way
 			for k in (1 if parry else 8):
-				draw_arc(p, small + 95 * u * r, k * TAU / 8, k * TAU / 8 + (TAU if parry else TAU / 16), 64 if parry else 8, Color(1, 1, 1, .95 - r * .5), (3.0 if parry else 5.0) * u, true)
+				draw_arc(p, small + 95 * u * r, k * TAU / 8, k * TAU / 8 + (TAU if parry else TAU / 16), 64 if parry else 8, Color(Color.WHITE.lerp(GOLD, gold), lerpf(.95 - r * .5, 1.0, gold)), (3.0 + 2.5 * gold if parry else 5.0) * u, true)
 	var m := _marks()
 	if _touch:
 		for k: String in ["cut", "dodge", "block", "jump", "sneak"]:

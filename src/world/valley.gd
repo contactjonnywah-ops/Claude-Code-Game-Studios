@@ -104,6 +104,15 @@ func height(x: float, z: float) -> float:
 	return _grid(_height, x, z)
 
 
+## The same heights as a picture, one dot for every step() metres
+func ground_picture() -> Texture2D:
+	return load(_dir + "height.res")
+
+
+func step() -> float:
+	return _step if _step > 0.0 else .5
+
+
 ## Metres to the nearest wall; below zero inside one
 func wall(x: float, z: float) -> float:
 	return _grid(_wall, x, z)

@@ -24,7 +24,7 @@ func _initialize() -> void:
 	_check(H.kneeling and g._men.is_empty(), "he wakes kneeling, and nobody is there")
 	H.position = g.world.inside(Vector3(g.story.cranes[0].at[0], 0, g.story.cranes[0].at[1])); on(.1); _check(0 in g.cranes and Save.read().cranes == [0], "walking up to the crane takes it, and it is kept")
 	# from behind
-	g.enter(2, false); var f: Ronin = g._men[0]; f.health = 4.0; beside(f, -f.forward() * 1.6); H.low = true; on(.1); g._cut(); _check(not f.alive() and g._men[1].state == "wait", "from behind it is quiet: the other one hears nothing")
+	g.enter(2, false); var f: Ronin = g._men[0]; f.health = 4.0; beside(f, -f.forward() * 1.6); H.low = true; on(.1); g._cut(); _check(f.alive(), "he falls when the blade gets there, not before"); on(.5); _check(not f.alive() and g._men[1].state == "wait", "from behind it is quiet: the other one hears nothing")
 	# the stand-off
 	for late: bool in [false, true]:
 		g.enter(3, false); f = g._men[0]; for o: Ronin in g._men: o.near = 2.0
@@ -43,7 +43,7 @@ func _initialize() -> void:
 	# the black bars of the film
 	var bars := func() -> float: return g.film.material.get_shader_parameter("bars")
 	g.enter(4, false); g.shots = []; for o: Ronin in g._men: o.state = "wait"; o.position = H.position + Vector3(40, 0, 0)
-	on(1.5); _check(bars.call() == 0.0, "no bars while he only walks"); g._kill.on = true; g._frame(1.0); _check(is_equal_approx(bars.call(), g.rules.data.film.bars), "bars for a killing blow"); g._kill.on = false
+	on(1.5); _check(bars.call() == 0.0, "no bars while he only walks"); var had: String = Settings.values.bars; Settings.values.bars = "always"; g._frame(1.0); _check(bars.call() > 0.05, "set to always, the bars stay while he walks"); Settings.values.bars = "off"; g._kill.on = true; g._frame(1.0); _check(bars.call() == 0.0, "set to off, there are none even for the last blow"); g._kill.on = false; Settings.values.bars = had; g._frame(0.0); g._kill.on = true; g._frame(1.0); _check(is_equal_approx(bars.call(), g.rules.data.film.bars), "bars for a killing blow"); g._kill.on = false
 	g._frame(1.0); _check(bars.call() == 0.0, "and out again"); g.enter(27, false); on(1.0); _check(bars.call() > .09, "bars in a scene")
 	# bamboo
 	g.enter(0, false); var stem: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/valley0/bamboo.json"))[0]; _check(g.world.wall(stem[0], stem[2]) < .35, "nobody walks through bamboo")
