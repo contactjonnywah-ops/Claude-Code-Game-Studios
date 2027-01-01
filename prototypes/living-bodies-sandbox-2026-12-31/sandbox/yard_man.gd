@@ -155,13 +155,30 @@ func _carry(dt: float) -> void:
 static func _moved(a: PackedVector3Array, by: Vector3) -> PackedVector3Array: return Transform3D(Basis(), by) * a
 
 
+var _down_to := INF                     # the ground below the ledge he dropped off
+
+
+## Nothing under him, or under the step he is on, nor half a metre on, and it is deeper than a step
+func _off_a_ledge(y: float) -> bool:
+	var from := man._foot[man._stand].y - man._air[man._stand]; var on := LivingMover._flat_(man.go)
+	if man._stepping: y = minf(y, maxf(man._to[1 - man._stand].y, yard.ground(man.at.x + on.normalized().x * .12, man.at.z + on.normalized().z * .12, _up)))
+	if from - y < .45 or from - y > 2.4 or on.length() < .15 or man._shaken > .3 or maxf(man.wounds[4], man.wounds[5]) > .5 or yard.surface(man.at.x, man.at.z) > y: return false
+	for x: float in [.2, .45]: var q := man.at + on.normalized() * x; if from - yard.ground(q.x, q.z, _up) < .45: return false
+	man._low += man._floor - from; man._floor = from; man.at.y = from; if on.length() < 1.2: man.go = on.normalized() * 1.2 # clear of the edge
+	_down_to = yard.ground(man.at.x + on.normalized().x * .3, man.at.z + on.normalized().z * .3, _up); return true
+
+
 ## Over an edge with nothing under him he falls; in the air the ground he goes by is the one below him
 func _edges() -> void:
 	if climb.doing != ClimbSense.Do.NOTHING or water.leads(man): return
 	var y := yard.ground(man.at.x, man.at.z, _up)
+	if man.state != S.AIR: _down_to = INF
 	if man.state == S.AIR:
+		y = minf(y, _down_to)
 		if absf(y - man._floor) > .01: man._low += man._floor - y; man._floor = y; man.at.y = y
 	elif man.state == S.LIE: man._floor = man.at.y
+	# walking off a ledge: not too high and he is steady, so he lets himself drop and lands on his feet
+	elif man.state == S.ON and man.posture == P.UPRIGHT and man._leap < 0.0 and _off_a_ledge(y): man._leap_up = (.5 + .3 * minf(man.go.length(), 2.0)) * man._beat; man._launch()
 	# he fell down there and now gets up: that is his floor, he cannot fall off it again
 	elif man.state == S.RISE and man.at.y - y < .1: man._floor = man.at.y
 	elif man.state in [S.ON, S.RISE] and man._floor - y > .55:

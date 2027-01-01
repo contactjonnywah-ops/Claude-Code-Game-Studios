@@ -32,3 +32,10 @@ func both(r: Sandbox, ways: Array) -> Callable: var f := taps(r, Vector3(-1, 0, 
 func felled(r: Sandbox, push: Vector3) -> Callable: var m := r.spawn(Vector3(0, 0, 3)); var n := [0]; return func(t: float) -> void: if n[0] == 0 and t > .3: n[0] = 1; m.man._fall("test"); m.man.push(m.man.body.points[2], push)
 ## Jumps while he goes to `to`
 func hop(r: Sandbox, from: Vector3, to: Vector3, run: bool) -> Callable: var m := r.spawn(from); m.order({ do = "go", at = to, run = run }); var n := [0]; return func(t: float) -> void: if n[0] == 0 and t > 1.8: n[0] = 1; m.man.jump(.35)
+
+
+## Led by hand off a ledge that only stands there for the picture
+func ledge(r: Sandbox, fast: float, high := 1.0) -> Callable:
+	r.yard._flat(Rect2(-5, 1, 5, 2), high); var box := MeshInstance3D.new(); box.mesh = BoxMesh.new(); box.mesh.size = Vector3(5, high, 2); box.position = Vector3(-2.5, high * .5, 2); r.add_child(box)
+	var m: YardMan = r.spawn(Vector3(-3.0, high, 2)); m.man.yaw = PI * .5; m.man._settle()
+	return func(_t: float) -> void: m.steer = Vector3(fast, 0, 0)

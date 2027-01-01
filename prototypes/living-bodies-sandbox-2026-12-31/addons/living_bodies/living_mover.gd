@@ -686,8 +686,9 @@ func _fly(dt: float) -> void:
 		q = _off[e].lerp(q, air); q = q.lerp(Vector3(under.x, q.y, under.z), ends * .7); q.y = maxf(q.y, _y(q)); _foot[e] = q; _air[e] = q.y - _y(q); _to[e] = q
 	if _high: _push = smoothstep(.10, .25, fall); _throw = lerpf(_throw, .55, dt * 5.0)
 	_pitch += (k.lean + .12 - _pitch) * dt * 5.0; _roll -= _roll * dt * 5.0
-	if _up < 0.0 and minf(_air[0], _air[1]) < .012:
-		state = State.ON; _since = 0.0; _crouch = clampf(-_up * k.land * .22, .05, .34); _low_v = _up * (.8 if _high else .35); _stepping = true; _stand = 0 if _air[0] < _air[1] else 1
+	var near: Array[float] = [_air[0] if _y(_foot[0]) < _floor + .45 else 9.0, _air[1] if _y(_foot[1]) < _floor + .45 else 9.0] # the ledge behind him is no landing
+	if _up < 0.0 and minf(near[0], near[1]) < .012:
+		state = State.ON; _since = 0.0; _crouch = clampf(-_up * k.land * .22, .05, .34); _low_v = _up * (.8 if _high else lerpf(.35, .85, smoothstep(2.0, 3.5, -_up / _beat))); _stepping = true; _stand = 0 if near[0] < near[1] else 1
 		for e in 2: _foot[e].y = _y(_foot[e]); _air[e] = 0.0
 		_floor = minf(_foot[0].y, _foot[1].y); _begin_step(1 - _stand); _shaken = .4; _pitch_v += .8
 		if _high and go.length() < .5: _stepping = false; _wind = .75; _shaken = 0.0; _pitch_v -= .8; _push = 0.0

@@ -299,3 +299,17 @@ func test_runs_round_who_stands_in_his_way() -> String:
 			slow[1] = minf(slow[1], m.man.at.distance_to(o.man.at)); return m.man.at.x > 2.0)
 		if not there or slow[0] < (1.3 if run else .8) or slow[1] < .5: bad += "run %s: slowest %.2f m/s, nearest %.2f m; " % [run, slow[0], slow[1]]
 	return bad
+
+
+## Off a ledge at a walk and at a run he drops, bends his knees and goes on
+func test_drops_off_a_ledge_onto_his_feet() -> String:
+	var bad := ""
+	for fast: float in [.5, 1.3, 3.0]:
+		for high: float in [1.0, 1.55]:
+			var yard := Yard.new(); yard._flat(Rect2(-6, -8, 7, 8), high); var m := _one(yard, Vector3(-1.5, high, -4)); m.man.yaw = PI * .5; m.man._settle(); var low := [9.0, false]
+			_run(yard, [m], 13.0, func() -> bool:
+				m.steer = Vector3(fast, 0, 0); if m.man.state == LivingMover.State.AIR: low[1] = true
+				if low[1]: low[0] = minf(low[0], m.hips().y)
+				return m.man.at.x > 4.0)
+			if m.man.log_.falls or not low[1] or low[0] > .8 or m.man.at.x < 3.5: bad += "%.2f m at %.1f m/s: falls %d, flew %s, lowest %.2f, at %.1f; " % [high, fast, m.man.log_.falls, low[1], low[0], m.man.at.x]
+	return bad
