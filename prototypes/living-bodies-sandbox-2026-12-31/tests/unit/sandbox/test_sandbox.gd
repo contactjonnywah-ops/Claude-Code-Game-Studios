@@ -330,3 +330,15 @@ func test_is_sent_where_he_can_stand() -> String:
 	var yard := Yard.new(); var bad := ""
 	for p: Vector3 in [Vector3(15, 0, -13.5), Vector3(2.6, 0, -11.55), Vector3(16, 0, 1.0), Vector3(6.4, 0, 13.5)]: var q := yard.beside(p); if q.distance_to(p) < .1 or not yard._can_stand(q): bad += "%s -> %s; " % [p, q]
 	return bad if yard.beside(Vector3(0, 0, 3)) == Vector3(0, 0, 3) else bad + "moved a good place"
+
+
+## Called off to the side or back in the middle of a step: no dip of the hips, no fall
+func test_changes_his_mind_in_the_middle_of_a_step() -> String:
+	var bad := ""
+	for run: bool in [false, true]:
+		for s in 6:
+			var yard := Yard.new(); var m := _one(yard, Vector3(-4, 0, 3), s + 1); m.order({ do = "go", at = Vector3(8, 0, 3), run = run }); _run(yard, [m], 2.0 + s * .1, func() -> bool: return false)
+			m.order({ do = "go", at = m.man.at + Vector3(0, 0, -2) if s % 2 else m.man.at - Vector3(1.4, 0, 1.4), run = run }); var low := [9.0]
+			_run(yard, [m], 2.5, func() -> bool: low[0] = minf(low[0], m.hips().y); return false)
+			if m.man.log_.falls or low[0] < .70: bad += "run %s, moment %d: falls %d, hips down to %.2f; " % [run, s, m.man.log_.falls, low[0]]
+	return bad

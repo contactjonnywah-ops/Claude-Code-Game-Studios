@@ -507,7 +507,9 @@ func _walk(dt: float) -> void:
 		if soon.is_valid() and _flat_(_to[other] - target).length() > .02: soon.call(_to[other])
 		if _t > _long * .85 and _danger < .3: _lock = true
 	_swing(other, both, runs, dt); _toes[other] = lerpf(_toes[other], clampf(_spin * (left_ + float(n.turn_toe) * _calm * smoothstep(.3, .8, _v.length())), -.6, .6), 1.0 - exp(-dt * lerpf(16.0, 4.0 + 20.0 * smoothstep(.3, .9, _t / maxf(_long, .05)), _calm))) if _t > both else _toes[other]
-	if (_flat_(at) - stance).length() > .78 * (_leg[0] + _leg[1]) and not runs or _low + at.y - minf(at.y, minf(_foot[0].y - _air[0], _foot[1].y - _air[1])) < .45 * _tall(): _fall("too far over his foot"); return
+	# the foot that comes down this moment under him holds him too
+	var held_by := minf((_flat_(at) - stance).length(), (_flat_(at - _to[other])).length() if _t > _long - .05 else 9.0)
+	if held_by > .78 * (_leg[0] + _leg[1]) and not runs or _low + at.y - minf(at.y, minf(_foot[0].y - _air[0], _foot[1].y - _air[1])) < .45 * _tall(): _fall("too far over his foot"); return
 	if absf(_pitch) > 1.15 or absf(_roll) > 1.0: _fall("thrown over"); return
 	if _t >= _long: _land(other)
 
@@ -722,7 +724,7 @@ func _upright(dt: float) -> void:
 			if _glides and _stepping and not runs and e != w and _t > _both:
 				# a foot on its way lets the hips down little by little to where it can reach the ground
 				var tip := deg_to_rad(_stride("foot", 0.0)); var gap := _flat_(_to[e] - at - _before - go * maxf(_long - _t, 0.0) - l * (1.0 - 2.0 * e) * _hip).length()
-				ground = minf(ground, _to[e].y + _sole + .05 * _size * sin(absf(tip)) * own + sqrt(maxf(legs * legs - gap * gap, .04)) + (1.0 - s) * .30 * _size); continue
+				ground = minf(ground, _to[e].y + _sole + .05 * _size * sin(absf(tip)) * own + sqrt(legs * legs - minf(gap * gap, .36 * legs * legs)) + (1.0 - s) * .30 * _size); continue
 			if _air[e] > 0.0 and (runs or e != w and _stepping and s < .75 and _air[e] > .03): continue
 			var off := _flat_(_foot[e] - at - _before - l * (1.0 - 2.0 * e) * _hip); var away := off.length()
 			# the heel behind him comes up as far as his hips need it to
