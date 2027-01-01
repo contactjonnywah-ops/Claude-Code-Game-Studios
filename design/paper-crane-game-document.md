@@ -301,6 +301,7 @@ The game is now a Godot project, made for PC and console first and for phones se
 | Bodies made with Meshy | – | Isaku, and the ronin on foot and on horseback, brought in with `tools/paper-crane-export/meshy.gd`; they do all their recorded movements. The others are still the simple figures |
 | Ronin with weight and muscles | – | every ronin, on foot and out of the saddle: he staggers when his cut is blocked or turned aside, holds a wound, goes down on a knee, is thrown by powder and by a horse, and falls dead by his own weight. His feet follow the slope. Spearmen, archers, shields, brutes, chain men, duelists and Raizo still play recordings, except when powder kills them |
 | Isaku feels blows | – | yes, like the ronin: he stumbles, holds the wound, goes down on a knee after a heavy one, and falls dead by his own weight. A cut, a step or a block always comes before the pain, and his hat only comes off when he dies |
+| A body that moves by itself | – | built and trained in a test room, not in the game yet: walks, runs, jumps, trips, is pushed, falls and gets up, and moves differently with a wounded arm, head, torso or leg, upright, sitting and crawling. Room, results and guide: `addons/living_bodies/REACTIONS.md` |
 | Volleys of burning arrows, lightning | yes | not yet |
 | Spear, bow, club and warhammer for the hero, One breath | yes | not yet |
 

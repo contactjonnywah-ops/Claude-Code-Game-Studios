@@ -27,6 +27,7 @@ var age := 0.0                          ## seconds since he died
 var kneel := 0.0                        ## 1: down on one knee
 var sore := 0.0                         ## seconds for which he still holds the wound
 var steps := 0                          ## how many he took to keep his balance
+var led := false                        ## a LivingMover puts his feet and keeps his balance: see lead()
 
 var _tune := { "hold": .28, "grip": 1.1, "brake": 1.2, "calm": .09, "longest": 9.0, "wake": 3.2, "stride": .15, "dying": .7 }
 var _down := false
@@ -37,6 +38,7 @@ var _reach: Array[Vector3] = []
 var _pose := PackedVector3Array()       # as given
 var _aim := PackedVector3Array()        # and what he makes of it
 var _aim_v := PackedVector3Array()
+var _firm := PackedFloat32Array()       # led: how much of each muscle is asked for
 var _will := PackedFloat32Array()       # what each muscle does right now, 0 to 1
 var _numb := PackedFloat32Array()
 var _wound := Vector3(0, .25, .15)      # as his chest sees it
@@ -98,10 +100,24 @@ func follow(now: Array[Transform3D], tip: Vector3, dt: float) -> void:
 	_pose = o; _aim = o.duplicate(); alive = true; resting = false
 
 
+## Alive and led: where each of his points should be by now, and how firmly he goes there, 0 to 1.
+## `fast`: how fast these places move, if that is not what lies between the last two
+func lead(to: PackedVector3Array, firm: PackedFloat32Array, dt: float, fast := PackedVector3Array()) -> void:
+	for k in COUNT: _aim_v[k] = fast[k] if fast else ((to[k] - _pose[k]) / dt).limit_length(9.0) if led and dt > 0.0 else Vector3.ZERO
+	_pose = to.duplicate(); _aim = to.duplicate(); _firm = firm; alive = true; led = true; resting = false
+
+
+## How fast he goes as a whole
+func going() -> Vector3:
+	var o := Vector3.ZERO; var all := 0.0
+	for k in COUNT: o += _v[k] * HEFT[k]; all += HEFT[k]
+	return o / all
+
+
 ## His muscles let go: the legs first, then the back, the arms last
 func die(brace := false) -> void:
 	if alive: _going = 1.0; for k in COUNT: _aim_v[k] = Vector3.ZERO
-	alive = false; age = 0.0; _brace = brace; _still = 0.0; _down = false; kneel = 0.0; sore = maxf(sore, 1.5) if sore > 0.0 else 0.0
+	alive = false; led = false; age = 0.0; _brace = brace; _still = 0.0; _down = false; kneel = 0.0; sore = maxf(sore, 1.5) if sore > 0.0 else 0.0
 	for c in _a.size(): if _soft[c] > 0.0: _long[c] = points[_a[c]].distance_to(points[_b[c]])
 
 
@@ -149,6 +165,9 @@ func _want(dt: float) -> void:
 		_going = maxf(0.0, _going - dt / _tune.dying)
 	var fresh := exp(-dt * _tune.wake); sore = maxf(0.0, sore - dt); _held += dt
 	for k in COUNT: _numb[k] *= fresh; _will[k] = (1.0 - _numb[k]) * (1.0 - _numb[k])
+	if alive and led:
+		for k in COUNT: _will[k] *= _firm[k]
+		return
 	if alive: _balance(dt)
 	else:
 		# the legs give first, so he sinks before he falls
@@ -217,7 +236,7 @@ func _step() -> void:
 	for k in COUNT: mean += v[k] * HEFT[k]; all += HEFT[k]
 	mean /= all
 	var brake := 1.0 - exp(-_tune.brake * (3.0 if _down else 1.0) * h)
-	_last = p.duplicate(); var was := p.duplicate(); var moved := alive or _going > 0.0; var shift := _shift() if moved else Vector3.ZERO
+	_last = p.duplicate(); var was := p.duplicate(); var moved := alive or _going > 0.0; var shift := _shift() if moved and not led else Vector3.ZERO
 	for k in COUNT:
 		var u := mean + (v[k] - mean).limit_length(13.0) * (1.0 - brake); var will := _will[k] if moved else 0.0
 		if will > .001:

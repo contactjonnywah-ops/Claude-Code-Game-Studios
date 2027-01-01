@@ -27,4 +27,8 @@ body.parts                  # 18 transforms in the world, ready to draw
 
 `WornHat` sits on a head until its brim is pushed by the ground, a wall or a body. A push onto the crown leaves it on.
 
-A body costs about half a millisecond a picture on an i7-1185G7 while it moves, and nothing at rest. It does not push Godot's own physics bodies, and a living man cannot be knocked flat and get up from there yet.
+A body costs about half a millisecond a picture on an i7-1185G7 while it moves, and nothing at rest. It does not push Godot's own physics bodies.
+
+## A body that moves by itself
+
+`LivingMover` walks, runs, jumps, sits, crawls, trips, catches himself, falls and gets up without any recording, and moves differently with each wound. `LivingRig` puts him into any humanoid skeleton. What he learned and how to use it: [REACTIONS.md](REACTIONS.md). Where he learned it: [training/README.md](training/README.md).

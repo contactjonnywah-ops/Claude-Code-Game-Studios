@@ -1,0 +1,205 @@
+[
+	{
+		"after": 0.165,
+		"before": 0.254,
+		"rounds": 11.0,
+		"taken": true,
+		"what": "crawling whole"
+	},
+	{
+		"after": 0.273,
+		"before": 0.371,
+		"rounds": 12.0,
+		"taken": true,
+		"what": "sitting whole"
+	},
+	{
+		"after": 0.808,
+		"before": 0.934,
+		"rounds": 11.0,
+		"taken": true,
+		"what": "upright whole"
+	},
+	{
+		"after": 0.454,
+		"before": 0.615,
+		"rounds": 9.0,
+		"taken": true,
+		"what": "crawling arm"
+	},
+	{
+		"after": 0.361,
+		"before": 0.373,
+		"rounds": 9.0,
+		"taken": true,
+		"what": "crawling head"
+	},
+	{
+		"after": 0.193,
+		"before": 0.222,
+		"rounds": 12.0,
+		"taken": true,
+		"what": "crawling leg"
+	},
+	{
+		"after": 0.474,
+		"before": 0.743,
+		"rounds": 9.0,
+		"taken": true,
+		"what": "crawling torso"
+	},
+	{
+		"after": 0.435,
+		"before": 0.548,
+		"rounds": 9.0,
+		"taken": true,
+		"what": "sitting arm"
+	},
+	{
+		"after": 0.404,
+		"before": 0.616,
+		"rounds": 9.0,
+		"taken": true,
+		"what": "sitting head"
+	},
+	{
+		"after": 0.338,
+		"before": 0.357,
+		"rounds": 12.0,
+		"taken": true,
+		"what": "sitting leg"
+	},
+	{
+		"after": 0.601,
+		"before": 0.974,
+		"rounds": 9.0,
+		"taken": true,
+		"what": "sitting torso"
+	},
+	{
+		"after": 0.806,
+		"before": 1.141,
+		"rounds": 11.0,
+		"taken": true,
+		"what": "upright arm"
+	},
+	{
+		"after": 1.295,
+		"before": 1.305,
+		"rounds": 17.0,
+		"taken": true,
+		"what": "upright fall"
+	},
+	{
+		"after": 0.711,
+		"before": 0.927,
+		"rounds": 11.0,
+		"taken": true,
+		"what": "upright head"
+	},
+	{
+		"after": 0.91,
+		"before": 1.241,
+		"rounds": 11.0,
+		"taken": true,
+		"what": "upright leg"
+	},
+	{
+		"after": 0.82,
+		"before": 1.144,
+		"rounds": 11.0,
+		"taken": true,
+		"what": "upright torso"
+	},
+	{
+		"after": 0.446,
+		"before": 0.454,
+		"rounds": 9.0,
+		"taken": true,
+		"what": "crawling arm"
+	},
+	{
+		"after": 0.349,
+		"before": 0.361,
+		"rounds": 8.0,
+		"taken": true,
+		"what": "crawling head"
+	},
+	{
+		"after": 0.211,
+		"before": 0.303,
+		"rounds": 14.0,
+		"taken": true,
+		"what": "crawling leg"
+	},
+	{
+		"after": 0.467,
+		"before": 0.478,
+		"rounds": 8.0,
+		"taken": true,
+		"what": "crawling torso"
+	},
+	{
+		"after": 0.41,
+		"before": 0.435,
+		"rounds": 8.0,
+		"taken": true,
+		"what": "sitting arm"
+	},
+	{
+		"after": 0.38,
+		"before": 0.404,
+		"rounds": 8.0,
+		"taken": true,
+		"what": "sitting head"
+	},
+	{
+		"after": 0.461,
+		"before": 0.599,
+		"rounds": 14.0,
+		"taken": true,
+		"what": "sitting leg"
+	},
+	{
+		"after": 0.601,
+		"before": 0.608,
+		"rounds": 8.0,
+		"taken": true,
+		"what": "sitting torso"
+	},
+	{
+		"after": 0.784,
+		"before": 0.817,
+		"rounds": 13.0,
+		"taken": true,
+		"what": "upright arm"
+	},
+	{
+		"after": 0.646,
+		"before": 0.72,
+		"rounds": 13.0,
+		"taken": true,
+		"what": "upright head"
+	},
+	{
+		"after": 1.15,
+		"before": 1.203,
+		"rounds": 13.0,
+		"taken": true,
+		"what": "upright leg"
+	},
+	{
+		"after": 1.061,
+		"before": 1.131,
+		"rounds": 13.0,
+		"taken": true,
+		"what": "upright torso"
+	},
+	{
+		"after": 0.867,
+		"before": 0.899,
+		"rounds": 9.0,
+		"taken": true,
+		"what": "upright torso"
+	}
+]
