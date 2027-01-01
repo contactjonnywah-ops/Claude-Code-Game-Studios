@@ -248,7 +248,7 @@ func low(x: float, z: float) -> float:
 func ground(x: float, z: float, up: float) -> float:
 	var y := low(x, z); var all: Variant = _bins.get(floori(x / BIN) * 1000 + floori(z / BIN))
 	if all: for o: Solid in all: if o.top > y and o.top <= up + STEP_UP and o.far(x, z) <= 0.0: y = o.top
-	if x > -9.0 and x < 0.0 and z > 11.0: for o in movers: if o.top > y and o.top <= up + STEP_UP and o.far(x, z) <= 0.0: y = o.top
+	if x > -9.0 and x < 0.0 and z > 11.0: for o in movers: if o.top > y and o.top <= up + .38 and o.far(x, z) <= 0.0: y = o.top # from below it is no step
 	return y
 
 
@@ -315,6 +315,7 @@ func _find_ways() -> void:
 		elif surface(p.x, p.y) > y: _way.set_point_weight_scale(Vector2i(i, j), 2.5)
 		for c in cliffs: if p.distance_to(Geometry2D.get_closest_point_to_segment(p, c[0], c[1])) < .4: _way.set_point_solid(Vector2i(i, j)) # not along an edge
 		for f in fires: if Vector2(f.at.x, f.at.z).distance_to(p) < .9: _way.set_point_solid(Vector2i(i, j))
+		for o in movers: if y < o.base - .3 and absf(p.y - o.path[0].y) < o.half.y + .35 and p.x > o.path[0].x - o.half.x - .35 and p.x < o.path[1].x + o.half.x + .35: _way.set_point_weight_scale(Vector2i(i, j), 5.0) # nor in the pit where the platforms come by
 		for o in pendulums: if absf(p.x - o.pivot.x) < .75 and absf(p.y - o.pivot.z) < 3.3: _way.set_point_solid(Vector2i(i, j)) # nobody walks under it who can go round
 
 
@@ -344,6 +345,7 @@ func beside(p: Vector3) -> Vector3:
 ## Not in a tower or a post, not on the rim of a drop, not where a pendulum comes by
 func _can_stand(p: Vector3) -> bool:
 	for o in solids: if o.top > .5 and o.path.is_empty() and o.far(p.x, p.z) < .30: return false
+	for o in movers: if absf(p.z - o.path[0].y) < o.half.y + .35 and p.x > o.path[0].x - o.half.x - .35 and p.x < o.path[1].x + o.half.x + .35: return false
 	for o in pendulums: if absf(p.x - o.pivot.x) < .7 and absf(p.z - o.pivot.z) < 3.0: return false
 	var y := low(p.x, p.z)
 	for d: Vector2 in [Vector2(.35, 0), Vector2(-.35, 0), Vector2(0, .35), Vector2(0, -.35)]: if absf(low(p.x + d.x, p.z + d.y) - y) > .5: return false
@@ -365,7 +367,7 @@ func clear(a: Vector3, b: Vector3) -> bool:
 	var long := Vector2(b.x - a.x, b.z - a.z).length(); var n := ceili(long / .3)
 	for k in range(0, n + 1):
 		var p := a.lerp(b, float(k) / maxi(n, 1)); var c := Vector2i(int((p.x + HALF_X) * 2.0), int((p.z + HALF_Z) * 2.0))
-		if _way.is_in_boundsv(c) and _way.is_point_solid(c) and k > 1 and k < n - 1: return false
+		if _way.is_in_boundsv(c) and (_way.is_point_solid(c) or _way.get_point_weight_scale(c) > 1.0) and k > 1 and k < n - 1: return false
 	return true
 
 
