@@ -306,7 +306,7 @@ func tick(dt: float) -> void:
 	if state != State.ON or led: _spin = 0.0; _ahead = move_toward(_ahead, 0.0, dt * 4.0)
 	if not dead: for q in senses: q.shape(self, dt, firm)
 	if not dead: body.lead(_p, firm, dt, _drift() if state in [State.FALL, State.LIE] else PackedVector3Array())
-	body.tick(dt); _dress()
+	body.afoot = move_toward(body.afoot, float(state == State.ON and posture == Posture.UPRIGHT and not led), dt * 3.0); body.tick(dt); _dress()
 
 
 ## His own movement, by the state he is in
@@ -468,7 +468,7 @@ func _walk(dt: float) -> void:
 		# beside the other foot, the way his hips will be when it comes down
 		var out := l.rotated(Vector3.UP, signf(_round) * minf(absf(_round), clampf(_spin * signf(_round) * left_, 0.0, 1.2))) * side; var apart := (target - stance).dot(out); target += out * (clampf(apart, float(n.gap) * _size, maxf(.30 * _size, (_flat_(at) + go * left_ - stance).dot(out) + .20 * _size)) - apart); target = _beside(other, target, l.cross(Vector3.UP).rotated(Vector3.UP, clampf(_spin * left_, -.5, .5)), out)
 	elif away < least_: target += l * side * (least_ - away)
-	if not _glides and _shaken <= 0.0 and _danger < .4 and absf(_spin) > .3: target = _beside(other, target, ahead if ahead.dot(_facing()) > .7 else _facing(), l * side)
+	if not _glides: target = _beside(other, target, ahead if ahead.dot(_facing()) > .7 else _facing(), l * side)
 	var reach_: float = (k.reach * (1.0 + (.7 if runs else 0.0))) * (_leg[0] + _leg[1]); target = stance + (target - stance).limit_length(reach_)
 	if not _lock:
 		_to[other] = _foothold(target, ahead)
@@ -591,13 +591,13 @@ func _swing(e: int, both: float, runs: bool, _dt: float) -> void:
 	var own := _calm * _fore * minf(1.0, _v.length() / (.9 * _beat)); var a := _off[e]; var b := _to[e]; a.y = lerpf(a.y, _y(a), own); var p := a.lerp(b, on) # running it is in the air already: the height is in the stride
 	if s > .0 and not _lock or _clear == 0.0:
 		var need := 0.0
-		for q in range(1, 9): var c := a.lerp(b, q / 9.0); need = maxf(need, (_sees(c) - lerpf(a.y, b.y, q / 9.0)) / sin(PI * pow(q / 9.0, .8)))
+		for q in range(1, 9): var c := a.lerp(b, q / 9.0); need = maxf(need, (_sees(c) - lerpf(a.y, b.y, q / 9.0)) / maxf(sin(PI * pow(q / 9.0, .8)), .6)) # near the ends of the step what he sees under the foot holds it up
 		_clear = maxf(_clear, need)
 	var lift: float = (k.lift * (1.0 - k.drag * lame) + (.10 if runs else 0.0)) * _size + _clear + (.12 * _size if _tripped > 0.0 else 0.0)
 	p.y = lerpf(a.y, b.y, clampf(on, 0.0, 1.0)) + lerpf(lift * sin(PI * pow(s, .8)), _stride("lift", .5 + clampf(_t / maxf(_long, .05), 0.0, 1.0) * .5) * .01 * _size * (1.0 - .6 * lame) + _clear * sin(PI * pow(s, .8)), own); var low := maxf(_sees(p), _sees(p + _facing() * .13 * _size)) + (.02 * _size if s > .1 and s < .9 else 0.0); p.y = maxf(p.y, low if s > 0.0 else p.y)
 	# round the leg he stands on, not through it
 	var out := _left() * (1.0 - 2.0 * e); var by := p - _foot[1 - e]; var room: float = float(GAIT.numbers.gap) * _size * (1.0 - smoothstep(.18, .40, absf(by.dot(_facing())) / _size)) * (1.0 - smoothstep(.8, 1.0, s) * float(not _glides)); p += out * maxf(room - by.dot(out), 0.0) * smoothstep(0.0, .15, s)
-	if _glides or _shaken <= 0.0 and _danger < .4 and absf(_spin) > .3: p = _beside(e, p, _facing().rotated(Vector3.UP, _toes[e]), out)
+	p = _beside(e, p, _facing().rotated(Vector3.UP, _toes[e]), out)
 	_foot[e] = p; _air[e] = p.y - _y(p)
 	# something he did not see holds the foot back
 	var tip := p + _facing() * .15 * _size
@@ -607,8 +607,9 @@ func _swing(e: int, both: float, runs: bool, _dt: float) -> void:
 ## `p`, moved along `out` until foot `e`, pointing along `way`, is clear of the foot he stands on
 func _beside(e: int, p: Vector3, way: Vector3, out: Vector3) -> Vector3:
 	var o := _foot[1 - e]; var to := _facing().rotated(Vector3.UP, _toes[1 - e]); var a := Vector2(o.x, o.z); var a2 := Vector2(to.x, to.z) * _size; var b2 := Vector2(way.x, way.z) * _size
+	var apart: float = .10 * _size * smoothstep(.02, .08, k.width) # on a beam one foot goes before the other
 	for q in 8:
-		var b := Vector2(p.x, p.z); var c := Geometry2D.get_closest_points_between_segments(a - a2 * .06, a + a2 * .18, b - b2 * .06, b + b2 * .18); var short := .10 * _size - c[0].distance_to(c[1])
+		var b := Vector2(p.x, p.z); var c := Geometry2D.get_closest_points_between_segments(a - a2 * .06, a + a2 * .18, b - b2 * .06, b + b2 * .18); var short := apart - c[0].distance_to(c[1])
 		if short <= .001: break
 		p += out * maxf(short, .01)
 	return p
@@ -710,7 +711,7 @@ func _upright(dt: float) -> void:
 		ank += by.lerp((Vector3.UP * sin(pitch) + toe * (1.0 - cos(pitch))) * .13 * _size if pitch > 0.0 else Vector3.UP * sin(-pitch) * .05 * _size, _calm)
 		_shin(e, ank, (f + toe).rotated(Vector3.UP, _ahead * .5 * _calm) + l * side_ * .25 * _calm); _toe(e, (toe * cos(pitch) + Vector3.DOWN * sin(pitch)), -.06 + .06 * maxf(pitch, 0.0))
 	# a foot in the air keeps clear of the other shin, and the knees of each other: they go out a little
-	if _calm > 0.0 or _shaken <= 0.0 and _danger < .4:
+	if not flying:
 		var room := .122 + .06 * _runs_ * smoothstep(.3, 1.5, absf(_spin)) # turning at a run his muscles come late
 		for e in 2:
 			if _air[e] < .01: continue

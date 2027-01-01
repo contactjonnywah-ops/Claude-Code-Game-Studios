@@ -30,8 +30,39 @@ static func turn_gap(turn: float, run: bool, wait: float, still := false) -> Arr
 	return worst + [bad, o.man.log_.falls, o.man.why]
 
 
+## Everything else he does on his feet: wounded, shoved, over the steps of the course, with the sword, in a brawl
+func _others(what: String, show: bool) -> void:
+	var all := [9.0, 0, 0, ""]; var jobs := []; var course := Yard.new().course.size()
+	match what:
+		"hurt": for w in 6: for turn in [0, 90, -90, 178]: jobs.append([w, turn])
+		"shoved": for a in 8: for sp in [0.0, 1.3, 3.0]: jobs.append([a, sp])
+		"course": for c in course: jobs.append([c])
+		"fight": for w in 4: jobs.append([w < 2, w % 2 == 1])
+	for j: Array in jobs:
+		var y := Yard.new(); var men: Array[YardMan] = []
+		for k in (4 if what == "fight" and j[1] else 2 if what == "fight" else 1): var o := YardMan.new(y, Vector3(-4 + k * 1.8, 0, 3), [1.0, 1.0, 1.0, 1.0], "ABCD"[k], LivingMover.known(), k + 1); o.others = men; o.man.yaw = PI / 2; o.man._settle(); men.append(o)
+		var m := men[0]; var worst := 9.0; var bad := 0; var of := ""; var long := 420
+		match what:
+			"hurt": m.man.wounds[j[0]] = 1.0; m.order({ do = "go", at = Vector3(2, 0, 3) })
+			"shoved": if j[1]: m.steer = Vector3(j[1], 0, 0)
+			"course": m.order({ do = "course" }); m._step = j[0]; long = 480; m.man.at = y.course[j[0]].at if y.course[j[0]].has("at") else m.man.at; m.man._settle()
+			"fight": long = 900; for a in men: a.fight.sword = j[0]; a.attack(men[(men.find(a) + 1) % men.size()])
+		for q in long:
+			if what == "hurt" and q == 150: var a := PI / 2 + deg_to_rad(j[1]); m.order({ do = "go", at = m.man.at + Vector3(sin(a), 0, cos(a)) * 3.0 })
+			if what == "shoved" and q % 140 == 100 + j[0] * 3: m.man.push(m.man.body.points[2].lerp(m.man.body.points[3], .5), Vector3(sin(j[0] * TAU / 8), 0, cos(j[0] * TAU / 8)) * (2.4 + q / 200))
+			for a in men:
+				a.tick(1.0 / 60)
+				if q < (90 if what == "course" else 5) or a.man.state != LivingMover.State.ON or a.man.posture != LivingMover.Posture.UPRIGHT or a.man.dead: continue
+				var g := gap(LivingBody.outline(a.man.parts, Vector3.ZERO), a.man._size); all[2] += 1
+				if g[0] < 0.0: bad += 1
+				if g[0] < worst: worst = g[0]; of = "%s %s (glides %s, steps %s, runs %s, %.2f/%.2f, v %.1f, calm %.1f, danger %.1f) at %.2f s" % [a.name, g[1], a.man._glides, a.man._stepping, a.man._running, a.man._t, a.man._long, a.man.go.length(), a.man._calm, a.man._danger, q / 60.0]
+		all[0] = minf(all[0], worst); all[1] += bad; if show and bad: all[3] += "\n   %s: %.1f cm %s, %d ticks" % [j, worst * 100, of, bad]
+	print("LEGS %-10s: closest %.1f cm, inside each other in %d of %d ticks%s" % [what, all[0] * 100, all[1], all[2], all[3]])
+
+
 func _initialize() -> void:
 	var part := OS.get_environment("PART"); var show := OS.get_environment("SHOW") == "1"
+	for what in ["hurt", "shoved", "course", "fight"]: if not part or part == what: _others(what, show)
 	for how: Array in [["stand walk", false, 0.0, true], ["walk", false, 1.5, false], ["run", true, 1.3, false], ["stand run", true, 0.0, true]]:
 		if part and part != how[0]: continue
 		var all := 9.0; var ticks := 0; var n := 0; var hits := 0; var s := ""; var falls := 0

@@ -41,6 +41,7 @@ var _reach: Array[Vector3] = []
 var _pose := PackedVector3Array()       # as given
 var _aim := PackedVector3Array()        # and what he makes of it
 var _aim_v := PackedVector3Array()
+var afoot := 0.0                        ## 1: led, and on his feet
 var _firm := PackedFloat32Array()       # led: how much of each muscle is asked for
 var _will := PackedFloat32Array()       # what each muscle does right now, 0 to 1
 var _numb := PackedFloat32Array()
@@ -248,6 +249,8 @@ func _step() -> void:
 			u += (((to - p[k]) * w + (_aim_v[k] - v[k]) * 1.8) * w).limit_length(260.0) * h
 		u.y -= 9.81 * (1.0 - will) * h; p[k] += u * h
 	_hold(p, 0.0 if moved else exp(-pow(age / _tune.hold, 2.0))); _joints(p)
+	# a foot is light and hangs on a strong joint: it does not trail behind the ankle
+	if alive and afoot > 0.0: for e in 2: p[TOE_L + e] = p[TOE_L + e].lerp(p[ANK_L + e] + _aim[TOE_L + e] - _aim[ANK_L + e], .5 * afoot * afoot * _will[TOE_L + e])
 	if _touch(p, was) < HEAD: _down = true
 	_lie_on(p, was)
 	for g in gone: p[g.x] = p[g.y] + (p[g.y] - p[g.z]).normalized() * .002; was[g.x] = p[g.x] - p[g.y] + was[g.y]

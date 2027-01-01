@@ -195,3 +195,26 @@ func test_starts_within_a_second() -> String:
 	var m := _one(Yard.new(), Vector3(-9, 0, 3)); m.man.yaw = PI / 2; m.man._settle(); m.steer = Vector3(1.3, 0, 0); var t := 0.0
 	while m.man.go.length() < 1.0 and t < 3.0: m.tick(DT); t += DT
 	return "" if t < 1.1 else "%.2f s until he walks" % t
+
+
+## Over the hurdles the foot goes as high as it has to, and not a metre more
+func test_lifts_his_feet_over_hurdles_no_higher_than_needed() -> String:
+	var yard := Yard.new(); var m := _one(yard, Vector3(-17, 0, 13.5)); m.order({ do = "course" }); m._step = m._named("hurdles"); var high := [0.0]
+	_run(yard, [m], 7, func() -> bool:
+		if m.man.state == LivingMover.State.ON and m.man.posture == LivingMover.Posture.UPRIGHT: high[0] = maxf(high[0], maxf(m.man._air[0], m.man._air[1]))
+		return false)
+	return "" if high[0] > .2 and high[0] < .95 else "%.2f m" % high[0]
+
+
+## Thrown about, he puts his feet beside each other, not into each other
+func test_legs_stay_clear_of_each_other_when_he_is_shoved() -> String:
+	var bad := ""
+	for a in 4:
+		var yard := Yard.new(); var m := _one(yard, Vector3(0, 0, 3)); m.man._settle(); m.steer = Vector3(0, 0, 1.3 * (a % 2)); var least := [9.0]; var n := [0]
+		_run(yard, [m], 6, func() -> bool:
+			n[0] += 1
+			if n[0] % 130 == 100: m.man.push(m.man.body.points[2], Vector3(sin(a * 1.6), 0, cos(a * 1.6)) * 2.8)
+			if n[0] > 5 and m.man.state == LivingMover.State.ON: least[0] = minf(least[0], LegsTry.gap(LivingBody.outline(m.man.parts, Vector3.ZERO))[0])
+			return false)
+		if least[0] < -.01 or m.man.log_.falls: bad += "from %d: %.1f cm, falls %d; " % [a, least[0] * 100, m.man.log_.falls]
+	return bad
