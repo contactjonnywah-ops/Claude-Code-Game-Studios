@@ -285,6 +285,7 @@ func _see(man: LivingMover, dt: float) -> void:
 			if off == 0.0 and x < ahead + 1.2: deepest = maxf(deepest, d)
 		bad += absf(off) * .06 + absf(off - _aside) * .08
 		if bad < best: best = bad; by = off; _next = next
+	if ahead > 8.0 and depth <= 0.0 and deepest <= 0.0: by = 0.0 # no water anywhere: not his business
 	_aside = by; _heads = clampf(atan(by * 1.4 / (absf(by) * 1.1 + .6)), -.9, .9)
 
 

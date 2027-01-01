@@ -287,3 +287,15 @@ func test_steps_up_as_high_as_his_knee() -> String:
 func test_gets_up_in_the_pit() -> String:
 	var yard := Yard.new(); var m := _one(yard, Vector3(-3, 0, 14.4)); m.order({ do = "course" }); m._step = m._named("rides"); m.man._fall("test")
 	return "" if _run(yard, [m], 40.0, func() -> bool: return m.man.at.x > .2) and m.man.log_.falls < 5 else "is at %.1v after %d falls" % [m.man.at, m.man.log_.falls]
+
+
+## Somebody stands right in his way: one bend round them, no dithering from side to side
+func test_runs_round_who_stands_in_his_way() -> String:
+	var bad := ""
+	for run: bool in [false, true]:
+		var yard := Yard.new(); var m := _one(yard, Vector3(-4, 0, 3)); var o := _one(yard, Vector3(0, 0, 3), 2); m.others = [m, o]; o.others = m.others; m.order({ do = "go", at = Vector3(4, 0, 3), run = run }); var slow := [9.0, 9.0]
+		var there := _run(yard, [m, o], 9.0, func() -> bool:
+			if absf(m.man.at.x) < 2.0: slow[0] = minf(slow[0], m.man.go.length())
+			slow[1] = minf(slow[1], m.man.at.distance_to(o.man.at)); return m.man.at.x > 2.0)
+		if not there or slow[0] < (1.3 if run else .8) or slow[1] < .5: bad += "run %s: slowest %.2f m/s, nearest %.2f m; " % [run, slow[0], slow[1]]
+	return bad

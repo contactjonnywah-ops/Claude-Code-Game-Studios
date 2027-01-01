@@ -250,9 +250,9 @@ func _go(to: Vector3, speed: float, dt: float, near := .22) -> bool:
 	var turned := cos(angle_difference(man.yaw, atan2(way.x, way.z))) if d < 1.6 else 1.0
 	man.face = NAN if turned > .6 else atan2(way.x, way.z)
 	# coming round he looks a little past it, and goes no faster than the bend allows
-	if man.go.length() > .8:
+	if man.go.length() > .8 and absf(man._turned_by) < .1:
 		var by := angle_difference(atan2(man.go.x, man.go.z), atan2(way.x, way.z)); var far_ := way.length()
-		if absf(by) > .05 and absf(by) < 1.4: speed = minf(speed, maxf(2.2 * far_ / (2.0 * sin(absf(by))), .9)); way = way.rotated(Vector3.UP, clampf(by, -.5, .5))
+		if absf(by) > .05 and absf(by) < 1.4: speed = minf(speed, maxf(2.2 * far_ / (2.0 * sin(absf(by))), .9)); way = way.rotated(Vector3.UP, clampf(by, -.5, .5) * clampf(2.0 / far_, .3, 1.0))
 	man.want = way.normalized() * _stops_in(d, speed) * _pace() * clampf(turned * 1.3, .12, 1.0)
 	return _slow_to_come(dt, d)
 

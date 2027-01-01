@@ -357,15 +357,15 @@ func _go(dt: float, firm: PackedFloat32Array) -> void:
 func _walk(dt: float) -> void:
 	var n: Dictionary = GAIT.numbers
 	# a wound does not take him out of his stride, it changes it: see _more()
-	var calm := spry * (1.0 - smoothstep(0.0, .4, _shaken)) * (1.0 - smoothstep(.3, .7, _danger)) * float(_tripped <= 0.0 and _leap < 0.0 and _crouch < .08) * (1.0 - smoothstep(1.02, 1.12, k.time / _mixed_time))
+	var calm := spry * (1.0 - smoothstep(0.0, .4, _shaken)) * (1.0 - smoothstep(.3, .7, _danger)) * float(_tripped <= 0.0 and _leap < 0.0 and _crouch < .08) * (1.0 - smoothstep(1.14, 1.26, k.time / _mixed_time))
 	_fore = move_toward(_fore, smoothstep(.1, .7, _v.normalized().dot(_facing())) if _v.length() > .3 else 1.0, dt * 8.0)
 	# near an edge he watches his step, and for a while after
 	if int(_clock * 60.0) % 4 == 0:
 		_sure = maxf(_sure, 0.0) + 4.0 / 60.0 if _goes_on(_v.normalized() if _v.length() > .2 else _facing()) else 0.0
 	# the step he is taking he finishes first
-	calm *= float(_sure > 2.5 or _glides and _stepping and not _running and _t > dt)
+	calm *= float(_sure > 0.3 or _glides and _stepping and not _running and _t > dt)
 	var off_plan := (go - _v).length() / _beat; var on_plan := _glides
-	_glides = calm > .5 and (off_plan < .7 if _glides else _danger < .2 and (off_plan < .35 or go.length() < _v.length() + .1 and absf(go.dot(_left())) < .35))
+	_glides = calm > .5 and (off_plan < .7 if _glides else _danger < .2 and (off_plan < (1.6 if _running and _shaken <= 0.0 else .35) or go.length() < _v.length() + .1 and absf(go.dot(_left())) < .35))
 	if _glides and not on_plan: _v = go; _acc = Vector3.ZERO # from how he really moves now
 	# out of his stride: the foot in the air goes on from where it is, as a step of its own
 	if on_plan and not _glides and _stepping and _t > _both and not _running: _off[1 - _stand] = _foot[1 - _stand]; _t = minf(_t, k.both * k.time * _beat); _lock = false; _clear = 0.0
@@ -588,12 +588,12 @@ func _steer(aim: Vector3) -> Vector3:
 	for turn: float in [0.0, .2, -.2, .4, -.4, .65, -.65, .95, -.95, 1.3, -1.3]:
 		var q := d.rotated(Vector3.UP, turn); var bad := 0.0
 		for s in 6: var x := .2 + far * s / 6.0; var a := at + q * x; bad += maxf(0.0, .40 * _size - _wall.call(a.x, a.z)) * (1.6 - x / far)
-		var good := -bad * 6.0 - absf(turn) * .5 - absf(turn - _turned_by) * .35
+		var good := -bad * 6.0 - absf(turn) * .5 - (go.angle_to(q) * .6 if go.length() > .6 else 0.0) - absf(turn - _turned_by) * .35 - (1.5 if turn * _turned_by < 0.0 else 0.0) # the side he chose he keeps
 		if good > most: most = good; by = turn; tight = bad
 		# what is only beside his way does not concern him
 		if turn == 0.0 and bad <= 0.0: break
 	# he slows down for what he has to go round or squeeze past
-	_turned_by = by; v = minf(v, lerpf(maxf(v, 1.5 * _beat), 1.5 * _beat, clampf(tight * 3.0 + absf(by) * 1.6, 0.0, 1.0))); return d.rotated(Vector3.UP, by) * v * (1.0 - .45 * absf(by))
+	_turned_by = by; var slow := maxf(1.5 * _beat, .8 * v) if tight <= .1 else 1.5 * _beat; v = minf(v, lerpf(maxf(v, slow), slow, clampf(tight * 3.0 + absf(by) * 1.6, 0.0, 1.0))); return d.rotated(Vector3.UP, by) * v * (1.0 - .45 * absf(by))
 
 
 ## Trunk and hips swing with what drives him
