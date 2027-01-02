@@ -135,7 +135,7 @@ func blood(at: Vector3, along: Vector3, much: float) -> void:
 func gush(from: Callable, seconds: float, force: float) -> void:
 	if bloody() <= 0.0: return
 	_wounds.append({ from = from, t = 0.0, long = seconds * lerpf(.4, 1.0, bloody()), force = force, left = 0.0, seed = randf() * 99.0 })
-	if _wounds.size() > 4: _wounds.pop_front()
+	if _wounds.size() > 8: _wounds.pop_front()
 
 
 func _bleed(dt: float) -> void:

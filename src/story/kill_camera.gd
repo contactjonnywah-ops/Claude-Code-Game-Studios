@@ -22,6 +22,7 @@ var _at := Vector3.ZERO
 var _way := []             # the picture that is shown just now
 var _turn := 0.0
 var _nth := 0
+var _theft: QuietKill      # when it is no fight that ends, but somebody who is taken from behind
 
 
 ## Where the camera stands for one picture of `a` killing `b`: the place, and what it looks at.
@@ -36,10 +37,23 @@ static func place(shot: Array, a: Vector3, b: Vector3, side: float, aspect: floa
 
 ## Begins when there is a free place to stand; without one there is no cut. `named`: somebody the story knows
 func begin(film: Dictionary, world: Valley, hero: Hero, foe: Ronin, others: Array[Ronin], named: bool, yaw: float, aspect: float, room: Callable) -> bool:
-	_film = film; _world = world; _hero = hero; _foe = foe; _others = others; _room = room; _wide = aspect; var to := foe.position - hero.position
+	_theft = null; _film = film; _world = world; _hero = hero; _foe = foe; _others = others; _room = room; _wide = aspect; var to := foe.position - hero.position
 	_side = -1.0 if sin(atan2(to.x, to.z) - yaw) > 0.0 else 1.0
 	var plans: Array = film.plans.named if named else film.plans.last; _plan = plans[_nth % plans.size()]; _nth += 1; _k = 0; _t = 0.0; _until = _plan[0][1] * film.seconds
 	on = _set_up(); return on
+
+
+## The same for somebody he takes from behind: the pictures go with what the two do, and end with it
+func steal(film: Dictionary, world: Valley, hero: Hero, others: Array[Ronin], aspect: float, room: Callable) -> bool:
+	_film = film; _world = world; _hero = hero; _theft = hero.theft; _foe = _theft.man; _others = others; _room = room; _wide = aspect
+	_side = 1.0 # his left: there one sees the hand over the mouth, and it stays on that side
+	var plans: Array = film.plans.quiet; _plan = plans[_nth % plans.size()]; _nth += 1; _k = 0; _t = 0.0; _until = _plan[0][1] * film.seconds
+	on = _set_up(); return on
+
+
+## Whether the picture is a print just now, red and black: a last blow all the way through, a quiet end only while the blade goes in
+func red() -> bool:
+	return on and (_theft == null or _theft.red())
 
 
 func stop() -> void:
@@ -48,10 +62,10 @@ func stop() -> void:
 
 ## `real`: seconds that went by for the player, however slowly the fight runs
 func tick(real: float, camera: Camera3D) -> void:
-	_t += real
-	if _t > _film.seconds or _hero.state in ["hurt", "dead", "gone"] or not is_instance_valid(_foe): on = false; return
+	_t = _theft.part() * _film.seconds if _theft else _t + real
+	if _theft and _hero.theft != _theft or _t > _film.seconds or _hero.state in ["hurt", "dead", "gone"] or not is_instance_valid(_foe): on = false; return
 	if _t > _until and _k < _plan.size() - 1:
-		_k += 1; _until += _plan[_k][1] * _film.seconds; _side = -_side
+		_k += 1; _until += _plan[_k][1] * _film.seconds; _side = 1.0 if _theft else -_side
 		if not _set_up(): _k = _plan.size()
 	# round them and nearer; and down with him as he falls
 	var v := _eye - _at; var turned: Vector3 = v.rotated(Vector3.UP, _turn * real) * (1.0 - _way[6] * real / maxf(1.0, v.length())); turned.y = v.y
@@ -64,7 +78,8 @@ func tick(real: float, camera: Camera3D) -> void:
 func _set_up() -> bool:
 	for n: String in [_plan[_k][0]] + _film.shots.keys():
 		for e: float in [_side, -_side]:
-			var p := place(_film.shots[n], _hero.position, _foe.position, e, _wide)
+			var p := place(_film.shots[n], _theft.stands() if _theft else _hero.position, _foe.position, e, _wide)
+			if _theft and _theft.sits: p[1].y -= .25
 			if not _clear(p[0], p[1]): continue
 			_eye = p[0]; _at = p[1]; _side = e; _way = _film.shots[n]; _turn = _way[5] * e; return true
 	return false

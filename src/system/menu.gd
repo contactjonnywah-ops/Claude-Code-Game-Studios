@@ -11,9 +11,9 @@ const INK := Ink.IVORY
 ## what he does, on a controller, and on keys and a mouse. Small words are pictures, capitals a key, * a word
 const KEYS: Array[Array] = [
 	["Walk", ["pad_left_stick"], ["W", "A", "S", "D"]], ["Look", ["pad_right_stick"], ["mouse"]], ["Run", ["pad_left_stick", "press"], ["Shift"]],
-	["Cut", ["west", "*X / Square", "pad_right_shoulder"], ["mouse_left"]], ["Heavy cut", ["north", "*Y / Triangle", "pad_right_trigger"], ["F", "*or hold", "mouse_left"]],
-	["Block", ["pad_left_shoulder", "pad_left_trigger"], ["mouse_right"]], ["Step aside", ["east", "*B / Circle"], ["Ctrl"]], ["Jump, climb", ["south", "*A / Cross"], ["Space"]],
-	["Sneak", ["pad_right_stick", "press"], ["C"]]]
+	["Cut", ["west", "*X / Square", "pad_right_shoulder"], ["J", "*or", "mouse_left"]], ["Heavy cut", ["north", "*Y / Triangle", "pad_right_trigger"], ["F", "*or hold", "mouse_left", "*or its wheel"]],
+	["Block", ["pad_left_shoulder", "pad_left_trigger"], ["Q", "*or", "mouse_right"]], ["Step aside", ["east", "*B / Circle"], ["Ctrl"]], ["Jump, climb", ["south", "*A / Cross"], ["Space"]],
+	["Sneak", ["pad_right_stick", "press"], ["C"]], ["Pause", ["*Start"], ["Esc"]]]
 const PICTURES := ["title", "crane", "divider", "under", "arrow", "line", "handle", "box", "tick", "wall", "fight", "eye", "hand", "bell", "flute", "mountain", "film", "drop", "paper", "gate", "again",
 	"press", "north", "east", "south", "west", "pad_left_stick", "pad_right_stick", "pad_left_shoulder", "pad_right_shoulder", "pad_left_trigger", "pad_right_trigger", "mouse", "mouse_left", "mouse_right", "key", "key_wide"]
 const SIGNS := { "mode": "fight", "look": "eye", "rumble": "hand", "sound": "bell", "music": "flute" }

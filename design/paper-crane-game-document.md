@@ -26,7 +26,7 @@ One liberty: the oldest known book on folding paper cranes is from 1797. We plac
 
 None of them ever shows a face. We know them by what they wear and how they move.
 
-**Isaku** is a commoner: a rice farmer and his village's drummer. He plays while the rice is planted and at the festivals. He carries his drum on his back through the whole game. He buried his wife Oyuki and his son Sota the morning the story begins.
+**Isaku** is a commoner: a rice farmer and his village's drummer. He plays while the rice is planted and at the festivals. He carries his drum, a kotsuzumi, on his back through the whole game. He buried his wife Oyuki and his son Sota the morning the story begins.
 
 **Kana** is his daughter. She sang while he played. She folds paper cranes, and she is the only one who leaves them. *(proposed)* She folds them out of the sheets with her father's song.
 
@@ -110,16 +110,16 @@ All 24 scenes can be played. As a picture: `design/act-one-map.png`.
 | 1 | The raid | Raizo hears Kana sing and takes her. | |
 | 2 | The farm | Isaku buries his family, takes the sword and the drum, and gets Sota's kite out of the tree. | 1, in the yard |
 | 3 | The roadside fire | Two ronin who don't expect him. | |
-| 4 | The cart | Two ronin block the road. | |
-| 5 | The first village | Seven dead lie in a ring with one place left open. The looters come back. | |
-| 6 | The river | Riders, then a duel with Kenzo, who waits for the first strike. | |
+| 4 | The cart | It lies overturned by the road. Nobody is there. | |
+| 5 | The first village | Seven dead lie in a ring with one place left open. Nobody is left, and no enemy is here. | |
+| 6 | The river | A duel with Kenzo, who waits alone for the first strike. | |
 | 7 | The reeds | Ume and her granddaughter are hiding here. | |
-| 8 | The tall grass | An ambush, with archers at the edges. | 2, in the grass |
+| 8 | The tall grass | An ambush, and the first fight against several: four men get up once he is in their midst, and for nothing else. | 2, in the grass |
 | 9 | The cliff | A climb, and a lookout to pull over the edge. | |
-| 10 | The tracks | Saru with a sickle on a chain, then Goro and his hammer. | |
-| 11 | The bridge | Tetsu the spearman. | |
+| 10 | The tracks | Saru with a sickle on a chain, then Goro and his kanabo. | |
+| 11 | The bridge | Two riders, then Tetsu the spearman. | |
 | 12 | The edge | He jumps from the falls and glides on the kite. | |
-| 13 | The camp | A battle of thirty under the falls. Kana was tied here and is gone. | 3, on the post |
+| 13 | The camp | A battle under the falls, three men at a time. Kana was tied here and is gone. | 3, on the post |
 
 **Over the pass**
 
@@ -131,13 +131,17 @@ All 24 scenes can be played. As a picture: `design/act-one-map.png`.
 | 17 | The graves | He buries the dead. The boy carries stones. | |
 | 18 | The far road | Shields, archers and a sickle. | |
 | 19 | The hill | Lookouts, and a view of the house. | |
-| 20 | The gate | Daigo and his hammer. | |
-| 21 | The noble house | Through the yard unseen, then 22 men, and Jubei. | |
+| 20 | The gate | Daigo and his kanabo. | |
+| 21 | The noble house | Through the yard unseen, then twelve men, Jubei among them. | |
 | 22 | Raizo | He finds Kana, fights and loses. | |
 | 23 | The fire | He crawls. Sayo drags him out. | |
 | 24 | The last crane | It is in his hand. | The bloodied crane |
 
 The ring with one place left open, Ume, the boy, the graves and the steward who heard Kana sing are my additions.
+
+**Scenes that are shown:** the raid, how he wakes with the crane before him, each crane he finds, the sword pulled out of the post, the kite out of the tree, Ume, the men in the grass, and the end. All are short and can be skipped by holding Skip.
+
+**His own way.** He may walk past whatever he likes, and the story goes on where he is. Only the sword, and the men with a name, cannot be left out.
 
 **Length.** The goal is at least 30 minutes. A test player who knows the way needed about 21 before the scenes and dialogue were cut, and needs about 14 now. A person takes longer, but nobody has timed one. If it is too short, the answer is more to do on the way, not more talk.
 
@@ -164,7 +168,7 @@ He walks, runs, sprints, sneaks, jumps, climbs, glides on the kite and rides in 
 | Swordsman | Alone or in a group |
 | Duelist (Kenzo, Jubei, the man in the snow) | Wears a basket hat, waits, and answers a strike |
 | Sickle and chain (Saru) | Catches and pulls from a distance |
-| Hammer (Goro, Daigo) | Can't be blocked |
+| Kanabo (Goro, Daigo) | Can't be blocked |
 | Spearman (Tetsu, the Heron) | Keeps him off with the point |
 | Shield | Has to be gone round or broken |
 | Archer | Shoots from the edges |
@@ -173,7 +177,7 @@ He walks, runs, sprints, sneaks, jumps, climbs, glides on the kite and rides in 
 
 ### Weapons
 
-In chapter 1 he has only the sword. Spear, bow, club and warhammer work already and wait for chapter 2. They can be tried in Practice fight.
+In chapter 1 he has only the sword. Spear, bow, club and kanabo work already and wait for chapter 2. They can be tried in Practice fight.
 
 ### The three ways
 
@@ -186,12 +190,11 @@ Learned in chapter 2. He can change between them in the middle of a fight.
 | Weapon *(proposed)* | Sword | Spear and bow | Kanabo |
 | Weak against *(proposed)* | Men who cannot be parried | Men in armour | Quick men and archers |
 | His blows sound like *(proposed)* | Koto | Bamboo flute | Taiko |
-| Already built | Stand-off, parry, Battō | Rolling past, attacks from behind, spear, bow | Club, warhammer |
+| Already built | Stand-off, parry, Battō | Rolling past, attacks from behind, spear, bow | Club, kanabo |
 
 ### The cranes
 
 - Only Kana leaves them, and each one is a line of the song. The song grows as he collects.
-- Near a hidden crane its first note can be heard. The game does not say so.
 - Each opens into a sheet of her father's music: koto notes and the words in kanji. No drawings.
 - They are spread over the whole game. Having them all unlocks the song ending.
 
@@ -210,8 +213,9 @@ A hidden Jizo statue gives one more life. Chapter 1 has three. The menu also has
 | Do | Touch | Keys and mouse |
 |---|---|---|
 | Move, look | left thumb, right thumb | W A S D, mouse |
-| Strike, Heavy | buttons | left button or J, F |
-| Block, Dodge | buttons | right button or K, Shift |
+| Strike, Heavy | buttons | left button or J, middle button or F |
+| Run, sneak | push further, button | Shift, C |
+| Block, Dodge | buttons | right button or Q, Ctrl |
 | Jump, then again in the air: the kite | Jump | Space |
 | Climb | push against rock | W |
 | Weapon | small button | 1 2 3 4 |
@@ -262,8 +266,9 @@ All shapes are our own work. Nothing is copied from another game.
 
 # 8. Sound
 
-- **Music:** recorded koto, shakuhachi, shamisen and taiko, played note by note from our own tunes. Fights are drums and koto. The horagai and the great drum belong to the warhammer.
-- **Fights:** every blow aimed at the hero lands on the beat. The music rises when the player does well and falls when he is hit.
+- **Music** plays only in fights: one steady song of tsuzumi and biwa. While he walks there is none, only the place itself. Two pieces of music never sound at once.
+- **Fights:** every blow aimed at the hero lands on the beat, and is heard coming: a shamisen for one he can block, a taiko for one he has to dodge.
+- **Kills:** a bowed string for the last blow of a fight, a shakuhachi for a man taken from behind.
 - **Silence** is a tool. It falls before duels, around Raizo and where the demon has been.
 - **Places:** open ground, wood and walled yard answer differently. Insects stop near a hidden man.
 - **Credits:** some recordings need their maker named if the game is sold. The list is in the prototype's `SOUNDS.md`.
@@ -278,7 +283,7 @@ The game is now a Godot project, made for PC and console first and for phones se
 |---|---|
 | Chapter 1, all 24 scenes | Playable |
 | Sword fight, enemies, kills, sneaking | Playable |
-| Spear, bow, club, warhammer | Playable in Practice fight |
+| Spear, bow, club, kanabo | Playable in Practice fight |
 | Zanshin | A start: slow motion, and One breath with the full ring |
 | The three ways as separate styles | Not built |
 | Chapters 2 to 4, the open land, strangers, being hunted for the sword | Not built |
@@ -300,10 +305,11 @@ The game is now a Godot project, made for PC and console first and for phones se
 | Kegs, boulders, burning roofs | yes | yes; an ordinary cut beside a keg kicks it, a heavy one lights it; on the cliff a leap to the side saves him |
 | Bodies made with Meshy | – | Isaku, and the ronin on foot and on horseback, brought in with `tools/paper-crane-export/meshy.gd`; they do all their recorded movements. The others are still the simple figures |
 | Ronin with weight and muscles | – | every ronin, on foot and out of the saddle: he staggers when his cut is blocked or turned aside, holds a wound, goes down on a knee, is thrown by powder and by a horse, and falls dead by his own weight. His feet follow the slope. Spearmen, archers, shields, brutes, chain men, duelists and Raizo still play recordings, except when powder kills them |
+| Heads and limbs come off | yes | yes: a heavy killing blow, a cut into the middle of his own attack and the last blow of a fight take off a head, an arm or a leg, or cut him in two at the belt. What comes off falls by its own weight, with the sword still in the hand. Thrusts and kills from behind never do it, and neither does anything while Blood is off. Powder tears too, ragged and not clean: close to it a man is torn in two, a little further off he loses the arm or leg on that side, and further still he is only thrown. Raizo is left whole. How often, and what for which blow: `sever` in `fight.json` |
 | Isaku feels blows | – | yes, like the ronin: he stumbles, holds the wound, goes down on a knee after a heavy one, and falls dead by his own weight. A cut, a step or a block always comes before the pain, and his hat only comes off when he dies |
 | A body that moves by itself | – | built and trained in a test room, not in the game yet: walks, runs, jumps, trips, is pushed, falls and gets up, and moves differently with a wounded arm, head, torso or leg, upright, sitting and crawling. Room, results and guide: `addons/living_bodies/REACTIONS.md` |
 | Volleys of burning arrows, lightning | yes | not yet |
-| Spear, bow, club and warhammer for the hero, One breath | yes | not yet |
+| Spear, bow, club and kanabo for the hero, One breath | yes | not yet |
 
 **Checked:** a program plays the Godot version from the farm to the last hill. The speed has not been measured on a gaming PC, console or phone.
 
@@ -330,7 +336,7 @@ You found too much text, a blurry picture, stiff movement, plain characters and 
 | Shadows, reflections, particles | Harder moon, shadows where things touch, wet ground that mirrors, dust, ash and sparks lit by the fires. |
 | Characters | New bodies and clothes. Nobody shows a face: hats, cloth, masks and a veil. |
 | Stiff movement | New for the hero in everything he does, and every enemy moves in his own way. Raizo's attacks still have their old poses. |
-| Too much text, scenes and guiding | An empty screen, about eight spoken lines and five short scenes in chapter 1. Wind-blown leaves show the way to somebody who stands still for long. |
+| Too much text, scenes and guiding | An empty screen, about eight spoken lines and a few short scenes in chapter 1. Wind-blown leaves show the way to somebody who stands still for long. |
 | Better play | He can break off attacks, cut out of a run and roll out of a fall. Men react to noise, to their dead and to fire. A stand-off happens only when he asks for it. |
 
 # 11. The plan

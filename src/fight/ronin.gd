@@ -1,16 +1,19 @@
 class_name Ronin
 extends Figure
-## Whoever stands in his way: swordsman, spearman, archer, the man with the board, the hammer, the
+## Whoever stands in his way: swordsman, spearman, archer, the man with the board, the kanabo, the
 ## sickle, or Raizo. What sets them apart is written in assets/data/fight.json under `kinds`.
 
 signal fell
 signal woke
 signal looses(by: Ronin)
+signal warns(parry: bool, left: float)   ## a blow is on its way and lands in `left` seconds; `parry`: it can be turned aside
+signal spares                             ## the blow he had announced does not come
 
 const NEAR := 7.5          ## metres at which he comes, unless the story says otherwise
 
 var hero: Hero
 var pack: Pack             ## who may strike now; null: he always may
+var beat: Callable         ## like Pack.beat, for one who fights without a pack
 var kind := "ronin"
 var known: Dictionary      ## his entry under `kinds`
 var health := 4.0
@@ -28,6 +31,9 @@ var hidden := false        ## lies in the grass
 var mounted := false       ## on a horse: he takes no turn among those on foot
 var named := false         ## somebody the story knows
 var heard := 0.0           ## 1: he knows
+var _heed := 0.0           # where he turned to, because he heard something there
+var _stir := 0.0           # seconds for which he still looks there
+var held := false          ## the hero has him from behind: he notices nothing more
 var shy := 0.0             ## seconds in which he gives ground
 var draw := 0.0            ## 1: the string is all the way back
 
@@ -38,6 +44,9 @@ var _swap := 2.0
 var _vel := Vector3.ZERO
 var _push := Vector3.ZERO
 var _struck := false
+var _held_back := 0.0      # seconds he holds this blow back so that it lands on the beat
+var _ripe := 0.0           # seconds he has been ready to strike and only waits for the beat
+var _warned := false
 var _soak := 0.0
 var _taken := 0            # cuts in a row that he had no answer to
 var _count := 0
@@ -47,10 +56,12 @@ var _face := 0.0
 var _boards := 0
 var _rest := 0.8
 var _size := 1.0
+var _made_for := ""         # the movement he waits in for which the quiet kill is ready
 var _steps: Footwork       # his feet while he is close to the hero
 var _went := Vector3.ZERO  # how fast he really goes, metres a second
 var _makes := false        # he is making room for somebody beside him
 var _round := 0.0          # which way he goes round what stands between them, as an angle
+var severed: Severed       ## what a blade took off him
 static var _gaits := {}    # his stride, for each kind of body
 
 
@@ -95,7 +106,7 @@ func alive() -> bool:
 
 ## Whether he has yet to notice him
 func unaware() -> bool:
-	return state == "wait" and not hidden and (away and heard < 1.0 or hero.low and absf(_off()) > 1.6)
+	return state == "wait" and alive() and not hidden and not held and (away and heard < 1.0 or hero.low and absf(_off()) > 1.6)
 
 
 func _off() -> float:
@@ -103,31 +114,49 @@ func _off() -> float:
 
 
 func wake(loud := true) -> void:
-	if state != "wait": return
+	if state != "wait" or held: return
 	state = "stalk"; t = 0.0; heard = 1.0; hidden = false; visible = true; _think = randf_range(.7, 1.6)
 	play("e_stance", .3)
 	if loud: fx.sound("kiai", -8.0)
 	woke.emit()
 
 
-## Seconds into his cut, or below zero when he is not cutting: the closing ring asks for it
+## Seconds into his cut, or below zero when he is not cutting or still holds it back: the closing ring asks for it.
+## Counted from its end, so it says when the blade really arrives
 func cutting() -> float:
-	return t if state == "attack" and not _struck else -1.0
+	return (rules.foe_contact(cut) - _lands() if _keeps_time() else t) if state == "attack" and not _struck else -1.0
 
 
 func _begin(c: String) -> void:
-	state = "attack"; cut = c; t = 0.0; _struck = false; guard = false
+	state = "attack"; cut = c; t = 0.0; _struck = false; guard = false; _held_back = _wait_for_beat(c); _ripe = 0.0
+	_warned = true; warns.emit(rules.data.foe[c].parry, _lands())
 	play("e_" + rules.data.foe[c].get("clip", c), .14, 1.0, 0.0, true)
 
 
 ## The end nobody else hears
-func fall_quietly(by: Hero) -> void:
-	health = 0.0; state = "dead"; t = 0.0; _push = Vector3.ZERO; yaw = by.yaw + PI; _soak = .6
-	fx.blood(position + Vector3(0, 1.3, 0), by.forward(), .7); fx.sound("stab", -8.0); fx.hold(.05, .35, .5)
-	if _loose(): _drop(position + Vector3(0, 1.3, 0), by.forward() * rules.data.body.quiet, true)
+## `tone`: how much of his strength is still in his muscles as he goes down, 0 to 1
+func fall_quietly(by: Hero, tone := 1.0) -> void:
+	health = 0.0; state = "dead"; t = 0.0; held = false; _push = Vector3.ZERO; _soak = .6; if hat: hat.resting = false
+	fx.sound("thud", -15.0, .8)
+	if _loose(): _drop(position, Vector3.ZERO, true); body._going *= tone # as fast as he was going, and nothing more
 	else: play("e_die3", .08, 1.0, .35, true)
-	_gush(position + Vector3(0, 1.3, 0), by.forward() + Vector3.UP * .3, rules.data.blood.quiet)
 	fell.emit()
+
+
+## While he is held from behind his parts are where that movement has them; `before`: a thirtieth of a second ago
+func held_in(parts: Array[Transform3D], before: Array[Transform3D]) -> void:
+	state = "wait"; advance(0.0); place(parts); _before = before
+
+
+## His hat has been pushed off his head and is there now, and was there `every`-th of a second ago
+func hat_flies(now: Transform3D, before: Transform3D, every: float) -> void:
+	var h: Array = rules.data.body.hat; hat = WornHat.new(now, h[0], h[1], h[2], world.height, _beside); hat.worn = false; hat.resting = true
+	hat._v.fill((now.origin - before.origin) * every); put_hat(now)
+
+
+## Blood soaks his cloth, so much more of it
+func bleeds(much: float) -> void:
+	_soak = minf(.8, _soak + much)
 
 
 func struck(by: Hero, move: String) -> void:
@@ -164,8 +193,10 @@ func struck(by: Hero, move: String) -> void:
 		fx.hold(rules.data.hit_stop * 2.0, .5 if heavy else .3, .35)
 		if _loose(): _drop(_cut_at(by), side.normalized() * rules.data.body["heavy" if heavy else "light"])
 		else: play(m.dies, .06, 1.0, rules.contact(move) if has(m.dies) else 0.0, true)
+		var off := Severed.choose(rules.data.sever, move, heavy, late, pack == null or not pack.men.any(func(f: Ronin) -> bool: return f.alive())) if _loose() else ""
+		if off: _loses(off, side, n)
 		# out of his chest, towards whoever cut him, and a little the way the blade went
-		_gush(_cut_at(by) - n * .15, (side + n * -1.0).slide(n).normalized() * .45 - n * .75 + Vector3.UP * .55, rules.data.blood["heavy" if heavy else "light"])
+		else: _gush(_cut_at(by) - n * .15, (side + n * -1.0).slide(n).normalized() * .45 - n * .75 + Vector3.UP * .55, rules.data.blood["heavy" if heavy else "light"])
 		if pack: pack.mourn(self)
 		fell.emit()
 		return
@@ -187,14 +218,34 @@ func _gush(at: Vector3, out: Vector3, how: Array) -> void:
 	fx.gush(func() -> Array: var now_: Transform3D = held.call(); return [now_ * where, now_.basis * way], how[0] * q, how[1] * q)
 
 
+## Powder tears a limb off whoever stood close: an arm of one, a leg of the next, on the side it was on. On top of it he is torn in two
+func _torn(push: Vector3, near: float) -> void:
+	var how: Dictionary = rules.data.sever.powder; var off := Vector3(push.x, 0, push.z).normalized()
+	if near < how.tears: return
+	var side := "_l" if (Basis(Vector3.UP, yaw) * Vector3.RIGHT).dot(off) < 0.0 else "_r"
+	_loses("waist" if near >= how.halves else ("arm" if nth % 2 else "leg") + side, push.normalized(), off, rules.data.sever.merged(how, true))
+
+
+## The blade takes `what` off him: one of Severed.CUTS. `way`: where the blade went; `off`: away from whoever struck
+func _loses(what: String, way: Vector3, off: Vector3, how: Dictionary = rules.data.sever) -> void:
+	severed = Severed.take(self, what, way, off, how); fx.sound("sever", -1.0); _soak = minf(_soak, .25)
+	var much: Array = how.blood["neck" if what == "head" else "limb" if what != "waist" else "waist"]
+	fx.gush(func() -> Array: return _stump(what), much[0], much[1]); fx.gush(func() -> Array: return severed.wound() if is_instance_valid(severed) else [], much[2], much[3])
+
+
+# Where the blood leaves him, and which way
+func _stump(what: String) -> Array:
+	return Severed.place(what, body.parts) if body else []
+
+
 ## Where on his trunk the blade goes through
 func _cut_at(by: Hero) -> Vector3:
 	var b := by.blade()
 	return Geometry3D.get_closest_points_between_segments(b[0], b[1], position + Vector3(0, .95, 0) * _size, position + Vector3(0, 1.45, 0) * _size)[1]
 
 
-## Powder or a horse throws him: `push` in metres a second
-func flung(push: Vector3, damage: float) -> void:
+## Powder or a horse throws him: `push` in metres a second. `near`: how near the powder was, 1 under his feet, 0 as far as it reaches; a horse is none
+func flung(push: Vector3, damage: float, near := 0.0) -> void:
 	if not alive(): return
 	if state == "wait": wake(false)
 	hidden = false; health -= damage; _soak = .8; guard = false; draw = 0.0; t = 0.0
@@ -206,6 +257,7 @@ func flung(push: Vector3, damage: float) -> void:
 		fx.sound("hurt", -6.0); _opened(rules.data.open_time, Vector3.ZERO); _push = off * .7; return
 	state = "dead"; _push = Vector3.ZERO; fx.sound("die", -5.0)
 	_embody(); man = null; body.die(true); body.fling(push)
+	if _loose() and Effects.bloody() > 0.0: _torn(push, near)
 	if pack: pack.mourn(self)
 	fell.emit()
 
@@ -236,8 +288,7 @@ func _opened(seconds: float, n: Vector3) -> void:
 
 
 func tick(dt: float) -> void:
-	# an arm that hurts is a slow arm
-	var slow: float = 1.0 - rules.data.full.slow * maxf(wounds[0], wounds[1]) if state == "attack" else 1.0
+	var slow := (_arm() * _lingers()) if state == "attack" else 1.0
 	t += dt * slow
 	var to := hero.position - position; to.y = 0
 	var l := to.length(); var face := atan2(to.x, to.z)
@@ -274,6 +325,10 @@ func tick(dt: float) -> void:
 	if body: _flesh(dt, state == "dead", state == "attack", pack.men if pack else [])
 	if state == "attack" and not up(): state = "reel"; t = 0.0 # he fell in the middle of it
 	if hat: _hat(dt, state == "dead")
+	if severed: severed.tick(dt)
+	if _warned and (state != "attack" or _struck):
+		_warned = false
+		if not _struck: spares.emit()
 
 
 ## His feet find the ground, uphill and down
@@ -314,23 +369,26 @@ func _plant(dt: float) -> void:
 
 ## Sees in front of him, hears what runs, and is sure after a while
 func _wait(dt: float, l: float) -> void:
-	if hidden or hero.state == "dead": return
+	# while the hero has somebody from behind, nobody else gets any wiser
+	if hidden or held or hero.state in ["dead", "exec"]: return
+	if _made_for != clip and l < 20.0 and kind != "rider" and not QuietKill.soon(self).has("made"): _made_for = clip
 	var R := rules.data
-	if looks: yaw = _face + 1.1 * sin(t * .55 + nth)
 	if not away:
-		if l < near and absf(hero.position.y - position.y) < 5.0: wake()
+		# he looks where the hero should come from; who comes bent down from behind is not noticed
+		if l < near and absf(hero.position.y - position.y) < 5.0 and not unaware(): wake()
 		return
+	_stir -= dt; yaw += clampf(wrapf((_heed if _stir > 0.0 else _face + (1.1 * sin(t * .55 + nth) if looks else 0.0)) - yaw, -PI, PI), -1.6 * dt, 1.6 * dt)
 	if l > 14.0: heard = maxf(0.0, heard - dt * .4); return
 	var level := absf(hero.position.y - position.y) < 3.0
 	var seen: bool = level and hero.state != "climb" and absf(_off()) < R.sees.cone and l < (R.sees.sneak if hero.low else R.sees.walk) and world.clear(position, hero.position)
 	var v := hero._vel.length()
 	var hears: bool = level and hero.state == "ground" and not hero.low and v > .8 and l < (R.hears.run if v > R.hears.loud else R.hears.walk)
 	var was := heard
-	heard = clampf(heard + dt * ((.75 if hero.low else 1.5) * (1.0 + maxf(0.0, 1.0 - l / 4.0) * 2.0) if seen else (1.5 if v > R.hears.loud else .55) if hears else -.4), 0.0, 1.0)
+	heard = clampf(heard + dt * ((.75 if hero.low else 1.5) * (1.0 + maxf(0.0, 1.0 - l / 4.0) * 2.0) * (R.steal.hush if hero.hushed < R.steal.after else 1.0) if seen else (1.5 if v > R.hears.loud else .55) if hears else -.4), 0.0, 1.0)
 	if was < .35 and heard >= .35:
-		fx.sound("ka", -20.0); sits = false; looks = false
+		# something was there: he turns, but not all the way, and after a while back again
+		fx.sound("ka", -20.0); sits = false; _stir = R.steal.stir; _heed = yaw + _off() * .6
 		if has("e_idle"): play("e_idle", .5)
-	if heard >= .35: yaw += clampf(_off(), -1.6 * dt, 1.6 * dt)
 	if heard >= 1.0: wake()
 
 
@@ -343,6 +401,40 @@ func _settle() -> void:
 	_think = randf_range(.9, 1.9) * rules.data.modes[rules.mode].think; _lax = 0.0
 	guard = randf() < .5 * (1.0 - maxf(wounds[0], wounds[1]))
 	if pack: pack.done(self)
+
+
+# An arm that hurts is a slow arm
+func _arm() -> float:
+	return 1.0 - rules.data.full.slow * maxf(wounds[0], wounds[1])
+
+
+func _keeps_time() -> bool:
+	return _beat().is_valid()
+
+
+func _beat() -> Callable:
+	return pack.beat if pack else beat
+
+
+# Seconds he has to hold a blow back so that it lands on the beat: never so many that it becomes another blow
+func _wait_for_beat(c: String) -> float:
+	if not _keeps_time(): return 0.0
+	var by := rules.foe_contact(c) / _arm(); return clampf(_beat().call(by) - by, 0.0, rules.data.beat.hold)
+
+
+# He holds it back while he raises the blade, softly into it and out of it again; the last of the way goes as fast as ever.
+# The time it takes to get as far as `t`, and with it how fast he moves there
+func _raise() -> float:
+	var at := rules.foe_contact(cut); return maxf(at - rules.data.beat.last, at * .6)
+
+
+func _lingers() -> float:
+	var w := _raise(); return 1.0 if _held_back == 0.0 or t >= w else 1.0 / (1.0 + _held_back * _arm() / w * (1.0 - cos(TAU * t / w)))
+
+
+# Seconds until his blow lands
+func _lands() -> float:
+	var u := clampf(t / _raise(), 0.0, 1.0); return (rules.foe_contact(cut) - t) / _arm() + _held_back * (1.0 - u + sin(TAU * u) / TAU)
 
 
 func _stalk(dt: float, l: float) -> Vector3:
@@ -368,7 +460,9 @@ func _stalk(dt: float, l: float) -> Vector3:
 	_vel = _vel.lerp(want, 1.0 - exp(-dt * 7.0))
 	_goes()
 	if _think < 0.0 and turn_ and up() and (pack == null or pack.open(self)) and l < keep[1] + .8 and hero.state != "dead" and hero.up() and hero.high < 1.0 and absf(hero.position.y - position.y) < 1.8:
-		_begin("butt" if shaft > 0.0 and l < shaft else cuts[_count % cuts.size()]); _count += 1
+		# rather than hold the blade up long he waits a moment before he begins
+		var c: String = "butt" if shaft > 0.0 and l < shaft else cuts[_count % cuts.size()]; _ripe += dt
+		if _wait_for_beat(c) <= R.beat.near or _ripe > R.beat.hold: _begin(c); _count += 1
 	return _vel
 
 

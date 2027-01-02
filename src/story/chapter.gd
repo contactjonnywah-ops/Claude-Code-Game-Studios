@@ -48,7 +48,6 @@ var _next := -1.0           # seconds until the next part begins
 var _found := 0
 var _down := 0
 var _sung := 0.0
-var _quiet := 0.0
 var _idle := 0.0
 var _nearest := INF
 var _blow := 0.0
@@ -59,6 +58,8 @@ var _after := Callable()
 var _drown := -1.0
 var _stood := 0.0
 var _black := 0.0           # holds the picture dark
+var _cast: Array[Dictionary] = [] # who plays in the scene that is shown: who, speed
+var _strayed := 0.0         # seconds until he is shown his sword again
 var _horses: Array[Horse] = []
 var _rode := false          # the riders of this part have come
 var _kegs: Array[Keg] = []
@@ -66,6 +67,8 @@ var _embers: Array[Dictionary] = [] # grass that burns where powder went off
 var _rocks: Array[Boulder] = []
 var _next_rock := .6
 var _shake := 0.0
+var _drift := Vector3.ZERO  # how fast what the camera looks at is moving
+var _beside := 1.0          # how much of the way to his shoulder there is room for it
 var _clear := 1.0
 var _kill := KillCamera.new()
 var _stark := false         # the last blow is shown as a print
@@ -91,7 +94,7 @@ func _ready() -> void:
 	controls.cut.connect(_cut); controls.heavy.connect(func() -> void: if _free(): hero.heavy()); controls.dodge.connect(func() -> void: if _free(): hero.dodge())
 	controls.jump.connect(_jump); controls.sneak.connect(func() -> void: if _free(): hero.sneak()); controls.let_loose.connect(_let_loose)
 	hero.died.connect(func() -> void: _over = 0.0); hero.drowned.connect(_sink)
-	hero.ready_at(rules, world, fx, world.inside(Vector3(48.33, 0, 10.33)), 2.05); hero.foes = _men; hero.kegs = _kegs; pack.men = _men; hero.threw.connect(func(h: Horse) -> void: add_child(h); _horses.append(h))
+	hero.ready_at(rules, world, fx, world.inside(Vector3(48.33, 0, 10.33)), 2.05); hero.foes = _men; hero.kegs = _kegs; pack.men = _men; pack.beat = score.until_beat; hero.took.connect(_has_taken); hero.stole.connect(func(_f: Ronin) -> void: score.sting("stealth")); hero.threw.connect(func(h: Horse) -> void: add_child(h); _horses.append(h))
 	start("title")
 
 
@@ -116,12 +119,25 @@ func start(what: String) -> void:
 			cranes = s.cranes; prayed = s.prayed; fallen = s.fallen; played = s.time; enter(s.part, false); _on()
 
 
-## Nothing is seen of it: her song, and how it stops
+## The night it happened: they ride in, she sings, and one of them has heard her. What they do is only heard.
 func _raid() -> void:
 	enter(0, true); hero.kneeling = true
 	if manual: return
-	_black = 7.5; controls.dark = 1.0; score.line(story.song[0], .6, -6.0)
-	for q: Array in [[4.3, "kiai", -9.0], [4.7, "thud", -4.0], [5.1, "cut", -8.0], [5.3, "ouch", -4.0], [5.9, "thud", -2.0]]: get_tree().create_timer(q[0]).timeout.connect(func() -> void: fx.sound(q[1], q[2]); score.hush())
+	raid()
+
+
+## The opening as it is shown: the raid, black, and how he wakes
+func raid() -> void:
+	for p in _paper: p.visible = false
+	score.line(story.song[0], .4, -6.0); _scene(story.scenes.raid, _wakes)
+
+
+func _wakes() -> void:
+	var from: Array = here.from; hero.position = world.inside(Vector3(from[0], 0, from[1])); hero.yaw = from[2]; hero.kneeling = true; hero.visible = true; look = Vector2(from[2], .12)
+	for p in _paper: p.visible = true
+	score.hush(); _black = 3.2; controls.dark = 1.0
+	if not manual: for q: Array in [[.3, "kiai", -9.0], [.7, "thud", -4.0], [1.1, "cut", -8.0], [1.3, "ouch", -4.0], [1.9, "thud", -2.0]]: get_tree().create_timer(q[0]).timeout.connect(func() -> void: fx.sound(q[1], q[2]))
+	var all: Array = story.scenes.wakes.shots.duplicate(true); all[0].seconds += _black; show_shots(all)
 
 
 func _free() -> bool:
@@ -148,6 +164,7 @@ func _land(n: int) -> void:
 
 
 func _empty() -> void:
+	_dismiss()
 	if hero.horse: hero.horse.queue_free(); hero.horse = null; hero._lift(Vector3.ZERO); hero.state = "ground"
 	for f in _men: f.queue_free()
 	for a in _arrows: a.queue_free()
@@ -166,7 +183,9 @@ func enter(k: int, on: bool) -> void:
 	var was := at_part; at_part = k; here = story.parts[k]; var from: Array = here.from; var moved := world.land != int(here.land)
 	_land(int(here.land)); world.part(k, here.sky, story.fires)
 	if on and not moved and was >= 0:
-		while _men.size() > LIE: _men.pop_front().queue_free()
+		# the dead of earlier fights go first, and whoever he has left far behind
+		for f: Ronin in _men.duplicate(): if f.alive() and f.position.distance_to(hero.position) > 45.0: _men.erase(f); f.queue_free()
+		for f: Ronin in _men.duplicate(): if _men.size() > LIE and not f.alive(): _men.erase(f); f.queue_free()
 	else:
 		_empty(); fx.clear()
 		hero.ready_at(rules, world, fx, world.inside(Vector3(from[0], 0, from[1])), from[2]); hero.state = "ground"; hero.soak = 0.0; hero.gore = 0.0; hero.high = 0.0; hero.low = false; hero.guard = -1.0; hero.step = -1.0; hero._vel = Vector3.ZERO; hero._kite.visible = false
@@ -174,7 +193,9 @@ func enter(k: int, on: bool) -> void:
 	hero.full = false
 	hero.most = rules.data.hero_health + prayed.size(); hero.health = hero.most; hero.has_kite = k > 1; hero.weak = here.get("slow", false); hero.kneeling = false
 	if hero.weak: hero.health = 1.0; hero.gore = .6
-	_over = -1.0; _next = -1.0; _found = 0; _down = 0; _wait = 2.0; _nearest = INF; _idle = 0.0; _stood = 0.0; _more = here.get("more", []).duplicate(); _drown = -1.0; shots = []; _rode = false
+	for f in _men: if f.hidden and f.state == "wait": f.hidden = false; f.visible = false; f.health = 0.0; f.state = "dead"
+	hero.bare = here.get("takes", {}).get("what", "") == "sword"; _strayed = 0.0
+	_over = -1.0; _next = -1.0; _found = 0; _down = 0; _wait = 2.0; _nearest = INF; _idle = 0.0; _stood = 0.0; _more = here.get("more", []).duplicate(); _drown = -1.0; shots = []; _after = Callable(); _dismiss(); hero.visible = true; _rode = false
 	if _kill.on: _kill.stop(); fx._still = 0.0; fx._slow = 0.0
 	_set_kegs(here.get("kegs", [])); _next_rock = rules.data.boulder.first
 	for q: Dictionary in here.get("men", []): _post(q)
@@ -191,8 +212,8 @@ func _man(q: Dictionary, at: Vector3) -> Ronin:
 	f.ready_at(rules, world, fx, hero, world.inside(at), _count); _count += 1
 	if q.has("hp"): f.health = q.hp
 	if q.has("cuts") and f.kind in ["ronin", "duelist"]: f.cuts = q.cuts
-	f.near = q.get("near", 7.5); f.pack = pack; f.away = q.has("away"); f.looks = q.has("looks"); f.sits = q.has("sits"); f.hidden = q.has("hide"); f.named = q.has("name")
-	f.fell.connect(_fell.bind(f)); f.looses.connect(_loose); _men.append(f)
+	f.set_meta("part", at_part); f.near = q.get("near", 7.5); f.pack = pack; f.away = q.has("away"); f.looks = q.has("looks"); f.sits = q.has("sits"); f.hidden = q.has("hide"); f.named = q.has("name")
+	f.fell.connect(_fell.bind(f)); f.looses.connect(_loose); f.warns.connect(score.cue); f.spares.connect(score.spare); _men.append(f)
 	return f
 
 
@@ -210,7 +231,7 @@ func _last_blow(f: Ronin) -> void:
 	if hero.state in ["exec", "dead"] or _arrows or up.any(func(o: Ronin) -> bool: return o.state == "attack" or o.draw > 0.0): return
 	if not f.named and (up or _more): return
 	var size := get_viewport().get_visible_rect().size
-	if _kill.begin(rules.data.film, world, hero, f, _men, f.named, look.x, size.x / size.y, _room): fx.hold(.05, rules.data.film.slow, rules.data.film.slow_by)
+	if _kill.begin(rules.data.film, world, hero, f, _men, f.named, look.x, size.x / size.y, _room): fx.hold(.05, rules.data.film.slow, rules.data.film.slow_by); score.sting("kill")
 
 
 ## Riders come out of the dark once he is near enough to where he goes. Whoever waits there leaves them to it.
@@ -243,7 +264,7 @@ func _loose(by: Ronin) -> void:
 
 ## Whoever else is there in this part, and the cranes that nobody has found
 func _people() -> void:
-	for f: Node in _folk + _paper: f.queue_free()
+	for f: Node in _folk + _paper + get_tree().get_nodes_in_group("crane"): f.queue_free()
 	_folk.clear(); _paper.clear()
 	for q: Dictionary in story.people:
 		if int(q.land) != world.land or (q.when as String)[at_part] != "1": continue
@@ -254,7 +275,7 @@ func _people() -> void:
 	for k in story.cranes.size():
 		var c: Dictionary = story.cranes[k]
 		if k in cranes or c.given or int(c.land) != world.land or k == 2 and at_part < 9: continue
-		var p := PaperCrane.new(); p.position = Vector3(c.at[0], world.height(c.at[0], c.at[1]) + c.high, c.at[1]); p.set_meta("k", k); add_child(p); _paper.append(p)
+		var p := PaperCrane.new(); p.position = Vector3(c.at[0], world.height(c.at[0], c.at[1]) + c.high, c.at[1]); p.set_meta("k", k); p.add_to_group("crane"); p.scale *= float(c.get("size", 1.0)); add_child(p); _paper.append(p)
 
 
 ## One swordsman after another, at the farm
@@ -262,7 +283,7 @@ func practice() -> void:
 	at_part = -1; here = {}; _land(0); _empty(); fx.clear(); _people_none(); world.part(0, "Night", story.fires); _count = 0; _over = -1.0; _wait = 0.0; shots = []
 	var way := 2.2
 	hero.ready_at(rules, world, fx, world.slide(Vector3(48, 0, 9), Vector3.ZERO), way)
-	hero.state = "ground"; hero.soak = 0.0; hero.gore = 0.0; hero.guard = -1.0; hero.step = -1.0; hero.high = 0.0; hero.weak = false; hero.low = false; hero.kneeling = false; hero.has_kite = false; hero.full = rules.data.full.practice
+	hero.state = "ground"; hero.soak = 0.0; hero.gore = 0.0; hero.guard = -1.0; hero.step = -1.0; hero.high = 0.0; hero.weak = false; hero.low = false; hero.kneeling = false; hero.has_kite = false; hero.bare = false; hero.full = rules.data.full.practice
 	look = Vector2(way, .12); _at = hero.position + Vector3(0, 1.45, 0)
 	_come(6.5)
 	_camera(1.0)
@@ -270,7 +291,7 @@ func practice() -> void:
 
 
 func _people_none() -> void:
-	for f: Node in _folk + _paper: f.queue_free()
+	for f: Node in _folk + _paper + get_tree().get_nodes_in_group("crane"): f.queue_free()
 	_folk.clear(); _paper.clear()
 
 
@@ -282,7 +303,7 @@ func _come(far: float) -> void:
 		var p: Vector3 = hero.position + Vector3(sin(a), 0, cos(a)) * far * (1.0 - .3 * (k / 24))
 		if world.wall(p.x, p.z) > .8 and world.clear(p, hero.position): at = p; break
 	foe = Ronin.new(against); add_child(foe); foe.full = rules.data.full.practice; foe.ready_at(rules, world, fx, hero, world.inside(at, .3), _count); _count += 1
-	foe.fell.connect(func() -> void: _wait = rules.data.next_foe); foe.fell.connect(_fell.bind(foe))
+	foe.fell.connect(func() -> void: _wait = rules.data.next_foe); foe.fell.connect(_fell.bind(foe)); foe.warns.connect(score.cue); foe.spares.connect(score.spare); foe.beat = score.until_beat
 	_men.append(foe)
 	if _men.size() > 4: _men.pop_front().queue_free()
 	hero.foe = foe; controls.foe = foe
@@ -307,7 +328,8 @@ func tick(dt: float) -> void:
 	hero.tick(dt)
 	pack.look = look.x; pack.late = maxi(at_part, 0)
 	if hero.state == "hurt": pack.mercy()
-	if shots.is_empty(): pack.tick(dt); for m in _men: m.tick(dt)
+	if shots.is_empty(): pack.tick(dt)
+	if shots.is_empty() or shots[0].get("live", false): for m in _men: m.tick(dt)
 	for a in _arrows:
 		a.tick(dt, hero, world, fx)
 		if a.gone: a.queue_free()
@@ -342,14 +364,14 @@ func _frame(real: float) -> void:
 	var fights := _men.any(func(f: Ronin) -> bool: return f.alive() and f.state != "wait" and f.position.distance_to(hero.position) < 14.0)
 	_bars = move_toward(_bars, float(Settings.values.bars == "always" or Settings.values.bars == "fights" and (fights or _kill.on or not shots.is_empty())), real * 1.6)
 	camera.fov = Settings.PLAIN_VIEW if _kill.on or not shots.is_empty() else Settings.values.view
-	film.material.set_shader_parameter("bars", rules.data.film.bars * smoothstep(0.0, 1.0, _bars)); film.material.set_shader_parameter("death", float(_kill.on)); _print(_kill.on)
+	film.material.set_shader_parameter("bars", rules.data.film.bars * smoothstep(0.0, 1.0, _bars)); film.material.set_shader_parameter("death", float(_kill.red())); _print(_kill.red())
 
 
 func _title_page(dt: float) -> void:
 	_sung += dt; controls.dark = 0.0
 	var a := .9 + sin(_sung * .035) * .16; var p := Vector3(50, 0, 8) + Vector3(sin(a), 0, cos(a)) * 11.5
 	camera.position = Vector3(p.x, maxf(world.height(p.x, p.z), world.height(50, 8)) + 1.5, p.z); camera.look_at(Vector3(50, world.height(50, 8) + 2.3, 8))
-	film.material.set_shader_parameter("hurt", 0.0); score.tick({ "insects": 1.0, "wind": .4, "grief": 1.0 }, dt); world.look(camera.position)
+	film.material.set_shader_parameter("hurt", 0.0); score.tick({ "title": 1.0 }, dt); world.look(camera.position)
 
 
 ## Whom he faces: near, awake, and where he is told to go
@@ -392,13 +414,64 @@ func alert() -> Array[Ronin]:
 	return _men.filter(func(f: Ronin) -> bool: return f.alive() and f.state != "wait")
 
 
+## Who of this part still lives. Men he has slipped past earlier do not count
+func _of_part() -> Array[Ronin]:
+	return _men.filter(func(f: Ronin) -> bool: return f.alive() and f.get_meta("part", -1) == at_part)
+
+
+## Where part k is: its first man, or where it leads
+func _place(k: int) -> Array:
+	var q: Dictionary = story.parts[k]
+	return q.men[0].at if q.has("men") else q.finds[0] if q.has("finds") else q.get("goal", q.from)
+
+
+## Whether he may leave part k behind without having done what is there
+func _may_pass(k: int) -> bool:
+	var q: Dictionary = story.parts[k]
+	if q.get("must", false) or q.get("boss", false): return false
+	if not q.has("men") or q.get("slip", false): return true
+	return k == at_part and q.has("trap") and _of_part().all(func(f: Ronin) -> bool: return f.state == "wait")
+
+
+## The part he has come to. Whoever takes his own way finds the story there, not where he left it.
+func _reached() -> int:
+	var far := at_part
+	for k in range(at_part + 1, story.parts.size()):
+		if int(story.parts[k].land) != world.land or not _may_pass(k - 1): break
+		if _off(_place(k)) < float(story.parts[k].get("reach", story.reach)): far = k
+	return far
+
+
+## He steps up to what sticks there and pulls it out, seen from the side
+func _grab(q: Dictionary) -> void:
+	# `grip` and `way`: the middle of the hilt and where the blade points, when it lies at a slant; else it sticks upright at `at`
+	var where := Vector3(q.grip[0], q.grip[1], q.grip[2]) if q.has("grip") else Vector3(q.at[0], world.height(q.at[0], q.at[2]) + q.at[1], q.at[2])
+	if hero.take(q.what, where, Vector3(q.way[0], q.way[1], q.way[2]) if q.has("way") else Vector3.DOWN):
+		show_shots(q.shots, func() -> void:
+			if world.thing(int(q.thing)).visible: _has_taken(q.what) # whoever disturbed him: without it the story does not go on
+			_go_on())
+
+
+## One picture of a scene, from places in the world. What moves in it goes on moving
+func _pic(eye: Vector3, to: Vector3, at: Vector3, seconds: float) -> Dictionary:
+	var q := func(p: Vector3) -> Array: return [p.x, p.y - world.height(p.x, p.z), p.z]
+	return { eye = q.call(eye), to = q.call(to), look = q.call(at), seconds = seconds, say = "", live = true }
+
+
+## It is in his hand now and no longer there
+func _has_taken(what: String) -> void:
+	if here.has("takes"): world.thing(int(here.takes.thing)).visible = false
+	if what == "sword": hero.bare = false
+
+
 ## What the story waits for
 func _tell(dt: float) -> void:
-	var up := alert(); var fighting := not up.is_empty(); var left: Array[Ronin] = _men.filter(func(f: Ronin) -> bool: return f.alive())
+	var up := alert().filter(func(f: Ronin) -> bool: return f.position.distance_to(hero.position) < 30.0); var fighting := not up.is_empty(); var left := _of_part()
 	_calm = 0.0 if up.any(func(f: Ronin) -> bool: return f.position.distance_to(hero.position) < 18.0) else _calm + dt
 	hero.calm = _calm > 2.5 and hero.guard < 0.0 and hero.state != "attack"
 	if hero.state == "dead" or _over >= 0.0: return
-	_cranes(fighting, dt); _duels(dt)
+	_cranes(fighting); _duels(dt)
+	if shots: return
 	if _next >= 0.0:
 		_next -= dt
 		if _next < 0.0: _go_on()
@@ -408,19 +481,34 @@ func _tell(dt: float) -> void:
 		if int(story.shrines[q].land) == world.land and not q in prayed and _off(story.shrines[q].at) < 1.9 and hero.state == "ground":
 			prayed.append(q); hero.most += 1.0; hero.health = hero.most; hero.kneeling = true; fx.sound("bell", -6.0); _keep()
 	if here.get("boss", false): _losing(dt); return
-	# the men in the grass get up when he is in their midst
-	if here.has("trap") and (d < here.trap or fighting):
-		var first := true
-		for f in _men:
-			if f.state == "wait" and f.hidden: f.wake(first); f._think = .7 + .5 * _men.find(f); first = false
+	# the men in the grass get up when he is in their midst, and for nothing else
+	if here.has("trap") and left.any(func(f: Ronin) -> bool: return f.hidden) and (d < here.trap or left.any(func(f: Ronin) -> bool: return f.hidden and hero._flat(f) < 1.8)):
+		var n := 0
+		for f in left: if f.hidden: f.wake(n == 0); f._think = 1.2 + .5 * n; n += 1
+		fx.sound("odaiko", -2.0)
+		if here.has("shots_trap"): show_shots(here.shots_trap); return
 	# more of them come as long as there are any: first one falls, then the next
 	if _more and fighting or _more and left.is_empty() and here.has("men"):
 		_wait -= dt
 		if _wait <= 0.0 and left.size() < int(here.get("alive", 3)): _wait = randf_range(1.0, 2.2); _call()
 	_ambush(d, left)
-	_lead(d, g, fighting, dt)
+	# whom he has to meet first is where the wind blows to
+	if left and not here.has("trap") and not here.get("slip", false): var at := left[0].position; _lead(_off([at.x, at.z]), [at.x, at.z], fighting, dt)
+	else: _lead(d, g, fighting, dt)
+	if here.has("takes"):
+		var to: Array = here.goal; var off := _off(to)
+		if off < here.r and hero.state == "ground" and not fighting: _grab(here.takes); return
+		_strayed -= dt
+		if here.get("must", false):
+			# without his sword he goes nowhere: it is shown to him where it is
+			if off > 15.0 and _strayed <= 0.0:
+				_strayed = 20.0; show_shots([here.takes.shots[0]])
+			return
+	if not fighting:
+		var far := _reached()
+		if far > at_part: enter(far, true); return
+	if here.has("takes"): return
 	var there: bool = d < here.get("r", 2.5) and hero.state in ["ground", "ride"]
-	if here.id == "farm" and not 0 in cranes: return
 	if here.has("riders") and not _rode: return
 	if here.has("men"):
 		if here.get("slip", false) and there and not fighting: pass
@@ -450,13 +538,17 @@ func _keep() -> void:
 func _go_on() -> void:
 	var h := here
 	if h.has("crane"): _take(int(h.crane))
+	var went := _after; var shown := not shots.is_empty()
 	if h.has("line"): score.line(story.song[int(h.line)], .2, -8.0)
 	if h.has("drum"): fx.sound("odaiko", 0.0)
 	if h.has("ends"): controls.say(h.ends)
-	if at_part == 0: fx.sound("draw", -6.0)
-	if at_part == 1: score.line(story.song[1], .2, -9.0)
-	if h.has("shots_end"): show_shots(h.shots_end, _step_on)
-	else: _step_on()
+	var on := func() -> void:
+		if h.has("shots_end"): show_shots(h.shots_end, _step_on)
+		else: _step_on()
+	if not shown: on.call(); return
+	_after = func() -> void:
+		if went.is_valid(): went.call()
+		on.call()
 
 
 func _step_on() -> void:
@@ -475,19 +567,24 @@ func _finish() -> void:
 
 func _take(k: int) -> void:
 	if k in cranes: return
-	cranes.append(k); score.hush(); var t := score.line(story.song[k], .15, -5.0); _quiet = t + 2.0; _keep()
+	cranes.append(k); score.hush(); score.line(story.song[k], .15, -5.0); _keep()
 	for p in _paper.duplicate():
-		if p.get_meta("k") == k: _paper.erase(p); p.queue_free()
+		if p.get_meta("k") == k: _paper.erase(p); _picks(p)
 
 
-## Near one that lies there its first note is heard now and then. Nothing on the screen says so.
-func _cranes(fighting: bool, dt: float) -> void:
-	_quiet -= dt; _sung -= dt
-	if fighting: return
-	for p in _paper:
-		var l := Vector2(p.position.x - hero.position.x, p.position.z - hero.position.z).length()
-		if l < 1.7 and hero.state == "ground" and not _men.any(func(f: Ronin) -> bool: return f.hidden and f.alive()): _take(p.get_meta("k")); return
-		if l < 16.0 and _quiet < 0.0 and _sung < 0.0: _sung = 3.4; score.note(story.song[p.get_meta("k")][0][0], lerpf(-9.0, -24.0, l / 16.0)); return
+## One of her cranes is found: it is seen from close by, and he bends down to it
+func _picks(p: PaperCrane) -> void:
+	var to := p.position - hero.position; to.y = 0.0; var u := to.normalized() if to.length() > .1 else hero.forward(); var n := Vector3(u.z, 0, -u.x)
+	hero._vel = Vector3.ZERO; hero.yaw = atan2(u.x, u.z); hero.low = false; hero.kneeling = p.position.y - world.height(p.position.x, p.position.z) < 1.0
+	if hero.position.distance_to(p.position) < .75: hero.position = world.slide(hero.position, u * -.5)
+	var e := p.position + Vector3(0, .16, 0)
+	show_shots([_pic(e + u * .95 + n * .45 + Vector3(0, .10, 0), e + u * .75 + n * .35 + Vector3(0, .06, 0), e - u * .12 + Vector3(0, .05, 0), 2.6)], p.queue_free)
+
+
+## Whoever walks up to one that nobody guards takes it
+func _cranes(fighting: bool) -> void:
+	if fighting or hero.state != "ground" or _men.any(func(f: Ronin) -> bool: return f.hidden and f.alive()): return
+	for p in _paper: if Vector2(p.position.x - hero.position.x, p.position.z - hero.position.z).length() < 1.4: _take(p.get_meta("k")); return
 
 
 ## Which way: nobody says it. When he has come no nearer for a while, leaves and dust blow there.
@@ -551,15 +648,8 @@ func _sounds(dt: float) -> void:
 	if world.land == 0: want["falls"] = clampf(1.0 - Vector2(hero.position.x + 7.0, hero.position.z + 18.7).length() / 34.0, 0.0, 1.0)
 	var up := alert().filter(func(f: Ronin) -> bool: return f.position.distance_to(hero.position) < 16.0).size() if at_part >= 0 else int(foe != null and foe.alive() and foe.position.distance_to(hero.position) < 7.0)
 	if hero.state != "dead" and not _duel:
-		if here.get("fight", "") == "raizo" and up:
-			want["raizo"] = 1.0
-			if here.get("boss", false) and _stood > rules.data.raizo.quiet: want["raizo"] = 0.0; want["wind"] = 1.0
-			elif up > 2 or here.get("boss", false): want["fury"] = .8
-		elif up:
-			want["stalk"] = .8; want["fight"] = 1.0
-			if up > 2: want["blaze"] = .8
-		elif hero.state == "glide": want["kite"] = 1.0
-		elif here.get("tune", ""): want[here.tune] = float(here.get("loud", 1.0)) * float(_quiet < 0.0)
+		# one song for every fight, and none without one. Where the last one begins to go wrong it stops
+		if up and not (here.get("boss", false) and _stood > rules.data.raizo.quiet): want["battle"] = 1.0
 	score.tick(want, dt)
 
 
@@ -613,7 +703,7 @@ func _blast(q: Keg) -> void:
 	for f: Ronin in _men.duplicate():
 		var l := f.position.distance_to(at)
 		if l > R.blast or not f.alive(): continue
-		var k := 1.0 - .45 * l / float(R.blast); f.flung((away.call(f.position) as Vector3) * R.fling * k + Vector3(0, (3.6 if f.kind == "brute" else 6.0) * k, 0), R.damage)
+		var k := 1.0 - .45 * l / float(R.blast); f.flung((away.call(f.position) as Vector3) * R.fling * k + Vector3(0, (3.6 if f.kind == "brute" else 6.0) * k, 0), R.damage, 1.0 - l / float(R.blast))
 	if hero.position.distance_to(at) < R.hurts and hero.state != "dead":
 		if hero.state == "dodge" and hero.step >= 0.0 and hero.step < rules.data.dodge_safe + .1: hero._push += (away.call(hero.position) as Vector3) * 4.0
 		else: hero.hurt(1.0, (away.call(hero.position) as Vector3) * 1.5)
@@ -640,15 +730,8 @@ func _tumble(dt: float) -> void:
 # ---------------------------------------------------------------- the sword held, and let go
 
 func _cut() -> void:
-	if not _free(): return
-	if hero.state == "ground":
-		var best: Ronin = null; var s := 2.1
-		for f in _men:
-			if f.alive() and f.unaware() and absf(f._off()) > 1.2:
-				var l := f.position.distance_to(hero.position)
-				if l < s: s = l; best = f
-		if best: hero.quiet(best); return
-	hero.cut()
+	# behind a man who knows of nothing this becomes a quiet end: Hero.prey
+	if _free(): hero.cut()
 
 
 ## He walks up to a man with the sword held. The drum strikes three times, evenly; the fourth stroke is his.
@@ -656,7 +739,7 @@ func _duels(dt: float) -> void:
 	controls.patient = not _duel.is_empty()
 	if _duel.is_empty():
 		for f in _men:
-			if f.kind == "ronin" and f.state == "wait" and not f.away and not f.hidden and f.position.distance_to(hero.position) < f.near + 4.0:
+			if f.kind == "ronin" and f.state == "wait" and not f.away and not f.hidden and not (hero.low and f.unaware()) and f.position.distance_to(hero.position) < f.near + 4.0:
 				controls.patient = true
 				if controls.holding() > .17 and hero.state == "ground" and alert().is_empty():
 					_duel = { f = f, t = 0.0, n = 0 }; f.state = "face"; f.play("e_stance", .3); hero.low = false; fx.sound("odaiko", -2.0)
@@ -690,11 +773,34 @@ func show_shots(list: Array, then := Callable()) -> void:
 	if shots[0].get("say", ""): controls.say(shots[0].say, shots[0].seconds)
 
 
+## A scene with people who are only there for it: `cast` (kind, at, yaw, speed in metres a second), where he stands meanwhile, and its pictures
+func _scene(q: Dictionary, then: Callable) -> void:
+	for c: Dictionary in q.get("cast", []):
+		var f: Ronin = Rider.new() if c.kind == "rider" else Ronin.new(c.kind); add_child(f); f.ready_at(rules, world, fx, hero, world.inside(Vector3(c.at[0], 0, c.at[1])), _cast.size() + 1); f.yaw = c.yaw
+		f.play("e_ride" if f is Rider else "e_idle" if f.has("e_idle") else "e_stance", 0.0); _cast.append({ who = f, speed = c.speed })
+	if q.has("hero"): hero.position = world.inside(Vector3(q.hero[0], 0, q.hero[1])); hero.yaw = q.hero[2]; hero.kneeling = false
+	_act(.01); show_shots(q.shots, func() -> void: _dismiss(); then.call())
+
+
+func _act(dt: float) -> void:
+	for c in _cast:
+		var f: Ronin = c.who; f.position = world.slide(f.position, f.forward() * c.speed * dt, .4)
+		if f is Rider:
+			for k in (f as Rider).horse.gallop(dt, c.speed): var l := f.position.distance_to(camera.position); if l < 30.0: fx.sound("thud", lerpf(-9.0, -26.0, l / 30.0), 1.3)
+			(f as Rider)._lift((f as Rider).horse.bob)
+		f.advance(dt)
+
+
+func _dismiss() -> void:
+	for c in _cast: c.who.queue_free()
+	_cast.clear()
+
+
 func _show(dt: float) -> void:
-	_shot += dt; var q: Dictionary = shots[0]; var u := clampf(_shot / q.seconds, 0.0, 1.0)
+	_act(dt); _shot += dt; var q: Dictionary = shots[0]; var u := clampf(_shot / q.seconds, 0.0, 1.0)
 	var put := func(a: Array) -> Vector3: return Vector3(a[0], world.height(a[0], a[2]) + a[1], a[2])
 	camera.position = (put.call(q.eye) as Vector3).lerp(put.call(q.to), smoothstep(0.0, 1.0, u)); camera.look_at(put.call(q.look))
-	if controls.skipped(dt): shots = [q]; _shot = INF
+	if controls.skipped(dt): shots = [q]; _shot = INF; _black = 0.0
 	if _shot < q.seconds: return
 	_shot = 0.0; shots.pop_front()
 	if shots:
@@ -705,6 +811,9 @@ func _show(dt: float) -> void:
 
 
 func _camera(dt: float) -> void:
+	if hero.theft and hero.theft.t < 0.0:
+		var size := get_viewport().get_visible_rect().size
+		if _kill.steal(rules.data.film, world, hero, _men, size.x / size.y, _room): _kill.tick(0.0, camera); return
 	var near := foe != null and foe.alive() and foe.position.distance_to(hero.position) < 9.0 and hero.state in ["ground", "attack", "dodge", "hurt"] and _duel.is_empty()
 	var coming := foe is Rider and (foe as Rider).coming() and foe.position.distance_to(hero.position) < 24.0 and hero.state == "ground"
 	_fight = move_toward(_fight, float(near or coming), dt * 1.2)
@@ -717,22 +826,35 @@ func _camera(dt: float) -> void:
 	elif hero.state in ["climb", "glide", "ride"] and controls.turn == Vector2.ZERO:
 		look.x += wrapf(hero.yaw - look.x, -PI, PI) * minf(1.0, dt * .9); look.y = lerpf(look.y, .30 if hero.state == "glide" else .14 if hero.state == "ride" else -.12, minf(1.0, dt * .8))
 	controls.turn = Vector2.ZERO
-	_at = _at.lerp(hero.position + Vector3(0, .95 if hero.low or hero.kneeling or hero.weak else 2.15 if hero.state == "ride" else 1.45, 0), 1.0 - exp(-dt * 11.0))
+	# it follows him as something that has weight: where he starts, stops or is set down elsewhere it does not jerk
+	var to := hero.position + Vector3(0, .95 if hero.low or hero.kneeling or hero.weak else 2.15 if hero.state == "ride" else 1.45, 0); var lag := _at - to; var gain := (_drift + lag * 20.0) * dt; _at = to + (lag + gain) * exp(-dt * 20.0); _drift = (_drift - gain * 20.0) * exp(-dt * 20.0)
 	var back := -Vector3(sin(look.x) * cos(look.y), -sin(look.y), cos(look.x) * cos(look.y))
-	var side := Vector3(-cos(look.x), 0, sin(look.x)) * .55
-	var from := _at + side * minf(1.0, maxf(0.0, _room(_at + side)))
+	var side := Vector3(-cos(look.x), 0, sin(look.x)) * .55; _beside = lerpf(_beside, clampf(_room(_at + side), 0.0, 1.0), 1.0 - exp(-dt * 10.0))
+	var from := _at + side * _beside
 	# as far back as nothing stands in between
 	var more := pack.men.reduce(func(n: int, f: Ronin) -> int: return n + int(f.alive() and f.state != "wait" and f.position.distance_to(hero.position) < 9.0), 0) as int
-	var want: float = FAR + .9 * _fight + .35 * clampi(more - 1, 0, 3) + (2.6 if hero.state == "glide" else 1.9 if hero.state == "ride" else 1.5 if hero.state == "climb" else .4 if hero.state == "air" else 0.0); var free := .4
-	while free < want:
-		var p := from + back * (free + .15)
-		if _room(p) < .1 or world.height(p.x, p.z) > p.y - .25: break
-		free += .12
-	free = minf(free, want)
-	_far = free if free < _far else lerpf(_far, free, 1.0 - exp(-dt * 3.0))
+	var want: float = FAR + .9 * _fight + .35 * clampi(more - 1, 0, 3) + (2.6 if hero.state == "glide" else 1.9 if hero.state == "ride" else 1.5 if hero.state == "climb" else .4 if hero.state == "air" else 0.0)
+	# and it feels to both sides, so that it comes nearer before something is in between, and not in one jump
+	var free := _behind(from, back, want); var soon := free
+	for a: float in [.10, -.10, .22, -.22, .36, -.36, .52, -.52, .72, -.72]: soon = minf(soon, _behind(_at + side.rotated(Vector3.UP, a) * _beside, back.rotated(Vector3.UP, a), want, .45) + absf(a) * 1.6)
+	_far = minf(free, lerpf(_far, soon, 1.0 - exp(-dt * (11.0 if soon < _far else 2.6))))
 	camera.position = from + back * _far
 	camera.look_at(from + back * -3.0)
 	if _shake > 0.0: _shake -= dt; camera.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * .10 * _shake
+
+
+## How far back from `from` nothing stands in the way, at most `want` metres; it looks every `step` metres
+func _behind(from: Vector3, back: Vector3, want: float, step := .2) -> float:
+	var shut := func(l: float) -> bool: var p := from + back * (l + .15); return _room(p) < .1 or world.height(p.x, p.z) > p.y - .25
+	var free := .4
+	while free < want and not shut.call(free): free += step
+	if free >= want: return want
+	var a := maxf(.4, free - step); var b := free
+	for k in 5:
+		var m := (a + b) * .5
+		if shut.call(m): b = m
+		else: a = m
+	return a
 
 
 ## How free it is there for a camera: water and rock are not in its way, houses are

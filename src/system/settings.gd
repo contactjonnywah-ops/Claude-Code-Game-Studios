@@ -35,6 +35,16 @@ static func phone() -> bool:
 
 
 static func read() -> void:
+	_load()
+	if tested(): choose(OS.get_environment("QUALITY") if OS.has_environment("QUALITY") else "low")
+
+
+## Whether a script from tests/ runs the game and nobody plays it. Then it is on Low, so that one can watch it run
+static func tested() -> bool:
+	return Engine.get_main_loop() != null and Engine.get_main_loop().get_script() != null
+
+
+static func _load() -> void:
 	if phone(): choose("low"); values.merge({ scale = 75, fps = true }, true)
 	var f := ConfigFile.new()
 	if f.load(FILE) != OK: return
@@ -71,7 +81,9 @@ static func put(k: String, v: Variant) -> void:
 			if LEVELS[q].keys().all(func(n: String) -> bool: return LEVELS[q][n] == values[n]): values.quality = q
 
 
+## A test leaves the player's own file alone
 static func write() -> void:
+	if tested(): return
 	var f := ConfigFile.new()
 	for k: String in values: f.set_value("settings", k, values[k])
 	f.save(FILE)

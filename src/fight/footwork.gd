@@ -8,6 +8,7 @@ const L := preload("res://addons/living_bodies/living_body.gd")
 const ANKLE := .11              ## height of it over the sole
 const APART := Vector2(.18, .14) ## for the hero: metres each foot stands at least to its side of the middle, and before or behind it
 
+var plain := false              ## he only stands there: his feet belong where the recording has them, and not wide apart
 var touched := 0                ## feet that came down in this picture
 var feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## where each stands, or is going to, on the ground
 var swing: Array[float] = [1.0, 1.0] ## 0 to 1: on its way; from 1 on it stands
@@ -30,7 +31,8 @@ var _flex: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.Z
 
 
 ## `now`: all his parts in the world as he raises the sword. `ground`: its height at x, z. `apart`: as APART; `size`: of his legs against Gait.BONE
-func _init(now: Array[Transform3D], ground: Callable, apart := APART, size := 1.0) -> void:
+func _init(now: Array[Transform3D], ground: Callable, apart := APART, size := 1.0, plain_ := false) -> void:
+	plain = plain_
 	_ground = ground; _apart = apart * size; _size = size
 	for e in 2:
 		_way[e] = _points(now, e); _way_from[e] = _way[e]; _tip[e] = -asin(clampf(now[P.FOOT_L + e].basis.z.normalized().y, -1.0, 1.0))
@@ -43,6 +45,7 @@ func _init(now: Array[Transform3D], ground: Callable, apart := APART, size := 1.
 
 # Where foot `e` belongs: as recorded, but wide enough to take a blow, the left one ahead
 func _home(now: Array[Transform3D], e: int) -> Vector3:
+	if plain: return now[P.FOOT_L + e].origin - _tilted(_points(now, e), 0.0)
 	var mid := (now[P.FOOT_L].origin + now[P.FOOT_R].origin) * .5; var x := now[P.CHEST].basis.x; x.y = 0.0; x = x.normalized(); var z := x.cross(Vector3.UP); var out := 1.0 - 2.0 * e
 	return mid + x * out * _apart.x + z * out * _apart.y
 
@@ -97,9 +100,9 @@ func tick(dt: float, now: Array[Transform3D], v: Vector3) -> Array[Transform3D]:
 		var bend := front + now[P.PELVIS].basis.x.normalized() * .18 * (1.0 - 2.0 * e); bend = _knee[e].lerp(bend.normalized(), smoothstep(0.0, .25, _since))
 		p[L.HIP_L + e] = hip; p[L.ANK_L + e] = ankle; p[L.KNE_L + e] = Gait._bend(hip, ankle, bone, bend); p[L.TOE_L + e] = ankle + foot * L.TOE
 		o[P.FOOT_L + e] = Transform3D(foot.scaled_local(now[P.FOOT_L + e].basis.get_scale()), ankle)
-	var old := L.limbs(was, [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO] as Array[Vector3]); var plain := L.limbs(p, _flex)
+	var old := L.limbs(was, [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO] as Array[Vector3]); var fresh := L.limbs(p, _flex)
 	for e in 2:
-		for q: Array in [[P.THIGH_L, L.HIP_L], [P.SHIN_L, L.KNE_L]]: o[q[0] + e] = Transform3D(plain[q[0] + e] * (old[q[0] + e] as Basis).inverse() * now[q[0] + e].basis, p[q[1] + e])
+		for q: Array in [[P.THIGH_L, L.HIP_L], [P.SHIN_L, L.KNE_L]]: o[q[0] + e] = Transform3D(fresh[q[0] + e] * (old[q[0] + e] as Basis).inverse() * now[q[0] + e].basis, p[q[1] + e])
 	return o
 
 
@@ -113,5 +116,5 @@ func _next(now: Array[Transform3D], fast: float) -> void:
 	if best < 0: return
 	var to := _home(now, best) + (_v * (t + .13)).limit_length(.38); var other := feet[1 - best]; var side := now[P.CHEST].basis.x.normalized() * (1.0 - 2.0 * best); side.y = 0.0
 	# not across the other, and not onto it
-	var room := (to - other).dot(side); if room < .20: to += side * (.20 - room)
+	var room := (to - other).dot(side); if room < .20 and not plain: to += side * (.20 - room)
 	_from[best] = feet[best]; _way_from[best] = _way[best]; _way[best] = _points(now, best); feet[best] = _down(to); swing[best] = 0.0; _long = t

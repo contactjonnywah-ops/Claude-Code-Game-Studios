@@ -1,4 +1,4 @@
-{"swing_speed": 0.9, "foe_speed": 0.88, "parry_time": 0.25, "perfect_time": 0.09, "counter_time": 0.13, "dodge_safe": 0.26, "walk": 1.5, "run": 3.3, "sprint": 5.6, "stroll": 2.0, "calm_run": 5.0, "gathers": 10.0, "turns": 11.0, "rushes": 4.6, "guard_walk": 1.0, "ring": {"gap": 0.95, "arc": 2.3, "sight": 1.25, "turn": 0.75, "hurry": 2.3, "lane": 0.75, "patience": 3.5}, "foe_steps": 11.0, "foe_walk": {"e_walk_f": 2.2, "e_walk_b": 1.84, "e_walk_l": 1.62, "e_walk_r": 1.62}, "stamina": 100, "stamina_back": 36, "stamina_wait": 0.55, "sprint_cost": 13, "dodge_cost": 14, "block_cost": 24, "block_push": 5.0, "cuts_from": 4.0, "horse": {"near": 2.7, "walk": 3.2, "reins": 5.5, "gallop": 9.6, "turn": 2.7, "tired": 26, "lingers": 20, "trample": 3, "throw": 6.0, "leap": 5.6}, "keg": {"blast": 3.5, "hurts": 2.6, "fuse": 0.95, "roll": 10.5, "rolled": 1.45, "near": 2.0, "damage": 4, "chain": 4.6, "fling": 8.5, "burns": 9}, "boulder": {"first": 0.6, "every": 1.9, "fastest": 11, "damage": 1}, "hero_health": 5, "foe_health": 4, "foe_guard": 0.3, "open_time": 1.25, "hold_for_heavy": 0.2, "hit_stop": 0.06, "next_foe": 6.0, 
+{"swing_speed": 0.9, "foe_speed": 0.88, "parry_time": 0.25, "perfect_time": 0.09, "counter_time": 0.13, "dodge_safe": 0.26, "walk": 1.5, "run": 3.3, "sprint": 5.6, "stroll": 3.0, "calm_run": 5.4, "gathers": 10.0, "weight": {"calm": [8.0, 11.0, 5.0, 6.5], "fight": [22.0, 26.0, 13.0, 15.0]}, "uphill": 0.25, "at_rock": 0.6, "turns": 11.0, "rushes": 4.6, "guard_walk": 1.0, "ring": {"gap": 0.95, "arc": 2.3, "sight": 1.25, "turn": 0.75, "hurry": 2.3, "lane": 0.75, "patience": 3.5}, "foe_steps": 11.0, "foe_walk": {"e_walk_f": 2.2, "e_walk_b": 1.84, "e_walk_l": 1.62, "e_walk_r": 1.62}, "stamina": 100, "stamina_back": 36, "stamina_wait": 0.55, "sprint_cost": 13, "dodge_cost": 14, "block_cost": 24, "block_push": 5.0, "cuts_from": 4.0, "horse": {"near": 2.7, "walk": 3.2, "reins": 5.5, "gallop": 9.6, "turn": 2.7, "tired": 26, "lingers": 20, "trample": 3, "throw": 6.0, "leap": 5.6}, "keg": {"blast": 3.5, "hurts": 2.6, "fuse": 0.95, "roll": 10.5, "rolled": 1.45, "near": 2.0, "damage": 4, "chain": 4.6, "fling": 8.5, "burns": 9}, "boulder": {"first": 0.6, "every": 1.9, "fastest": 11, "damage": 1}, "hero_health": 5, "foe_health": 4, "foe_guard": 0.3, "open_time": 1.25, "hold_for_heavy": 0.2, "hit_stop": 0.06, "next_foe": 6.0, 
 	"modes": {
 	"easy": {"time": 1.5, "ring": true, "think": 1.5}, 
 	"normal": {"time": 1.0, "ring": true, "think": 1.0}, 
@@ -45,8 +45,9 @@
 	"chain": {"body": "chain", "health": 3, "keep": [2.2, 3.6], "cuts": ["side", "over"], "robe": [0.2, 0.2, 0.22]}, 
 	"rider": {"body": "ronin", "health": 2, "keep": [2.3, 3.8], "cuts": ["side", "over"], "robe": [0.3, 0.29, 0.28]}, 
 	"raizo": {"body": "raizo", "health": 14, "keep": [2.6, 4.4], "firm": true, "guard": 0.4, "cuts": ["r_sweep", "r_jab", "r_slam", "r_around", "r_charge", "r_back"], "robe": [0.3, 0.09, 0.08], "size": 1.1}}, "jump": 5.4, "gravity": 14.0, "climb": 1.25, "scramble": 1.8, "leap": 5.0, "climb_cost": 4.4, "second_wind": 4, "cling_back": 14, "glide": 7.5, "glide_sink": 1.35, "sneak": 2.0, "arrow_speed": 26.0, "lean": 1.2, "blood": {"light": [1.1, 5.2], "heavy": [2.0, 7.4], "quiet": [0.8, 3.4], "pool": [1.0, 1.2, 1.9, 9.0]}, "draw_time": 1.5, 
+	"steal": {"near": 2.6, "off": 0.9, "aside": 0.6, "speed": 3.4, "longest": 0.55, "stir": 1.8, "hush": 0.45, "after": 2.5, "sure": 0.2}, 
 	"sees": {"sneak": 5.5, "walk": 12.0, "cone": 1.05}, 
-	"hears": {"walk": 4.2, "run": 9.0, "loud": 4.3}, "drum_gap": 1.24, "early": 0.14, "late": 0.17, 
+	"hears": {"walk": 4.2, "run": 9.0, "loud": 4.3}, "beat": {"hold": 0.6, "near": 0.1, "last": 0.4, "ride": 0.62}, "drum_gap": 1.24, "early": 0.14, "late": 0.17, 
 	"raizo": {"quiet": 26, "end": 95}, 
 	"ride": {"slow": 6.5, "charge": 10.5, "away": 11.0, "beside": 0.95, "far": 16.0, "patience": 45.0, "dazed": 1.4, "held": 0.6, "freeing": 1.6, "step": 1.8}, 
 	"body": {"jar": 1.8, "light": 2.4, "heavy": 4.2, "hurt": 1.6, "quiet": 0.6, "hold": 0.28, "grip": 1.1, "wake": 3.2, "sore": 2.4, "dying": 0.7, "kneel": [0.08, 0.36, 0.72, 1.25], "hat": [0.33, -0.04, 0.17]}, 
@@ -58,7 +59,23 @@
 	"close": [62, 1.65, 1.15, -0.06, 0.8, 0.20, 0.05, 1], 
 	"high": [118, 3.5, 0.6, -0.04, 1.08, 0.12, 0.14, 0], 
 	"wide": [70, 1.75, 1.0, 0.02, 1.6, -0.08, 0.22, 0], 
-	"back": [24, 1.75, 1.1, -0.04, 1.0, 0.13, 0.08, 0]}, 
+	"back": [24, 1.75, 1.1, -0.04, 1.0, 0.13, 0.08, 0], 
+	"hush": [38, 1.68, 1.3, 0.03, 0.86, 0.10, 0.08, 0], 
+	"lower": [98, 2.05, 0.95, 0.02, 1.0, 0.10, 0.06, 0], 
+	"past": [140, 1.9, 1.15, 0.04, 0.9, -0.10, 0.08, 0]}, 
 	"plans": {
+	"quiet": [[["hush", 0.42], ["lower", 0.58]], [["past", 0.3], ["hush", 0.7]], [["lower", 1.0]]], 
 	"named": [[["close", 0.24], ["over", 0.34], ["wide", 0.42]], [["back", 0.24], ["close", 0.32], ["side", 0.44]]], 
-	"last": [[["side", 1.0]], [["over", 0.45], ["high", 0.55]], [["close", 0.4], ["wide", 0.6]], [["back", 1.0]]]}}}
+	"last": [[["side", 1.0]], [["over", 0.45], ["high", 0.55]], [["close", 0.4], ["wide", 0.6]], [["back", 1.0]]]}},
+	"sever": {
+		"heavy": 0.85, "late": 0.6, "light": 0.12, "last": 1.0, "totters": 0.45,
+		"by": {
+			"other": ["arm_r", "head", "leg_l", "arm_l"], "l4": ["head", "arm_r", "waist", "leg_r", "arm_l"], "cleave": ["arm_r", "head", "arm_l"],
+			"pass": ["waist", "head", "leg_l", "arm_r"], "riposte": ["head", "waist", "arm_r"], "saddle": ["head", "arm_r", "head", "arm_l"], "draw": ["head", "waist"],
+			"lunge": [], "quiet": [], "kick": []
+		},
+		"throw": { "head": [1.9, 0.5, 3.0, 7.0], "arm": [2.6, 0.8, 2.4, 8.0], "leg": [1.9, 0.7, 1.0, 4.0], "waist": [1.3, 0.5, 0.3, 0.9], "hat": [0.8, 3.4] },
+		"blood": { "neck": [3.0, 7.8, 0.7, 2.0], "limb": [2.2, 6.0, 0.8, 2.4], "waist": [1.8, 4.6, 1.6, 3.4] },
+		"powder": {"tears": 0.3, "halves": 0.68, "ragged": 0.07, "throw": {"head": [5.0, 1.0, 3.0, 14.0], "arm": [5.5, 1.0, 2.0, 14.0], "leg": [4.5, 1.0, 1.5, 11.0], "waist": [2.6, 0.5, 1.2, 0.0], "hat": [1.5, 5.0]}, "blood": {"neck": [1.2, 5.0, 0.4, 2.0], "limb": [1.1, 4.6, 0.45, 2.6], "waist": [1.0, 4.0, 0.8, 3.0]}}
+	}
+}

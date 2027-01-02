@@ -24,6 +24,15 @@ Takes both valleys, their plants, all figures, their movements and the table of 
 - What a figure carries hangs where `HUNG` in `src/fight/figure.gd` says; `REACH` and `FISTS` are for hands that hold a shaft, a shield or a bow.
 - `assets/models` has a `.gdignore`: the game does not load the GLB itself.
 
+## Kanabo and kotsuzumi
+
+- `godot --headless --path . -s tools/paper-crane-export/gear.gd -- brute hero` builds them out of numbers and puts them in the place of the hammer and the old drum. It starts from `git show e177e96:assets/common/brute.res`, `hero.res` and both `_shade.res`.
+- `mend_kanabo.py` then keeps the left hand on the club in both blows and lays its end on the ground after the overhead one. How: see the top of the file. It starts from `git show e177e96:assets/common/brute_moves.res`.
+
+## The camp at the second man
+
+`camp.gd` sets the small camp down on the ground it stands on: it hung in the air. It changes `assets/valley0/things.res`, `wall.res` and `kind.res`.
+
 ## The horse
 
 `godot --headless --path . -s tools/paper-crane-export/steed.gd` turns `assets/models/horse.glb` into `assets/common/horse.scn`: skeleton, skin and four gaits (stand, walk, canter, gallop) on the spot, with the metres a stride covers. The three pictures come out of the GLB with `glb_pictures.py` as `assets/common/tex/horse`. Where the rider sits is `SADDLE` in `src/fight/horse.gd`. Its paint is `src/shaders/steed.gdshader`.

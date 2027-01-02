@@ -4,7 +4,12 @@ extends Figure
 
 signal died
 signal drowned
+signal stole(f: Ronin)        ## he takes a man who knows of nothing from behind; it begins now
+signal took(what: String)     ## "sword" or "kite" has just come free, and is in his hands
 signal threw(horse: Horse)   ## he is out of the saddle, and the horse on its own
+
+const STANDS := ["stance", "sheathed", "bare", "sneak"]
+const SWORD := [57, 67, 20] ## the carried parts that are its hilt, first and last, and the scabbard; the blade is the last of all
 
 static var _made := {}
 
@@ -24,7 +29,12 @@ var guard := -1.0          ## seconds since the block was raised
 var step := -1.0           ## seconds since a step began
 var soak := 0.0
 var gore := 0.0
-var _quiet: Ronin          # whom he kills from behind, until the blade gets there
+var theft: QuietKill       ## how he kills somebody from behind, while he does
+var _had: Ronin = null            # whom he could take a moment ago
+var _sure := 0.0                  # seconds he still can
+var hushed := 9.0          ## seconds since he let go of somebody he took from behind
+var bare := false:         ## there is no sword on him or in his hand: he can neither cut nor block
+	set(on): bare = on; mat.set_shader_parameter("away", Vector4i(SWORD[0], SWORD[1], SWORD[2], _slots() - 1) if on else Vector4i(-1, -1, -1, -1))
 var most := 5.0            ## how much he can bear; every shrine adds one
 var high := 0.0            ## metres above the ground
 var low := false           ## bent down, going softly
@@ -39,6 +49,7 @@ var _vel := Vector3.ZERO
 var _push := Vector3.ZERO
 var _queue := ""
 var _hit := false
+var _bent := false         # he was bent down before he took somebody from behind
 var _slide := 0.0
 var _rest := 9.0
 var _turned := 9.0         ## seconds since he turned a cut aside
@@ -58,8 +69,12 @@ var _met: Array[Ronin] = []
 var _trod := {}            # whom the horse has just run into, and when
 var _lean := 0.0
 var _rock: Climb           # his hands and feet on it
-var _steps: Footwork       # his feet while he blocks
+var _steps: Footwork       # his feet while he blocks or stands
+var _real := 0.0           # metres a second he really gets ahead
+var _stuck := 0.0          # 1: something holds him up
 var _hop := Vector3.ZERO   # from where he got on
+var _wants := {}           # what he is about to pull out of where it is stuck: what, where, way, spot
+var _act: Acted            # and how he does it, once he stands before it
 
 
 func _init() -> void:
@@ -72,7 +87,7 @@ func _init() -> void:
 
 func ready_at(r: FightRules, w: Valley, e: Effects, at: Vector3, way: float) -> void:
 	rules = r; world = w; fx = e; position = at; yaw = way; most = r.data.hero_health; health = most; stamina = r.data.stamina
-	mend(); play("stance"); advance(0)
+	theft = null; _leaves(); mend(); play("stance"); advance(0)
 
 
 func block(on: bool) -> void:
@@ -85,6 +100,7 @@ func cut() -> void:
 		"attack": _queue = rules.after(move)
 		"dodge": _queue = "pass"
 		"ground":
+			if _steals() or bare: return
 			_boot = _keg_near()
 			if _boot: _begin("kick"); _aim = atan2(_boot.position.x - position.x, _boot.position.z - position.z)
 			else: _begin(_opening())
@@ -95,7 +111,7 @@ func cut() -> void:
 ## The sword held down
 func heavy() -> void:
 	if state == "ride": _slash()
-	elif state == "ground": _begin("cleave")
+	elif state == "ground": if not _steals(): _begin("cleave")
 	elif state == "attack": _queue = "cleave"
 
 
@@ -149,7 +165,7 @@ func _to_foe() -> float:
 
 func _begin(m: String) -> void:
 	var c: Dictionary = rules.data.hero[m]
-	if stamina <= 0.0 or weak or not up(): return
+	if stamina <= 0.0 or weak or bare or not up(): return
 	low = false; kneeling = false; calm = false
 	stamina -= c.cost; _rest = 0.0; state = "attack"; move = m; t = 0.0; _hit = false; _queue = ""; guard = -1.0; step = -1.0
 	_aim = atan2(stick.x, stick.z) if stick.length() > .3 else yaw
@@ -202,7 +218,10 @@ func struck(by: Ronin, cut_: String) -> FightRules.Answer:
 func hurt(damage: float, n: Vector3, where := Vector3.INF) -> void:
 	if state in ["dead", "gone"]: return
 	if horse: get_off()
-	if _quiet: _stab() # hurt in the middle of it: the man he holds still falls
+	if theft: # hurt in the middle of it: the man he holds still falls
+		if theft.t >= 0.0: theft.lets_go()
+		theft.man.held = false; theft = null
+	_leaves()
 	health -= damage; soak = minf(.7, soak + .3); guard = -1.0; _push = n * 5.5; _queue = ""
 	fx.sound("ouch", -5.0); fx.hold(.08, .25, .5); Settings.rumble(.7, 1.0, .25)
 	t = 0.0; step = -1.0; low = false; kneeling = false; var had := state
@@ -223,7 +242,9 @@ func _away_from(by: Ronin) -> float:
 
 
 func tick(dt: float) -> void:
-	t += dt; _rest += dt; _turned += dt
+	var now := prey(); _sure -= dt
+	if now: _had = now; _sure = rules.data.steal.sure
+	t += dt; _rest += dt; _turned += dt; hushed += dt
 	if state == "dead" and body: mat.set_shader_parameter("soak", soak * Effects.bloody()); _live(dt); return
 	var R := rules.data
 	if step >= 0.0: step += dt
@@ -241,9 +262,8 @@ func tick(dt: float) -> void:
 		"air", "glide": _fly(dt); _live(dt); return
 		"climb": _climb(dt); _live(dt); return
 		"ride": _ride(dt); return
-		"exec":
-			if t >= rules.contact("riposte"): _stab() # when the blade gets there, and not before
-			if t > .9: _settle()
+		"exec": _steal(dt); return
+		"take": _take(dt); return
 	if _rest > R.stamina_wait: stamina = minf(R.stamina, stamina + R.stamina_back * dt)
 	_push *= exp(-dt * 7.0)
 	var to := world.slide(position, (go + _push) * dt)
@@ -254,12 +274,19 @@ func tick(dt: float) -> void:
 	# the ground falls away under him, or he walks up against rock
 	if state == "ground" and stick.length() > .5 and not weak:
 		var p := position + stick.normalized() * .75
-		if world.kind(p.x, p.z) == Valley.Kind.ROCK and world.height(p.x, p.z) > position.y + .35: _reach += dt
+		# only when he goes right at it: who runs along a rock, or brushes past one, does not hang on it all of a sudden
+		var g := world.slope(p.x, p.z); var at_it: bool = Vector2(stick.x, stick.z).normalized().dot(g.normalized()) > R.at_rock
+		if at_it and world.kind(p.x, p.z) == Valley.Kind.ROCK and world.height(p.x, p.z) > position.y + .35: _reach += dt
 		else: _reach = 0.0
 		if _reach > .16 and stamina > 10.0: _grab(p); advance(dt); return
 	if state == "ground" and world.wall(to.x, to.z) > .3: safe = to
 	var went := (to - position) / maxf(dt, .0001)
 	if man == null or _ease > 0.0: position = to
+	# what stands in his way takes his speed, and turns him along it
+	var held := state == "ground" and guard < 0.0 and _vel.length() > .3 and Vector2(went.x, went.z).length() < _vel.length() * .8
+	_real = Vector2(went.x, went.z).length(); _stuck = move_toward(_stuck, float(held), dt * 7.0)
+	if held: _vel = _vel.lerp(Vector3(went.x, 0, went.z), 1.0 - exp(-dt * 12.0))
+	_tread(dt)
 	mat.set_shader_parameter("soak", soak * Effects.bloody()); mat.set_shader_parameter("gore", gore * Effects.bloody())
 	advance(dt); _plant(dt, went); _live(dt); _through(dt)
 
@@ -267,12 +294,20 @@ func tick(dt: float) -> void:
 func _afoot() -> bool: return horse == null and _rock == null
 
 
-## While he blocks his feet are put down one by one, whichever way he goes or turns
+## His feet find the ground, uphill and down
+func _tread(dt: float) -> void:
+	var a := Basis(Vector3.UP, yaw) * Vector3(.3, 0, 0); var b := forward() * .3; var p := position
+	var to := Vector2(world.height(p.x + a.x, p.z + a.z) - world.height(p.x - a.x, p.z - a.z), world.height(p.x + b.x, p.z + b.z) - world.height(p.x - b.x, p.z - b.z)) / .6
+	slope = slope.lerp(to.limit_length(1.0), 1.0 - exp(-dt * 14.0))
+
+
+## While he blocks his feet are put down one by one, whichever way he goes or turns; and so they are when he stops or turns on the spot
 func _plant(dt: float, went: Vector3) -> void:
-	if state != "ground" or clip != "guard" or man:
-		_steps = null; if clip == "guard": _placed = []
+	var stands := clip in STANDS and body == null
+	if state != "ground" or man or clip != "guard" and not stands:
+		_steps = null; if clip == "guard" or clip in STANDS: _placed = []
 		return
-	if _steps == null: _steps = Footwork.new(pose(), world.height)
+	if _steps == null or _steps.plain != stands: _steps = Footwork.new(pose(), world.height, Footwork.APART, 1.0, stands)
 	place(_steps.tick(dt, recorded(), went))
 	for k in _steps.touched: fx.sound("step", -19.0)
 
@@ -371,16 +406,93 @@ func _slots() -> int:
 	return int(_info.slots)
 
 
-# the blade gets to the man he holds
-func _stab() -> void:
-	if is_instance_valid(_quiet) and _quiet.alive(): _quiet.fall_quietly(self)
-	_quiet = null
+## Whom he could take from behind just now: the nearest who has not noticed him and does not look his way
+func prey() -> Ronin:
+	if state != "ground" or weak or bare or not up(): return null
+	var R: Dictionary = rules.data.steal; var best: Ronin = null; var s: float = R.near
+	for f in foes:
+		if f.kind == "rider" or not f.unaware() or absf(f._off()) < R.off or absf(f.position.y - position.y) > 1.2: continue
+		var l := _flat(f); var on := f.position.lerp(position, .5)
+		if l < s and world.wall(on.x, on.z) > .05: s = l; best = f
+	return best
+
+
+# Who wakes between the press of the button and the cut a moment later is taken all the same, as long as he has not turned
+func _steals() -> bool:
+	var f := prey(); var R: Dictionary = rules.data.steal
+	if f == null and _sure > 0.0 and is_instance_valid(_had) and state == "ground" and up() and _had.alive() and not _had.held and absf(_had._off()) > R.off * .7 and _flat(_had) < R.near * 1.15: f = _had
+	if f: quiet(f)
+	return f != null
 
 
 ## Comes up behind somebody who does not know that he is there
 func quiet(f: Ronin) -> void:
-	state = "exec"; t = 0.0; low = false; yaw = atan2(f.position.x - position.x, f.position.z - position.z); position = world.slide(f.position - forward() * 1.15, Vector3.ZERO)
-	play("riposte", .1, 1.0, 0.0, true); _quiet = f; f.state = "face"
+	_bent = low; state = "exec"; t = 0.0; low = false; kneeling = false; calm = false; guard = -1.0; step = -1.0; _queue = ""; _vel = Vector3.ZERO; _push = Vector3.ZERO; body = null; man = null; _steps = null
+	f.held = true; theft = QuietKill.new(self, f); stole.emit(f)
+
+
+func _steal(dt: float) -> void:
+	if is_instance_valid(theft.man) and theft.tick(dt): mat.set_shader_parameter("gore", gore * Effects.bloody()); return
+	# down again as he was, the blade away
+	theft = null; state = "ground"; t = 0.0; _rest = 0.0; hushed = 0.0; low = _bent; play("sneak" if low else "stance", .45); advance(dt)
+
+
+# ---------------------------------------------------------------- pulling something out
+
+## He steps up to what is stuck at `where` (the middle of the hilt; of the kite the place where he takes hold of it), and pulls it out.
+## `what`: "sword" or "kite"; `way`: where the blade points (he stands on the side of the hilt). The state is "take" until he is done, and `took` is emitted as it comes free.
+## Gives back whether he began: only on his feet, and with nothing else to do
+func take(what: String, where: Vector3, way := Vector3.DOWN) -> bool:
+	if state != "ground" or not up(): return false
+	way = way.normalized(); var level := what == "sword" and Vector2(way.x, way.z).length() > .6; var tells: Dictionary = Acted.book()["sword_down" if what == "sword" and not level else what]; var d := -way if level else position - where; var a := atan2(d.x, d.z); var spot := world.slide(position, Vector3.ZERO)
+	# where he stands best: near enough, where there is room, and rather on the side he comes from
+	var best := INF
+	for l: float in [0.0, .1, .2, .32]:
+		for k in 1 if level else 25:
+			var off := (k + 1) / 2 * .26 * (1.0 if k % 2 else -1.0); var p := Vector3(where.x + sin(a + off) * (tells.apart + l), 0, where.z + cos(a + off) * (tells.apart + l))
+			if world.wall(p.x, p.z) < .12 or world.kind(p.x, p.z) != Valley.Kind.FREE: continue
+			var much := absf(off) + l * 9.0
+			if much < best: best = much; spot = Vector3(p.x, world.height(p.x, p.z), p.z)
+	state = "take"; t = 0.0; low = false; kneeling = false; guard = -1.0; step = -1.0; _queue = ""; _push = Vector3.ZERO; body = null; man = null; _steps = null; _act = null
+	_wants = { what = what, where = where, way = way, spot = spot, tells = tells, n = 0 }; return true
+
+
+func _leaves() -> void:
+	if not _wants.is_empty(): _wants = {}; _act = null; _kite.visible = false; _kite.transform = Transform3D.IDENTITY
+
+
+func _take(dt: float) -> void:
+	var w := _wants; var to: Vector3 = w.spot - position; to.y = 0.0; var far := to.length(); var face := atan2(w.where.x - w.spot.x, w.where.z - w.spot.z)
+	if _act == null:
+		# the last steps, as he walks
+		if far > .30 and t < 4.0:
+			_vel = _vel.lerp(to / far * minf(rules.data.walk, .6 + far * 1.6), 1.0 - exp(-dt * rules.data.gathers)); yaw += clampf(wrapf(atan2(to.x, to.z) - yaw, -PI, PI), -rules.data.turns * dt, rules.data.turns * dt)
+			mat.set_shader_parameter("hidden", _slots() - 1); _pace(_vel.length()); _gait = ""; position = world.slide(position, _vel * dt, .1); advance(dt); return
+		t = 0.0; _vel = Vector3.ZERO; mat.set_shader_parameter("fists", Vector2.ZERO); var sword: bool = w.what == "sword"
+		_act = Acted.new(w.tells, _made.held if sword else _made.rest, _made.holds if sword else _made.on, _made.blade if sword else Vector3.ZERO, 1.0, world.height, pose(), w.tells.grip)
+		_act.anchors = { "hilt" if sword else "kite": w.where }
+		if sword: _act.anchors.way = w.way
+		w.from = position; w.yaw = yaw
+	var was := t - dt; var k := smoothstep(0.0, 1.0, t / float(w.tells.grip)); position = (w.from as Vector3).lerp(w.spot, k); position.y = world.height(position.x, position.z); yaw = lerp_angle(w.yaw, face, k); _act.t = t
+	var shake := 0.0
+	for h: Array in w.tells.heaves:
+		if was < h[0] and t >= h[0]: fx.sound("grunt", -13.0 + 3.0 * w.n); w.n += 1; Settings.rumble(.2, .1, .25)
+		if t > h[0] and t < h[1]: shake = .006 * smoothstep(h[0], h[1], t)
+	if was < w.tells.holds and t >= w.tells.holds:
+		if w.what == "sword": bare = false; mat.set_shader_parameter("hidden", -1); fx.sound("draw", -3.0); fx.sound("thud", -12.0, 1.5)
+		else: fx.sound("dodge", -6.0, .6); _kite.visible = true
+		for q in 7: fx.leaf(w.where + Vector3(randf_range(-.3, .3), randf_range(-.2, .3), randf_range(-.3, .3)), -forward() * .4)
+		Settings.rumble(.5, .3, .15); took.emit(w.what)
+	advance(dt); place(_act.parts(position, yaw, shake))
+	if w.what == "kite" and _kite.visible: _shows_kite()
+	if t >= w.tells.end: position = world.slide(position, forward() * float(w.tells.ends), .1); _leaves(); state = "ground"; t = 0.0; calm = true; play("sheathed", .45); advance(0.0)
+
+
+# The kite between his two hands, and folded away
+func _shows_kite() -> void:
+	var p := pose(); var home := _home().affine_inverse(); var mid := home * ((p[LivingBody.Part.HAND_L].origin + p[LivingBody.Part.HAND_R].origin) * .5); var k: float = smoothstep(_wants.tells.end - .55, _wants.tells.end - .1, t)
+	var b := Basis(Vector3.RIGHT, -1.25).scaled_local(Vector3(.34 * (1.0 - .85 * k), .34, .34 * (1.0 - .3 * k))); _kite.transform = Transform3D(b, mid + Vector3(0, .10, .08) - b * _kite.mesh.get_aabb().get_center())
+	if k >= 1.0: _kite.visible = false
 
 
 func _settle() -> void:
@@ -393,7 +505,7 @@ func _settle() -> void:
 
 func _walk(dt: float) -> Vector3:
 	var R := rules.data
-	if _block and _turned > .25: guard = maxf(0.0, guard) + (dt if guard >= 0.0 else 0.0)
+	if _block and not bare and _turned > .25: guard = maxf(0.0, guard) + (dt if guard >= 0.0 else 0.0)
 	else: guard = -1.0
 	var near := _away() < 8.0
 	var l := stick.length()
@@ -402,19 +514,21 @@ func _walk(dt: float) -> Vector3:
 	if l > .15: kneeling = false
 	var v: float = 0.0 if l < .08 else R.guard_walk * l if guard >= 0.0 else 1.25 * l if weak else R.sneak * l if low else (R.calm_run if calm else R.sprint) if run else lerpf(R.walk, R.stroll if calm else R.run, smoothstep(.45, .95, l)) * minf(1.0, l * 2.2)
 	if run and not calm: stamina -= R.sprint_cost * dt; _rest = 0.0 # with nobody near he can run as far as he likes
-	_vel = _vel.lerp(stick.normalized() * v, 1.0 - exp(-dt * R.gathers))
-	var way := yaw
+	# uphill he is slower, and down he does not race either: what counts is the way along the ground
+	if v > 0.0: var g := world.slope(position.x, position.z); var rise := (g.x * stick.x + g.y * stick.z) / l; v *= (1.0 - R.uphill * clampf(rise, 0.0, 1.0)) / sqrt(1.0 + rise * rise)
+	_vel = _vel.lerp(stick.normalized() * v, 1.0 - exp(-dt * R.gathers)) if guard >= 0.0 else gains(_vel, stick.normalized() * v, yaw, R.weight.calm if calm else R.weight.fight, dt)
+	var s := _vel.length(); var way := yaw
 	if guard >= 0.0 or l < .08:
 		if near: way = _to_foe()
-	else: way = atan2(stick.x, stick.z)
+	else: way = atan2(_vel.x, _vel.z) if s > .6 else atan2(stick.x, stick.z) # under way he looks where he goes, also along a wall
 	yaw += clampf(wrapf(way - yaw, -PI, PI), -R.turns * dt, R.turns * dt)
 	if _turned < .32: return Vector3.ZERO
-	var s := _vel.length()
-	mat.set_shader_parameter("hidden", _slots() - 1 if (calm or low or weak) and guard < 0.0 else -1)
+	s = lerpf(s, minf(s, _real), _stuck) # against a wall his legs do not run on
+	mat.set_shader_parameter("hidden", _slots() - 1 if (calm or low or weak or bare) and guard < 0.0 else -1)
 	if guard >= 0.0: play("guard", .08)
 	elif kneeling: play("kneel", .5)
 	elif low or weak: play("sneak_f" if s > .3 else "sneak", .25, clampf(s / 2.0, .5, 1.3) if s > .3 else 1.0)
-	elif s < .35: play("sheathed" if calm else "stance", .22)
+	elif s < .35: play("bare" if bare else "sheathed" if calm else "stance", .22)
 	else: _pace(s)
 	if _gait == "": mat.set_shader_parameter("fists", Vector2.ZERO)
 	# a step is heard when a heel comes down; the softer movements have none that can be told
@@ -425,11 +539,28 @@ func _walk(dt: float) -> Vector3:
 	return _vel
 
 
+## His speed a moment later, when he wants to have `wish` and looks towards `face`. Nobody is at full speed at once, stops dead, or runs
+## backwards: he turns in a bow, and where the way goes back he stops first. `w`: metres a second he gains in a second, loses in one,
+## gains above a walk, and radians a second he can bend his way
+static func gains(v: Vector3, wish: Vector3, face: float, w: Array, dt: float) -> Vector3:
+	var s := v.length(); var most := wish.length(); var slower: float = maxf(0.0, s - w[1] * dt)
+	if most < .01: return v.normalized() * slower if slower > .02 else Vector3.ZERO
+	var to := wish / most
+	if s < .6: return to * minf(most, maxf(s, .03) + w[0] * dt * maxf(.1, cos(wrapf(atan2(to.x, to.z) - face, -PI, PI))))
+	var u := v / s; var off := u.signed_angle_to(to, Vector3.UP)
+	if absf(off) > 2.0: return u * slower
+	most *= 1.0 - .22 * absf(off)
+	return u.rotated(Vector3.UP, clampf(off, -w[3] * dt, w[3] * dt)) * (minf(most, s + (w[0] if s < 1.8 else w[2]) * dt) if most > s else maxf(most, slower))
+
+
 # At `s` metres a second. From one pace into the next he goes on with the same foot
 func _pace(s: float) -> void:
-	_gait = Gait.pace(s); var n := _gait + ("_calm" if calm else ""); var was: bool = clip != "walk_f" and clip.get_slice("_", 0) in Gait.PACES
-	mat.set_shader_parameter("fists", Vector2.ZERO if _gait == "walk" else Vector2(0, 1) if calm else Vector2(1, 0))
-	play(n, .22, Gait.rate(_gait, s), fposmod(time, Gait.PICTURES / FPS) if was else 0.0)
+	var going: bool = clip != "walk_f" and clip.get_slice("_", 0) in Gait.PACES; _gait = Gait.pace(s, clip.get_slice("_", 0) if going else ""); var n := _gait + ("_bare" if bare else "_calm" if calm else "")
+	# out of standing the foot that is behind goes first, over the one that stands
+	var from := 0.0
+	if not going: var p := pose(); from = (.30 if (p[LivingBody.Part.FOOT_L].origin - p[LivingBody.Part.FOOT_R].origin).dot(_vel) > 0.0 else .80) * Gait.PICTURES / FPS
+	mat.set_shader_parameter("fists", Vector2.ZERO if _gait == "walk" else Vector2.ONE if bare else Vector2(0, 1) if calm else Vector2(1, 0))
+	play(n, .24, Gait.rate(_gait, s), fposmod(time, Gait.PICTURES / FPS) if going else from)
 
 
 func _attack(dt: float) -> Vector3:

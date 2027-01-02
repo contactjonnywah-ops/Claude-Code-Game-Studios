@@ -15,7 +15,68 @@
 				52.4,
 				6.53
 			],
-			"tune": "grief"
+			"takes": {
+				"what": "sword",
+				"thing": 16,
+				"grip": [
+					51.87,
+					17.33,
+					6.52
+				],
+				"way": [
+					0.66,
+					-0.11,
+					-0.74
+				],
+				"at": [
+					52.2,
+					1.5,
+					6.2
+				],
+				"shots": [
+					{
+						"eye": [
+							53.75,
+							1.35,
+							8.3
+						],
+						"to": [
+							53.5,
+							1.35,
+							8.0
+						],
+						"look": [
+							51.95,
+							1.25,
+							6.45
+						],
+						"seconds": 2.2,
+						"say": "",
+						"live": true
+					},
+					{
+						"eye": [
+							52.2,
+							1.3,
+							8.9
+						],
+						"to": [
+							52.15,
+							1.3,
+							8.6
+						],
+						"look": [
+							51.75,
+							1.35,
+							6.7
+						],
+						"seconds": 1.2,
+						"say": "",
+						"live": true
+					}
+				]
+			},
+			"must": true
 		},
 		{
 			"id": "kite",
@@ -31,7 +92,37 @@
 				55.47,
 				5.47
 			],
-			"tune": "grief"
+			"takes": {
+				"what": "kite",
+				"thing": 18,
+				"at": [
+					55.2,
+					2.2,
+					5.3
+				],
+				"shots": [
+					{
+						"eye": [
+							52.45,
+							1.35,
+							4.45
+						],
+						"to": [
+							52.75,
+							1.35,
+							4.6
+						],
+						"look": [
+							55.0,
+							1.65,
+							5.35
+						],
+						"seconds": 3.3,
+						"say": "",
+						"live": true
+					}
+				]
+			}
 		},
 		{
 			"id": "watch",
@@ -41,7 +132,7 @@
 				6.83,
 				-1.0
 			],
-			"r": 2.4,
+			"r": 5.0,
 			"sky": "Night",
 			"goal": [
 				32.67,
@@ -54,8 +145,8 @@
 						18.67
 					],
 					"face": [
-						41.13,
-						23.47
+						43.0,
+						26.5
 					],
 					"cuts": [
 						"side",
@@ -67,12 +158,12 @@
 				},
 				{
 					"at": [
-						42.13,
-						22.47
+						44.0,
+						25.5
 					],
 					"face": [
-						41.13,
-						23.47
+						43.0,
+						26.5
 					],
 					"sits": 1.0,
 					"cuts": [
@@ -84,48 +175,32 @@
 				}
 			],
 			"apart": true,
-			"tune": "road"
+			"slip": true
 		},
 		{
-			"id": "cart", "kegs": [[21.33, 34.67], [17.33, 37.67]],
+			"id": "cart",
+			"kegs": [
+				[
+					21.33,
+					34.67
+				],
+				[
+					17.33,
+					37.67
+				]
+			],
 			"land": 0.0,
 			"from": [
 				32.67,
 				28.33,
 				-1.0
 			],
-			"r": 2.5,
+			"r": 5.0,
 			"sky": "Night",
 			"goal": [
 				20.0,
 				37.33
-			],
-			"men": [
-				{
-					"at": [
-						18.0,
-						35.67
-					],
-					"cuts": [
-						"over",
-						"side",
-						"over"
-					]
-				},
-				{
-					"at": [
-						23.0,
-						39.0
-					],
-					"cuts": [
-						"side",
-						"over",
-						"side"
-					]
-				}
-			],
-			"apart": true,
-			"tune": "road"
+			]
 		},
 		{
 			"id": "hamlet",
@@ -135,7 +210,7 @@
 				36.67,
 				-1.6
 			],
-			"r": 2.3,
+			"r": 4.0,
 			"sky": "Mist night",
 			"finds": [
 				[
@@ -144,8 +219,7 @@
 					2.8
 				]
 			],
-			"drum": true,
-			"tune": "grief"
+			"drum": true
 		},
 		{
 			"id": "looters",
@@ -155,109 +229,12 @@
 				36.0,
 				-1.5
 			],
-			"r": 2.5,
+			"r": 5.0,
 			"sky": "Mist night",
 			"goal": [
 				4.67,
 				35.67
-			],
-			"men": [
-				{
-					"at": [
-						16.67,
-						36.33
-					],
-					"cuts": [
-						"over",
-						"side",
-						"over"
-					],
-					"near": 20.0
-				},
-				{
-					"at": [
-						18.0,
-						37.67
-					],
-					"cuts": [
-						"side",
-						"over",
-						"side"
-					],
-					"near": 20.0
-				}
-			],
-			"more": [
-				{
-					"cuts": [
-						"side",
-						"over",
-						"side"
-					]
-				},
-				{
-					"cuts": [
-						"twin",
-						"side",
-						"twin"
-					]
-				},
-				{
-					"kind": "spear",
-					"grit": 0.0,
-					"cuts": [
-						"poke"
-					]
-				},
-				{
-					"cuts": [
-						"dash",
-						"side",
-						"thrust"
-					]
-				},
-				{
-					"kind": "archer",
-					"hp": 1.0,
-					"cuts": [
-						"back"
-					]
-				},
-				{
-					"cuts": [
-						"over",
-						"side",
-						"over"
-					]
-				},
-				{
-					"cuts": [
-						"twin",
-						"thrust",
-						"dash"
-					]
-				}
-			],
-			"doors": [
-				[
-					18.67,
-					36.67
-				],
-				[
-					-8.0,
-					30.33
-				],
-				[
-					16.0,
-					33.33
-				],
-				[
-					-2.0,
-					37.33
-				]
-			],
-			"alive": 3.0,
-			"tune": "road"
+			]
 		},
 		{
 			"id": "river",
@@ -273,11 +250,6 @@
 				-28.67,
 				24.67
 			],
-			"riders_at": 29.0,
-			"riders": [
-				{ "at": [-20.0, 24.0], "kind": "rider", "hp": 1, "late": 0.0 },
-				{ "at": [-14.0, 40.0], "kind": "rider", "hp": 2, "late": 2.8 }
-			],
 			"men": [
 				{
 					"at": [
@@ -292,7 +264,7 @@
 					]
 				}
 			],
-			"tune": "road"
+			"reach": 30.0
 		},
 		{
 			"id": "stray",
@@ -308,105 +280,48 @@
 				-39.0,
 				22.0
 			],
-			"men": [
+			"shots_end": [
 				{
-					"at": [
-						-37.33,
-						20.67
+					"eye": [
+						-42.3,
+						1.15,
+						20.1
 					],
-					"cuts": [
-						"over",
-						"side",
-						"over"
+					"to": [
+						-42.0,
+						1.1,
+						20.2
 					],
-					"near": 13.0
+					"look": [
+						-39.6,
+						0.8,
+						21.4
+					],
+					"seconds": 2.0,
+					"say": "",
+					"live": true
 				},
 				{
-					"at": [
-						-41.33,
-						19.33
+					"eye": [
+						-37.6,
+						1.1,
+						20.6
 					],
-					"cuts": [
-						"twin",
-						"side",
-						"twin"
+					"to": [
+						-38.0,
+						1.0,
+						20.5
 					],
-					"near": 13.0
+					"look": [
+						-40.0,
+						0.7,
+						21.25
+					],
+					"seconds": 4.2,
+					"say": "Ume: They took her up by the cliff. She never stopped singing.",
+					"live": true
 				}
-			],
-			"more": [
-				{
-					"cuts": [
-						"dash",
-						"side",
-						"thrust"
-					]
-				},
-				{
-					"kind": "spear",
-					"grit": 0.0,
-					"cuts": [
-						"poke"
-					]
-				},
-				{
-					"cuts": [
-						"side",
-						"over",
-						"side"
-					]
-				},
-				{
-					"kind": "archer",
-					"hp": 1.0,
-					"cuts": [
-						"back"
-					]
-				},
-				{
-					"cuts": [
-						"twin",
-						"thrust",
-						"dash"
-					]
-				},
-				{
-					"kind": "shield",
-					"cuts": [
-						"thrust",
-						"over",
-						"thrust"
-					]
-				},
-				{
-					"cuts": [
-						"thrust",
-						"over",
-						"side"
-					]
-				}
-			],
-			"doors": [
-				[
-					-35.33,
-					19.33
-				],
-				[
-					-50.0,
-					24.0
-				],
-				[
-					-42.67,
-					25.33
-				],
-				[
-					-37.33,
-					13.33
-				]
-			],
-			"alive": 3.0,
-			"ends": "Ume: They took her up by the cliff. She never stopped singing.",
-			"tune": "road"
+			]
 		},
 		{
 			"id": "grass",
@@ -485,65 +400,33 @@
 					]
 				}
 			],
-			"more": [
+			"trap": 3.4,
+			"shots_trap": [
 				{
-					"kind": "archer",
-					"hp": 1.0,
-					"cuts": [
-						"back"
-					]
-				},
-				{
-					"cuts": [
-						"side",
-						"over",
-						"side"
-					]
-				},
-				{
-					"kind": "archer",
-					"hp": 1.0,
-					"cuts": [
-						"back"
-					]
-				},
-				{
-					"cuts": [
-						"dash",
-						"side",
-						"thrust"
-					]
+					"eye": [
+						-42.0,
+						2.9,
+						18.9
+					],
+					"to": [
+						-42.9,
+						2.3,
+						17.9
+					],
+					"look": [
+						-45.4,
+						1.0,
+						13.4
+					],
+					"seconds": 1.9,
+					"say": "",
+					"live": true
 				}
-			],
-			"doors": [
-				[
-					-35.33,
-					19.33
-				],
-				[
-					-37.33,
-					6.67
-				],
-				[
-					-50.0,
-					24.0
-				],
-				[
-					-50.0,
-					8.0
-				],
-				[
-					-42.67,
-					25.33
-				]
-			],
-			"alive": 4.0,
-			"trap": 2.6,
-			"tune": "road",
-			"loud": 0.4
+			]
 		},
 		{
-			"id": "cliff", "boulders": true,
+			"id": "cliff",
+			"boulders": true,
 			"land": 0.0,
 			"from": [
 				-50.0,
@@ -583,9 +466,7 @@
 					"near": 5.0,
 					"away": 1.0
 				}
-			],
-			"tune": "road",
-			"loud": 0.4
+			]
 		},
 		{
 			"id": "tracks",
@@ -630,11 +511,16 @@
 						"smash"
 					]
 				}
-			],
-			"tune": "road"
+			]
 		},
 		{
-			"id": "bridge", "kegs": [[-10.67, -28.0]],
+			"id": "bridge",
+			"kegs": [
+				[
+					-10.67,
+					-28.0
+				]
+			],
 			"land": 0.0,
 			"from": [
 				-34.67,
@@ -661,7 +547,27 @@
 					]
 				}
 			],
-			"tune": "road"
+			"riders_at": 25.0,
+			"riders": [
+				{
+					"at": [
+						-17.0,
+						-29.0
+					],
+					"kind": "rider",
+					"hp": 1,
+					"late": 0.0
+				},
+				{
+					"at": [
+						-50.0,
+						-24.0
+					],
+					"kind": "rider",
+					"hp": 2,
+					"late": 2.8
+				}
+			]
 		},
 		{
 			"id": "edge",
@@ -676,12 +582,36 @@
 			"goal": [
 				7.67,
 				-25.33
-			],
-			"tune": "road",
-			"loud": 0.4
+			]
 		},
 		{
-			"id": "camp", "kegs": [[15.33, 1.67], [9.0, 0.33], [17.67, -3.67], [10.33, -5.0], [14.33, 5.0], [20.67, 0.67]],
+			"id": "camp",
+			"kegs": [
+				[
+					15.33,
+					1.67
+				],
+				[
+					9.0,
+					0.33
+				],
+				[
+					17.67,
+					-3.67
+				],
+				[
+					10.33,
+					-5.0
+				],
+				[
+					14.33,
+					5.0
+				],
+				[
+					20.67,
+					0.67
+				]
+			],
 			"land": 0.0,
 			"from": [
 				6.67,
@@ -788,43 +718,6 @@
 					"cuts": [
 						"poke"
 					]
-				},
-				{
-					"cuts": [
-						"twin",
-						"thrust",
-						"dash"
-					]
-				},
-				{
-					"kind": "archer",
-					"hp": 1.0,
-					"cuts": [
-						"back"
-					]
-				},
-				{
-					"kind": "chain",
-					"hp": 2.0,
-					"cuts": [
-						"side",
-						"over"
-					]
-				},
-				{
-					"cuts": [
-						"twin",
-						"side",
-						"twin"
-					]
-				},
-				{
-					"kind": "shield",
-					"cuts": [
-						"thrust",
-						"over",
-						"thrust"
-					]
 				}
 			],
 			"doors": [
@@ -857,9 +750,7 @@
 					-1.33
 				]
 			],
-			"alive": 5.0,
-			"tune": "road",
-			"loud": 0.4
+			"alive": 3.0
 		},
 		{
 			"id": "post",
@@ -875,8 +766,7 @@
 				17.33,
 				-5.33
 			],
-			"crane": 2,
-			"tune": "grief"
+			"crane": 2
 		},
 		{
 			"id": "pass",
@@ -908,8 +798,7 @@
 					"near": 7.0
 				}
 			],
-			"apart": true,
-			"tune": "road"
+			"apart": true
 		},
 		{
 			"id": "wood",
@@ -1018,9 +907,7 @@
 				}
 			],
 			"apart": true,
-			"slip": true,
-			"tune": "road",
-			"loud": 0.4
+			"slip": true
 		},
 		{
 			"id": "boy",
@@ -1046,7 +933,7 @@
 			],
 			"ends": "Boy: She said you’d come.",
 			"crane": 3,
-			"tune": "grief"
+			"must": true
 		},
 		{
 			"id": "night",
@@ -1124,58 +1011,6 @@
 						"thrust",
 						"dash"
 					]
-				},
-				{
-					"kind": "shield",
-					"cuts": [
-						"thrust",
-						"over",
-						"thrust"
-					]
-				},
-				{
-					"cuts": [
-						"thrust",
-						"over",
-						"side"
-					]
-				},
-				{
-					"kind": "archer",
-					"hp": 1.0,
-					"cuts": [
-						"back"
-					]
-				},
-				{
-					"kind": "brute",
-					"grit": 1.0,
-					"cuts": [
-						"smash",
-						"sweep",
-						"smash"
-					]
-				},
-				{
-					"cuts": [
-						"over",
-						"side",
-						"over"
-					]
-				},
-				{
-					"kind": "spear",
-					"grit": 0.0,
-					"cuts": [
-						"poke"
-					]
-				},
-				{
-					"cuts": [
-						"twin",
-						"side",
-						"twin"
-					]
 				}
 			],
 			"doors": [
@@ -1196,9 +1031,8 @@
 					28.0
 				]
 			],
-			"alive": 4.0,
-			"ends": "Boy: They took her over the river.",
-			"tune": "road"
+			"alive": 3.0,
+			"ends": "Boy: They took her over the river."
 		},
 		{
 			"id": "graves",
@@ -1217,8 +1051,7 @@
 					2.4
 				]
 			],
-			"drum": true,
-			"tune": "grief"
+			"drum": true
 		},
 		{
 			"id": "road",
@@ -1313,8 +1146,7 @@
 					"near": 11.0
 				}
 			],
-			"apart": true,
-			"tune": "road"
+			"apart": true
 		},
 		{
 			"id": "hill",
@@ -1391,45 +1223,6 @@
 					"cuts": [
 						"poke"
 					]
-				},
-				{
-					"cuts": [
-						"twin",
-						"thrust",
-						"dash"
-					]
-				},
-				{
-					"kind": "chain",
-					"hp": 2.0,
-					"cuts": [
-						"side",
-						"over"
-					]
-				},
-				{
-					"kind": "shield",
-					"cuts": [
-						"thrust",
-						"over",
-						"thrust"
-					]
-				},
-				{
-					"cuts": [
-						"thrust",
-						"over",
-						"side"
-					]
-				},
-				{
-					"kind": "spear",
-					"name": "Hachiro",
-					"grit": 2.0,
-					"hp": 3.0,
-					"cuts": [
-						"poke"
-					]
 				}
 			],
 			"doors": [
@@ -1450,9 +1243,8 @@
 					45.33
 				]
 			],
-			"alive": 4.0,
-			"apart": true,
-			"tune": "road"
+			"alive": 3.0,
+			"apart": true
 		},
 		{
 			"id": "gate",
@@ -1549,53 +1341,6 @@
 					"cuts": [
 						"back"
 					]
-				},
-				{
-					"cuts": [
-						"side",
-						"over",
-						"side"
-					]
-				},
-				{
-					"kind": "spear",
-					"grit": 0.0,
-					"cuts": [
-						"poke"
-					]
-				},
-				{
-					"cuts": [
-						"dash",
-						"side",
-						"thrust"
-					]
-				},
-				{
-					"kind": "shield",
-					"cuts": [
-						"thrust",
-						"over",
-						"thrust"
-					]
-				},
-				{
-					"kind": "brute",
-					"grit": 2.0,
-					"cuts": [
-						"smash",
-						"sweep",
-						"smash"
-					],
-					"name": "Daigo",
-					"hp": 3.0
-				},
-				{
-					"cuts": [
-						"over",
-						"side",
-						"over"
-					]
 				}
 			],
 			"doors": [
@@ -1616,9 +1361,7 @@
 					6.0
 				]
 			],
-			"alive": 4.0,
-			"tune": "road",
-			"loud": 0.35
+			"alive": 3.0
 		},
 		{
 			"id": "wall",
@@ -1718,8 +1461,7 @@
 			"apart": true,
 			"slip": true,
 			"ends": "Kana: Father!",
-			"line": 2,
-			"tune": ""
+			"line": 2
 		},
 		{
 			"id": "yard",
@@ -1809,13 +1551,6 @@
 					]
 				},
 				{
-					"cuts": [
-						"side",
-						"over",
-						"side"
-					]
-				},
-				{
 					"kind": "shield",
 					"cuts": [
 						"thrust",
@@ -1832,33 +1567,12 @@
 					]
 				},
 				{
-					"cuts": [
-						"twin",
-						"thrust",
-						"dash"
-					]
-				},
-				{
 					"kind": "brute",
 					"grit": 1.0,
 					"cuts": [
 						"smash",
 						"sweep",
 						"smash"
-					]
-				},
-				{
-					"kind": "archer",
-					"hp": 1.0,
-					"cuts": [
-						"back"
-					]
-				},
-				{
-					"cuts": [
-						"twin",
-						"side",
-						"twin"
 					]
 				},
 				{
@@ -1867,51 +1581,6 @@
 						"thrust",
 						"over",
 						"thrust"
-					]
-				},
-				{
-					"cuts": [
-						"dash",
-						"side",
-						"thrust"
-					]
-				},
-				{
-					"kind": "spear",
-					"grit": 0.0,
-					"cuts": [
-						"poke"
-					]
-				},
-				{
-					"kind": "chain",
-					"hp": 2.0,
-					"cuts": [
-						"side",
-						"over"
-					]
-				},
-				{
-					"cuts": [
-						"thrust",
-						"over",
-						"side"
-					]
-				},
-				{
-					"kind": "brute",
-					"grit": 1.0,
-					"cuts": [
-						"smash",
-						"sweep",
-						"smash"
-					]
-				},
-				{
-					"cuts": [
-						"side",
-						"over",
-						"side"
 					]
 				},
 				{
@@ -1946,8 +1615,7 @@
 					-9.33
 				]
 			],
-			"alive": 5.0,
-			"tune": "road",
+			"alive": 4.0,
 			"fight": "raizo"
 		},
 		{
@@ -1970,7 +1638,6 @@
 			],
 			"boss": true,
 			"starts": "Raizo: So you’re the one who beats the drum.",
-			"tune": "",
 			"fight": "raizo"
 		},
 		{
@@ -1988,7 +1655,6 @@
 				-13.33
 			],
 			"slow": true,
-			"tune": "",
 			"shots": [
 				{
 					"eye": [
@@ -2046,7 +1712,8 @@
 					],
 					"seconds": 3.6
 				}
-			]
+			],
+			"must": true
 		},
 		{
 			"id": "last",
@@ -2062,7 +1729,6 @@
 				-23.33,
 				43.33
 			],
-			"tune": "grief",
 			"shots": [
 				{
 					"eye": [
@@ -2136,18 +1802,20 @@
 					],
 					"seconds": 5
 				}
-			]
+			],
+			"must": true
 		}
 	],
 	"cranes": [
 		{
 			"at": [
-				53.2,
-				9.47
+				50.35,
+				9.3
 			],
-			"high": 0.06,
+			"high": 0.03,
 			"land": 0,
-			"given": false
+			"given": false,
+			"size": 1.5
 		},
 		{
 			"at": [
@@ -2394,11 +2062,11 @@
 		},
 		{
 			"at": [
-				41.13,
-				23.47
+				43.0,
+				26.5
 			],
 			"size": 0.36,
-			"when": "0111110000000000000000000000",
+			"when": "0111000000000000000000000000",
 			"kind": "Bonfire"
 		},
 		{
@@ -2408,7 +2076,8 @@
 			],
 			"size": 3.4,
 			"when": "0000000000000000000000000011",
-			"kind": "Torch", "high": 2.6
+			"kind": "Torch",
+			"high": 2.6
 		},
 		{
 			"at": [
@@ -2417,7 +2086,8 @@
 			],
 			"size": 4.0,
 			"when": "0000000000000000000000000011",
-			"kind": "Torch", "high": 2.6
+			"kind": "Torch",
+			"high": 2.6
 		},
 		{
 			"at": [
@@ -2426,7 +2096,8 @@
 			],
 			"size": 3.6,
 			"when": "0000000000000000000000000011",
-			"kind": "Torch", "high": 2.4
+			"kind": "Torch",
+			"high": 2.4
 		},
 		{
 			"at": [
@@ -2435,7 +2106,8 @@
 			],
 			"size": 3.2,
 			"when": "0000000000000000000000000011",
-			"kind": "Torch", "high": 2.6
+			"kind": "Torch",
+			"high": 2.6
 		},
 		{
 			"at": [
@@ -2444,7 +2116,8 @@
 			],
 			"size": 4.0,
 			"when": "0000000000000000000000000011",
-			"kind": "Torch", "high": 3.0
+			"kind": "Torch",
+			"high": 3.0
 		},
 		{
 			"at": [
@@ -2658,5 +2331,116 @@
 			"land": 1,
 			"when": "0000000000000000000000000001"
 		}
-	]
+	],
+	"reach": 8.0,
+	"scenes": {
+		"raid": {
+			"hero": [
+				44.6,
+				11.6,
+				2.0
+			],
+			"cast": [
+				{
+					"kind": "rider",
+					"at": [
+						59.5,
+						9.4
+					],
+					"yaw": -1.55,
+					"speed": 5.5
+				},
+				{
+					"kind": "rider",
+					"at": [
+						63.0,
+						8.0
+					],
+					"yaw": -1.5,
+					"speed": 5.2
+				},
+				{
+					"kind": "rider",
+					"at": [
+						61.5,
+						11.0
+					],
+					"yaw": -1.7,
+					"speed": 5.8
+				},
+				{
+					"kind": "raizo",
+					"at": [
+						51.5,
+						7.4
+					],
+					"yaw": -0.55,
+					"speed": 0.0
+				}
+			],
+			"shots": [
+				{
+					"eye": [
+						44.0,
+						1.8,
+						12.7
+					],
+					"to": [
+						43.7,
+						1.9,
+						12.9
+					],
+					"look": [
+						52.0,
+						1.5,
+						7.2
+					],
+					"seconds": 4.0,
+					"say": ""
+				},
+				{
+					"eye": [
+						49.1,
+						1.45,
+						10.9
+					],
+					"to": [
+						49.35,
+						1.4,
+						10.6
+					],
+					"look": [
+						51.3,
+						1.45,
+						7.4
+					],
+					"seconds": 3.4,
+					"say": "Raizo: The one who sings. Bring her."
+				}
+			]
+		},
+		"wakes": {
+			"shots": [
+				{
+					"eye": [
+						51.4,
+						0.32,
+						8.95
+					],
+					"to": [
+						51.25,
+						0.28,
+						9.05
+					],
+					"look": [
+						49.5,
+						0.42,
+						9.75
+					],
+					"seconds": 3.6,
+					"say": ""
+				}
+			]
+		}
+	}
 }

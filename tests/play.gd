@@ -40,7 +40,8 @@ func _initialize() -> void:
 		for m: Figure in [H, F]:
 			if m == H and H.state in ["climb", "air", "glide"]: continue
 			if absf(m.position.y - g.world.height(m.position.x, m.position.z)) > .05 or not m.position.is_finite(): wrong.append("off the ground %s" % m.position)
-			if g.world.wall(m.position.x, m.position.z) < .05: wrong.append("in a wall %s" % m.position)
+			# who lies against a wall is pressed to it for a moment: he is only not to be inside it
+			if g.world.wall(m.position.x, m.position.z) < (.05 if m == H or F.alive() else .0): wrong.append("in a wall %s, by %.2f m, %s %s%s" % [m.position, .05 - g.world.wall(m.position.x, m.position.z), "hero" if m == H else m.kind, m.state, ", without " + m.severed.what if m == F and F.severed else ""])
 		if wrong.size() > 5: break
 		if k % 600 == 0: await process_frame
 	print("hero fell %d times, was hit %d times, swordsmen fell %d times; movements seen: %d" % [deaths, hits, seen.get("fell", 0), seen.size()])

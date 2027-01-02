@@ -49,3 +49,19 @@ The tunes are written in `music.py`, note by note, in the *miyako-bushi* scale o
 Chords and lead tunes of both fights are in `tunes.json`; `music.py` plays them and the game looks its own notes up in the same file. The fights are drums and koto only: `stalk` and `raizo` are each a whole battle song from the first beat, `fight`, `blaze` and `fury` add more hands. A phone speaker plays next to nothing below 500 Hz, so drums get their own overtones added (`skin`) and are mixed by what is left there (`ear`). `koto`, `taiko`, `tom`, `shami`, `biwa`, `flute`, `kaya`, `bell`, `odaiko`, `horagai` and `conch` are single notes: the warnings, and what the hero plays with his weapon. The flute lines are one long note of Todd Barton's, tuned.
 
 Cut from the site's 128 kbit/s previews. For a game that is sold, download the originals and run `music.py` again. Thunder is still made by calculation.
+
+## The battle song and the cues (`design/audio/make_music.py`)
+
+`battle`, `shamisen`, `taikobeat`, `bowed` and `breath` (.wav) are written for this version. Their makers are all in the table above; nobody new has to be named.
+
+| File | What is in it |
+|---|---|
+| `battle` | Biwa: the low shamisen pick (claywh, CC0) on a kayageum string (spt3125, CC0), tuned. Tsuzumi: calculated, with a little of the small drum of taikoset1 (whatsanickname4u, **CC BY 3.0**) |
+| `shamisen` | Suiko VS-1 Shamisen C5 (brotherandroid, CC0) |
+| `taikobeat` | taikoset1 and taiko1 (whatsanickname4u, **CC BY 3.0**) |
+| `bowed` | Calculated, no recording of a bowed string; one sweep of the same biwa under it |
+| `breath` | Shakuhachi of Todd Barton (makenoisemusic, CC0), with calculated air |
+
+## The title music
+
+`title.mp3` was supplied by the game's maker on 2 January 2027. It was made with ElevenLabs (the tag in the file says so). Its licence depends on their ElevenLabs plan and **has not been checked**.

@@ -24,10 +24,10 @@ func _initialize() -> void:
 	_check(H.kneeling and g._men.is_empty(), "he wakes kneeling, and nobody is there")
 	H.position = g.world.inside(Vector3(g.story.cranes[0].at[0], 0, g.story.cranes[0].at[1])); on(.1); _check(0 in g.cranes and Save.read().cranes == [0], "walking up to the crane takes it, and it is kept")
 	# from behind
-	g.enter(2, false); var f: Ronin = g._men[0]; f.health = 4.0; beside(f, -f.forward() * 1.6); H.low = true; on(.1); g._cut(); _check(f.alive(), "he falls when the blade gets there, not before"); on(.5); _check(not f.alive() and g._men[1].state == "wait", "from behind it is quiet: the other one hears nothing")
+	g.enter(2, false); var f: Ronin = g._men[0]; f.health = 4.0; beside(f, -f.forward() * 1.6); H.low = true; on(.1); g._cut(); _check(f.alive(), "he falls when the blade gets there, not before"); on(3.0); _check(not f.alive() and g._men[1].state == "wait", "from behind it is quiet: the other one hears nothing")
 	# the stand-off
 	for late: bool in [false, true]:
-		g.enter(3, false); f = g._men[0]; for o: Ronin in g._men: o.near = 2.0
+		g.enter(5, false); g._post({ at = [H.position.x - 2.0, H.position.z] }); f = g._men[0]; for o: Ronin in g._men: o.near = 2.0
 		beside(f, f.forward() * 4.0); c._down = .3; on(.05); _check(not g._duel.is_empty(), "with the sword held they face each other")
 		var full := f.health; on(1.0 + 3.0 * g.rules.data.drum_gap - (.05 if not late else .7)); c._down = -1.0; g._let_loose(); on(.6)
 		if late: _check(f.health == full and f.state != "face", "let go too early, he comes instead")
@@ -35,8 +35,8 @@ func _initialize() -> void:
 	# his death, and once more from the start of the part
 	g.enter(13, false); for o: Ronin in g._men: o.wake()
 	g._men[0].health = 0.0; H.health = 1.0; g._men[1].position = H.position + H.forward() * 1.5; 
-	for o: Ronin in g._men: o.state = "wait"; o.near = 0.0
-	H.health = 5.0; H.struck(g._men[1], "over"); _check(H.body != null and H.state == "hurt", "a blow goes through his body"); on(.6); _check(H.state == "ground" and H.body != null, "he holds the wound when he is told nothing")
+	for o: Ronin in g._men: o.state = "wait"; o.near = 0.0; o.away = false # awake enough not to be taken from behind
+	H.low = false; H.health = 5.0; H.struck(g._men[1], "over"); _check(H.body != null and H.state == "hurt", "a blow goes through his body"); on(.6); _check(H.state == "ground" and H.body != null, "he holds the wound when he is told nothing")
 	H.cut(); on(.3); _check(H.body == null and H.state == "attack", "and a cut comes before the pain")
 	on(1.5); H.health = 1.0; g._men[1].position = H.position + H.forward() * 1.5; H.struck(g._men[1], "over"); _check(H.state == "dead", "he can fall"); on(3.4); _check(H.body.points[LivingBody.HIP_L].y - H.position.y < .45 and H.body.points[LivingBody.HEAD].y - H.position.y < .6, "and lies on the ground"); on(.9)
 	_check(H.health == H.most and H.body == null and H.hat == null, "he stands again, whole and with his hat on"); _check(g._men.size() == g.here.men.size() and g._men.all(func(o: Ronin) -> bool: return o.alive()), "and everybody of that part with him, without the dead of before")
@@ -57,7 +57,7 @@ func _initialize() -> void:
 	cloth.tear(PackedVector3Array([mid - Vector3(0, .5, 0) - n, mid + Vector3(0, .5, 0) - n]), PackedVector3Array([mid - Vector3(0, .5, 0) + n, mid + Vector3(0, .5, 0) + n])); _check(cloth.left() < whole and cloth.left() > whole / 2, "a blade opens the cloth")
 	g.enter(16, false); _check(g.world._curtains.is_empty(), "no curtains outside the camp")
 	# in chapter 1 the horses of the riders run off, and he cannot get on
-	g.enter(6, false); var nobody: Array[Ronin] = []; g._ambush(0.0, nobody)
+	g.enter(11, false); var nobody: Array[Ronin] = []; g._ambush(0.0, nobody)
 	var riders: Array = g._men.filter(func(o: Ronin) -> bool: return o.kind == "rider" and o.mounted); _check(riders.size() > 0, "riders come")
 	if riders: riders[0]._unseat(1.0); var loose: Horse = g._horses[-1]; loose._t = 3.0; H.position = loose.position; g._jump(); _check(H.horse == null, "their horses are not for him yet")
 	# chapter 2: a horse that has lost its rider: up, over a man, a cut, and down again

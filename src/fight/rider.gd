@@ -97,9 +97,10 @@ func _strike(due: float, l: float, off: float) -> void:
 		elif due < .5: _turn("away")
 	if state != "attack" or _struck: return
 	t = maxf(0.0, at - due)
+	if due < rules.data.beat.ride and not _warned: _warned = true; warns.emit(rules.data.foe[cut].parry, due)
 	if due < hit and not _swung: _swung = true; play("e_ride_cut", .15, 1.0, hit - due, true)
 	if due > .02: return
-	_struck = true; t = at; fx.sound("swing2", -6.0)
+	_struck = true; _warned = false; t = at; fx.sound("swing2", -6.0)
 	if absf(hero.position.y - position.y) < 1.8:
 		match hero.struck(self, cut):
 			FightRules.Answer.PARRIED, FightRules.Answer.PERFECT: health = maxf(1.0, health - 1.0); fx.sound("hurt", -9.0); _unseat(rules.data.open_time)

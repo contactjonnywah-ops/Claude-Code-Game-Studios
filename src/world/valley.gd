@@ -38,6 +38,7 @@ var _falling: Array[Dictionary] = []
 var _curtains: Array[Curtain] = []
 var _lamps: Array[OmniLight3D] = []
 var _whens: Array[Array] = []
+var _things: Array[MeshInstance3D] = []  # every piece of things.res, in its order
 var _fires: Array[Dictionary] = []
 var _sky: Array = SKIES["Night"]
 var _falls := GPUParticles3D.new()
@@ -97,6 +98,11 @@ func _grid(a: PackedFloat32Array, x: float, z: float) -> float:
 	var u := clampf(x / _step + _n * .5, 0, _n - 1.001); var v := clampf(z / _step + _n * .5, 0, _n - 1.001)
 	var i := int(u); var j := int(v); var f := u - i; var g := v - j; var k := j * _n + i
 	return lerpf(lerpf(a[k], a[k + 1], f), lerpf(a[k + _n], a[k + _n + 1], f), g)
+
+
+## One piece of what stands there, by its number in things.res
+func thing(k: int) -> MeshInstance3D:
+	return _things[k]
 
 
 ## Height of the ground
@@ -189,7 +195,7 @@ func _pieces(file: String, m: Material, shadow: bool, when := []) -> void:
 		i.mesh = one; i.material_override = m
 		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(i)
-		if when: _whens.append([i, when[k]])
+		if when: _whens.append([i, when[k]]); _things.append(i)
 
 
 func _v(d: Dictionary) -> Vector3:

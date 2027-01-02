@@ -31,6 +31,15 @@ uniform int grip = -1;         // the carried part his hands close round
 uniform float reach = .2;      // and how far from the middle of it they may be
 uniform vec2 fists = vec2(0.); // left, right: closed round something else
 uniform int hidden = -1;       // a carried part that is put away
+uniform ivec4 away = ivec4(-1); // and some he has not got: from the first to the second, the third and the fourth
+// A blade went through him (src/fight/severed.gd): he is drawn only on one side of a plane, and what came off only on the other
+uniform int limb = 0;          // 1 head, 2 left arm, 3 right arm, 4 left leg, 5 right leg, 6 everything below the belt; 0: he is whole
+uniform bool keeps = true;     // this is the man; false: this is what came off
+uniform vec4 cut_at = vec4(0.); // where, as the body is built, and how wide the flesh is there
+uniform vec3 cut_way = vec3(0., 1., 0.); // towards what came off
+uniform float ragged = 0.;     // metres: torn by powder, not cut by a blade
+uniform int cut_on = 1;        // the part that the wound goes with
+uniform ivec4 flown = ivec4(0); // carried parts that are not on this side, a bit for each
 uniform float bare = 0.;       // 1: no straw on his head
 uniform float rim = 5.;        // how strong the lamp behind him is
 const vec3 J[18] = { vec3(0), vec3(0), vec3(0, .71, .02), vec3(.19, .46, 0), vec3(-.19, .46, 0), vec3(.422, .286, 0), vec3(-.422, .286, 0), vec3(.10, -.03, 0), vec3(-.10, -.03, 0), vec3(.128, -.459, .012), vec3(-.128, -.459, .012), vec3(.422, .286, 0), vec3(-.422, .286, 0), vec3(.638, .124, 0), vec3(-.638, .124, 0), vec3(.150, -.888, 0), vec3(-.150, -.888, 0), vec3(0) };
@@ -39,6 +48,9 @@ varying vec3 B;
 varying flat vec4 own;  // colour of a carried thing, or part in .w
 varying flat float mat;
 varying float deep;
+varying float its;     // how much of this point belongs to the limb that is cut; below 0: to his hat, which is neither
+varying flat vec3 raw_at; // the middle of the wound as the eye sees it, and which way it looks
+varying flat vec3 raw_way;
 
 vec4 cell(int part, int k, float row) { return texelFetch(moves, ivec2(part * 3 + k, int(row + .5)), 0); }
 mat4 part_at(int q) {
@@ -52,6 +64,13 @@ mat4 part_at(int q) {
 		if (fresh < 1.) m[k] = mix(broken ? live[q * 3 + k] : mix(cell(q, k, was.x), cell(q, k, was.y), was.z), m[k], fresh);
 	}
 	return m;
+}
+
+bool of_limb(int q) {
+	if (limb == 1) return q == 2;
+	if (limb == 6) return q > 2 && q < 7 || q > 10 && q < 15;
+	int e = limb & 1;
+	return limb < 4 ? q == 3 + e || q == 5 + e || q == 11 + e || q == 13 + e : q == 7 + e || q == 9 + e || q == 15 + e;
 }
 
 vec3 turned(vec3 v, vec3 a, float by) { return v * cos(by) + cross(a, v) * sin(by) + a * dot(a, v) * (1. - cos(by)); }
@@ -76,17 +95,24 @@ void vertex() {
 	}
 	mat4 M = mat4(vec4(0), vec4(0), vec4(0), vec4(0));
 	vec4 s = CUSTOM1 / max(dot(CUSTOM1, vec4(1)), 1e-4);
+	its = 0.;
 	for (int i = 0; i < 4; i++) {
 		if (s[i] <= 0.) continue;
 		int q = int(CUSTOM0[i] * 255. + .5);
 		mat4 m = part_at(q);
+		if (limb > 0 && of_limb(q)) its += s[i];
 		if (q < 18) for (int k = 0; k < 3; k++) m[k].w -= dot(m[k].xyz, J[q]);
 		if (q == hand) for (int k = 0; k < 3; k++) { vec3 r = turned(m[k].xyz, arm, roll); m[k].w += dot(m[k].xyz - r, root); m[k].xyz = r; } // its own share is in the point already
 		M += m * s[i];
 	}
 	// straw, edge and cord; sandals are straw too
-	if (lost && int(CUSTOM0[0] * 255. + .5) == 2 && (abs(mat - 4.) < .5 || abs(mat - 11.) < .5)) for (int k = 0; k < 3; k++) { M[k] = hat[k]; M[k].w -= dot(hat[k].xyz, J[2]); }
-	if (int(CUSTOM0[0] * 255. + .5) == hidden || bare > .5 && abs(mat - 4.) < .5) M = mat4(vec4(0, 0, 0, 0), vec4(0, 0, 0, 1.), vec4(0), vec4(0));
+	if (lost && int(CUSTOM0[0] * 255. + .5) == 2 && (abs(mat - 4.) < .5 || abs(mat - 11.) < .5)) { its = -1.; for (int k = 0; k < 3; k++) { M[k] = hat[k]; M[k].w -= dot(hat[k].xyz, J[2]); } }
+	int own_ = int(CUSTOM0[0] * 255. + .5);
+	if (limb > 0 && own_ > 17 && (flown[own_ / 32] >> (own_ % 32) & 1) > 0 || own_ == hidden || own_ >= away.x && own_ <= away.y || own_ == away.z || own_ == away.w || bare > .5 && abs(mat - 4.) < .5) M = mat4(vec4(0, 0, 0, 0), vec4(0, 0, 0, 1.), vec4(0), vec4(0));
+	if (limb > 0) {
+		mat4 m = part_at(cut_on); vec4 c = vec4(cut_at.xyz - J[cut_on], 1.); vec3 d = keeps ? cut_way : -cut_way;
+		raw_at = (MODELVIEW_MATRIX * vec4((c * m).xyz, 1.)).xyz; raw_way = normalize((MODELVIEW_MATRIX * vec4((vec4(d, 0.) * m).xyz, 0.)).xyz);
+	}
 	vec4 at = vec4(VERTEX, 1.);
 	VERTEX = (at * M).xyz;
 	NORMAL = normalize((vec4(NORMAL, 0.) * M).xyz);
@@ -119,6 +145,15 @@ float line(float d, float k) { float f = fwidth(d) + 1e-5; return 1. - smoothste
 
 void fragment() {
 	int k = int(mat + .5);
+	float flesh = -1., past = 1.;
+	if (limb > 0 && k < 99) {
+		past = dot(B - cut_at.xyz, cut_way); if (ragged > 0.) past += ragged * (grain2(B.xy * 31. + B.z * 27.) + .5 * grain2(B.xz * 83. + B.y * 61.) - .75);
+		bool off = its > -.5 && (limb == 1 ? past > 0. || its > .6 : limb == 6 ? past > 0. && its < .5 : past > 0. && its > .5);
+		if (its < -.5 ? !keeps : off == keeps) discard;
+		// through the hole one looks at the inside of him: there the flesh is drawn, as flat as the blade left it
+		vec3 to = normalize(VERTEX); float into = dot(to, raw_way), far = dot(raw_at, raw_way) / into;
+		if (!FRONT_FACING && into < 0. && far > 0. && far < length(VERTEX) + .03) { float wide = length(to * far - raw_at) / cut_at.w; if (wide < 1.35) flesh = wide; }
+	}
 	vec3 n = NORMAL, c = vec3(.1);
 	float rough = .92, gloss = 0., layer = 7., wide = .058, bump = 1., x = abs(B.x);
 	float age = grain2(B.xy * vec2(9., 7.) + seed * 5. + B.z * 6.);
@@ -227,12 +262,20 @@ void fragment() {
 		float front = smoothstep(-.10, .08, B.z);
 		red = max(red, flecks(B.xy * 13. + B.z * 9., gore * (.15 + .75 * front)));
 	}
+	if (limb > 0 && k < 99 && its > -.5 && (limb == 1 || its > .5 || limb == 6)) { // and the cloth at the edge of it is soaked
+		float soaked = smoothstep(.17, .02, abs(past) + (grain2(B.xy * 19. + B.z * 15.) - .5) * .16); red = max(red, soaked); wet = max(wet, soaked);
+	}
 	// wet cloth is still cloth: weave and folds show through, and where most of it is it is darkest
 	float weave = clamp(dot(c, STOCK) / max(dot(stock(robe * robe), STOCK), .01), .40, 1.15);
 	ALBEDO = mix(c, mix(vec3(.115, .0015, .002), vec3(.040, .0004, .0007), wet) * weave, red * .95);
 	NORMAL = n;
 	METALLIC = gloss > .7 ? .7 : 0.;
 	ROUGHNESS = mix(rough, .28, max(gloss, red * (.35 + .4 * wet)));
+	if (flesh >= 0.) {
+		vec2 q = (INV_VIEW_MATRIX * vec4(VERTEX, 0.)).xz; float torn = grain2(q * 60. + B.xy * 40.), edge = flesh + (torn - .5) * .16, bone = smoothstep(.23, .17, edge);
+		ALBEDO = mix(mix(vec3(.17, .0022, .003), vec3(.050, .0005, .0009), smoothstep(.62, .95, edge)) * (.6 + .7 * torn), vec3(.17, .135, .10), bone * (limb == 6 ? step(.5, 1. - flesh) : 1.));
+		NORMAL = normalize(raw_way + (vec3(torn, grain2(q * 47.), .5) - .5) * .35); METALLIC = 0.; ROUGHNESS = .22; c = vec3(0.);
+	}
 	SPECULAR = .35;
 	AO = smoothstep(.0, .75, open);
 	AO_LIGHT_AFFECT = .6;
@@ -248,7 +291,7 @@ void fragment() {
 		ALBEDO = vec3(0.); SPECULAR = 0.; METALLIC = 0.; ROUGHNESS = 1.;
 		// only the cut itself is white, a slash across him, and what runs out of it: not all that is wet, nor every speck
 		vec2 w = B.xy - vec2(0., .27); float slash = abs(w.y * .80 - w.x * .60 + (grain2(B.xy * 23.) - .5) * .05), runs = smoothstep(.55, .75, grain2(vec2(B.x * 34., B.y * 1.5))) * step(w.y * .80 - w.x * .60, 0.) * smoothstep(.30, .05, -w.y);
-		float cut = own.w < .5 && k < 99 ? smoothstep(.1, .5, soak) * red * max(smoothstep(.040, .028, slash), runs * .9) : 0.; cut = smoothstep(.4, .6, cut);
+		float cut = own.w < .5 && k < 99 ? smoothstep(.1, .5, soak) * red * max(smoothstep(.040, .028, slash), runs * .9) : 0.; cut = max(smoothstep(.4, .6, cut), step(0., flesh));
 		float line = pow(turned, 3.) * smoothstep(-.2, .6, dot(n, lamp)) * thin;
 		EMISSION = MARK * mix(vec3(.55 * line, 0., 1.), vec3(0., 1., 0.), cut);
 	}

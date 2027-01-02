@@ -7,6 +7,7 @@ var men: Array[Ronin] = []
 var next: Ronin
 var look := 0.0            ## where the picture looks: nobody strikes from behind it
 var late := 0              ## how far into the story: the breath gets a little shorter
+var beat: Callable         ## (least) -> seconds until the first beat not sooner than that: Score.until_beat. Blows land on it; unset: they land when they land
 
 var _still := .6
 var _had := 0.0            # seconds he has the turn and has not struck

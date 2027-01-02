@@ -63,6 +63,7 @@ var _swings := Vector3.ZERO
 var _held: Array[Transform3D] = []     # where he was when a blend was cut short, seen from himself
 var _blend := .12
 var _cliff := false                    # he was on a rock when he died
+var _before: Array[Transform3D] = []   # and a thirtieth of a second before, when that is known: how fast he goes
 var _placed: Array[Transform3D] = []   # where his parts were put last, in the world, while he is neither recorded nor has a body: see place()
 static var _learned := {}
 static var _books := {}
@@ -101,7 +102,7 @@ func play(n: String, blend := .12, how_fast := 1.0, at := 0.0, again := false) -
 		var here: Array[Transform3D] = []
 		if _placed:
 			# he was not recorded until now: the recording takes him from where he is
-			rotation.y = yaw; var home := global_transform.affine_inverse()
+			rotation.y = yaw; var home := _home().affine_inverse()
 			if blend > 0.0: for m in _placed: here.append(home * m)
 			_placed = []; mat.set_shader_parameter("loose", body != null)
 		elif _fresh < 1.0 and blend > 0.0: here = _seen()
@@ -163,15 +164,24 @@ func carried(from: float, to: float) -> Vector3:
 ## Hilt and point of his sword in the world
 func blade() -> PackedVector3Array:
 	var b: Array = _info.blade.get(clip, [])
-	if b.is_empty() and LONG.has(_who): var h := pose()[LivingBody.Part.HAND_R]; return [h.origin, h.origin + h.basis.z.normalized() * LONG[_who]]
+	if b.is_empty() and LONG.has(_who):
+		# a shaft does not lie across the fist the way a hilt does: it points where it points
+		var p := pose(); var h := p[LivingBody.Part.HAND_R]; var way := h.basis.z.normalized()
+		if GRIP.has(_who): var y := p[GRIP[_who]].basis.y.normalized(); way = y if y.dot(way) > 0.0 else -y
+		return [h.origin, h.origin + way * LONG[_who]]
 	if b.is_empty():
-		return [global_position + Vector3.UP, global_position + Vector3.UP]
+		return [_home().origin + Vector3.UP, _home().origin + Vector3.UP]
 	var q: Array = b[mini(int(_frame()), b.size() - 1)]
-	return [global_transform * Vector3(q[0], q[1], q[2]), global_transform * Vector3(q[3], q[4], q[5])]
+	return [_home() * Vector3(q[0], q[1], q[2]), _home() * Vector3(q[3], q[4], q[5])]
 
 
 func forward() -> Vector3:
 	return Vector3(sin(yaw), 0, cos(yaw))
+
+
+# Where he is in the world, also while he is in none yet
+func _home() -> Transform3D:
+	return global_transform if is_inside_tree() else transform
 
 
 ## Where every part of him is in the world, `back` seconds ago
@@ -181,7 +191,7 @@ func pose(back := 0.0) -> Array[Transform3D]:
 
 ## The same as the recording has it, also when he is somewhere else by now
 func recorded(back := 0.0) -> Array[Transform3D]:
-	var o := _seen(back); var home := global_transform
+	var o := _seen(back); var home := _home()
 	for q in o.size():
 		o[q].origin.y += _rise(o[q].origin); o[q] = home * o[q]
 	return o
@@ -213,14 +223,14 @@ func _seen(back := 0.0) -> Array[Transform3D]:
 
 ## From now on his parts are where they are put, in the world, and no recording moves him
 func put(parts: Array[Transform3D]) -> void:
-	var home := global_transform.affine_inverse(); var o: Array[Transform3D] = []
+	var home := _home().affine_inverse(); var o: Array[Transform3D] = []
 	for m in parts: o.append(home * m)
 	_send(o); mat.set_shader_parameter("loose", true)
 
 
 ## The same for a movement that is worked out picture by picture, until the next play(). A blow he feels goes on top of it
 func place(parts: Array[Transform3D]) -> void:
-	_placed = parts; put(parts)
+	_placed = parts; _before = []; put(parts)
 
 
 func _send(parts: Array[Transform3D]) -> void:
@@ -233,7 +243,7 @@ func _send(parts: Array[Transform3D]) -> void:
 
 ## His hat is no longer on his head but there, in the world
 func put_hat(at: Transform3D) -> void:
-	var m := global_transform.affine_inverse() * at; var a := PackedVector4Array()
+	var m := _home().affine_inverse() * at; var a := PackedVector4Array()
 	for k in 3: a.append(Vector4(m.basis.x[k], m.basis.y[k], m.basis.z[k], m.origin[k]))
 	mat.set_shader_parameter("hat", a); mat.set_shader_parameter("lost", true); mesh.custom_aabb = AABB(m.origin, Vector3.ZERO).merge(AABB(Vector3(-3, -.5, -3), Vector3(6, 4, 6))).grow(.4)
 
@@ -313,10 +323,10 @@ func _embody() -> void:
 	var now := pose(); var info: Dictionary = rules.data.body
 	if hat == null: hat = WornHat.new(now[LivingBody.Part.HEAD], info.hat[0], info.hat[1], info.hat[2], world.height, _beside)
 	if body: return
-	body = LivingBody.new(now.slice(0, 18), pose(1.0 / FPS).slice(0, 18), blade()[1], { hold = info.hold, grip = info.grip, wake = info.wake, dying = info.dying }, world.height, _beside)
+	body = LivingBody.new(now.slice(0, 18), (_before if _placed and _before else pose(1.0 / FPS)).slice(0, 18), blade()[1], { hold = info.hold, grip = info.grip, wake = info.wake, dying = info.dying }, world.height, _beside)
 	if _cliff: body.step = 9.0; hat.step = 9.0
 	# as he holds it in this movement, not halfway there from the last one
-	var keep := _fresh; _fresh = 1.0; now = pose(); _fresh = keep; _gear.clear(); _on.clear(); _ease = 0.0; _lay = Quaternion.IDENTITY; _rests = _lay; _slack = 0.0; _aside = 0.0; _turns_out = 0.0; _point = now[LivingBody.Part.HAND_R].affine_inverse() * blade()[1]
+	var keep := _fresh; _fresh = 1.0; now = pose(); var end := blade()[1]; _fresh = keep; _gear.clear(); _on.clear(); _ease = 0.0; _lay = Quaternion.IDENTITY; _rests = _lay; _slack = 0.0; _aside = 0.0; _turns_out = 0.0; _point = now[LivingBody.Part.HAND_R].affine_inverse() * end
 	var sword := -1
 	for q in range(18, now.size()):
 		var on := -1
@@ -396,6 +406,9 @@ func _rest_blade(fist: Transform3D, dt: float) -> void:
 	if _point == Vector3.ZERO or long < .1: return
 	# a hand that bears him on the ground has the sword lying under it, not pointing at the sky
 	var flat := Vector3(held_.x, 0, held_.z); var lies := _slack * (1.0 - smoothstep(.12, .30, fist.origin.y - world.height(fist.origin.x, fist.origin.z))) * smoothstep(.05, .30, flat.length() / long); var hug := Quaternion.IDENTITY
+	if LONG.has(_who) and not man:
+		# a shaft is too heavy for a dead hand: wherever it points, it tips over, away from him
+		var out := fist.origin - body.points[LivingBody.HIP_L]; out.y = 0.0; flat += out.normalized() * long * .3; lies = _slack
 	if lies > 0.0: hug = hug.slerp(Quaternion(held_.normalized(), _above((flat.normalized() + Vector3.DOWN) * long * .7, fist.origin).normalized()), lies); held_ = hug * held_
 	var aside := _off_him(held_, fist.origin, dt); var way := _rests * (aside * held_)
 	var over := _above(way, fist.origin); if over != way: _rests = Quaternion(way.normalized(), over.normalized()) * _rests
