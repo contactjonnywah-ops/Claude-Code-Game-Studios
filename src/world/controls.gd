@@ -12,6 +12,7 @@ signal let_loose             ## the sword was held, and is let go
 signal pause
 
 const GOLD := Color(1.0, .86, .36)
+const STEP := 22.0         ## from one stroke of his strength to the next
 
 var stick := Vector2.ZERO   ## right and forward
 var turn := Vector2.ZERO    ## how far to look round since last asked
@@ -41,11 +42,12 @@ var _fps := 60.0
 var _worst := 0.0
 var _clock := 0.0
 var _font: Font = ThemeDB.fallback_font
+var _ink := Ink.pictures(["strength", "strength_lost", "line", "stroke", "smear", "disc", "stick", "thumb", "do_cut", "do_dodge", "do_block", "do_jump", "do_sneak", "do_pause", "do_skip"])
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_IGNORE
+	mouse_filter = MOUSE_FILTER_IGNORE; texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_touch = Settings.phone()
 
 
@@ -169,49 +171,50 @@ func _draw() -> void:
 	var u := size.y / 720.0
 	var side := maxf(40 * u, size.x * .045) # inside the part every television shows
 	if _line_for > 0.0:
-		var w := minf(size.x * .8, 1100 * u); draw_multiline_string_outline(_font, Vector2((size.x - w) * .5, size.y - 92 * u), _line, HORIZONTAL_ALIGNMENT_CENTER, w, int(25 * u), 2, int(7 * u), Color(0, 0, 0, .8 * minf(1.0, _line_for * 2.0)))
+		var w := minf(size.x * .8, 1100 * u); var box := _font.get_multiline_string_size(_line, HORIZONTAL_ALIGNMENT_CENTER, w, int(25 * u), 2); var wide := box.x + 190 * u; var high := box.y + 70 * u
+		draw_texture_rect(_ink.smear, Rect2((size.x - wide) * .5, size.y - 92 * u - _font.get_ascent(int(25 * u)) + box.y * .5 - high * .5, wide, high), false, Color(1, 1, 1, .7 * minf(1.0, _line_for * 2.0)))
+		draw_multiline_string_outline(_font, Vector2((size.x - w) * .5, size.y - 92 * u), _line, HORIZONTAL_ALIGNMENT_CENTER, w, int(25 * u), 2, int(7 * u), Color(0, 0, 0, .8 * minf(1.0, _line_for * 2.0)))
 		draw_multiline_string(_font, Vector2((size.x - w) * .5, size.y - 92 * u), _line, HORIZONTAL_ALIGNMENT_CENTER, w, int(25 * u), 2, Color(.95, .94, .9, minf(1.0, _line_for * 2.0)))
 	if busy:
 		var at := Vector2(size.x - side - 34 * u, 58 * u)
-		draw_string(_font, at + Vector2(-150, 8) * u, "Hold to skip", HORIZONTAL_ALIGNMENT_RIGHT, 118 * u, int(17 * u), Color(1, 1, 1, .5))
-		draw_arc(at, 15 * u, 0, TAU, 32, Color(1, 1, 1, .3), 2.5 * u, true)
-		if _skip > 0.0: draw_arc(at, 15 * u, -PI / 2, -PI / 2 + TAU * minf(1.0, _skip / .7), 32, Color.WHITE, 3.5 * u, true)
+		draw_string(_font, at + Vector2(-160, 6) * u, "Hold to skip", HORIZONTAL_ALIGNMENT_RIGHT, 118 * u, int(17 * u), Color(1, 1, 1, .5))
+		_mark("do_skip", at, 24 * u, Color(1, 1, 1, .6))
+		if _skip > 0.0: Ink.ring(self, _ink.stroke, at, 24 * u, 9 * u, Color.WHITE, -PI / 2, TAU * minf(1.0, _skip / .7))
 		if dark > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, dark))
 		return
 	# his strength: short strokes of a brush, and under them his breath
 	for k in int(hero.most):
-		var on := k < ceili(hero.health); var x := side + k * 26 * u
-		# red as the blood in the film; a dark edge keeps it in sight on any ground
-		draw_line(Vector2(x - .6 * u, 74 * u), Vector2(x + 9.6 * u, 42 * u), Color(0, 0, 0, .55 if on else .25), 9 * u, true)
-		draw_line(Vector2(x, 72 * u), Vector2(x + 9 * u, 44 * u), Color(.95, .06, .045) if on else Color(.80, .25, .22, .22), 6 * u, true)
+		draw_texture_rect(_ink["strength" if k < ceili(hero.health) else "strength_lost"], Rect2(side + (k * STEP - 8) * u, 32 * u, 41 * u, 46 * u), false)
 	if hero.stamina < rules.data.stamina - 1.0:
-		draw_line(Vector2(side, 86 * u), Vector2(side + 122 * u, 86 * u), Color(1, 1, 1, .15), 2.5 * u)
-		draw_line(Vector2(side, 86 * u), Vector2(side + 122 * u * maxf(0.0, hero.stamina / rules.data.stamina), 86 * u), Color(1, 1, 1, .7), 2.5 * u)
+		var line: Texture2D = _ink.line; var left := maxf(0.0, hero.stamina / rules.data.stamina); var box := Rect2(side - 4 * u, 80 * u, 130 * u, 13 * u)
+		draw_texture_rect(line, box, false, Color(1, 1, 1, .2))
+		draw_texture_rect_region(line, Rect2(box.position, box.size * Vector2(left, 1)), Rect2(Vector2.ZERO, line.get_size() * Vector2(left, 1)), Color(1, 1, 1, .85))
 	if foe and foe.alive() and foe.cutting() >= 0.0:
 		var r := rules.ring(foe.cut, foe.cutting()); var at := foe.position + Vector3(0, 1.25, 0)
 		if r >= 0.0 and not camera.is_position_behind(at):
 			var p := camera.unproject_position(at); var small := 30.0 * u; var parry: bool = rules.data.foe[foe.cut].parry
 			# it turns to gold as it closes; all gold: now a raised sword turns the blow aside
 			var gold := 1.0 - smoothstep(rules.data.parry_time / FightRules.RING, .85, r) if parry else 0.0
-			draw_arc(p, small, 0, TAU, 40, Color(Color.WHITE.lerp(GOLD, gold), .55 + .45 * gold), 2.0 * u, true)
-			# whole: it can be turned aside. Broken: get out of its way
-			for k in (1 if parry else 8):
-				draw_arc(p, small + 95 * u * r, k * TAU / 8, k * TAU / 8 + (TAU if parry else TAU / 16), 64 if parry else 8, Color(Color.WHITE.lerp(GOLD, gold), lerpf(.95 - r * .5, 1.0, gold)), (3.0 + 2.5 * gold if parry else 5.0) * u, true)
+			var ink := Ink.IVORY.lerp(GOLD, gold); var far := small + 95 * u * r; var thick := (11.0 + 5.0 * gold if parry else 21.0) * u
+			# each on a darker one, which keeps it in sight before a light wall
+			for q: Array in [[Color(0, 0, 0, .35), 1.5], [ink, 1.0]]:
+				Ink.ring(self, _ink.stroke, p, small, 8.0 * u * q[1], Color(q[0], q[0].a * (.6 + .4 * gold)))
+				# whole: it can be turned aside. Broken: get out of its way
+				if parry: Ink.ring(self, _ink.stroke, p, far, thick * q[1], Color(q[0], q[0].a * lerpf(.95 - r * .4, 1.0, gold)))
+				else: for k in 8: Ink.ring(self, _ink.stroke, p, far, thick * q[1], q[0], k * TAU / 8, TAU / 15)
 	var m := _marks()
 	if _touch:
 		for k: String in ["cut", "dodge", "block", "jump", "sneak"]:
 			var held: bool = k in _held.values(); var at: Vector2 = m[k][0]; var r: float = m[k][1]
-			draw_circle(at, r, Color(0, 0, 0, .28)); draw_arc(at, r, 0, TAU, 48, Color(1, 1, 1, .75 if held else .38), 2.5 * u, true)
-			var c := Color(1, 1, 1, .95 if held else .7)
-			match k:
-				"cut": draw_line(at + Vector2(-.42, .42) * r, at + Vector2(.45, -.45) * r, c, 4 * u, true); draw_line(at + Vector2(-.36, .10) * r, at + Vector2(-.10, .36) * r, c, 4 * u, true)
-				"dodge": for q in 2: draw_polyline([at + Vector2(-.35 + q * .32, -.3) * r, at + Vector2(0 + q * .32, 0) * r, at + Vector2(-.35 + q * .32, .3) * r], c, 4 * u, true)
-				"jump": draw_polyline([at + Vector2(-.36, .2) * r, at + Vector2(0, -.25) * r, at + Vector2(.36, .2) * r], c, 4 * u, true)
-				"sneak": draw_polyline([at + Vector2(-.36, -.2) * r, at + Vector2(0, .25) * r, at + Vector2(.36, -.2) * r], c, 4 * u, true)
-				"block": draw_line(at + Vector2(-.38, .38) * r, at + Vector2(.38, -.38) * r, c, 4 * u, true); draw_line(at + Vector2(-.38, -.38) * r, at + Vector2(.38, .38) * r, c, 4 * u, true)
+			var c := Color(1, 1, 1, .95 if held else .7); var big := r * (1.08 if held else 1.0)
+			draw_texture_rect(_ink.disc, Rect2(at - Vector2.ONE * big, Vector2.ONE * big * 2.0), false, Color(1, 1, 1, .8 if held else .5)); _mark("do_" + k, at, big * (.84 if k in ["cut", "block"] else .76), c)
 		if _move >= 0:
-			draw_arc(_from, size.y * .13, 0, TAU, 48, Color(1, 1, 1, .22), 2 * u, true)
-			draw_circle(_from + Vector2(stick.x, -stick.y) * size.y * .13, 22 * u, Color(1, 1, 1, .35))
-	if _touch: for e: float in [-1.0, 1.0]: draw_line(m.pause[0] + Vector2(6 * e, -10) * u, m.pause[0] + Vector2(6 * e, 10) * u, Color(1, 1, 1, .5), 4 * u, true)
+			var wide := size.y * .13; draw_texture_rect(_ink.stick, Rect2(_from - Vector2.ONE * wide, Vector2.ONE * wide * 2.0), false, Color(1, 1, 1, .35))
+			_mark("thumb", _from + Vector2(stick.x, -stick.y) * wide, 26 * u, Color(1, 1, 1, .6))
+		_mark("do_pause", m.pause[0], 26 * u, Color(1, 1, 1, .6))
 	if Settings.values.fps: draw_string(_font, Vector2(size.x * .5 - 60 * u, 30 * u), "%d fps  %d ms" % [_fps, _worst * 1000], HORIZONTAL_ALIGNMENT_CENTER, 120 * u, int(16 * u), Color(1, 1, 1, .5))
 	if dark > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, dark))
+
+
+func _mark(what: String, middle: Vector2, half: float, c: Color) -> void:
+	draw_texture_rect(_ink[what], Rect2(middle - Vector2.ONE * half, Vector2.ONE * half * 2.0), false, c)
